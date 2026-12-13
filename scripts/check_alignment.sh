@@ -22,7 +22,14 @@ STRICT=${1:-}
 rc=0
 
 echo "=== 0. goldens vs .goldens.sha256 ========================="
-sha256sum -c --quiet .goldens.sha256 && echo "goldens: OK" || rc=1
+# sha256sum -c checks only the listed files; diff also catches a new golden.
+if sha256sum -c --quiet .goldens.sha256 &&
+   diff <(find harness/src/test/resources/goldens -type f | LC_ALL=C sort) \
+        <(cut -c67- .goldens.sha256 | LC_ALL=C sort); then
+  echo "goldens: OK"
+else
+  echo "goldens: FAIL (a golden differs from .goldens.sha256, or is not listed in it)"; rc=1
+fi
 
 echo
 echo "=== 1. corpus vs thesis/bib ==============================="
