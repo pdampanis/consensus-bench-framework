@@ -9,8 +9,29 @@
 %
 %  Each language file defines \abbrentry to pick the column it wants.
 %    #1 short   #2 English   #3 Greek   #4 provenance (never printed)
+%  An EMPTY language column means that edition does not use the
+%  abbreviation, and its list leaves the entry out. While the Greek
+%  edition follows the new English Chapter 1 (D26), the entries that
+%  only the new English text uses have an empty Greek column, and VR,
+%  which only the old Greek text uses, has an empty English column.
 % =====================================================================
 \newcommand{\abbrlist}{%
+  \abbrentry{ABCI}
+    {Application Blockchain Interface}
+    {}
+    {§1.1 spells the term out and gives the abbreviation}
+  \abbrentry{BFT}
+    {Byzantine-fault tolerance}
+    {}
+    {§1.1 spells the term out and gives the abbreviation}
+  \abbrentry{CFT}
+    {crash-fault tolerance}
+    {}
+    {§1.1 spells the term out and gives the abbreviation}
+  \abbrentry{CI}
+    {confidence interval}
+    {}
+    {§1.2 spells the term out and gives the abbreviation}
   \abbrentry{FLP}
     {Fischer--Lynch--Paterson (impossibility of deterministic consensus
      in an asynchronous system)}
@@ -29,22 +50,30 @@
     {State Machine Replication}
     {State Machine Replication --- αναπαραγωγή μηχανής καταστάσεων}
     {§2.3 spells the term out and gives the abbreviation}
+  \abbrentry{TMSP}
+    {Tendermint Socket Protocol}
+    {}
+    {§1.1 spells it out; Buchman \cite{buchman2016masc}, §5.2}
   \abbrentry{VR}
+    {}
     {Viewstamped Replication}
-    {Viewstamped Replication}
-    {title of \cite{oki1988viewstamped}; §1.2}
+    {title of \cite{oki1988viewstamped}; Greek §1.2 only}
+  \abbrentry{WAL}
+    {write-ahead log}
+    {}
+    {§1.2 spells the term out and gives the abbreviation}
 }
 
 % =====================================================================
 %  NOT IN THE LIST, AND WHY
 %
-%  These five appear in the thesis but have no expansion that traces to
+%  These appear in the thesis but have no expansion that traces to
 %  a source we hold. tools/abbr-check.py reports them on every run so
 %  they cannot be quietly forgotten.
 %
-%    BFT, CFT  appear only as labels inside Figure 1.1, which is
-%              rendered as an image — a reader cannot find them in the
-%              text at all
+%    BFT, CFT  the English §1.1 now spells them out, so they are in the
+%              list above (English column). The old Greek text still
+%              uses BFT without an expansion
 %    EPaxos    \cite{moraru2013epaxos} is titled "There Is More Consensus
 %              in Egalitarian Parliaments"; it does not contain
 %              "Egalitarian Paxos"
@@ -57,4 +86,4 @@
 %  a term be introduced in both languages at first use. Introduce them
 %  and they can move up into \abbrlist.
 % =====================================================================
-\newcommand{\abbrpending}{BFT, CFT, EPaxos, ZAB, KIP}
+\newcommand{\abbrpending}{EPaxos, ZAB, KIP}
