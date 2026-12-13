@@ -248,6 +248,8 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             merged, timed = merged_hlogs([run["hlog"]]), merged_hlogs([run["hlog_timedout"]])
             run["committed_n"], run["timedout_n"] = (merged.get_total_count(),
                                                      timed.get_total_count())
+            if run["timedout_n"]:
+                run["timedout_min_us"] = timed.get_min_value()
             merged.add(timed)
             if merged.get_total_count():
                 run["lat_all_us"] = {m: percentile(merged, q) for m, q in PERCENTILES
@@ -568,9 +570,9 @@ def ecdf_quantile(reported, n_total, q):
     return reported[k - 1] if k <= len(reported) else None
 
 
-def median_summary(name, values, fmt, unit=""):
+def median_summary(name, values, fmt, unit="", median_fmt=lambda v: round(v, 1)):
     lo, hi, _ = median_ci(values)
-    return {f"{name}_median{unit}": round(statistics.median(values), 1),
+    return {f"{name}_median{unit}": median_fmt(statistics.median(values)),
             f"{name}_ci_lo{unit}": fmt(lo), f"{name}_ci_hi{unit}": fmt(hi),
             f"{name}_points{unit}": "|".join(str(fmt(v)) for v in sorted(values))}
 
@@ -638,7 +640,7 @@ def summarize_cell(runs):
             row.update(median_summary(f"{metric}_all", values, int, "_us"))
     tpcpu = [r.get("tpcpu") for r in runs]
     if all(v is not None for v in tpcpu):
-        row.update(median_summary("tpcpu", tpcpu, sig))
+        row.update(median_summary("tpcpu", tpcpu, sig, median_fmt=sig))
     row.update(pooled_latency(runs))
     row["timedout_n"], row["timedout_share"] = timed_out(runs)
     if failovers:
@@ -848,14 +850,29 @@ def latency_tex(runs, metric):
     return tex_num(v / 1000), ""
 
 
-def timedout_pct(runs):
+def share_pct(runs):
     """The timed-out share of the pooled latency histograms (committed +
-    timed out), in %, LaTeX-ready."""
+    timed out) in %, or None when a run lacks the counts (unknown)."""
     to, _ = timed_out(runs)
-    if to is None:
+    return None if to is None else 100 * to / (to + sum(r["committed_n"] for r in runs))
+
+
+def timedout_pct(runs):
+    """share_pct, LaTeX-ready."""
+    pct = share_pct(runs)
+    if pct is None:
         raise Pending("a run has no latency_timedout.hlog (or hdrhistogram is not "
                       "installed): the timed-out share is unknown")
-    return tex_num(100 * to / (to + sum(r["committed_n"] for r in runs)))
+    return tex_num(pct)
+
+
+def run_lower_bound(run, value):
+    """Whether a per-run all-outcomes value lands on the run's timed-out ops
+    (at or above their smallest value); None when that is unknown."""
+    if run.get("timedout_n") == 0 or run.get("timed_out_after_warmup") == 0:
+        return False
+    tmin = run.get("timedout_min_us")
+    return None if tmin is None else value >= tmin
 
 
 def delta(cell_a, cell_b, metric, strict=False):
@@ -1076,10 +1093,18 @@ def write_meas_file(path: Path, cells, comps, out: Path):
           f"{n['untouched']} untouched (reasons in meas.csv)")
 
 
-def write_figures(fig_dir: Path, cells):
+LOWER_BOUND = "open marker: lower bound (on timed-out ops)"
+
+
+def write_figures(fig_dir: Path, cells, include_env=()):
     """The thesis figures as PDF, from the same cells as the keys. Without
-    hdrhistogram the two pooled-latency figures are skipped."""
+    hdrhistogram the two pooled-latency figures are skipped. A latency that
+    lands on timed-out ops is an open marker (LOWER_BOUND in the legend),
+    a non-zero timed-out share is in the label, and --include-env stamps
+    every figure NOT THESIS DATA. Returns {figure: every text drawn in it}."""
+    import matplotlib.text
     fig_dir.mkdir(exist_ok=True)
+    drawn = {}
 
     def save(fig, ax, name, xlabel, ylabel, legend=True):
         ax.set_xlabel(xlabel)
@@ -1087,17 +1112,44 @@ def write_figures(fig_dir: Path, cells):
         ax.grid(alpha=0.3, linewidth=0.5)
         if legend:
             ax.legend(frameon=False, fontsize=8)
+        if include_env:
+            fig.text(0.5, 0.5, f"NOT THESIS DATA ({', '.join(include_env)})", ha="center",
+                     va="center", rotation=20, fontsize=20, color="#c00000", alpha=0.4)
         fig.tight_layout()
+        drawn[name] = [t.get_text() for t in fig.findobj(matplotlib.text.Text)
+                       if t.get_text()]
         fig.savefig(fig_dir / name, metadata={"CreationDate": None})
         plt.close(fig)
 
     def style(system):
         return {"color": COLORS.get(system, "#666666"), "marker": MARKERS.get(system, "x")}
 
+    def label(text, pcts):
+        """text, plus the timed-out share when one is non-zero."""
+        nz = [p for p in pcts if p]
+        if not nz:
+            return text
+        return f"{text}, timed out {'up to ' if len(pcts) > 1 else ''}{max(nz):.3g} %"
+
+    def points(ax, xs, ys, lower, system):
+        """Filled markers, open where the value is only a lower bound."""
+        s = style(system)
+        for want, face in ((False, s["color"]), (True, "white")):   # white: the line stays out
+            sel = [(x, y) for x, y, b in zip(xs, ys, lower) if b == want]
+            if sel:
+                ax.scatter(*zip(*sel), s=14, marker=s["marker"], facecolors=face,
+                           edgecolors=s["color"], zorder=3)
+        return any(lower)
+
+    def lower_bound_legend(ax, any_lower):
+        if any_lower:
+            ax.scatter([], [], s=14, marker="o", facecolors="white", edgecolors="#666666",
+                       label=LOWER_BOUND)
+
     sat = sorted(cells_where(cells, {"E1", "E3"}, scenario="baseline", rate_pct=RMAX_PCT),
                  key=lambda cr: (cr[0]["system"], cr[0]["cluster_size"]))
     if sat:     # E1 + E3: throughput in the r_max cells, median, CI, raw points
-        fig, ax = plt.subplots(figsize=(6, 3.5))
+        fig, ax = plt.subplots(figsize=(max(6, 0.8 * len(sat)), 3.5))   # room per label
         for x, (c, runs) in enumerate(sat):
             tp = [r["throughput"]["mean_ops_s"] for r in runs]
             med, (lo, hi, _) = statistics.median(tp), median_ci(tp)
@@ -1106,7 +1158,7 @@ def write_figures(fig_dir: Path, cells):
                         color=s["color"], capsize=3)
             ax.scatter([x] * len(tp), tp, s=8, color=s["color"], alpha=0.4)
         ax.set_xticks(range(len(sat)), [f"{c['system']}\nn={c['cluster_size']}"
-                                        for c, _ in sat])
+                                        for c, _ in sat], fontsize=8)
         save(fig, ax, "fig-saturation.pdf", "", "throughput at r_max (ops/s)", legend=False)
 
     kills = cells_where(cells, {"E5"}, scenario="leader_kill")
@@ -1126,51 +1178,74 @@ def write_figures(fig_dir: Path, cells):
     # joined; a cell with a run that has no all-outcomes p50 is left out.
     e4_all = cells_where(cells, {"E4"}, scenario="baseline")
     e4 = [(c, runs) for c, runs in e4_all
-          if all(all_outcomes(r, "p50") is not None for r in runs)]
+          if all(all_outcomes(r, "p50") is not None
+                 and run_lower_bound(r, all_outcomes(r, "p50")) is not None for r in runs)]
     if len(e4) < len(e4_all):
         print(f"NOTE: fig-e4-conflict leaves out {len(e4_all) - len(e4)} E4 cell(s) with a "
-              "run that has no all-outcomes p50 (no p50_all, no latency_timedout.hlog)")
+              "run that has no all-outcomes p50 or whose lower-bound status is unknown "
+              "(no p50_all, no latency_timedout.hlog)")
     if e4:
         fig, ax = plt.subplots(figsize=(6, 3.5))
+        any_lower = False
         for i, system in enumerate(sorted({c["system"] for c, _ in e4})):
-            pts = sorted((c["conflict_ratio"] * 100,
-                          [all_outcomes(r, "p50") / 1000 for r in runs])
-                         for c, runs in e4 if c["system"] == system)
-            s, dx = style(system), (i - 0.5) * 1.5
-            for x, ys in pts:
-                ax.scatter([x + dx] * len(ys), ys, s=8, color=s["color"], alpha=0.4)
-            ax.plot([x + dx for x, _ in pts], [statistics.median(ys) for _, ys in pts],
-                    label=system, **s)
+            mine = sorted(((c, runs) for c, runs in e4 if c["system"] == system),
+                          key=lambda cr: cr[0]["conflict_ratio"])
+            dx, meds = (i - 0.5) * 1.5, []
+            for c, runs in mine:
+                x, ys = c["conflict_ratio"] * 100 + dx, [all_outcomes(r, "p50") for r in runs]
+                any_lower |= points(ax, [x] * len(ys), [y / 1000 for y in ys],
+                                    [run_lower_bound(r, y) for r, y in zip(runs, ys)], system)
+                meds.append((x, statistics.median(ys) / 1000))
+            ax.plot(*zip(*meds), color=style(system)["color"],
+                    label=label(system, [share_pct(runs) for _, runs in mine]))
+        lower_bound_legend(ax, any_lower)
         save(fig, ax, "fig-e4-conflict.pdf", "conflicting commands (%)",
              "per-run p50, all outcomes (ms)")
 
     if HdrHistogram is None:
-        return
+        return drawn
     e1 = [(c, runs) for c, runs in
           cells_where(cells, {"E1"}, scenario="baseline", conflict_ratio=0.0)
           if all(r["hlog_timedout"] for r in runs)]
     if e1:      # E1: throughput against the pooled all-outcomes p99, per system
         fig, ax = plt.subplots(figsize=(6, 3.5))
+        any_lower = False
         for system in sorted({c["system"] for c, _ in e1}):
-            pts = sorted((statistics.median(r["throughput"]["mean_ops_s"] for r in runs),
-                          pooled_latency(runs)["lat_all_p99_us"] / 1000)
-                         for c, runs in e1 if c["system"] == system)
-            ax.plot(*zip(*pts), label=system, **style(system))
+            mine = [runs for c, runs in e1 if c["system"] == system]
+            pts = []
+            for runs in mine:
+                pooled = pooled_latency(runs)
+                p99 = pooled["lat_all_p99_us"]
+                pts.append((statistics.median(r["throughput"]["mean_ops_s"] for r in runs),
+                            p99 / 1000, p99 >= pooled.get("timedout_min_us", math.inf)))
+            pts.sort()
+            xs, ys, lower = zip(*pts)
+            ax.plot(xs, ys, color=style(system)["color"],
+                    label=label(system, [share_pct(runs) for runs in mine]))
+            any_lower |= points(ax, xs, ys, lower, system)
+        lower_bound_legend(ax, any_lower)
         save(fig, ax, "fig-tput-latency.pdf", "throughput (ops/s, median of runs)",
              "p99, all outcomes (ms)")
         fig, ax = plt.subplots(figsize=(6, 3.5))
         qs = (50, 75, 90, 95, 99, 99.5, 99.9, 99.95, 99.99)
+        any_lower = False
         for c, runs in e1:      # E1 at 75 % of r_max: the pooled distribution
             if c["rate_pct"] != BASE_PCT:
                 continue
+            tmin = pooled_latency(runs).get("timedout_min_us", math.inf)
             h = merged_hlogs([r["hlog"] for r in runs] + [r["hlog_timedout"] for r in runs])
-            ax.plot([100 / (100 - q) for q in qs], [percentile(h, q) / 1000 for q in qs],
-                    label=f"{c['system']} n={c['cluster_size']}", **style(c["system"]))
+            xs, ys = [100 / (100 - q) for q in qs], [percentile(h, q) for q in qs]
+            ax.plot(xs, [y / 1000 for y in ys], color=style(c["system"])["color"],
+                    label=label(f"{c['system']} n={c['cluster_size']}", [share_pct(runs)]))
+            any_lower |= points(ax, xs, [y / 1000 for y in ys], [y >= tmin for y in ys],
+                                c["system"])
+        lower_bound_legend(ax, any_lower)
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_xticks([2, 10, 100, 1000, 10000], ["50", "90", "99", "99.9", "99.99"])
         save(fig, ax, "fig-latency-percentiles.pdf", "percentile",
              "latency, all outcomes (ms)")
+    return drawn
 
 
 # ---------------------------------------------------------------- main
@@ -1245,11 +1320,12 @@ def analyse(root: Path, out: Path, include_env, write_meas=None) -> dict:
     if plt is None:
         print("NOTE: the PDF figures need `pip install matplotlib` (skipped)")
     else:
-        write_figures(out / "figures", cells)
+        figures = write_figures(out / "figures", cells, include_env)
     if write_meas is not None:
         write_meas_file(write_meas, cells, comps, out)
     return {"included": len(included), "excluded": len(excluded),
-            "cells": len(cell_rows), "warnings": warnings}
+            "cells": len(cell_rows), "warnings": warnings,
+            "figures": figures if plt is not None else {}}
 
 
 def flat_run(r):
@@ -1295,15 +1371,29 @@ def selftest() -> int:
         selftest_filter(Path(td) / "filter")
         selftest_stats(Path(td) / "stats")
         selftest_outputs(Path(td) / "outputs")
-    print("selftest OK — one fixture per exclusion reason, --include-env, the "
-          "variant/warmup/duration cell key, the hand-computed median, the "
-          "order-statistic CI, Cliff's delta, Mann-Whitney + Holm, the R<6 "
-          "warning, the failover ECDF, the zero-commit gaps, the CPU-normalized "
-          "throughput and --write-meas hold"
-          + ("; pooled .hlog percentiles and the timed-out share hold"
-             if HdrHistogram else "")
-          + ("; the PDF figures build" if plt else ""))
+    # The message names only what ran: without hdrhistogram only the
+    # --write-meas refusals run, without matplotlib no figure.
+    bare, full = selftest_summary(False, False), selftest_summary(True, True)
+    assert "the --write-meas refusals" in bare and "figures" not in bare, bare
+    assert "--write-meas values" in full and "figures" in full, full
+    print(selftest_summary(HdrHistogram is not None, plt is not None))
     return 0
+
+
+def selftest_summary(hdrh, mpl):
+    """What the selftest checked, and only that."""
+    return ("selftest OK — one fixture per exclusion reason, --include-env, the "
+            "variant/warmup/duration cell key, the hand-computed median, the "
+            "order-statistic CI, Cliff's delta, Mann-Whitney + Holm, the R<6 "
+            "warning, the failover ECDF, the zero-commit gaps, the CPU-normalized "
+            "throughput, the register parse and "
+            + ("the --write-meas values (pooled .hlog percentiles, lower bounds, "
+               "timed-out shares, gaps) hold" if hdrh else
+               "the --write-meas refusals hold (hdrhistogram not installed: no pooled "
+               "percentile, no --write-meas value checked)")
+            + ("" if not mpl else "; the PDF figures build with their lower-bound, share "
+               "and NOT THESIS DATA marks" if hdrh else "; the PDF figures build with the "
+               "NOT THESIS DATA mark"))
 
 
 def selftest_filter(td: Path):
@@ -1809,10 +1899,10 @@ def selftest_outputs(td: Path):
     # from committed-only values.
     figs = {"fig-saturation.pdf", "fig-failover-ecdf.pdf"}
     if HdrHistogram is None:
-        analyse(root, td / "out", include_env=[])
+        stats = analyse(root, td / "out", include_env=[])
     else:
         figs |= {"fig-e4-conflict.pdf", "fig-tput-latency.pdf", "fig-latency-percentiles.pdf"}
-        selftest_write_meas(root, td, meas)
+        stats = selftest_write_meas(root, td, meas)
     # 3.4 per run: 1000 ops/s over 100 % and 125 % aggregate CPU; unknown
     # (blank) for every run of the 7-node cell.
     runs = {Path(r["dir"]).name: r for r in csv.DictReader((td / "out" / "runs.csv").open())}
@@ -1824,16 +1914,36 @@ def selftest_outputs(td: Path):
              for c in csv.DictReader((td / "out" / "cells.csv").open())}
     assert (cells["etcd", "3", "100"]["tpcpu_points"].split("|")[0],
             cells["etcd", "7", "100"].get("tpcpu_points")) == ("8.0", ""), cells
+    # The median carries 3 significant figures, as the key does (not 8.9).
+    assert cells["etcd", "3", "100"]["tpcpu_median"] == "8.89", cells["etcd", "3", "100"]["tpcpu_median"]
     if plt is None:
         print("NOTE: matplotlib not installed — the figure checks were skipped")
         return
     built = {f.name for f in (td / "out" / "figures").glob("*.pdf")
              if f.read_bytes().startswith(b"%PDF")}
     assert built == figs, built
+    # S4: what each figure shows (write_figures returns its drawn texts).
+    texts = stats["figures"]
+    assert set(texts) == figs and not any(
+        "NOT THESIS DATA" in t for ts in texts.values() for t in ts), texts
+    if HdrHistogram is not None:
+        lb = "open marker: lower bound (on timed-out ops)"
+        # etcd's pooled p99.9 at 75 % and Paxos's per-run p50 at c = 50 % land
+        # on timed-out ops; no E1 p99 does. Non-zero shares are in the labels.
+        assert lb in texts["fig-latency-percentiles.pdf"], texts
+        assert lb in texts["fig-e4-conflict.pdf"], texts
+        assert lb not in texts["fig-tput-latency.pdf"], texts
+        assert {"etcd n=3, timed out 0.2 %", "paxos n=3, timed out 0.99 %"} <= set(
+            texts["fig-latency-percentiles.pdf"]), texts
+        assert "paxos, timed out up to 60 %" in texts["fig-e4-conflict.pdf"], texts
+    # --include-env: every figure says it is not thesis data.
+    env = analyse(root, td / "out-env", include_env=["compose"])["figures"]
+    assert set(env) == figs and all(
+        "NOT THESIS DATA (compose)" in ts for ts in env.values()), env
 
 
 def selftest_write_meas(root: Path, td: Path, meas: Path):
-    analyse(root, td / "out", include_env=[], write_meas=meas)
+    stats = analyse(root, td / "out", include_env=[], write_meas=meas)
     before, after = MEAS_FIXTURE.split("\n"), meas.read_text().split("\n")
     assert len(before) == len(after) and before[:3] == after[:3], after
     lines = {ln.split("{")[1].split("}")[0]: ln for ln in after if ln.startswith("\\")}
@@ -1918,6 +2028,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     assert untouched == [], untouched
     assert (status["etcd.tput.n3"]["value"], status["etcd.p50.n3"]["value"]) == (
         "1\\,000", "2.03"), status
+    return stats
 
 
 def pct(values, q):
