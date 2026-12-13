@@ -89,6 +89,20 @@ class EventLogTest {
     }
 
     @Test
+    void aWindowAlreadyFullAtTheKillCensorsTheFailover() {
+        // review-B1 S4/MD: a wait is judged by its END. This one began 50 ms
+        // BEFORE the mark and ended after it: the window was full at the kill
+        // and stayed full until +800 ms, so the first commit is our delay.
+        var log = new EventLog(16);
+        log.start(0);
+        log.faultInjectedAt(100_000_000L);
+        log.windowWait(50_000_000L, 900_000_000L);
+        log.append(901_000_000L, true);
+
+        assertEquals(java.util.Optional.of(true), log.failoverCensored());
+    }
+
+    @Test
     void aFullWindowOutsideTheOutageDoesNotCensor() {
         var log = new EventLog(16);
         log.start(0);
