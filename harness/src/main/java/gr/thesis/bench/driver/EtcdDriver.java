@@ -4,6 +4,7 @@ import gr.thesis.bench.core.SystemUnderTest;
 
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
+import io.etcd.jetcd.ClientBuilder;
 import io.etcd.jetcd.KV;
 import io.etcd.jetcd.maintenance.StatusResponse;
 
@@ -59,15 +60,25 @@ public final class EtcdDriver implements ConsensusDriver {
         // Precompute every key encoding: zero string/byte building per op.
         keys = new ByteSequence[KEY_SPACE];
         for (int i = 0; i < KEY_SPACE; i++) keys[i] = ByteSequence.from(encodeKey(i));
-        client = Client.builder()
-                .endpoints(endpoints.toArray(String[]::new))
-                .build();
+        client = builder().build();
         kv = client.getKVClient();
         // Fail closed HERE, not at the first measured op: a status probe
         // proves the cluster answers before any latency sample is taken.
         client.getMaintenanceClient()
                 .statusMember(endpoints.get(0))
                 .get(10, TimeUnit.SECONDS);
+    }
+
+    /** F10: round_robin is set explicitly (it was only jetcd's implicit
+     *  default), and waitForReady is off: jetcd defaults it to true, which
+     *  queues a put while no member is READY until our 5 s bound, and the
+     *  queued put can still be sent and commit later (E9). Off, the put
+     *  fails fast with a connect error. */
+    ClientBuilder builder() {
+        return Client.builder()
+                .endpoints(endpoints.toArray(String[]::new))
+                .loadBalancerPolicy("round_robin")
+                .waitForReady(false);
     }
 
     @Override public CompletionStage<Void> write(int keyId, byte[] value) {

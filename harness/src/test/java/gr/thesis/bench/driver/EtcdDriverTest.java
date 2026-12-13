@@ -4,6 +4,10 @@ import gr.thesis.bench.core.SystemUnderTest;
 import gr.thesis.bench.topology.ClusterProvider;
 import gr.thesis.bench.topology.LocalDockerProvider;
 
+import io.etcd.jetcd.ByteSequence;
+import io.etcd.jetcd.Client;
+import io.etcd.jetcd.ClientBuilder;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -18,6 +22,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -132,6 +137,27 @@ class EtcdDriverTest {
                         "must fail within the 5 s driver deadline (+slack), took "
                                 + elapsedMs + " ms");
             }
+        }
+    }
+
+    @Test
+    void builderPinsRoundRobinAndFailFast() throws Exception {
+        // F10 (E9, E10): the routing is an explicit choice, not a library
+        // default; and a put with no READY member fails fast instead of
+        // queuing until our 5 s bound and being sent later as a "zombie".
+        int deadPort;
+        try (var s = new java.net.ServerSocket(0)) { deadPort = s.getLocalPort(); }
+        ClientBuilder b = new EtcdDriver(List.of("http://127.0.0.1:" + deadPort)).builder();
+        assertEquals("round_robin", b.loadBalancerPolicy());
+        assertFalse(b.waitForReady(), "waitForReady must be off: no queuing on a dead member");
+
+        try (Client c = b.build()) {
+            long t0 = System.nanoTime();
+            var put = c.getKVClient().put(ByteSequence.from(new byte[]{1}), ByteSequence.from(new byte[]{1}));
+            assertThrows(ExecutionException.class, () -> put.get(3, TimeUnit.SECONDS),
+                    "a put to a dead member must fail, not queue");
+            long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
+            assertTrue(elapsedMs < 2_000, "must fail fast, took " + elapsedMs + " ms");
         }
     }
 
