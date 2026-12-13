@@ -1,0 +1,79 @@
+# infra/fakecloud/compose.yml — the fake cloud (D24): bare "VMs" that run the
+# same deploy scripts as Hetzner. Only the inventory differs.
+#
+#   ssh-keygen -t ed25519 -N '' -f ~/.ssh/fakecloud_ed25519   # once
+#   docker compose -f infra/fakecloud/compose.yml up -d --build
+#   infra/fakecloud/gen-inventory.sh          # -> deploy/inventory.compose.env
+#   docker compose -f infra/fakecloud/compose.yml down -v
+#
+# Each VM: sshd on its "public" IP (172.31.250.x, reachable from the laptop),
+# a second NIC on the internal 10.0.0.0/24 net (no egress, like thesis-net),
+# its own dockerd on a named volume, cloud-init's runcmd (see fc-vm-init).
+# Names are fc-*, never thesis-*: LocalDockerProvider force-removes every
+# thesis-* container on this daemon.
+# FC_SKIP_PULL=1 skips cloud-init's `docker pull` lines (about 1 GB per VM).
+name: fakecloud
+
+x-vm: &vm
+  build: { context: .., dockerfile: fakecloud/Dockerfile }
+  image: fakecloud-vm:local
+  privileged: true # dockerd inside, tc/netem, iptables
+  init: true
+  environment: { FC_SKIP_PULL: "${FC_SKIP_PULL:-0}" }
+
+x-key: &key ${HOME}/.ssh/fakecloud_ed25519.pub:/fc/authorized_keys:ro
+
+services:
+  node1:
+    <<: *vm
+    container_name: fc-node1
+    hostname: thesis-node1
+    volumes: [*key, fc-node1-docker:/var/lib/docker]
+    networks: { public: { ipv4_address: 172.31.250.11 }, private: { ipv4_address: 10.0.0.11 } }
+  node2:
+    <<: *vm
+    container_name: fc-node2
+    hostname: thesis-node2
+    volumes: [*key, fc-node2-docker:/var/lib/docker]
+    networks: { public: { ipv4_address: 172.31.250.12 }, private: { ipv4_address: 10.0.0.12 } }
+  node3:
+    <<: *vm
+    container_name: fc-node3
+    hostname: thesis-node3
+    volumes: [*key, fc-node3-docker:/var/lib/docker]
+    networks: { public: { ipv4_address: 172.31.250.13 }, private: { ipv4_address: 10.0.0.13 } }
+  node4:
+    <<: *vm
+    container_name: fc-node4
+    hostname: thesis-node4
+    volumes: [*key, fc-node4-docker:/var/lib/docker]
+    networks: { public: { ipv4_address: 172.31.250.14 }, private: { ipv4_address: 10.0.0.14 } }
+  loadgen:
+    <<: *vm
+    container_name: fc-loadgen
+    hostname: thesis-loadgen
+    volumes: [*key, fc-loadgen-docker:/var/lib/docker]
+    networks: { public: { ipv4_address: 172.31.250.20 }, private: { ipv4_address: 10.0.0.20 } }
+  obs:
+    <<: *vm
+    container_name: fc-obs
+    hostname: thesis-obs
+    volumes: [*key, fc-obs-docker:/var/lib/docker]
+    networks: { public: { ipv4_address: 172.31.250.21 }, private: { ipv4_address: 10.0.0.21 } }
+
+networks:
+  public:
+    name: fc-public
+    ipam: { config: [{ subnet: 172.31.250.0/24 }] }
+  private:
+    name: fc-private
+    internal: true
+    ipam: { config: [{ subnet: 10.0.0.0/24 }] }
+
+volumes:
+  fc-node1-docker: { name: fc-node1-docker }
+  fc-node2-docker: { name: fc-node2-docker }
+  fc-node3-docker: { name: fc-node3-docker }
+  fc-node4-docker: { name: fc-node4-docker }
+  fc-loadgen-docker: { name: fc-loadgen-docker }
+  fc-obs-docker: { name: fc-obs-docker }

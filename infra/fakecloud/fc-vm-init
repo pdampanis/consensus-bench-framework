@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# fc-vm-init — entrypoint of a fake-cloud "VM" (infra/fakecloud/compose.yml).
+# At container start it does what a Hetzner VM gets from its image and from
+# infra/cloud-init.yaml (copied into the image at /fc/cloud-init.yaml):
+#   1. sshd with root key login (public key mounted at /fc/authorized_keys);
+#   2. its own Docker daemon;
+#   3. the runcmd lines of cloud-init.yaml, in order, as one sh script like
+#      cloud-init does, minus chrony and systemctl (a container has no systemd
+#      and must not steer the laptop clock). FC_SKIP_PULL=1 also skips the
+#      `docker pull` lines;
+#   4. touch /run/fc-ready when runcmd succeeds, /run/fc-failed when it fails
+#      (the Hetzner equivalent is `cloud-init status --wait`).
+#      Log: /var/log/fc-runcmd.log.
+# The image build calls `fc-vm-init packages` and `fc-vm-init write-files`.
+set -euo pipefail
+
+ci() {  # ci packages|write-files|runcmd — one part of cloud-init.yaml
+  python3 - "$1" /fc/cloud-init.yaml <<'PY'
+import os, shlex, sys, yaml
+part, doc = sys.argv[1], yaml.safe_load(open(sys.argv[2]))
+if part == "packages":
+    print(" ".join(doc["packages"]))
+elif part == "write-files":
+    for f in doc.get("write_files", []):
+        os.makedirs(os.path.dirname(f["path"]), exist_ok=True)
+        with open(f["path"], "w") as out:
+            out.write(f["content"])
+        os.chmod(f["path"], int(f.get("permissions", "0644"), 8))
+elif part == "runcmd":
+    print("#!/bin/sh")
+    for c in doc["runcmd"]:
+        line = c if isinstance(c, str) else " ".join(shlex.quote(a) for a in c)
+        skip = "systemctl" in line or "chrony" in line or (
+            os.environ.get("FC_SKIP_PULL") == "1" and line.startswith("docker pull "))
+        print(f"echo {shlex.quote('fc: skipped: ' + line)}" if skip else line)
+PY
+}
+
+case "${1:-run}" in
+  packages | write-files) ci "$1"; exit ;;
+  run) ;;
+  *) echo "usage: fc-vm-init [run|packages|write-files]" >&2; exit 2 ;;
+esac
+
+# 1. sshd, root login by key only (Ubuntu's default PermitRootLogin).
+ssh-keygen -A
+install -d -m 700 /root/.ssh
+install -m 600 /fc/authorized_keys /root/.ssh/authorized_keys
+mkdir -p /run/sshd
+/usr/sbin/sshd
+
+# 2. dockerd. The cgroup v2 nesting fix is from moby's hack/dind: move every
+# process out of the root cgroup, then enable the controllers for children.
+if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
+  mkdir -p /sys/fs/cgroup/init
+  xargs -rn1 < /sys/fs/cgroup/cgroup.procs > /sys/fs/cgroup/init/cgroup.procs || :
+  sed -e 's/ / +/g' -e 's/^/+/' < /sys/fs/cgroup/cgroup.controllers \
+    > /sys/fs/cgroup/cgroup.subtree_control
+fi
+# node_exporter mounts / with rslave, which needs / to be a shared mount, as
+# it is on a systemd host.
+mount --make-rshared /
+# --bip: the default 172.17.0.1/16 would shadow the laptop's docker0, where
+# the outer Docker DNS may forward this VM's lookups; the VM then resolves
+# nothing. On Hetzner the default bridge stays.
+dockerd --bip 172.31.251.1/24 > /var/log/dockerd.log 2>&1 &
+dockerd_pid=$!
+
+# 3. runcmd. Its own readiness loop waits for the daemon.
+ci runcmd > /fc/runcmd.sh
+if sh /fc/runcmd.sh > /var/log/fc-runcmd.log 2>&1; then
+  touch /run/fc-ready            # 4.
+else
+  touch /run/fc-failed
+  echo "fc-vm-init: runcmd failed, see /var/log/fc-runcmd.log" >&2
+fi
+
+# The VM lives as long as its Docker daemon.
+wait "$dockerd_pid"
