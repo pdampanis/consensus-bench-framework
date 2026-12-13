@@ -55,6 +55,8 @@ public final class RemoteSshProvider implements ClusterProvider {
      *  EtcdFlagsFormationTest runs exactly this text on the pinned digest. */
     static final String ETCD_N20_FLAGS = " --quota-backend-bytes 8589934592"
             + " --auto-compaction-mode revision --auto-compaction-retention 1000";
+    /** E2's durability variant (1.8.2): etcd never fsyncs its WAL. */
+    static final String ETCD_NO_FSYNC_FLAG = " --unsafe-no-fsync";
     static final String PRECLEAN_CMD =
             "docker ps -aq --filter name=thesis- | xargs -r docker rm -f";
     /** Resolve the iface toward a peer inline, so the sweep needs no extra
@@ -116,6 +118,18 @@ public final class RemoteSshProvider implements ClusterProvider {
 
     @Override
     public List<NodeHandle> start(SystemUnderTest system, int clusterSize) throws Exception {
+        return start(system, clusterSize, false);
+    }
+
+    /** As {@link #start(SystemUnderTest, int)}; {@code etcdNoFsync} starts
+     *  etcd with WAL fsync off (E2, golden etcd-size3-nofsync-start-stop).
+     *  Any other system refuses it: never run a default under that label. */
+    public List<NodeHandle> start(SystemUnderTest system, int clusterSize, boolean etcdNoFsync)
+            throws Exception {
+        if (etcdNoFsync && system != SystemUnderTest.ETCD) {
+            throw new UnsupportedOperationException(
+                    "no-fsync is an etcd start option (E2); asked for " + system);
+        }
         if (system == SystemUnderTest.HOTSTUFF && clusterSize != 4) {
             throw new UnsupportedOperationException(
                     "HOTSTUFF runs the thesis shape of 4 (D9: n=3f+1, f=1); asked for " + clusterSize);
@@ -152,7 +166,7 @@ public final class RemoteSshProvider implements ClusterProvider {
         sweepHostFaultState();
 
         if (system == SystemUnderTest.ETCD) {
-            startEtcd(clusterSize);
+            startEtcd(clusterSize, etcdNoFsync);
         } else if (system == SystemUnderTest.KRAFT) {
             startKraft(clusterSize);
         } else if (system == SystemUnderTest.KAFKA_ZK) {
@@ -222,7 +236,7 @@ public final class RemoteSshProvider implements ClusterProvider {
         }
     }
 
-    private void startEtcd(int clusterSize) throws Exception {
+    private void startEtcd(int clusterSize, boolean noFsync) throws Exception {
         String initialCluster = IntStream.rangeClosed(1, clusterSize)
                 .mapToObj(i -> "etcd" + i + "=http://" + nodeIps.get(i - 1) + ":2380")
                 .collect(Collectors.joining(","));
@@ -245,7 +259,8 @@ public final class RemoteSshProvider implements ClusterProvider {
                             + " --initial-cluster " + initialCluster
                             + " --initial-cluster-state new"
                             + " --initial-cluster-token thesis-bench"
-                            + ETCD_N20_FLAGS);
+                            + ETCD_N20_FLAGS
+                            + (noFsync ? ETCD_NO_FSYNC_FLAG : ""));
         }
 
         // All containers are up before the gate polls: /health answers only
