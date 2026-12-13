@@ -26,6 +26,10 @@ import java.time.Instant;
  */
 public final class CsvResultsWriter {
 
+    /** R7: a run whose non-committed fraction reaches this is failed. The
+     *  same 1 % as ValidityChecker.BASELINE_ERROR_RATE_MAX (PROVISIONAL). */
+    private static final double NON_COMMITTED_MAX = 0.01;
+
     /**
      * @param lossPercent packet-loss SEVERITY, which D14 makes a swept
      *        workload factor (5% and 30%) rather than a hidden constant. It
@@ -174,15 +178,18 @@ public final class CsvResultsWriter {
                 lat.timedOutSnapshot(), started, ended, warmupSecs);
 
         long opsAfterWarmup = lat.countAfterWarmup();
-        // error_rate is the whole-run failure fraction (committed + failed
-        // attempts). A majority-failed run may not call itself "complete" —
-        // finer validity judgment (client bottleneck, fault ground truth…)
-        // belongs to the ValidityChecker (M5.5), but the manifest must not
-        // overstate on its own.
+        // error_rate is the whole-run failure fraction of the ISSUED ops
+        // (committed + failed); kept as a field, it no longer decides status.
         // The outcome count, not the bucket sum: a commit outside the bucket
         // array is still a commit (one committed total per manifest).
         long attempts = r.outcomes().committed() + r.errors();
         double errorRate = attempts == 0 ? 0.0 : r.errors() / (double) attempts;
+        // R7 (F6): the non-committed fraction of every SCHEDULED op. An op
+        // never sent did not commit either (review-O-M1 finding 7), so a
+        // stall at the end of the run cannot hide in the backlog.
+        long scheduled = o.committed() + o.rejected() + o.indeterminate() + o.unsent();
+        Double nonCommitted = scheduled == 0 ? null
+                : (o.rejected() + o.indeterminate() + o.unsent()) / (double) scheduled;
 
         // Fault instrumentation (P1.4): explicit nulls for baseline runs —
         // an absent measurement is null, never zero.
@@ -226,7 +233,15 @@ public final class CsvResultsWriter {
         boolean faultEvidenceLost = id.scenario() != Scenario.BASELINE
                 && faultFired && !failoverResolved
                 && r.events().dropped() > 0;
-        String status = (opsAfterWarmup > 0 && errorRate <= 0.5
+        // R7: a fault run is judged before its fault only; failures after
+        // the mark are the fault's own evidence, never a failure criterion
+        // (the Paxos wedge fails half its ops by design, N1).
+        Double preMark = id.scenario() != Scenario.BASELINE && faultFired
+                ? preMarkNonCommitted(ps, o, warmupSecs, r.events().faultMarkMillis().getAsLong())
+                : null;
+        Double judged = id.scenario() == Scenario.BASELINE ? nonCommitted : preMark;
+        String status = (opsAfterWarmup > 0
+                && (judged == null || judged < NON_COMMITTED_MAX)
                 && !faultNeverFired && !faultEvidenceLost)
                 ? "complete" : "failed";
 
@@ -251,6 +266,8 @@ public final class CsvResultsWriter {
                   "ops_after_warmup": %d,
                   "errors": %d,
                   "error_rate": %s,
+                  "non_committed_rate": %s,
+                  "pre_mark_non_committed_rate": %s,
                   "committed": %d,
                   "rejected": %d,
                   "indeterminate": %d,
@@ -278,6 +295,7 @@ public final class CsvResultsWriter {
                               cfg.targetRatePerSec(), cfg.maxInFlight(), cfg.valueSizeBytes(),
                               opsAfterWarmup, r.errors(),
                               String.format(java.util.Locale.ROOT, "%.4f", errorRate),
+                              rate4(nonCommitted), rate4(preMark),
                               // R6: whole-run count per outcome class;
                               // omitted_by_schedule is the UNSENT class (M4).
                               // R4: p99 in us, success-only and merged.
@@ -298,6 +316,31 @@ public final class CsvResultsWriter {
                               faultAt, failover, eventsDropped,
                               status);
         Files.writeString(dir.resolve("manifest.json"), manifest);
+    }
+
+    /**
+     * R7: the non-committed fraction of the ops that ended in completion
+     * seconds [warmup, mark second), from the per-second outcome buckets.
+     * Null when that window holds no op (a mark at or before the warmup end).
+     */
+    private static Double preMarkNonCommitted(long[] committedPerSecond,
+                                              WorkloadEngine.Outcomes o,
+                                              int warmupSecs, long markMillis) {
+        long ok = 0, failed = 0;
+        for (int t = warmupSecs; t < markMillis / 1_000; t++) {
+            ok += at(committedPerSecond, t);
+            failed += at(o.rejectedPerSecond(), t) + at(o.indeterminatePerSecond(), t);
+        }
+        return ok + failed == 0 ? null : failed / (double) (ok + failed);
+    }
+
+    private static long at(long[] perSecond, int t) {
+        return t < perSecond.length ? perSecond[t] : 0;
+    }
+
+    /** A fraction as the manifest writes it; null stays null (absent, not zero). */
+    private static String rate4(Double v) {
+        return v == null ? "null" : String.format(java.util.Locale.ROOT, "%.4f", v);
     }
 
     /** The manifest line of a class's first cause, or "" while it is empty. */
