@@ -94,6 +94,16 @@ interval, txs per block. Paxi and asonnino-HotStuff expose no server
 metrics; for them the server-side account is node_exporter plus parsed logs,
 and every figure that touches them says so.
 
+One derived metric joins them as a **supporting** number (E1, plan 3.4):
+**CPU-normalized throughput**, the run's committed ops/s divided by the
+aggregate CPU % of the cluster's consensus nodes (the sum over the nodes
+that ran the system, 100 % per fully busy node) over the measured window,
+from node_exporter's `node_cpu` series. The value per system is the median
+over the runs of the r_max cell. It shows how much work each protocol
+does per commit on the same hardware; it explains throughput, it never
+replaces it, and a run without a complete CPU series has no value (never
+a partial sum).
+
 One definitional caveat carries through all reporting: CometBFT latency
 structurally includes block-interval wait, so its latency is compared in
 absolute terms only alongside that explanation; and Paxi commits to an
