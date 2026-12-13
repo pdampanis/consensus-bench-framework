@@ -84,7 +84,8 @@ java -jar target/consensus-bench-*.jar remote-run --system etcd --scenario basel
   --size 3 --rate 300 --inventory ../deploy/inventory.env --run r001 -v
 ```
 1. Log shows: pre-clean per node → 3 docker runs → 3 health gates → connect.
-2. `manifest.json`: `environment=hetzner`, image digest present,
+2. `manifest.json`: `environment=hetzner` (the inventory's `ENVIRONMENT` key;
+   `compose` on the fake cloud), image digest present,
    `error_rate 0.0000`, `status complete`.
 3. Sanity magnitudes (LAN, ccx13): p50 in single-digit ms; achieved ≥99% of
    target rate (validity gate 1).

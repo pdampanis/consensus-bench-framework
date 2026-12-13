@@ -320,7 +320,8 @@ Per run you should have: `throughput.csv`, `latency.csv`, `latency.hlog`,
 and `LOCAL_TESTING.md:430` say 25 and are wrong), plus `logs/` and `events/`
 on the fault run.
 
-In `manifest.json` check: `environment` is **`hetzner`** (not `local`),
+In `manifest.json` check: `environment` is **`hetzner`** (not `local`; it comes
+from the inventory's required `ENVIRONMENT` key, which `terraform apply` writes),
 `status` is `complete`, the image digest is present, `error_rate` ≈ 0.
 
 In `validity.json` expect several **PASS**, and note honestly which gates
