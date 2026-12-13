@@ -179,9 +179,9 @@ public final class CsvResultsWriter {
         // finer validity judgment (client bottleneck, fault ground truth…)
         // belongs to the ValidityChecker (M5.5), but the manifest must not
         // overstate on its own.
-        long committedTotal = 0;
-        for (long c : r.committedPerSecond()) committedTotal += c;
-        long attempts = committedTotal + r.errors();
+        // The outcome count, not the bucket sum: a commit outside the bucket
+        // array is still a commit (one committed total per manifest).
+        long attempts = r.outcomes().committed() + r.errors();
         double errorRate = attempts == 0 ? 0.0 : r.errors() / (double) attempts;
 
         // Fault instrumentation (P1.4): explicit nulls for baseline runs —
@@ -256,8 +256,8 @@ public final class CsvResultsWriter {
                   "indeterminate": %d,
                   "omitted_by_schedule": %d,
                   "timed_out_after_warmup": %d,
-                  "p99_success": %d,
-                  "p99_all": %d,%s
+                  "p99_success": %s,
+                  "p99_all": %s,%s
                   "loss_percent": %s,
                   "fault_injected_at_ms": %s,
                   "failover_ms": %s,
@@ -284,7 +284,11 @@ public final class CsvResultsWriter {
                               r.outcomes().committed(), r.outcomes().rejected(),
                               r.outcomes().indeterminate(), r.outcomes().unsent(),
                               lat.timedOutCountAfterWarmup(),
-                              lat.percentileMicros(99.0), lat.percentileAllMicros(99.0),
+                              // Absent, not zero, when the histogram is empty.
+                              lat.countAfterWarmup() == 0 ? "null"
+                                      : Long.toString(lat.percentileMicros(99.0)),
+                              lat.countAfterWarmup() + lat.timedOutCountAfterWarmup() == 0 ? "null"
+                                      : Long.toString(lat.percentileAllMicros(99.0)),
                               // R6: absent, not null, while a class is empty.
                               firstCause("first_cause_rejected", o.firstRejected())
                                       + firstCause("first_cause_indeterminate",
