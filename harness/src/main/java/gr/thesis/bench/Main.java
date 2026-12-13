@@ -28,7 +28,8 @@ import java.util.Map;
  *               one command, teardown guaranteed (P0.3)
  *   remote-run  ONE campaign cell against the real VMs (M3.3 session mode):
  *               inventory-typed topology, golden-tested provider/injector,
- *               per-system driver, environment=hetzner results. Runs ON the
+ *               per-system driver, results labelled with the inventory's
+ *               ENVIRONMENT (hetzner|compose). Runs ON the
  *               loadgen VM. See docs/PER_ALGORITHM_TEST_GUIDE.md.
  *   campaign-run  ONE SYSTEM BLOCK (M3.3-full): every cell of
  *               scenarios x rates x conflicts x reps, seeded shuffle,
