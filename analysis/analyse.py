@@ -8,8 +8,8 @@ order-statistic 95 % CI (R = 6 gives [min, max]) and the raw points, a
 warning when R < 6, Cliff's delta for every pair of cells that differs in
 one factor (load matched on rate_pct when present, else on the absolute
 rate), and Mann-Whitney U with Holm correction ONLY for Paxos vs EPaxos at
-one shared absolute rate (E4 / D17), one Holm family per cell pair. Failover: an ECDF over all trials (an unrecovered trial
-counts as +inf) with its median and p95. Fault runs: the longest
+one shared absolute rate (E4 / D17), one Holm family per cell pair. Failover: an ECDF over all trials (an
+unrecovered or censored trial counts as +inf) with its median and p95. Fault runs: the longest
 zero-commit gap and the gap count in the measured window.
 
 HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
@@ -67,10 +67,18 @@ CELL_KEY = ("system", "scenario", "cluster_size", "conflict_ratio", "rate_ops_s"
             "rate_pct", "durability", "client_routing", "warmup_secs", "duration_secs")
 CELL_COLUMNS = ("system", "scenario", "size", "conflict", "rate", "rate_pct",
                 "durability", "client_routing", "warmup", "duration")
-# Manifest fields from the outcome classes (03-error-semantics R4/R6), passed
-# through to runs.csv when present; older manifests lack them.
-OUTCOME_FIELDS = ("p99_success", "p50_all", "p99_all", "committed", "rejected",
-                  "indeterminate", "unsent", "omitted_by_schedule")
+# Manifest fields from the outcome classes (03-error-semantics R4/R6), lane
+# O's names, passed through to runs.csv; absent = not measured (older
+# manifests, HotStuff). Whole run: committed .. omitted_by_schedule (= UNSENT).
+# Post-warmup: timed_out_after_warmup, p99_success, p99_all (us; p99_all from
+# the merged success + timed-out histogram, a lower bound).
+OUTCOME_FIELDS = ("committed", "rejected", "indeterminate", "omitted_by_schedule",
+                  "timed_out_after_warmup", "p99_success", "p99_all",
+                  "non_committed_rate", "first_cause_rejected",
+                  "first_cause_indeterminate", "failover_censored")
+# The manifest's all-outcomes per-run percentile, per comparison metric. There
+# is no p50_all, so p50 comparisons use latency.csv (success only).
+ALL_OUTCOMES = {"p99": "p99_all"}
 
 
 # ---------------------------------------------------------------- loading
@@ -390,6 +398,14 @@ def pooled_latency(runs):
     return row
 
 
+def recovered(fault_runs):
+    """Sorted failover times of the trials that recovered. A censored trial
+    (failover_censored: no commit within the bound) is not a recovery time:
+    like a null one, it counts as +inf in the ECDF."""
+    return sorted(r["failover_ms"] for r in fault_runs
+                  if r.get("failover_ms") is not None and not r.get("failover_censored"))
+
+
 def summarize_cell(runs):
     """One results row per cell (D28)."""
     n = len(runs)
@@ -400,8 +416,8 @@ def summarize_cell(runs):
     # dropped from this list, so an ECDF quietly lost exactly the trials that
     # did not recover — or whose evidence was lost. Count them instead.
     fault_runs = [r for r in runs if r.get("scenario") != "baseline"]
-    failovers = sorted(r["failover_ms"] for r in fault_runs
-                       if r.get("failover_ms") is not None)
+    failovers = recovered(fault_runs)
+    censored = sum(1 for r in fault_runs if r.get("failover_censored"))
     row = {"n": n, "warning": f"R={n} < {MIN_R}" if n < MIN_R else "",
            "ci_coverage": _order_stat(n)[1]}
     if tp:
@@ -418,7 +434,8 @@ def summarize_cell(runs):
         # claim from "the median failover was X", and F4's ECDF must not be
         # read as the latter when it is the former.
         row.update(failover_reported_n=len(failovers),
-                   failover_unreported_n=len(fault_runs) - len(failovers),
+                   failover_censored_n=censored,
+                   failover_unreported_n=len(fault_runs) - len(failovers) - censored,
                    failover_median_ms=ecdf_quantile(failovers, len(fault_runs), 0.5),
                    failover_p95_ms=ecdf_quantile(failovers, len(fault_runs), 0.95))
     return row
@@ -432,12 +449,12 @@ RATE, RATE_PCT = CELL_KEY.index("rate_ops_s"), CELL_KEY.index("rate_pct")
 def pair_samples(ra, rb, metric):
     """Per-run samples of both cells -> (xa, xb, source).
 
-    source "all": the manifest's all-outcomes percentile (<metric>_all, R4),
+    source "all": the manifest's all-outcomes percentile (ALL_OUTCOMES, R4),
     used only when every run of BOTH cells has it; otherwise "success":
     latency.csv. One comparison never mixes the two.
     """
-    field = f"{metric}_all"
-    if all(r.get(field) is not None for r in ra + rb):
+    field = ALL_OUTCOMES.get(metric)
+    if field and all(r.get(field) is not None for r in ra + rb):
         return [r[field] for r in ra], [r[field] for r in rb], "all"
     xa = [r["latency_us"][metric] for r in ra if metric in r.get("latency_us", {})]
     xb = [r["latency_us"][metric] for r in rb if metric in r.get("latency_us", {})]
@@ -512,8 +529,7 @@ def analyse(root: Path, out: Path, include_env) -> dict:
         if row["warning"]:
             warnings.append("/".join(str(v) for v in key) + ": " + row["warning"])
         fault_runs = [r for r in runs if r["scenario"] != "baseline"]
-        reported = sorted(r["failover_ms"] for r in fault_runs
-                          if r["failover_ms"] is not None)
+        reported = recovered(fault_runs)
         ecdf_rows += [{**ident, "failover_ms": v, "ecdf": round(k / len(fault_runs), 4)}
                       for k, v in enumerate(reported, 1)]
     write_csv(out / "cells.csv", cell_rows)
@@ -679,6 +695,9 @@ def selftest_stats(td: Path):
     old = [{"latency_us": {"p99": 20.0}, "p99_all": None}]
     assert pair_samples(full, full, "p99") == ([50], [50], "all")
     assert pair_samples(full, old, "p99") == ([10.0], [20.0], "success")
+    # The manifest has no p50_all (lane O writes p99_all only): p50 is success.
+    full[0]["latency_us"]["p50"] = 5.0
+    assert pair_samples(full, full, "p50") == ([5.0], [5.0], "success")
 
     root, out = td / "results", td / "out"
     every = []
@@ -716,11 +735,13 @@ def selftest_stats(td: Path):
             mk_run(d, system=system, tps=[300, 300, 300],
                    lat_values=[base + 10 * i] * 100, extra={**e4, "conflict_ratio": 0.5})
             every.append(d)
-    # etcd leader_kill, 6 trials, one never recovered; two zero-commit gaps
-    # (2 s and 1 s) in the measured window.
-    for i, fo in enumerate([800, 900, 1000, 1100, 1200, None]):
+    # etcd leader_kill, 6 trials: one never recovered, one censored at the
+    # 5 s bound (its failover_ms is the bound, not a recovery time); two
+    # zero-commit gaps (2 s and 1 s) in the measured window.
+    for i, fo in enumerate([800, 900, 1000, 1100, 5000, None]):
         d = root / f"etcd/leader_kill/size3/k{i}"
-        mk_run(d, scenario="leader_kill", tps=[5, 5, 0, 0, 5, 0, 5], failover=fo)
+        mk_run(d, scenario="leader_kill", tps=[5, 5, 0, 0, 5, 0, 5], failover=fo,
+               extra={"failover_censored": fo == 5000})
         every.append(d)
     seal(root, root, plan=every, sums=every)
 
@@ -758,21 +779,28 @@ def selftest_stats(td: Path):
     # family of 4 would give 8/924).
     assert round(float(sys_p50["0.5", "300", "300"]["holm_p"]), 6) == round(4 / 924, 6)
 
-    # Failover: ECDF over all trials, the unrecovered one counted at +inf.
-    assert (kill["failover_reported_n"], kill["failover_unreported_n"]) == ("5", "1"), kill
+    # Failover: ECDF over all trials; the unrecovered and the censored ones
+    # count at +inf, and a censored value is never shown as a recovery time.
+    assert (kill["failover_reported_n"], kill["failover_censored_n"],
+            kill["failover_unreported_n"]) == ("4", "1", "1"), kill
+    assert kill["failover_ms_all"] == "800|900|1000|1100", kill
     assert float(kill["failover_median_ms"]) == 1000.0, kill     # 3rd of 6
     assert kill["failover_p95_ms"] == "", kill                   # 6th of 6: never recovered
     ecdf = list(csv.DictReader((out / "failover_ecdf.csv").open()))
     assert [(r["failover_ms"], r["ecdf"]) for r in ecdf] == [
-        ("800", "0.1667"), ("900", "0.3333"), ("1000", "0.5"),
-        ("1100", "0.6667"), ("1200", "0.8333")], ecdf
+        ("800", "0.1667"), ("900", "0.3333"), ("1000", "0.5"), ("1100", "0.6667")], ecdf
     # Zero-commit gaps, for every fault run and only for fault runs.
     runs = list(csv.DictReader((out / "runs.csv").open()))
     for r in runs:
         gaps = (r["zero_gap_longest_s"], r["zero_gap_count"])
         assert gaps == (("2", "2") if r["scenario"] == "leader_kill" else ("", "")), r
-    # The manifest's outcome fields pass through when present.
+    # The manifest's outcome fields (lane O's names) pass through when
+    # present; absent ones stay blank ("not measured").
     assert {r["p99_success"] for r in runs if r["system"] == "paxos"} >= {"1000", "100000"}
+    assert {"timed_out_after_warmup", "non_committed_rate", "failover_censored"} <= set(runs[0])
+    assert "unsent" not in runs[0] and "p50_all" not in runs[0], list(runs[0])
+    assert {r["failover_censored"] for r in runs if r["scenario"] == "leader_kill"} == {
+        "True", "False"}, runs
 
     if HdrHistogram is None:
         print("NOTE: hdrhistogram not installed — the pooled .hlog and timed-out "
