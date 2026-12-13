@@ -196,7 +196,7 @@ a second traffic class with 20 ms resolution.)
 
 ### Per-system leader-election mechanisms being measured
 
-**KRaft**: Raft election timeout (randomized 5–10s by default in Kafka), RequestVote round, new leader catches up from latest committed offset.
+**KRaft**: Raft election timeout `controller.quorum.election.timeout.ms` = 1000 ms by default, with `controller.quorum.fetch.timeout.ms` = 2000 ms before a voter becomes a candidate (Kafka 3.9.1 `QuorumConfig`); then a vote round, and the new leader catches up from the latest committed offset.
 
 **Kafka+ZK**: ZooKeeper session timeout (default 18s), controller failover via ZK ephemeral node watch, new controller elected from ISR.
 
@@ -204,7 +204,7 @@ a second traffic class with 20 ms resolution.)
 
 **CometBFT**: Tendermint round timeout (default `timeout_propose = 3s`), followed by Prevote/Precommit rounds for the new proposer. The deterministic rotation means the next proposer is already known.
 
-**Paxos**: Paxi's Phase 1 re-election. A new proposer must complete a Prepare round with a higher ballot number to establish itself. Timeout-driven detection of the dead leader.
+**Paxos**: No re-election in practice. Paxi (commit 6823d0b) has no failure detector and no timers, so no replica ever starts a new Phase 1 after the leader dies. A follower keeps forwarding to the dead leader and its HTTP handler waits with no timeout: writes through a follower hang until the client's 5 s bound (the F26 wedge), and writes through the dead leader fail at once with a connection refusal. The measurement records the stall, not a recovery time.
 
 **EPaxos**: No leader election, and no client-side rerouting today. The driver sends round-robin over all replicas with no retry (`PaxiDriver.java:80-81`), so after a replica dies it keeps sending 1/n of the writes to the dead endpoint for the rest of the run; each one fails at once with a connection refusal (REJECTED). The run therefore shows a permanent 1/n error floor, not a failover time. Plan F8 (eject an endpoint for 1 s after a connection failure) changes this. EPaxos is not in the failover experiment (E5).
 
