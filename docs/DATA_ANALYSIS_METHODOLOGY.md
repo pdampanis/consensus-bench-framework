@@ -114,13 +114,18 @@ and every figure that touches them says so.
 
 One derived metric joins them as a **supporting** number (E1, plan 3.4):
 **CPU-normalized throughput**, the run's committed ops/s divided by the
-aggregate CPU % of the cluster's consensus nodes (the sum over the nodes
-that ran the system, 100 % per fully busy node) over the measured window,
-from node_exporter's `node_cpu` series. The value per system is the median
-over the runs of the r_max cell. It shows how much work each protocol
-does per commit on the same hardware; it explains throughput, it never
-replaces it, and a run without a complete CPU series has no value (never
-a partial sum).
+aggregate CPU % of the cluster's consensus nodes over the measured window,
+from node_exporter's `node_cpu` series. The unit: per node, the busy
+fraction averaged over the node's own vCPUs, so 100 % is one whole
+2-vCPU node; the aggregate is the sum over the nodes that ran the system.
+The sum is comparable across systems because every node has the one D21
+shape. Only samples whose 30 s rate window lies wholly inside the measured
+window count, and every node needs at least 80 % of its expected samples
+(one per 5 s export step). The value per system is the median over the
+runs of the r_max cell. It shows how much work each protocol does per
+commit on the same hardware; it explains throughput, it never replaces it,
+and a run without a complete CPU series has no value (never a partial
+sum).
 
 One definitional caveat carries through all reporting: CometBFT latency
 structurally includes block-interval wait, so its latency is compared in

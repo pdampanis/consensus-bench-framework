@@ -360,15 +360,22 @@ def read_throughput(run_dir: Path, run):
             "zero_gap_censored": censored}
 
 
+# metrics/node_cpu.csv: a busy fraction per node every CPU_STEP s, each a
+# rate over the CPU_RATE_WINDOW s before it (observability/export_queries.txt).
+CPU_STEP, CPU_RATE_WINDOW, CPU_COVERAGE = 5, 30, 0.8
+
+
 def read_cpu(run_dir: Path, run):
-    """3.4: the aggregate CPU % (sum over nodes, 100 per busy node) of the
-    cluster's consensus nodes in [start + warmup, start + duration], from
-    metrics/node_cpu.csv (busy fraction per node_exporter instance, as
-    observability/export_queries.txt asks for it). The cluster's nodes are
-    the hosts of events/<host>.txt: RemoteRunner writes one per SUT node,
-    and the host is the node's private IP, which is Prometheus's instance
-    <ip>:9100. None, never a guess, when there is no CSV, events/ does not
-    name cluster_size hosts, or a node has no sample in the window."""
+    """3.4: the aggregate CPU % of the cluster's consensus nodes, from
+    metrics/node_cpu.csv: per node the mean busy fraction (averaged over
+    the node's own vCPUs, so 100 % = one whole node), summed over nodes.
+    Only samples whose 30 s rate window lies wholly in the measured window
+    count: t in [start + warmup + 30, start + duration]. The cluster's nodes
+    are the hosts of events/<host>.txt: RemoteRunner writes one per SUT
+    node, and the host is the node's private IP, which is Prometheus's
+    instance <ip>:9100. None, never a guess, when there is no CSV, events/
+    does not name cluster_size hosts, or a node has under 80 % of the
+    window's expected samples (one per 5 s step)."""
     f = run_dir / "metrics" / "node_cpu.csv"
     hosts = {p.stem for p in (run_dir / "events").glob("*.txt")}
     stamp = run.get("started_at") or ""      # java.time.Instant, always UTC
@@ -378,7 +385,10 @@ def read_cpu(run_dir: Path, run):
     # Whole seconds, as the harness counts its measured window.
     start = int(datetime.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S")
                 .replace(tzinfo=timezone.utc).timestamp())
-    lo, hi = start + run["warmup_secs"], start + run["duration_secs"]
+    lo, hi = start + run["warmup_secs"] + CPU_RATE_WINDOW, start + run["duration_secs"]
+    if hi < lo:
+        return None
+    expected = (hi - lo) // CPU_STEP + 1
     busy = {h: [] for h in hosts}
     with f.open(newline="") as fh:
         for row in csv.DictReader(fh):
@@ -386,7 +396,7 @@ def read_cpu(run_dir: Path, run):
             host = labels.get("instance", "").rsplit(":", 1)[0]
             if host in busy and lo <= int(row["t_unix"]) <= hi:
                 busy[host].append(float(row["value"]))
-    if not all(busy.values()):
+    if any(len(v) < CPU_COVERAGE * expected for v in busy.values()):
         return None
     total = 100 * sum(statistics.fmean(v) for v in busy.values())
     return total if math.isfinite(total) else None
@@ -1708,14 +1718,24 @@ def selftest_outputs(td: Path):
     def cpu3(i):
         return ({"10.0.0.11": 0.5, "10.0.0.12": 0.3, "10.0.0.13": 0.2 + 0.05 * i,
                  "10.0.0.14": 0.02, "10.0.0.20": 0.9}, nodes)
-    cell("etcd-rmax", 6, rate=1000, rate_pct=100, cpu=cpu3, **etcd)  # E1 r_max cell
+    # 60 s runs: the samples whose 30 s rate window lies wholly in the
+    # measured window are t = start + 30 .. start + 60, 7 at the 5 s step.
+    cell("etcd-rmax", 6, rate=1000, rate_pct=100, cpu=cpu3, tps=lambda i: [1000] * 60,
+         **etcd)                                                      # E1 r_max cell
     # Unknown, never a guess: run 0 names 2 of its 7 nodes in events/, run 1
-    # names 7 but one has no samples; the other runs have no metrics/.
+    # names 7 but one has no samples, run 2 has a node with 5 of its 7
+    # samples (71 % < 80 %); runs 4 and 5 have no metrics/. Run 3 has a node
+    # with 6 of 7 (86 %): it counts, 7 x 50 % = 350 %.
     seven = [f"10.0.1.{k}" for k in range(1, 8)]
     cell("etcd-n7-rmax", 6, lat=1200, rate=800, rate_pct=100, size=7, exp="E3",
          cpu=lambda i: (({h: 0.5 for h in seven}, seven[:2]) if i == 0 else
-                        ({h: 0.5 for h in seven[1:]}, seven) if i == 1 else (None, None)),
-         **etcd)
+                        ({h: 0.5 for h in seven[1:]}, seven) if i == 1 else
+                        ({h: 0.5 for h in seven}, seven) if i in (2, 3) else (None, None)),
+         tps=lambda i: [800] * 60, **etcd)
+    for i, drop in ((2, (40, 45)), (3, (40,))):
+        f = root / f"etcd-n7-rmax-{i}" / "metrics" / "node_cpu.csv"
+        gone = {f"{1_798_279_200 + t},-,instance=10.0.1.7:9100,0.5" for t in drop}
+        f.write_text("".join(ln + "\n" for ln in f.read_text().splitlines() if ln not in gone))
     # The review's case (M1): 999 committed ops near 2 ms and 2 timed out at
     # 5.21 s per run (0.2 %, under the 1 % gate). p99.9 lands on a timed-out
     # op: a lower bound, never a latency.
@@ -1798,7 +1818,8 @@ def selftest_outputs(td: Path):
     runs = {Path(r["dir"]).name: r for r in csv.DictReader((td / "out" / "runs.csv").open())}
     assert [(runs[f"etcd-rmax-{i}"]["cpu_agg_pct"], runs[f"etcd-rmax-{i}"]["tpcpu"])
             for i in (0, 5)] == [("100.0", "10.0"), ("125.0", "8.0")], runs
-    assert {runs[f"etcd-n7-rmax-{i}"]["tpcpu"] for i in range(6)} == {""}, runs
+    assert [runs[f"etcd-n7-rmax-{i}"]["tpcpu"] for i in range(6)] == [
+        "", "", "", "2.29", "", ""], runs
     cells = {(c["system"], c["size"], c["rate_pct"]): c
              for c in csv.DictReader((td / "out" / "cells.csv").open())}
     assert (cells["etcd", "3", "100"]["tpcpu_points"].split("|")[0],
@@ -1870,7 +1891,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
                         ("tendermint.p50.n4", "ambiguous"),
                         ("etcd.failover.p95", "never recovered"),
                         ("paxos.tput.n3", "no cell"),
-                        ("etcd.tpcpu.n7.rmax", "6 of 6 runs have no CPU")):
+                        ("etcd.tpcpu.n7.rmax", "5 of 6 runs have no CPU")):
         assert lines[key] == f"\\pendingmeasurement{{{key}}}", lines[key]
         assert status[key]["status"] == "pending", status[key]
         assert reason in status[key]["reason"], (key, status[key])
@@ -1934,16 +1955,18 @@ def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
            failover=None, warmup=0, durability=None, client_routing=None,
            manifest_text=None, lat_values=None, timedout_values=None, extra=None,
            cpu=None, events=None):
-    """cpu: {host: busy fraction} -> metrics/node_cpu.csv, one sample per
-    second of [start, duration] plus a busy 1.0 sample after it, the
-    exporter's format; events: hosts -> events/<host>.txt."""
+    """cpu: {host: busy fraction} -> metrics/node_cpu.csv, one sample every
+    5 s (the export step) over [start, duration], the exporter's format.
+    Samples whose 30 s rate window reaches before start + warmup are busy
+    1.0, as is one sample after the run: none of them may count. events:
+    hosts -> events/<host>.txt."""
     d.mkdir(parents=True)
     if cpu is not None:
         (d / "metrics").mkdir()
         start = 1_798_279_200     # FIXTURE_START
         end = start + (len(tps) if duration in (None, "MISSING") else duration)
-        rows = [f"{t},-,instance={host}:9100,{busy}" for host, busy in cpu.items()
-                for t in range(start, end + 1)]
+        rows = [f"{t},-,instance={host}:9100,{busy if t >= start + warmup + 30 else 1.0}"
+                for host, busy in cpu.items() for t in range(start, end + 1, 5)]
         rows += [f"{end + 5},-,instance={host}:9100,1.0" for host in cpu]
         (d / "metrics" / "node_cpu.csv").write_text(
             "t_unix,t_iso,series,value\n" + "".join(r + "\n" for r in rows))
