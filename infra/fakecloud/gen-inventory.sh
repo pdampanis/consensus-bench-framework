@@ -7,9 +7,17 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 OUT=deploy/inventory.compose.env
 
-vms=$(docker ps --filter label=com.docker.compose.project=fakecloud \
-        --format '{{.Label "com.docker.compose.service"}}' | sort)
-[ -n "$vms" ] || { echo "no running fake-cloud VM; run compose up first" >&2; exit 1; }
+# Every VM compose created (any state) must be running, and the set must be
+# node1..N plus loadgen and obs: an exited node must not shrink the cluster.
+all=$(docker ps -a --filter label=com.docker.compose.project=fakecloud \
+        --format '{{.Label "com.docker.compose.service"}} {{.State}}' | sort)
+[ -n "$all" ] || { echo "no fake-cloud VM; run compose up first" >&2; exit 1; }
+if grep -v ' running$' <<<"$all" >&2; then
+  echo "^ these fake-cloud VMs are not running; start them first (compose up -d)" >&2; exit 1
+fi
+vms=$(cut -d' ' -f1 <<<"$all")
+want=$({ seq -f 'node%g' 1 "$(grep -c '^node' <<<"$vms")"; echo loadgen; echo obs; } | sort)
+[ "$vms" = "$want" ] || { echo "expected VMs:" $want "; found:" $vms >&2; exit 1; }
 ip() { docker inspect -f "{{(index .NetworkSettings.Networks \"fc-$2\").IPAddress}}" "fc-$1"; }
 
 mkdir -p deploy
