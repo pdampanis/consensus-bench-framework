@@ -41,14 +41,19 @@ Outputs in `--out` (statistics per D28):
   recovery time.
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
-  points of per-run p50 and p99. The load is matched on `rate_pct` (% of
-  each system's own r_max) when both cells carry it, else on the absolute
-  rate; `basis`, `rate_a` and `rate_b` show which. `source` is `all` when
+  points of per-run p50 and p99. Two systems pair when the rest of the
+  cell key matches, with the load matched on `rate_pct` (% of each
+  system's own r_max) when both cells carry it, else on the absolute rate
+  (`basis`); routing, durability and the absolute rate differ by design
+  and show as `<field>_a` / `<field>_b`. Other factors pair only when every
+  other field is equal. `source` is `all` when
   every run of both cells has the manifest's all-outcomes percentile
   (`p99_all`; the manifest has no p50 equivalent, so p50 is always
   `success`), else `success` (latency.csv). Mann–Whitney U with
-  Holm correction only for Paxos vs EPaxos at the same absolute rate (E4);
-  the Holm family is that pair's two tests (p50, p99).
+  Holm correction only for Paxos vs EPaxos when both cells hold E4 runs
+  (the `exp` column of plan.tsv); the Holm family is that pair's two tests
+  (p50, p99). An E4 cell with no partner gets a `warning` row, also printed
+  to stderr.
 - `failover_ecdf.csv` — the failover ECDF per fault cell; an unrecovered
   or censored trial counts as +inf, so the curve stops below 1.
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
