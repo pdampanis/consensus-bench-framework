@@ -319,9 +319,26 @@ public final class MatrixRunner {
         }
     }
 
+    /** A JSON string body: backslash and quote escaped, CR/LF flattened to
+     *  a space (one record per line), and every other character below
+     *  U+0020 written as a backslash-u escape, which JSON requires. */
     private static String escape(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", " ").replace("\r", " ");
+        StringBuilder out = new StringBuilder(s.length());
+        for (char c : s.toCharArray()) {
+            switch (c) {
+                case '\\' -> out.append("\\\\");
+                case '"' -> out.append("\\\"");
+                case '\n', '\r' -> out.append(' ');
+                default -> {
+                    if (c < 0x20) {
+                        out.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        out.append(c);
+                    }
+                }
+            }
+        }
+        return out.toString();
     }
 
     public static Summary run(Block b, CellRunner runner, boolean dryRun) throws Exception {
@@ -498,8 +515,7 @@ public final class MatrixRunner {
             Files.createDirectories(out);
             Files.writeString(out.resolve("campaign-log.jsonl"),
                     "{\"t\":\"" + Instant.now() + "\",\"cell\":\"" + cell
-                            + "\",\"error\":\"" + e.toString().replace("\\", "\\\\")
-                            .replace("\"", "\\\"") + "\"}\n",
+                            + "\",\"error\":\"" + escape(e.toString()) + "\"}\n",
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (Exception io) {
             log.error("could not append to campaign-log.jsonl: {}", io.toString());

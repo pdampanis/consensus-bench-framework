@@ -149,4 +149,21 @@ class MatrixRunnerBreakerTest {
         assertEquals(3, last.get("cluster_size").asInt());
         assertTrue(last.get("abort_reason").isNull(), last.toString());
     }
+
+    @Test
+    void controlCharactersInACauseKeepEveryLogLineValidJson(@TempDir Path out) throws Exception {
+        // JSON forbids raw characters below U+0020 inside a string; a tab or
+        // a NUL in an exception message must not make a line unreadable.
+        MatrixRunner.run(block(out, 1), spec -> {
+            throw new IllegalStateException("tab\there, nul\u0000, bell\u0007, newline\nend");
+        }, false);
+
+        ObjectMapper mapper = new ObjectMapper();
+        for (String file : List.of("journal.jsonl", "campaign-log.jsonl")) {
+            for (String line : Files.readAllLines(out.resolve(file))) {
+                mapper.readTree(line);
+            }
+        }
+        assertTrue(heartbeat(out).get("last_error").asText().contains("tab\there"));
+    }
 }
