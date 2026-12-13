@@ -217,6 +217,57 @@ class CsvResultsWriterTest {
         }
     }
 
+    // ---- R6: per-second class counts and the first cause of each class ----
+
+    @Test
+    void outcomesCsvSplitsEverySecondByClass() throws IOException {
+        long[] rejected = new long[15];
+        long[] indeterminate = new long[15];
+        rejected[3] = 4;
+        indeterminate[4] = 2;
+        indeterminate[12] = 1; // a give-up after the run window, like a late commit
+        var outcomes = new WorkloadEngine.Outcomes(100, 4, 3, 0, rejected, indeterminate,
+                null, null);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, outcomes, null, null), CFG);
+
+        var lines = Files.readAllLines(ID.dir(root).resolve("outcomes.csv"));
+        assertEquals("t_off,committed,rejected,indeterminate", lines.get(0));
+        assertEquals("3,10,4,0", lines.get(4));
+        assertEquals("4,10,0,2", lines.get(5));
+        assertTrue(lines.contains("12,0,0,1"),
+                "a nonzero second after the run window is kept: " + lines);
+        assertEquals(1 + 10 + 1, lines.size(),
+                "header + every run-window second + the nonzero late one: " + lines);
+    }
+
+    @Test
+    void manifestCarriesTheFirstCauseOfEachClassJsonEscaped() throws IOException {
+        var refused = new java.net.ConnectException("refused \"node 2\"\n" + (char) 1);
+        var timedOut = new java.util.concurrent.TimeoutException("x".repeat(300));
+        var outcomes = new WorkloadEngine.Outcomes(100, 1, 1, 0, new long[15], new long[15],
+                refused, timedOut);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, outcomes, null, null), CFG);
+
+        String raw = manifest(ID);
+        assertTrue(raw.contains("\\u000a") && raw.contains("\\u0001"),
+                "every control char is written as \\u00XX: " + raw);
+        var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(raw); // valid JSON
+        assertEquals(String.valueOf(refused), m.path("first_cause_rejected").asText(), raw);
+        String cause = m.path("first_cause_indeterminate").asText();
+        assertEquals(200, cause.length(), "a cause is cut to 200 chars: " + cause);
+        assertTrue(String.valueOf(timedOut).startsWith(cause), cause);
+
+        // An empty class has no first cause: the key is absent, not null.
+        writeRun(ID, result(tenGoodSeconds(), 0, 100), CFG);
+        var clean = new com.fasterxml.jackson.databind.ObjectMapper().readTree(manifest(ID));
+        assertFalse(clean.has("first_cause_rejected") || clean.has("first_cause_indeterminate"),
+                clean.toString());
+    }
+
     // ---- P1.6: the manifest pins what the methodology claims ----
 
     @Test

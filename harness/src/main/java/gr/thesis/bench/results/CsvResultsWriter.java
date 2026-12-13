@@ -133,6 +133,20 @@ public final class CsvResultsWriter {
         }
         Files.writeString(dir.resolve("throughput.csv"), tp.toString());
 
+        // R6: the same second buckets, split by outcome class. A file of its
+        // own, so throughput.csv keeps the two columns its readers parse.
+        var o = r.outcomes();
+        StringBuilder oc = new StringBuilder("t_off,committed,rejected,indeterminate\n");
+        for (int t = 0; t < ps.length; t++) {
+            long rej = t < o.rejectedPerSecond().length ? o.rejectedPerSecond()[t] : 0;
+            long ind = t < o.indeterminatePerSecond().length ? o.indeterminatePerSecond()[t] : 0;
+            if (t < durationSecs || ps[t] + rej + ind > 0) {
+                oc.append(t).append(',').append(ps[t]).append(',').append(rej)
+                  .append(',').append(ind).append('\n');
+            }
+        }
+        Files.writeString(dir.resolve("outcomes.csv"), oc.toString());
+
         var lat = r.latencies();
         String latencyCsv = "metric,value_us\n"
                 + "avg,"   + Math.round(lat.meanMicros()) + "\n" // TRUE mean (P1.3)
@@ -243,7 +257,7 @@ public final class CsvResultsWriter {
                   "omitted_by_schedule": %d,
                   "timed_out_after_warmup": %d,
                   "p99_success": %d,
-                  "p99_all": %d,
+                  "p99_all": %d,%s
                   "loss_percent": %s,
                   "fault_injected_at_ms": %s,
                   "failover_ms": %s,
@@ -271,11 +285,37 @@ public final class CsvResultsWriter {
                               r.outcomes().indeterminate(), r.outcomes().unsent(),
                               lat.timedOutCountAfterWarmup(),
                               lat.percentileMicros(99.0), lat.percentileAllMicros(99.0),
+                              // R6: absent, not null, while a class is empty.
+                              firstCause("first_cause_rejected", o.firstRejected())
+                                      + firstCause("first_cause_indeterminate",
+                                              o.firstIndeterminate()),
                               // Absent, not zero, where severity has no meaning.
                               id.lossPercent() > 0 ? Integer.toString(id.lossPercent()) : "null",
                               faultAt, failover, eventsDropped,
                               status);
         Files.writeString(dir.resolve("manifest.json"), manifest);
+    }
+
+    /** The manifest line of a class's first cause, or "" while it is empty. */
+    private static String firstCause(String key, Throwable cause) {
+        return cause == null ? ""
+                : "\n  \"" + key + "\": " + jsonString(String.valueOf(cause)) + ",";
+    }
+
+    /** A JSON string literal of at most 200 chars of {@code s}: quote and
+     *  backslash escaped, every control char as \\u00XX, so no driver
+     *  message can break the hand-assembled manifest (F21's class). */
+    private static String jsonString(String s) {
+        int end = Math.min(s.length(), 200);
+        if (end < s.length() && Character.isHighSurrogate(s.charAt(end - 1))) end--;
+        StringBuilder b = new StringBuilder(end + 2).append('"');
+        for (int i = 0; i < end; i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') b.append('\\').append(c);
+            else if (Character.isISOControl(c)) b.append(String.format("\\u%04x", (int) c));
+            else b.append(c);
+        }
+        return b.append('"').toString();
     }
 
     /** One post-warmup histogram in standard .hlog format. */
