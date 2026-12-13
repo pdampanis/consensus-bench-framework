@@ -408,6 +408,29 @@ class CsvResultsWriterTest {
                 clean.toString());
     }
 
+    @Test
+    void firstCauseIsTheInnermostCauseNotItsWrappers() throws IOException {
+        // review-B1 S1: the stage failure arrives wrapped (CompletionException,
+        // OpFailure). Written whole, the wrappers spent the 200 chars and the
+        // node's own error text never reached the manifest.
+        var refused = new java.util.concurrent.CompletionException(
+                new gr.thesis.bench.driver.OpFailure(gr.thesis.bench.driver.WriteOutcome.REJECTED,
+                        new IllegalStateException("cometbft HTTP 500: mempool is full")));
+        var timedOut = new java.util.concurrent.ExecutionException(
+                new java.util.concurrent.TimeoutException("bound"));
+        var outcomes = new WorkloadEngine.Outcomes(100, 1, 1, 0, new long[15], new long[15],
+                refused, timedOut);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, outcomes, null, null), CFG);
+
+        var m = json(manifest(ID));
+        assertEquals("java.lang.IllegalStateException: cometbft HTTP 500: mempool is full",
+                m.path("first_cause_rejected").asText(), m.toString());
+        assertEquals("java.util.concurrent.TimeoutException: bound",
+                m.path("first_cause_indeterminate").asText(), m.toString());
+    }
+
     // ---- P1.6: the manifest pins what the methodology claims ----
 
     @Test

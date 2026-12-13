@@ -354,10 +354,19 @@ public final class CsvResultsWriter {
         return v == null ? "null" : String.format(java.util.Locale.ROOT, "%.4f", v);
     }
 
-    /** The manifest line of a class's first cause, or "" while it is empty. */
+    /** The manifest line of a class's first cause, or "" while it is empty.
+     *  The innermost cause is written (class + message): the completion and
+     *  OpFailure wrappers would spend the 200 chars (review-B1 S1). */
     private static String firstCause(String key, Throwable cause) {
-        return cause == null ? ""
-                : "\n  \"" + key + "\": " + jsonString(String.valueOf(cause)) + ",";
+        if (cause == null) return "";
+        Throwable inner = cause;
+        while ((inner instanceof java.util.concurrent.CompletionException
+                || inner instanceof java.util.concurrent.ExecutionException
+                || inner instanceof gr.thesis.bench.driver.OpFailure)
+                && inner.getCause() != null) {
+            inner = inner.getCause();
+        }
+        return "\n  \"" + key + "\": " + jsonString(String.valueOf(inner)) + ",";
     }
 
     /** A JSON string literal of at most 200 chars of {@code s}: quote and
