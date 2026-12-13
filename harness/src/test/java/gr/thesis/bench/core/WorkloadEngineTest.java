@@ -1,9 +1,16 @@
 package gr.thesis.bench.core;
 
+import gr.thesis.bench.driver.ConsensusDriver;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import java.util.Arrays;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,24 +58,50 @@ class WorkloadEngineTest {
     }
 
     @Test
-    void lateCompletionsUpToTheDriverBoundStayInTheBuckets() throws Exception {
-        // The engine bounds every op at 5 s (R3). An op issued in the run's
-        // last scheduling instant can therefore commit up to ~duration+5 s
-        // later — and callback slop can tip it into second duration+5. The
-        // bucket array needs headroom for that second, or the commit silently
-        // vanishes from throughput.csv while the histogram keeps it
-        // (2026-07-16 review finding F23: the array was sized duration+5,
-        // making the boundary second exactly out of range). A slower op is no
-        // longer a commit: the bound ends it as INDETERMINATE.
-        var driver = FakeDriver.responding(4_900); // a commit just inside the 5 s bound
-        var cfg = new WorkloadEngine.Config(1, 0, 10, 64, 8, 0.0);
-        var rec = new LatencyRecorder();
-        var r = new WorkloadEngine(driver, cfg, rec).run();
+    @Timeout(30)
+    void commitInSecondDurationPlusBoundStaysInTheBuckets() throws Exception {
+        // F23 under R3. The engine's 5 s bound starts when write() RETURNS, so
+        // a commit can still land in second duration+5: here the last op
+        // (intended at 0.9 s) returns 400 ms late and commits 4.75 s after
+        // that, at >= 6.05 s, inside the bound. The bucket array needs that
+        // second (duration + bound + 1), or the commit vanishes from
+        // throughput.csv while the histogram keeps it (review-O-M1 finding 3).
+        var exec = Executors.newSingleThreadScheduledExecutor();
+        ConsensusDriver driver = new ConsensusDriver() {
+            private long connectNanos;
+            @Override public SystemUnderTest system() { return SystemUnderTest.ETCD; }
+            @Override public void connect() { connectNanos = System.nanoTime(); }
+            @Override public CompletionStage<Void> write(int keyId, byte[] value) {
+                var f = new CompletableFuture<Void>();
+                if (System.nanoTime() - connectNanos < 850_000_000L) {
+                    exec.schedule(() -> f.complete(null), 1, TimeUnit.MILLISECONDS);
+                    return f;
+                }
+                try {
+                    Thread.sleep(400); // the last op: write() returns late
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                exec.schedule(() -> f.complete(null), 4_750, TimeUnit.MILLISECONDS);
+                return f;
+            }
+            @Override public Optional<Integer> currentLeaderIndex() { return Optional.of(0); }
+            @Override public void close() { exec.shutdownNow(); }
+        };
+        try {
+            var cfg = new WorkloadEngine.Config(1, 0, 10, 64, 8, 0.0); // ops at 0.0 .. 0.9 s
+            var rec = new LatencyRecorder();
+            var r = new WorkloadEngine(driver, cfg, rec).run();
 
-        assertEquals(0, r.errors());
-        assertEquals(driver.issued(), rec.countAfterWarmup(), "drain waits for every op");
-        assertEquals(rec.countAfterWarmup(), Arrays.stream(r.committedPerSecond()).sum(),
-                "a commit the drain barrier waited for must never vanish from the buckets");
+            assertEquals(0, r.errors(), "4.75 s after write() returns is inside the bound");
+            long[] ps = r.committedPerSecond();
+            assertTrue(ps.length > 6 && ps[6] > 0,
+                    "the late commit lands in second duration+5: " + Arrays.toString(ps));
+            assertEquals(rec.countAfterWarmup(), Arrays.stream(ps).sum(),
+                    "a commit the drain barrier waited for must never vanish from the buckets");
+        } finally {
+            driver.close();
+        }
     }
 
     @Test
@@ -293,6 +326,10 @@ class WorkloadEngineTest {
         assertEquals(driver.issued(), r.errors(), "every issued op fails");
         assertEquals(0, rec.countAfterWarmup(), "no fabricated latency samples");
         assertEquals(0, Arrays.stream(r.committedPerSecond()).sum(), "no fabricated throughput");
+        // A fast INDETERMINATE failure was not unanswered for the bound: it is
+        // no timed-out value, or it would pull p99_all DOWN and hide a stall.
+        assertEquals(0, rec.timedOutCountAfterWarmup(),
+                "only an op unanswered for the whole bound is a timed-out value");
     }
 
     @Test
@@ -398,6 +435,24 @@ class WorkloadEngineTest {
         // ops (k = 0..199) are intended before 2 s; every other one is warm.
         assertEquals(driver.issued() - 200, rec.countAfterWarmup(),
                 "post-warmup count = ops intended at >= 2 s (issued " + driver.issued() + ")");
+    }
+
+    @Test
+    @Timeout(30)
+    void aTimedOutOpIsWarmByIntendedTimeToo() throws Exception {
+        // R4 + M6 (review-O-M1 finding 4): 2 s @ 100 ops/s, warmup 1 s, bound
+        // 300 ms. Writes sent in [0.9, 1.1) s are swallowed: 20 INDETERMINATE
+        // ops. Only the 10 intended at >= 1 s are timed-out values; the 10
+        // warmup ones stay out of latency_timedout, as warmup commits do.
+        var driver = FakeDriver.responding(1).blackholing(900, 1_100);
+        var cfg = new WorkloadEngine.Config(2, 1, 100, 1024, 8, 0.0);
+        var rec = new LatencyRecorder();
+        var r = new WorkloadEngine(driver, cfg, rec, null, 300).run();
+
+        assertEquals(20, driver.blackholed(), "the ops intended in [0.9, 1.1) s are swallowed");
+        assertEquals(20, r.outcomes().indeterminate(), "the bound ends every one of them");
+        assertEquals(10, rec.timedOutCountAfterWarmup(),
+                "only the ops intended at >= 1 s are post-warmup timed-out values");
     }
 
     @Test
