@@ -316,7 +316,7 @@ public final class ValidityChecker {
     private static GateResult gateWindowHeadroom(Path dir, JsonNode m, boolean hasMetrics)
             throws IOException {
         if (m.path("rate_ops_s").asLong(0) <= 0) {
-            return GateResult.skip("window_headroom",
+            return GateResult.na("window_headroom",
                     "saturation run — a pinned window is the METHOD here, not a defect");
         }
         int window = m.path("window").asInt(0);
