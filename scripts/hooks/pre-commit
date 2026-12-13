@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# pre-commit — refuses a commit that would leak a secret or change a golden
+# by accident. Install once per clone: scripts/hooks/install.sh
+#
+# 1. Never commit Terraform state, a .env file or a .pem key.
+# 2. The seven goldens are the spec for RemoteSshProvider and FINAL text for
+#    the author's G2 read-through. The staged goldens must match the staged
+#    .goldens.sha256. A commit that changes a golden or the lock needs
+#    ALLOW_GOLDEN_UPDATE=1, and the same commit must update the lock:
+#      ALLOW_GOLDEN_UPDATE=1 git commit ...   after
+#      sha256sum harness/src/test/resources/goldens/*.txt > .goldens.sha256
+# Checks the index (what will be committed), not the working tree.
+set -euo pipefail
+
+GOLDENS=harness/src/test/resources/goldens
+LOCK=.goldens.sha256
+die() { echo "[pre-commit] REFUSED: $*" >&2; exit 1; }
+
+touched=$(git diff --cached --name-only)
+
+while IFS= read -r f; do
+  case "${f##*/}" in
+    *.tfstate | *.tfstate.* | .env | *.pem) die "secret or state file staged: $f" ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR)
+
+expected=$(git ls-files -- "$GOLDENS" | while IFS= read -r f; do
+  printf '%s  %s\n' "$(git show ":$f" | sha256sum | cut -d' ' -f1)" "$f"
+done | LC_ALL=C sort)
+locked=$(git show ":$LOCK" 2>/dev/null | LC_ALL=C sort || true)
+
+[ "$expected" = "$locked" ] \
+  || die "the staged goldens do not match $LOCK (see the header of $0)"
+if grep -qE "^($GOLDENS/|$LOCK\$)" <<<"$touched" && [ "${ALLOW_GOLDEN_UPDATE:-0}" != 1 ]; then
+  die "this commit changes a golden or $LOCK; set ALLOW_GOLDEN_UPDATE=1 if that is intended"
+fi

@@ -1,0 +1,7 @@
+5f0c8d7d7648e2fff37905f80cd1aeed228afa9e8a7476814abf6559eee275a0  harness/src/test/resources/goldens/etcd-size3-faults.txt
+e2d8829ebab4c670b370321f9b84aa7dbbdee9be3bb34931820b943d7eaa12f1  harness/src/test/resources/goldens/etcd-size3-start-stop.txt
+4559f5b9a3e5489504561a8df68f6b29761044640bc498617f6876bc5efee79a  harness/src/test/resources/goldens/hotstuff-size4-start-stop.txt
+ce39829864413a534e8cf61a42aae595fa6256aa06fe7b9d96e238e019a39463  harness/src/test/resources/goldens/kafka_zk-size3-start-stop.txt
+63b5c545d2cf927d22f062271d08006f91baa1d945cf1bdc4a8535cc05881a74  harness/src/test/resources/goldens/kraft-size3-start-stop.txt
+b12102e3b34240dbd822e083dd02895f15428efa5e730fe58a8f0be15a86e0a9  harness/src/test/resources/goldens/paxos-size3-start-stop.txt
+892666ee50a35070f788c1cc0c605cf519ef87ed51377a24cb1f5b45563b1760  harness/src/test/resources/goldens/tendermint-size4-start-stop.txt
