@@ -90,8 +90,28 @@ public final class RemoteRunner {
                        long ratePerSec, int durationSecs, int warmupSecs, int window,
                        int valueSizeBytes, double conflictRatio, int faultAtSecs,
                        int packetLossPercent, int leaderlessTargetIndex, Path out, String runId,
-                       Path inventoryFile, String sshUser) {
+                       Path inventoryFile, String sshUser, RunOptions options, Plan.Tag plan) {
+        /** A run outside a plan, with the system's default options. */
+        public Spec(SystemUnderTest system, Scenario scenario, int clusterSize,
+                    long ratePerSec, int durationSecs, int warmupSecs, int window,
+                    int valueSizeBytes, double conflictRatio, int faultAtSecs,
+                    int packetLossPercent, int leaderlessTargetIndex, Path out, String runId,
+                    Path inventoryFile, String sshUser) {
+            this(system, scenario, clusterSize, ratePerSec, durationSecs, warmupSecs, window,
+                    valueSizeBytes, conflictRatio, faultAtSecs, packetLossPercent,
+                    leaderlessTargetIndex, out, runId, inventoryFile, sshUser,
+                    RunOptions.defaultsFor(system), null);
+        }
+
+        /** Where the run's results live: its cell, plus the variant segment
+         *  when its options are not the system's defaults. */
+        public CsvResultsWriter.RunIdentity identity() {
+            return new CsvResultsWriter.RunIdentity(system, scenario, clusterSize, conflictRatio,
+                    packetLossPercent, runId, options.variantSegment(system));
+        }
+
         public Spec {
+            java.util.Objects.requireNonNull(options, "options");
             // Fault scenarios only (F48): BASELINE never starts a fault
             // thread, and Main DEFAULTS fault-at to warmup+60 — rejecting a
             // short baseline over an input it never reads is fail-closed on
@@ -127,6 +147,7 @@ public final class RemoteRunner {
     private RemoteRunner() { }
 
     public static void run(Spec spec) throws Exception {
+        requireImplemented(spec);
         Inventory inv = Inventory.parse(spec.inventoryFile());
         log.info("remote-run {} {} size={} on nodes {} (loadgen {})", spec.system(),
                 spec.scenario(), spec.clusterSize(), inv.nodePrivateIps(), inv.loadgenPrivateIp());
@@ -150,9 +171,7 @@ public final class RemoteRunner {
         List<NodeHandle> nodes = provider.start(spec.system(), spec.clusterSize());
         var cfg = new WorkloadEngine.Config(spec.durationSecs(), spec.warmupSecs(),
                 spec.ratePerSec(), spec.window(), spec.valueSizeBytes(), spec.conflictRatio());
-        var id = new CsvResultsWriter.RunIdentity(spec.system(), spec.scenario(),
-                spec.clusterSize(), spec.conflictRatio(), spec.packetLossPercent(),
-                spec.runId());
+        var id = spec.identity();
         boolean faultRun = spec.scenario() != Scenario.BASELINE;
         EventLog events = faultRun ? new EventLog(eventCapacity(spec)) : null;
 
@@ -237,6 +256,7 @@ public final class RemoteRunner {
         // true when they run, not merely intended.
         new CsvResultsWriter().write(spec.out(), id, result, cfg, inv.environment(),
                 imageFor(spec.system()), started, ended);
+        ManifestFields.add(runDir.resolve("manifest.json"), campaignFields(spec));
         // Forensics (P4.5) for EVERY run, baseline included (1.6): the
         // provider removes the containers afterwards, so logs not taken now
         // are gone, and a baseline is where an unexpected error would hide.
@@ -272,8 +292,7 @@ public final class RemoteRunner {
             try {
                 awaitEngineStart(events, ENGINE_START_WAIT);
                 Thread.sleep(spec.faultAtSecs() * 1000L);
-                int target = faultTargetIndex(spec.system(), driver,
-                        spec.leaderlessTargetIndex());
+                int target = faultTarget(spec, driver);
                 log.info("phase: fault inject — {} on node index {} ({})",
                         spec.scenario(), target, nodes.get(target).containerName());
                 injector.apply(spec.scenario(), nodes, target, spec.packetLossPercent());
@@ -336,6 +355,41 @@ public final class RemoteRunner {
         return driver.currentLeaderIndex().orElseThrow(() -> new IllegalStateException(
                 system + " reports no leader at injection time (election in progress?)"
                         + " — refusing to target a guess"));
+    }
+
+    /** A plan row that names its target node is obeyed (Paxos/EPaxos rows
+     *  pin node 2, CometBFT rows rotate); otherwise F13/F19 targeting. */
+    static int faultTarget(Spec spec, ConsensusDriver driver) throws Exception {
+        if (spec.plan() != null && spec.plan().faultTargetIndex() != null) {
+            return spec.plan().faultTargetIndex();
+        }
+        return faultTargetIndex(spec.system(), driver, spec.leaderlessTargetIndex());
+    }
+
+    /**
+     * Fail closed on a variant the harness cannot start yet: running the
+     * default under a variant's name would put default numbers in the
+     * variant's cell. Checked before any SSH, so it costs nothing.
+     */
+    static void requireImplemented(Spec spec) {
+        if (!spec.options().equals(RunOptions.defaultsFor(spec.system()))) {
+            throw new UnsupportedOperationException(spec.system() + " with durability "
+                    + spec.options().durability() + " and routing " + spec.options().routing()
+                    + " is not implemented yet (needs the driver/provider options from lane D);"
+                    + " refusing to run the default under its name");
+        }
+    }
+
+    /** The campaign's fields in every manifest: the plan tags (null outside
+     *  a plan, never a made-up 0). */
+    static java.util.Map<String, String> campaignFields(Spec spec) {
+        Plan.Tag t = spec.plan();
+        var f = new java.util.LinkedHashMap<String, String>();
+        f.put("seed", t == null ? "null" : String.valueOf(t.seed()));
+        f.put("block", t == null ? "null" : String.valueOf(t.block()));
+        f.put("position", t == null ? "null" : String.valueOf(t.position()));
+        f.put("rate_pct", t == null ? "null" : String.valueOf(t.ratePct()));
+        return f;
     }
 
     static ConsensusDriver driverFor(SystemUnderTest system, List<String> endpoints) {
@@ -646,9 +700,7 @@ public final class RemoteRunner {
                                      List<String> nodeLogs, List<NodeHandle> nodes,
                                      Instant started, Instant ended, String environment)
             throws Exception {
-        var id = new CsvResultsWriter.RunIdentity(spec.system(), spec.scenario(),
-                spec.clusterSize(), spec.conflictRatio(), spec.packetLossPercent(),
-                spec.runId());
+        var id = spec.identity();
         Path dir = id.dir(spec.out());
         Files.createDirectories(dir.resolve("logs"));
         Files.writeString(dir.resolve("summary.txt"), summary);
@@ -692,6 +744,7 @@ public final class RemoteRunner {
                         spec.window(), spec.valueSizeBytes(), spec.conflictRatio()),
                         LocalDockerProvider.HOTSTUFF_IMAGE));
         Files.writeString(dir.resolve("manifest.json"), manifest);
+        ManifestFields.add(dir.resolve("manifest.json"), campaignFields(spec));
         // S3.2 applies here too: HotStuff's gates are mostly honest SKIPs
         // (no throughput.csv BY DESIGN — F42), but "mostly SKIP" is a
         // verdict the run should carry rather than one a reader has to

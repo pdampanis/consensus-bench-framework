@@ -43,7 +43,7 @@ public final class CsvResultsWriter {
      */
     public record RunIdentity(SystemUnderTest system, Scenario scenario,
                               int clusterSize, double conflictRatio, int lossPercent,
-                              String runId) {
+                              String runId, String variant) {
         public RunIdentity {
             // The ratio becomes a path segment (c<percent>). A non-whole
             // percent would render the same segment as its rounding neighbor
@@ -73,10 +73,19 @@ public final class CsvResultsWriter {
             // remote-run flag, but campaign-run generates ids itself and was
             // unguarded — the constraint belongs HERE, on the identity, where
             // no caller can route around it.
-            if (!runId.matches("[a-z0-9]+")) {
+            // Hyphens separate a plan run_id's parts (etcd-n3-r75-nofsync-b3);
+            // never leading, trailing or doubled, and still nothing to escape.
+            if (!runId.matches("[a-z0-9]+(-[a-z0-9]+)*")) {
                 throw new IllegalArgumentException(
-                        "runId must be [a-z0-9]+ (it is a path segment and an unescaped"
-                                + " JSON value), got: " + runId);
+                        "runId must be lowercase letters, digits and single inner hyphens"
+                                + " (it is a path segment and an unescaped JSON value), got: "
+                                + runId);
+            }
+            // A variant (durability-routing, E2) is one more path segment:
+            // the same rule, plus the underscore of round_robin.
+            if (variant != null && !variant.matches("[a-z][a-z0-9_-]*")) {
+                throw new IllegalArgumentException(
+                        "variant must be one lowercase path segment, got: " + variant);
             }
         }
 
@@ -84,6 +93,12 @@ public final class CsvResultsWriter {
         public RunIdentity(SystemUnderTest system, Scenario scenario,
                            int clusterSize, double conflictRatio, String runId) {
             this(system, scenario, clusterSize, conflictRatio, 0, runId);
+        }
+
+        public RunIdentity(SystemUnderTest system, Scenario scenario,
+                           int clusterSize, double conflictRatio, int lossPercent,
+                           String runId) {
+            this(system, scenario, clusterSize, conflictRatio, lossPercent, runId, null);
         }
 
         /**
@@ -94,7 +109,9 @@ public final class CsvResultsWriter {
          * never collide with a c=0 run because the extra segment differs.
          * The loss-segment follows exactly that rule for D14's severity
          * sweep and appears only on PACKET_LOSS cells, so every other
-         * scenario's tree stays byte-identical to before.
+         * scenario's tree stays byte-identical to before. The variant segment
+         * (/<durability>-<routing>) follows the same rule: only a
+         * non-default variant has one.
          */
         public Path dir(Path root) {
             Path p = root.resolve(system.name().toLowerCase())
@@ -105,6 +122,9 @@ public final class CsvResultsWriter {
             }
             if (lossPercent > 0) {
                 p = p.resolve("loss" + lossPercent);
+            }
+            if (variant != null) {
+                p = p.resolve(variant);
             }
             return p.resolve(runId);
         }

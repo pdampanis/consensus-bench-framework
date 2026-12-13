@@ -475,4 +475,87 @@ class RemoteRunnerTest {
         String manifest = java.nio.file.Files.readString(id.dir(out).resolve("manifest.json"));
         assertTrue(manifest.contains("\"environment\": \"compose\""), manifest);
     }
+
+    // ---- 1.7: plan rows carry their tags into the manifest, and their target ----
+
+    private static RemoteRunner.Spec planSpec(SystemUnderTest system, Scenario scenario,
+                                              Path out, String runId, RunOptions options,
+                                              Plan.Tag tag) {
+        return new RemoteRunner.Spec(system, scenario, 3, 100, 6, 2, 64, 1024, 0.0, 3, 0, 0,
+                out, runId, Path.of("deploy/inventory.env"), "root", options, tag);
+    }
+
+    @Test
+    void aPlanRunWritesItsSeedBlockPositionAndRatePctIntoTheManifest(@TempDir Path out)
+            throws Exception {
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"));
+        var spec = planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, out, "etcd-n3-r75-b3",
+                RunOptions.defaultsFor(SystemUnderTest.ETCD), new Plan.Tag(42, 3, 7, 75, null));
+        var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
+                Optional.empty(), Path.of("key"), "hetzner");
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+
+        RemoteRunner.finishRun(cannedLogs(), nodes, java.util.List.<String[]>of(), spec, inv,
+                spec.identity(), steadyResult(), cfg,
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+
+        String text = java.nio.file.Files.readString(spec.identity().dir(out).resolve("manifest.json"));
+        var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(text);
+        assertEquals("etcd-n3-r75-b3", m.get("run_id").asText());
+        assertEquals(42, m.get("seed").asLong());
+        assertEquals(3, m.get("block").asInt());
+        assertEquals(7, m.get("position").asInt());
+        assertEquals(75, m.get("rate_pct").asInt());
+        assertTrue(text.contains("\"status\": \"complete\""), "resume still reads it: " + text);
+    }
+
+    @Test
+    void aRunOutsideAPlanSaysSoWithNullsNotZeros(@TempDir Path out) throws Exception {
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"));
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 1,
+                100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r008",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
+                Optional.empty(), Path.of("key"), "hetzner");
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+
+        RemoteRunner.finishRun(cannedLogs(), nodes, java.util.List.<String[]>of(), spec, inv,
+                spec.identity(), steadyResult(), cfg,
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+
+        var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                spec.identity().dir(out).resolve("manifest.json").toFile());
+        for (String k : List.of("seed", "block", "position", "rate_pct")) {
+            assertTrue(m.has(k) && m.get(k).isNull(), k + " in " + m);
+        }
+    }
+
+    @Test
+    void aPlanTargetIsTheKillTargetAndLeaderMeansDetected() throws Exception {
+        // Paxos rows pin node 2 (index 1); no driver is consulted.
+        var pinned = planSpec(SystemUnderTest.PAXOS, Scenario.LEADER_KILL, Path.of("r"),
+                "paxos-n3-lk-r50-b1", RunOptions.defaultsFor(SystemUnderTest.PAXOS),
+                new Plan.Tag(42, 1, 1, 50, 1));
+        assertEquals(1, RemoteRunner.faultTarget(pinned, null));
+        // "leader" (null) keeps F13/F19: the detected leader.
+        var detected = planSpec(SystemUnderTest.ETCD, Scenario.LEADER_KILL, Path.of("r"),
+                "etcd-n3-lk-r50-b1", RunOptions.defaultsFor(SystemUnderTest.ETCD),
+                new Plan.Tag(42, 1, 1, 50, null));
+        assertEquals(0, RemoteRunner.faultTarget(detected, leaderReporting(Optional.of(0))));
+    }
+
+    @Test
+    void aVariantTheHarnessCannotRunYetIsRefusedNotRunAsTheDefault() {
+        var nofsync = planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, Path.of("r"),
+                "etcd-n3-r75-nofsync-b1", new RunOptions("no-fsync", "round_robin"),
+                new Plan.Tag(42, 1, 1, 75, null));
+        var e = assertThrows(UnsupportedOperationException.class,
+                () -> RemoteRunner.requireImplemented(nofsync));
+        assertTrue(e.getMessage().contains("no-fsync"), e.getMessage());
+        RemoteRunner.requireImplemented(planSpec(SystemUnderTest.ETCD, Scenario.BASELINE,
+                Path.of("r"), "etcd-n3-r75-b1", RunOptions.defaultsFor(SystemUnderTest.ETCD),
+                null));   // the default must not throw
+    }
 }
