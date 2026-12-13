@@ -130,6 +130,7 @@ public final class WorkloadEngine {
         if (events != null) events.start(startNanos); // one clock domain for events + fault mark
 
         final long boundNanos = TimeUnit.MILLISECONDS.toNanos(boundMillis);
+        final long warmupNanos = cfg.warmupSecs() * 1_000_000_000L;
         final boolean openLoop = cfg.targetRatePerSec() > 0;
         final long interArrivalNanos =
                 openLoop ? 1_000_000_000L / cfg.targetRatePerSec() : 0L;
@@ -172,7 +173,10 @@ public final class WorkloadEngine {
                     try {
                         if (events != null) events.append(completed, err == null);
                         final int second = (int) ((completed - startNanos) / 1_000_000_000L);
-                        final boolean warm = second >= cfg.warmupSecs();
+                        // M6: warm by INTENDED send time, the clock latency is
+                        // charged from. By completion time, a stall before the
+                        // boundary would push warmup ops into the measurement.
+                        final boolean warm = intended - startNanos >= warmupNanos;
                         if (err != null) {
                             firstError.compareAndSet(null, err);
                             if (OpFailure.outcomeOf(err) == WriteOutcome.REJECTED) {
