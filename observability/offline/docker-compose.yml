@@ -1,5 +1,5 @@
 # Offline replay of a collected campaign block (laptop): the Prometheus
-# snapshot collect_block.sh downloaded + the SAME provisioned dashboards
+# snapshot scripts/collect.sh downloaded + the SAME provisioned dashboards
 # you watched live. Nothing scrapes; you are reading history.
 #
 #   SNAPSHOT_DIR=/path/to/<ts>/prometheus-snapshot docker compose up

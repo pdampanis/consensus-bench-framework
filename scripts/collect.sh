@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # collect.sh — everything the campaign produced so far, into ONE new dated
-# directory on the laptop (the hardened collect_block.sh). Nothing on a VM
+# directory on the laptop (it replaces collect_block.sh). Nothing on a VM
 # may be the only copy of anything when billing stops.
 #
 # Produces <dest_root>/<UTC timestamp>/
