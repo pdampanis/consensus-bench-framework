@@ -251,6 +251,94 @@ class CsvResultsWriterTest {
                 "100 failed of 200 issued: " + manifest(ID));
     }
 
+    // ---- F6 (R7): status reads the non-committed fraction ----
+    // A baseline over the whole run, UNSENT included (review-O-M1 finding 7);
+    // a fault run over [warmup, mark) only: errors after the mark are data.
+
+    private static com.fasterxml.jackson.databind.JsonNode json(String raw) throws IOException {
+        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(raw);
+    }
+
+    /** 10 s, warmup 2 s, kill marked at 5 s: 100 commits a second before
+     *  it, none after (the Paxos wedge); INDETERMINATE ops per second. */
+    private static WorkloadEngine.Result wedgeRun(long[] indeterminate) {
+        long[] ps = new long[15];
+        Arrays.fill(ps, 0, 5, 100L);
+        var events = new EventLog(16);
+        events.start(0);
+        events.faultInjectedAt(5_000_000_000L);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 300; i++) rec.record(1_000, true);
+        var outcomes = new WorkloadEngine.Outcomes(500, 0, Arrays.stream(indeterminate).sum(), 0,
+                new long[15], indeterminate, null, null);
+        return new WorkloadEngine.Result(ps, rec, outcomes, events, null);
+    }
+
+    @Test
+    void paxosWedgeRunWithCleanPreFaultWindowIsComplete() throws IOException {
+        // 50.1 % of the run fails, every failure after the mark: the old
+        // whole-run "error_rate <= 0.5" rule called this preregistered
+        // result failed (N1).
+        long[] ind = new long[15];
+        ind[5] = 101; ind[6] = 100; ind[7] = 100; ind[8] = 100; ind[9] = 101;
+        writeRun(FAULT_ID, wedgeRun(ind), CFG);
+        var m = json(manifest(FAULT_ID));
+        assertEquals(0.5010, m.path("error_rate").asDouble(), 1e-9, m.toString());
+        assertEquals(0.5010, m.path("non_committed_rate").asDouble(), 1e-9, m.toString());
+        assertEquals(0.0, m.path("pre_mark_non_committed_rate").asDouble(-1), 1e-9, m.toString());
+        assertEquals("complete", m.path("status").asText(), m.toString());
+    }
+
+    @Test
+    void preMarkErrorsFailAFaultRun() throws IOException {
+        long[] ind = new long[15];
+        ind[3] = 4; // inside [warmup, mark): 4 of 304 = 1.3 %
+        writeRun(FAULT_ID, wedgeRun(ind), CFG);
+        var m = json(manifest(FAULT_ID));
+        assertEquals(4 / 304.0, m.path("pre_mark_non_committed_rate").asDouble(), 1e-4, m.toString());
+        assertEquals("failed", m.path("status").asText(), m.toString());
+
+        // The window is [warmup, mark): a warmup second and the mark's own
+        // second are outside it.
+        ind = new long[15];
+        ind[1] = 50;
+        ind[5] = 50;
+        writeRun(FAULT_ID, wedgeRun(ind), CFG);
+        m = json(manifest(FAULT_ID));
+        assertEquals(0.0, m.path("pre_mark_non_committed_rate").asDouble(-1), 1e-9, m.toString());
+        assertEquals("complete", m.path("status").asText(), m.toString());
+    }
+
+    @Test
+    void unsentCountsAsNonCommitted() throws IOException {
+        // 2 errors in 102: complete under the old rule, failed under R7.
+        writeRun(ID, result(tenGoodSeconds(), 2, 100), CFG);
+        var m = json(manifest(ID));
+        assertEquals("failed", m.path("status").asText(), m.toString());
+        assertTrue(m.get("pre_mark_non_committed_rate").isNull(), "a baseline has no mark: " + m);
+
+        // No error at all, but 2 of 102 scheduled ops were never sent.
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec,
+                new WorkloadEngine.Outcomes(100, 0, 0, 2), null, null), CFG);
+        m = json(manifest(ID));
+        assertEquals(0.0, m.path("error_rate").asDouble(), 1e-9, m.toString());
+        assertEquals(2 / 102.0, m.path("non_committed_rate").asDouble(), 1e-4, m.toString());
+        assertEquals("failed", m.path("status").asText(), m.toString());
+
+        // Under 1 % stays complete: 5 unsent of 1005.
+        long[] ps = new long[15];
+        Arrays.fill(ps, 0, 10, 100L);
+        writeRun(ID, new WorkloadEngine.Result(ps, rec,
+                new WorkloadEngine.Outcomes(1000, 0, 0, 5), null, null), CFG);
+        assertEquals("complete", json(manifest(ID)).path("status").asText(), manifest(ID));
+
+        // Nothing scheduled: no fraction, absent rather than zero.
+        writeRun(ID, result(new long[15], 0, 0), CFG);
+        assertTrue(json(manifest(ID)).get("non_committed_rate").isNull(), manifest(ID));
+    }
+
     // ---- R6: per-second class counts and the first cause of each class ----
 
     @Test

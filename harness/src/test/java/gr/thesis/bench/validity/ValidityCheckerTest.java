@@ -454,7 +454,8 @@ class ValidityCheckerTest {
     // reported valid: true. The gate is BASELINE-ONLY by decision (D15/F52):
     // fault runs are SUPPOSED to error, and gating them would exclude exactly
     // the preregistered failure evidence — the F26 paxi wedge and the
-    // DOUBLE_KILL liveness demo (ledger note N1).
+    // DOUBLE_KILL liveness demo (ledger note N1). F6 (R7) keeps that, and
+    // gates a fault run on its pre-fault window [warmup, mark) only.
 
     @Test
     void baselineThatFailedHalfItsOperationsIsNotValid(@TempDir Path dir) throws IOException {
@@ -482,13 +483,59 @@ class ValidityCheckerTest {
         assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "baseline_error_rate"));
     }
 
+    /** Adds one field to a fixture manifest (F6). */
+    private static void addField(Path dir, String key, String value) throws IOException {
+        Path f = dir.resolve("manifest.json");
+        Files.writeString(f, Files.readString(f)
+                .replaceFirst("\n}\n$", ",\n  \"" + key + "\": " + value + "\n}\n"));
+    }
+
     @Test
-    void faultRunsSkipTheErrorGateBecauseTheyAreMeantToError(@TempDir Path dir) throws IOException {
-        runWithErrorRate(dir, "leader_kill", 0.49, "3000");
-        Report r = ValidityChecker.check(dir);
-        assertEquals(State.SKIP, stateOf(r, "baseline_error_rate"),
-                "gating fault runs on error rate would exclude the preregistered"
-                        + " paxi wedge and the double_kill liveness demo (N1)");
+    void faultRunsAreJudgedOnThePreFaultWindowOnly(@TempDir Path dir) throws IOException {
+        // F6 (R7): errors after the mark are data, never a failure criterion
+        // (the paxi wedge, the double_kill liveness demo, N1). Errors BEFORE
+        // the mark mean the run was not at steady state when the fault hit.
+        Path clean = dir.resolve("clean");
+        runWithErrorRate(clean, "leader_kill", 0.49, "3000");
+        addField(clean, "pre_mark_non_committed_rate", "0.0");
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(clean), "baseline_error_rate"),
+                "49 % errors, all after the mark, is the fault's own evidence");
+
+        Path dirty = dir.resolve("dirty");
+        runWithErrorRate(dirty, "leader_kill", 0.49, "3000");
+        addField(dirty, "pre_mark_non_committed_rate", "0.02");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dirty), "baseline_error_rate"));
+
+        Path unmeasured = dir.resolve("unmeasured");
+        runWithErrorRate(unmeasured, "leader_kill", 0.0, "3000");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(unmeasured), "baseline_error_rate"),
+                "no pre-fault fraction recorded: absent is not zero");
+    }
+
+    @Test
+    void rateAdherenceUsesOnlyThePreFaultWindowOnFaultRuns(@TempDir Path dir) throws IOException {
+        // F6 (R8): the rate before the kill at 4 s, 0 after it. The fault
+        // run kept its rate until the mark: PASS. The same series on a
+        // baseline is a client or system that stopped: FAIL.
+        int[] series = {100, 100, 100, 100, 0, 0};
+        Path fault = dir.resolve("fault");
+        Files.createDirectories(fault);
+        Files.writeString(fault.resolve("manifest.json"), manifest(100, 2, 6, "leader_kill", "4000"));
+        StringBuilder tp = new StringBuilder();
+        for (int t = 0; t < series.length; t++) tp.append(t).append(',').append(series[t]).append('\n');
+        Files.writeString(fault.resolve("throughput.csv"), tp.toString());
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(fault), "rate_adherence"));
+
+        Path base = dir.resolve("base");
+        baseline(base, 100, series);
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(base), "rate_adherence"));
+
+        // A fault run with no mark has no pre-fault window to judge.
+        Path unmarked = dir.resolve("unmarked");
+        Files.createDirectories(unmarked);
+        Files.writeString(unmarked.resolve("manifest.json"), manifest(100, 2, 6, "leader_kill", null));
+        Files.writeString(unmarked.resolve("throughput.csv"), tp.toString());
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(unmarked), "rate_adherence"));
     }
 
     @Test

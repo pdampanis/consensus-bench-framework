@@ -127,8 +127,8 @@ public final class ValidityChecker {
                             + " the run's own convergence gate passed before blaming the"
                             + " client")),
             java.util.Map.entry("baseline_error_rate", new GateSpec(
-                    "error_rate < " + BASELINE_ERROR_RATE_MAX + " (PROVISIONAL until M6.2)",
-                    "§4.1 / F52",
+                    "error_rate < " + BASELINE_ERROR_RATE_MAX + " (PROVISIONAL until M6.2);"
+                            + " fault runs: pre_mark_non_committed_rate", "§4.1 / F52 / R7",
                     "errors concentrated at the very start are connect-time, not"
                             + " steady-state — check firstError in the run log")),
             java.util.Map.entry("window_headroom", new GateSpec(
@@ -264,7 +264,9 @@ public final class ValidityChecker {
     }
 
     /** Gate 1a (§4.1): fixed-rate runs must achieve ≥99% of target over the
-     *  measurement window. Saturation runs (rate 0) have no target → N/A. */
+     *  measurement window. Saturation runs (rate 0) have no target → N/A.
+     *  A fault run is judged on [warmup, mark) only (R8): the throughput
+     *  after the mark is the fault's effect, not the client's. */
     private static GateResult gateRateAdherence(Path dir, JsonNode m, String system) throws IOException {
         if (hasNoThroughputSeries(system)) {
             return GateResult.skip("rate_adherence",
@@ -277,6 +279,14 @@ public final class ValidityChecker {
         }
         int warmup = m.path("warmup_secs").asInt(0);
         int duration = m.path("duration_secs").asInt(Integer.MAX_VALUE);
+        if (!"baseline".equals(m.path("scenario").asText(""))) {
+            JsonNode mark = m.get("fault_injected_at_ms");
+            if (mark == null || !mark.isNumber()) {
+                return GateResult.fail("rate_adherence",
+                        "fault run without a mark — no pre-fault window to judge (R8)");
+            }
+            duration = (int) Math.min(duration, mark.asLong() / 1_000);
+        }
         double[] window = throughputWindow(dir, warmup, duration);
         if (window.length == 0) {
             return GateResult.fail("rate_adherence", "throughput.csv has no measurement-window rows");
@@ -366,9 +376,23 @@ public final class ValidityChecker {
     private static GateResult gateBaselineErrorRate(JsonNode m) {
         String scenario = m.path("scenario").asText("");
         if (!"baseline".equals(scenario)) {
-            return GateResult.skip("baseline_error_rate",
-                    "'" + scenario + "' is a fault scenario — errors are the expected"
-                            + " observation, not a defect (D15/F52)");
+            // R7 (F6): errors after the mark are the fault's evidence (D15/F52,
+            // N1); errors before it mean no steady state when the fault hit.
+            JsonNode pre = m.get("pre_mark_non_committed_rate");
+            if (pre == null || !pre.isNumber()) {
+                return GateResult.fail("baseline_error_rate",
+                        "'" + scenario + "' run carries no numeric pre_mark_non_committed_rate"
+                                + " — an unmeasured pre-fault fraction is not a zero one");
+            }
+            double rate = pre.asDouble();
+            return rate < BASELINE_ERROR_RATE_MAX
+                    ? GateResult.pass("baseline_error_rate", String.format(
+                            "%.2f%% of ops before the fault did not commit (< %.0f%%)",
+                            rate * 100, BASELINE_ERROR_RATE_MAX * 100))
+                    : GateResult.fail("baseline_error_rate", String.format(
+                            "%.2f%% of ops before the fault did not commit (>= %.0f%%) —"
+                                    + " no steady state when the fault hit",
+                            rate * 100, BASELINE_ERROR_RATE_MAX * 100));
         }
         JsonNode er = m.get("error_rate");
         if (er == null || er.isNull() || !er.isNumber()) {
