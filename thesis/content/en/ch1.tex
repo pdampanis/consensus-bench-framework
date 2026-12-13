@@ -362,7 +362,7 @@ and the role of each group in the evaluation.}
     >{\raggedright\arraybackslash\hsize=0.95\hsize}X
     >{\raggedright\arraybackslash\hsize=1.20\hsize}X@{}}
 \toprule
-\textbf{Durability of a write at commit} & \textbf{Systems measured} &
+\textbf{Durability of a write at commit} & \textbf{Systems} &
 \textbf{Role in the evaluation} \\
 \midrule
 Log forced to disk (fsync) before the reply &
@@ -465,8 +465,9 @@ contributions:
 
 %%blk intro.contrib.comparison
   \item \textbf{A controlled comparison of four implementations
-  (Chapters~\ref{ch:method}--\ref{ch:decision}).} The comparison uses
-  six runs per configuration in randomized blocks across
+  (Chapters~\ref{ch:method}--\ref{ch:decision}).} The main comparison
+  uses six runs per configuration, and the conflict experiment (E4) uses
+  20 for each cell, in randomized blocks across
   systems~\cite{duplyakin2023ordering}, a fresh cluster for every run and
   a hardware fingerprint of every node. It reports medians with
   order-statistic confidence intervals~\cite{hoefler2015benchmarking} and
