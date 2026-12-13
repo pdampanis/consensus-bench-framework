@@ -280,12 +280,141 @@ public final class MatrixRunner {
                 b.rotateLeaderlessTarget(), CsvResultsWriter.harnessVersion());
     }
 
+    /**
+     * campaign-run --plan (1.7): the rows of plan.tsv, in their order. A row
+     * whose manifest is already complete is skipped (resume). A row that is
+     * not complete after its attempt (it threw, or its manifest is not
+     * complete) is tried once more at the end of its block: a transient
+     * fault does not leave a hole in the design, and the retry stays in the
+     * block it belongs to. The breaker counts every attempt, retries
+     * included; as in block mode, only a thrown exception is a failure.
+     */
+    public static Summary runPlan(List<Plan.Row> rows, CellRunner runner, boolean dryRun,
+                                  Path out, Path inventory, String sshUser) {
+        log.info("plan: {} runs{}", rows.size(), dryRun ? " — DRY RUN, executing nothing" : "");
+        Tally t = new Tally();
+        List<RemoteRunner.Spec> retries = new ArrayList<>();
+        for (int i = 0; i < rows.size() && t.abortReason == null; i++) {
+            RemoteRunner.Spec spec = rows.get(i).toSpec(out, inventory, sshUser);
+            int block = spec.plan().block();
+            if (dryRun) {
+                log.info("dry-run: block {} position {}: {}", block, spec.plan().position(),
+                        cellName(spec));
+                continue;
+            }
+            t.done++;
+            if (alreadyComplete(spec)) {
+                t.skipped++;
+                journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(),
+                        "already complete (resume)");
+                writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
+            } else if (!attempt(spec, runner, t, out, planTags(spec, false), block,
+                    rows.size())) {
+                retries.add(spec);
+            }
+            boolean blockEnds = i + 1 == rows.size() || rows.get(i + 1).block() != block;
+            if (blockEnds) {
+                for (RemoteRunner.Spec r : retries) {
+                    if (t.abortReason != null) {
+                        break;
+                    }
+                    t.retries++;
+                    log.info("retry at the end of block {}: {}", block, cellName(r));
+                    attempt(r, runner, t, out, planTags(r, true), block, rows.size());
+                }
+                retries.clear();
+            }
+        }
+        if (!dryRun) {
+            try {   // a judgement, not data: see run()
+                writeGrades(planCells(rows, out, inventory, sshUser), out.resolve("grades.csv"));
+            } catch (Exception e) {
+                log.error("could not grade the plan's cells — the runs are on disk, the grades"
+                        + " are not: {}", e.toString());
+            }
+        }
+        log.info("plan done: {} ran, {} skipped (resume), {} failed, {} retries{}",
+                t.ran, t.skipped, t.failed, t.retries,
+                t.abortReason != null ? " — ABORTED: " + t.abortReason : "");
+        return new Summary(t.ran, t.skipped, t.failed, t.abortReason != null);
+    }
+
+    /** The counters the breaker and the heartbeat read, in either mode. */
+    private static final class Tally {
+        int done, ran, skipped, failed, consecutiveFailures, retries;
+        String abortReason;
+    }
+
+    /**
+     * Run one cell and record it: journal, failure log, breaker, heartbeat.
+     * @return whether the cell's manifest is complete afterwards
+     */
+    private static boolean attempt(RemoteRunner.Spec spec, CellRunner runner, Tally t, Path out,
+                                   String tags, Integer block, int total) {
+        String cell = cellName(spec);
+        Instant start = Instant.now();
+        String error = null;
+        boolean complete = false;
+        try {
+            runner.run(spec);
+            t.ran++;
+            t.consecutiveFailures = 0;
+            complete = alreadyComplete(spec);
+            journal(out, cell, tags, complete || block == null ? "ran" : "incomplete", start,
+                    complete || block == null ? "" : "the manifest is not complete");
+        } catch (Exception e) {
+            t.failed++;
+            t.consecutiveFailures++;
+            error = e.toString();
+            log.error("cell {} FAILED ({} in a row) — recorded: {}",
+                    cell, t.consecutiveFailures, error);
+            appendFailure(out, cell, e);
+            journal(out, cell, tags, "failed", start, error);
+        }
+        t.abortReason = breakerReason(t.consecutiveFailures, t.failed, t.ran + t.failed);
+        writeHeartbeat(out, spec, block, total, t, cell, error);
+        if (t.abortReason != null) {
+            log.error("ABORTED: {}. {} cells were not attempted. Every completed cell is on"
+                    + " disk: fix the cause and rerun the same command to resume.",
+                    t.abortReason, total - t.done);
+        }
+        return complete;
+    }
+
+    /** The cell's results path below the output root: RunIdentity.dir()'s
+     *  segments, severity and variant included, so two cells never log
+     *  under one name. */
+    private static String cellName(RemoteRunner.Spec spec) {
+        return spec.identity().dir(Path.of("")).toString();
+    }
+
+    /** A plan row's journal fields, placed right after "cell". */
+    private static String planTags(RemoteRunner.Spec spec, boolean retry) {
+        Plan.Tag p = spec.plan();
+        return ",\"run_id\":\"" + spec.runId() + "\",\"seed\":" + p.seed()
+                + ",\"block\":" + p.block() + ",\"position\":" + p.position()
+                + ",\"retry\":" + retry;
+    }
+
+    /** The plan's cells: every factor but the repetition, the variant and
+     *  the run length included, as analyse.py keys them. */
+    private static java.util.Map<String, List<RemoteRunner.Spec>> planCells(
+            List<Plan.Row> rows, Path out, Path inventory, String sshUser) {
+        var cells = new java.util.LinkedHashMap<String, List<RemoteRunner.Spec>>();
+        for (Plan.Row row : rows) {
+            RemoteRunner.Spec s = row.toSpec(out, inventory, sshUser);
+            String key = s.system().name().toLowerCase() + "|" + s.scenario().name().toLowerCase()
+                    + "|" + s.clusterSize() + "|" + s.conflictRatio() + "|" + s.ratePerSec()
+                    + "|" + s.options().durability() + "|" + s.options().routing()
+                    + "|" + s.warmupSecs() + "|" + s.durationSecs();
+            cells.computeIfAbsent(key, k -> new ArrayList<>()).add(s);
+        }
+        return cells;
+    }
+
     /** A cell is complete when its manifest says so — the resume check. */
     static boolean alreadyComplete(RemoteRunner.Spec spec) {
-        Path manifest = new CsvResultsWriter.RunIdentity(spec.system(), spec.scenario(),
-                spec.clusterSize(), spec.conflictRatio(), spec.packetLossPercent(),
-                spec.runId())
-                .dir(spec.out()).resolve("manifest.json");
+        Path manifest = spec.identity().dir(spec.out()).resolve("manifest.json");
         try {
             return Files.exists(manifest)
                     && Files.readString(manifest).contains("\"status\": \"complete\"");
@@ -310,13 +439,13 @@ public final class MatrixRunner {
      * than one JSON document for the same reason: an interrupted write costs
      * the last line, not the file.
      */
-    private static void journal(Path out, String cell, String outcome, Instant started,
-                                String detail) {
+    private static void journal(Path out, String cell, String tags, String outcome,
+                                Instant started, String detail) {
         try {
             Files.createDirectories(out);
             Files.writeString(out.resolve("journal.jsonl"),
-                    "{\"t\":\"" + Instant.now() + "\",\"cell\":\"" + cell
-                            + "\",\"outcome\":\"" + outcome
+                    "{\"t\":\"" + Instant.now() + "\",\"cell\":\"" + cell + "\"" + tags
+                            + ",\"outcome\":\"" + outcome
                             + "\",\"duration_s\":"
                             + java.time.Duration.between(started, Instant.now()).toSeconds()
                             + ",\"detail\":\"" + escape(detail) + "\"}\n",
@@ -357,55 +486,31 @@ public final class MatrixRunner {
         log.info("block {} size={}: {} cells, seed={} (order is reproducible){}",
                 b.system(), b.clusterSize(), specs.size(), b.seed(),
                 dryRun ? " — DRY RUN, executing nothing" : "");
-        int ran = 0, skipped = 0, failed = 0, consecutiveFailures = 0;
-        String abortReason = null;
+        Tally t = new Tally();
         for (RemoteRunner.Spec spec : specs) {
-            // Mirrors RunIdentity.dir()'s segments, severity included (D14) —
-            // otherwise two severities log and fail under the same cell name.
-            String cell = spec.system() + "/" + spec.scenario() + "/size" + spec.clusterSize()
-                    + (spec.conflictRatio() > 0 ? "/c" + Math.round(spec.conflictRatio() * 100) : "")
-                    + (spec.packetLossPercent() > 0 ? "/loss" + spec.packetLossPercent() : "")
-                    + "/" + spec.runId();
+            String cell = cellName(spec);
             if (dryRun) {
                 log.info("dry-run: {}", cell);
                 continue;
             }
+            t.done++;
             Instant cellStart = Instant.now();
             if (alreadyComplete(spec)) {
                 log.info("resume: {} already complete — skipping", cell);
-                skipped++;
-                journal(b.out(), cell, "skipped", cellStart, "already complete (resume)");
+                t.skipped++;
+                journal(b.out(), cell, "", "skipped", cellStart, "already complete (resume)");
                 // A resume that skips every cell must still leave a heartbeat:
                 // a watchdog cannot tell "finished at once" from "never started".
-                writeHeartbeat(b, specs.size(), ran, skipped, failed, consecutiveFailures,
-                        cell, null, null);
+                writeHeartbeat(b.out(), spec, null, specs.size(), t, cell, null);
                 continue;
             }
-            String error = null;
-            try {
-                runner.run(spec);
-                ran++;
-                consecutiveFailures = 0;
-                journal(b.out(), cell, "ran", cellStart, "");
-            } catch (Exception e) {
-                failed++;
-                consecutiveFailures++;
-                error = e.toString();
-                log.error("cell {} FAILED ({} in a row) — recorded: {}",
-                        cell, consecutiveFailures, error);
-                appendFailure(b.out(), cell, e);
-                journal(b.out(), cell, "failed", cellStart, error);
-            }
-            abortReason = breakerReason(consecutiveFailures, failed, ran + failed);
-            writeHeartbeat(b, specs.size(), ran, skipped, failed, consecutiveFailures,
-                    cell, error, abortReason);
-            if (abortReason != null) {
-                log.error("BLOCK ABORTED: {}. {} cells were not attempted. Every completed"
-                        + " cell is on disk: fix the cause and rerun the same command to"
-                        + " resume.", abortReason, specs.size() - (ran + skipped + failed));
+            attempt(spec, runner, t, b.out(), "", null, specs.size());
+            if (t.abortReason != null) {
                 break;
             }
         }
+        int ran = t.ran, skipped = t.skipped, failed = t.failed;
+        String abortReason = t.abortReason;
         if (!dryRun) {
             // Also after an abort: grade what exists. Grading is a judgement
             // of the data, not data (RemoteRunner.checkAndLog's rule): a
@@ -433,28 +538,29 @@ public final class MatrixRunner {
      * a reader never sees half a file. Best-effort like the journal: a
      * heartbeat that cannot be written must not stop a block that is fine.
      */
-    private static void writeHeartbeat(Block b, int total, int ran, int skipped, int failed,
-                                       int consecutiveFailures, String cell, String error,
-                                       String abortReason) {
+    private static void writeHeartbeat(Path out, RemoteRunner.Spec spec, Integer block,
+                                       int total, Tally t, String cell, String error) {
         try {
-            Files.createDirectories(b.out());
+            Files.createDirectories(out);
             String json = "{\n"
                     + "  \"t\": \"" + Instant.now() + "\",\n"
-                    + "  \"system\": \"" + b.system().name().toLowerCase() + "\",\n"
-                    + "  \"cluster_size\": " + b.clusterSize() + ",\n"
+                    + "  \"system\": \"" + spec.system().name().toLowerCase() + "\",\n"
+                    + "  \"cluster_size\": " + spec.clusterSize() + ",\n"
+                    + "  \"block\": " + block + ",\n"
                     + "  \"cells_total\": " + total + ",\n"
-                    + "  \"cells_done\": " + (ran + skipped + failed) + ",\n"
-                    + "  \"ran\": " + ran + ",\n"
-                    + "  \"skipped\": " + skipped + ",\n"
-                    + "  \"failed\": " + failed + ",\n"
-                    + "  \"consecutive_failures\": " + consecutiveFailures + ",\n"
+                    + "  \"cells_done\": " + t.done + ",\n"
+                    + "  \"ran\": " + t.ran + ",\n"
+                    + "  \"skipped\": " + t.skipped + ",\n"
+                    + "  \"failed\": " + t.failed + ",\n"
+                    + "  \"retries\": " + t.retries + ",\n"
+                    + "  \"consecutive_failures\": " + t.consecutiveFailures + ",\n"
                     + "  \"last_cell\": \"" + escape(cell) + "\",\n"
                     + "  \"last_error\": " + jsonOrNull(error) + ",\n"
-                    + "  \"abort_reason\": " + jsonOrNull(abortReason) + "\n"
+                    + "  \"abort_reason\": " + jsonOrNull(t.abortReason) + "\n"
                     + "}\n";
-            Path tmp = b.out().resolve("heartbeat.json.tmp");
+            Path tmp = out.resolve("heartbeat.json.tmp");
             Files.writeString(tmp, json);
-            Files.move(tmp, b.out().resolve("heartbeat.json"),
+            Files.move(tmp, out.resolve("heartbeat.json"),
                     StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (Exception io) {
             log.error("could not write heartbeat.json: {}", io.toString());
@@ -487,15 +593,18 @@ public final class MatrixRunner {
                     + "|rate" + spec.ratePerSec();
             cells.computeIfAbsent(key, k -> new ArrayList<>()).add(spec);
         }
+        writeGrades(cells, b.out().resolve(b.system().name().toLowerCase()).resolve("grades.csv"));
+    }
 
+    /** One GRADE line per cell, from the runs that exist on disk. */
+    private static void writeGrades(java.util.Map<String, List<RemoteRunner.Spec>> cells,
+                                    Path file) throws IOException {
         StringBuilder csv = new StringBuilder("cell,grade,n_valid,n_void,reasons\n");
         for (var e : cells.entrySet()) {
             List<gr.thesis.bench.validity.ValidityChecker.Report> reports = new ArrayList<>();
             int voidRuns = 0;
             for (RemoteRunner.Spec spec : e.getValue()) {
-                Path dir = new CsvResultsWriter.RunIdentity(spec.system(), spec.scenario(),
-                        spec.clusterSize(), spec.conflictRatio(), spec.packetLossPercent(),
-                        spec.runId()).dir(spec.out());
+                Path dir = spec.identity().dir(spec.out());
                 if (!Files.exists(dir.resolve("manifest.json"))) {
                     continue; // never ran; imprecision, counted by absence
                 }
@@ -518,7 +627,6 @@ public final class MatrixRunner {
                .append(reports.size()).append(',').append(voidRuns).append(",\"")
                .append(String.join("; ", grade.reasons()).replace('"', '\'')).append("\"\n");
         }
-        Path file = b.out().resolve(b.system().name().toLowerCase()).resolve("grades.csv");
         Files.createDirectories(file.getParent());
         Files.writeString(file, csv.toString());
         log.info("cell grades -> {}", file);
