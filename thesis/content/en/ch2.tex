@@ -16,8 +16,8 @@ correctness}
 \label{ch:background}
 
 %%blk background.intro.01
-Chapter~\ref{ch:intro} showed that every consensus protocol is a
-position in a design space. This chapter defines the axes of that space.
+Chapter~\ref{ch:intro} followed the protocols as moves inside a design
+space. This chapter defines the axes of that space.
 Without them, the comparisons of the later chapters have no units.
 
 %%blk background.intro.02
@@ -507,8 +507,40 @@ final. The only property that it needs is intersection.
 \subsection{The derivation}
 
 %%blk background.quorums.02
-Figure~\ref{fig:quorum} of Chapter~\ref{ch:intro} gives the sizes. Here
+Figure~\ref{fig:quorum} gives the sizes. Here
 is the argument that produces them, in three steps.
+
+%%blk background.quorums.fig.quorum
+\dgfigure{fig:quorum}%
+{Quorum arithmetic: the required number of nodes $n$ as a function of the
+tolerated faults $f$.}%
+{Quorum arithmetic: the required number of nodes $n$ as a function of the
+tolerated faults $f$. These are not measurements. They are pure
+arithmetic from bounds that the literature states. For $f=3$: Byzantine
+tolerance costs 10 nodes against 7, fair ordering costs 13, and one phase
+fewer costs 16. \emph{Sources.} The work \cite{amiri2024bedrock} collects
+all five bounds: $3f{+}1$, $2f{+}1$ and $5f{\pm}1$ in \S3.2 E1, trusted
+hardware in App.~A, O7, and fair ordering in \S3.3 Q1 and in design
+choice 13. For these bounds it is a secondary source. For $3f{+}1$ it
+gives five references, of which this thesis names one,
+\cite{lamport1982byzantine}; the other four are Bracha 1984, Bracha and
+Toueg 1985, Correia et al.\ 2006 and \cite{dwork1988consensus}. The
+primary statement is earlier still, from 1980 \cite{pease1980reaching},
+which \cite{amiri2024bedrock} does \emph{not} cite --- that attribution
+is this thesis's own, and Section~\ref{sec:bounds} gives the argument
+for it. For the remaining bounds the survey attributes $5f{+}1$ to
+\cite{martin2006fab}\unver, $5f{-}1$ to \cite{kuznetsov2021optimal}\unver\
+and \cite{abraham2021goodcase}\unver\ (it cites both), and $4f{+}1$ to
+\cite{kelkar2020orderfairness}\unver. Of these sources, only
+\cite{pease1980reaching} and \cite{lamport1982byzantine} had their
+bibliographic data verified, through an index. The other four were not
+verified, and their data come from the reference list of
+\cite{amiri2024bedrock}. \emph{None of the six is in the corpus.}
+\emph{Note on precision.} The work \cite{amiri2024bedrock} separates the
+size of the quorum from the size of the network. In designs with active
+and passive nodes the quorum falls to $2f{+}1$ while $n$ stays
+$3f{+}1$.}%
+{\input{figures/src/fig-quorum}}
 
 %%blk background.quorums.list
 \begin{enumerate}
@@ -617,8 +649,7 @@ on one object.
 
 %%blk background.performance.01
 This section is short and it carries weight. It defines, once, the
-difference between two quantities that Chapter~\ref{ch:intro} showed to
-be confused with each other.
+difference between two quantities that are easy to confuse.
 
 %%blk background.performance.list
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
@@ -641,6 +672,61 @@ Table~\ref{tab:delays} gives the first quantity, in \emph{phases}, and
 its note states the conversion into delays. It is the only table of
 performance in the chapter, because it is the only one that does not
 depend on an environment.
+
+%%blk background.performance.tab.viewchange
+\begin{table}[t]
+\centering
+\caption[Four representative positions on the view-change axis: cost,
+responsiveness and number of phases.]%
+{Four representative positions on the view-change axis: cost,
+responsiveness and number of phases. The table reproduces Table~1 of
+\cite{malkhi2023hotstuff2}\prep\ together with the reservation that the
+same source states. It must not be read without that reservation. It is
+not exhaustive, because the same source lists other designs on the same
+axis.}
+\label{tab:viewchange}
+\small
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+\textbf{Protocol} & \textbf{View-change cost} &
+\textbf{Responsive} & \textbf{Phases} \\
+\midrule
+PBFT \cite{castro1999pbft}        & $O(n^{2})$ & yes & 2 \\
+Tendermint \cite{buchman2018gossip}\prep & $O(n)$ & no & 2 \\
+HotStuff \cite{yin2019hotstuff}   & $O(n)$     & yes & 3 \\
+HotStuff-2 \cite{malkhi2023hotstuff2}\prep & $O(n)$ & yes & 2 \\
+\bottomrule
+\end{tabular}
+
+\vspace{4pt}
+\begin{minipage}{0.94\linewidth}\setstretch{1.08}\small
+\textbf{The reservation of the source itself.} The source
+\cite{malkhi2023hotstuff2}\prep\ states explicitly that PBFT and
+Tendermint have a view-change cost of $O(n^{3})$ and $O(n^{2})$
+respectively, and that the bounds of the table follow after both are
+improved by a factor of $O(n)$ --- an improvement that the same source
+attributes elsewhere to signature aggregation. The detailed count of
+complexity in \cite{yin2019hotstuff} (Table~1) gives PBFT $O(n^{2})$
+authenticators with a stable leader, $O(n^{3})$ on a view change, and
+$O(f n^{3})$ over a sequence of $f$ leader failures. This is not an
+independent confirmation, because the two works share an author. The work
+\cite{jalalzai2023fasthotstuff} returns to two rounds and keeps
+responsiveness, but it states explicitly that it does \emph{not} avoid
+the transfer of a quadratic number of view-change messages when the
+leader fails. What it reduces is the number of signatures that each node
+verifies, from $O(n)$ to two. Malkhi and Nayak publish an extended
+abstract on ePrint that has not been refereed
+\cite{malkhi2023hotstuff2}\prep. It is cited as such.
+
+\smallskip
+\textbf{A phase is not a message delay.} The table counts
+\emph{phases}, with the convention of its source. One phase of HotStuff
+costs two consecutive delays, because it passes through the leader. One
+voting phase of PBFT costs one delay, because it is all-to-all. The two
+units do not compare, and Section~\ref{sec:performance} defines the
+distinction once.
+\end{minipage}
+\end{table}
 
 %%blk background.performance.tab.delays
 \begin{table}[t]
@@ -672,7 +758,7 @@ HotStuff-2\prep    & 2 & Byzantine \\
 \begin{minipage}{0.94\linewidth}\setstretch{1.08}\small
 \textbf{Attention to the accounting.} The table counts \emph{phases},
 with the same meaning and the same source that
-Table~\ref{tab:viewchange} of Chapter~\ref{ch:intro} uses. In HotStuff
+Table~\ref{tab:viewchange} uses. In HotStuff
 each phase corresponds to \emph{two} consecutive message delays, that is
 the proposal of the leader and the votes. The source itself states this
 \emph{for HotStuff}, so its three phases are six delays. The
