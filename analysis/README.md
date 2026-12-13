@@ -1,7 +1,9 @@
 # analysis/ — the offline analysis pipeline (M6.4 foundation)
 
-`analyse.py` (Python 3.9+, stdlib only; `pip install -r requirements.txt`
-adds the pooled percentiles and the PDF figures) turns a collected results
+`analyse.py` (Python 3.12, the version it is tested on; stdlib only for
+the CSV tables. `pip install -r requirements.txt` adds the pooled
+percentiles, `--write-meas` and the PDF figures; those pins, a full freeze,
+need Python >= 3.12) turns a collected results
 tree into per-run and per-cell CSV tables, the thesis figures and the
 values of `thesis/data/measurements.tex`. It is the in-repo successor the
 F15 finding asked for.

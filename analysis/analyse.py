@@ -1371,13 +1371,45 @@ def selftest() -> int:
         selftest_filter(Path(td) / "filter")
         selftest_stats(Path(td) / "stats")
         selftest_outputs(Path(td) / "outputs")
+    pinned = selftest_requirements()
     # The message names only what ran: without hdrhistogram only the
     # --write-meas refusals run, without matplotlib no figure.
     bare, full = selftest_summary(False, False), selftest_summary(True, True)
     assert "the --write-meas refusals" in bare and "figures" not in bare, bare
     assert "--write-meas values" in full and "figures" in full, full
-    print(selftest_summary(HdrHistogram is not None, plt is not None))
+    print(selftest_summary(HdrHistogram is not None, plt is not None)
+          + ("; requirements.txt pins the whole dependency closure" if pinned else ""))
     return 0
+
+
+def selftest_requirements():
+    """requirements.txt pins every package the optional imports pull in
+    (closed under their dependencies, markers evaluated). Checked only
+    where the installed versions are the pinned ones; True when it ran."""
+    from importlib import metadata
+    pins = {}
+    for line in Path(__file__).with_name("requirements.txt").read_text().splitlines():
+        line = line.split("#")[0].strip()
+        if line:
+            name, _, version = line.partition("==")
+            assert version, f"requirements.txt: {line} is not pinned"
+            pins[name.lower().replace("_", "-")] = version
+    try:
+        if any(metadata.version(n) != v for n, v in pins.items()):
+            return False
+        from packaging.requirements import Requirement
+    except (metadata.PackageNotFoundError, ImportError):
+        return False
+    todo, seen = ["hdrhistogram", "matplotlib"], set()
+    while todo:
+        name = todo.pop().lower().replace("_", "-")
+        if name not in seen:
+            seen.add(name)
+            for r in map(Requirement, metadata.requires(name) or []):
+                if r.marker is None or r.marker.evaluate({"extra": ""}):
+                    todo.append(r.name)
+    assert seen <= set(pins), f"requirements.txt does not pin {sorted(seen - set(pins))}"
+    return True
 
 
 def selftest_summary(hdrh, mpl):
