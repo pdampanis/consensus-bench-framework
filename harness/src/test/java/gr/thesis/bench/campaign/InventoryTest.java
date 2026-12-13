@@ -34,6 +34,7 @@ class InventoryTest {
             CONSENSUS_NODE_TYPE=ccx13
             SSH_KEY=/root/.ssh/hetzner_thesis
             LOCATION=fsn1
+            ENVIRONMENT=hetzner
             """;
 
     @Test
@@ -62,6 +63,9 @@ class InventoryTest {
         var e = assertThrows(IllegalArgumentException.class, () -> Inventory.parse(f));
         assertTrue(e.getMessage().contains("PRIVATE_NODE2"), e.getMessage());
         assertTrue(e.getMessage().contains("inventory.env"), e.getMessage());
+        // Two generators write this file; the message names both.
+        assertTrue(e.getMessage().contains("terraform apply")
+                && e.getMessage().contains("infra/fakecloud/gen-inventory.sh"), e.getMessage());
     }
 
     @Test
@@ -76,6 +80,7 @@ class InventoryTest {
                 PRIVATE_NODE1=10.0.0.11
                 PRIVATE_LOADGEN=10.0.0.20
                 SSH_KEY=/tmp/k
+                ENVIRONMENT=hetzner
                 """);
         assertTrue(Inventory.parse(f).obsPrivateIp().isEmpty());
 
@@ -86,7 +91,39 @@ class InventoryTest {
                 PRIVATE_LOADGEN=10.0.0.20
                 PRIVATE_OBS=10.0.0.21
                 SSH_KEY=/tmp/k
+                ENVIRONMENT=hetzner
                 """);
         assertEquals("10.0.0.21", Inventory.parse(g).obsPrivateIp().orElseThrow());
+    }
+
+    // ---- 1.6: where the run happened is a required, closed label ----
+
+    @Test
+    void missingEnvironmentFailsClosedNamingKeyAndFile(@TempDir Path dir) throws Exception {
+        // Without the label a Compose rehearsal would be written as a
+        // hetzner run, and analyse.py would take it as thesis data.
+        Path f = dir.resolve("inventory.env");
+        Files.writeString(f, FIXTURE.replace("ENVIRONMENT=hetzner\n", ""));
+        var e = assertThrows(IllegalArgumentException.class, () -> Inventory.parse(f));
+        assertTrue(e.getMessage().contains("ENVIRONMENT"), e.getMessage());
+        assertTrue(e.getMessage().contains("inventory.env"), e.getMessage());
+    }
+
+    @Test
+    void anEnvironmentOutsideHetznerAndComposeIsRefused(@TempDir Path dir) throws Exception {
+        // The label goes unescaped into the hand-built manifest JSON, and
+        // "local" belongs to local-run, never to an inventory.
+        Path f = dir.resolve("inventory.env");
+        Files.writeString(f, FIXTURE.replace("ENVIRONMENT=hetzner", "ENVIRONMENT=local"));
+        var e = assertThrows(IllegalArgumentException.class, () -> Inventory.parse(f));
+        assertTrue(e.getMessage().contains("ENVIRONMENT") && e.getMessage().contains("local"),
+                e.getMessage());
+    }
+
+    @Test
+    void aComposeInventoryParsesToCompose(@TempDir Path dir) throws Exception {
+        Path f = dir.resolve("inventory.compose.env");
+        Files.writeString(f, FIXTURE.replace("ENVIRONMENT=hetzner", "ENVIRONMENT=compose"));
+        assertEquals("compose", Inventory.parse(f).environment());
     }
 }
