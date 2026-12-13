@@ -250,9 +250,11 @@ public final class CsvResultsWriter {
         Double preMark = id.scenario() != Scenario.BASELINE && faultFired
                 ? preMarkNonCommitted(ps, o, warmupSecs, r.events().faultMarkMillis().getAsLong())
                 : null;
+        // No op in the judged window is no evidence, not clean data
+        // (coordinator decision 2): e.g. a kill at or before the warmup end.
         Double judged = id.scenario() == Scenario.BASELINE ? nonCommitted : preMark;
         String status = (opsAfterWarmup > 0
-                && (judged == null || judged < NON_COMMITTED_MAX)
+                && judged != null && judged < NON_COMMITTED_MAX
                 && !faultNeverFired && !faultEvidenceLost)
                 ? "complete" : "failed";
 
