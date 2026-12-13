@@ -3,6 +3,7 @@
 #
 #   ssh-keygen -t ed25519 -N '' -f ~/.ssh/fakecloud_ed25519   # once
 #   docker compose -f infra/fakecloud/compose.yml up -d --build
+#     (add --profile scale for fc-node5..7: etcd n=5/7, CometBFT n=7)
 #   infra/fakecloud/gen-inventory.sh          # -> deploy/inventory.compose.env
 #   docker compose -f infra/fakecloud/compose.yml down -v
 #
@@ -11,7 +12,7 @@
 # its own dockerd on a named volume, cloud-init's runcmd (see fc-vm-init).
 # Names are fc-*, never thesis-*: LocalDockerProvider force-removes every
 # thesis-* container on this daemon.
-# FC_SKIP_PULL=1 skips cloud-init's `docker pull` lines (about 1 GB per VM).
+# FC_SKIP_PULL=1 skips cloud-init's `docker pull` lines (about 330 MB per VM).
 name: fakecloud
 
 x-vm: &vm
@@ -48,6 +49,27 @@ services:
     hostname: thesis-node4
     volumes: [*key, fc-node4-docker:/var/lib/docker]
     networks: { public: { ipv4_address: 172.31.250.14 }, private: { ipv4_address: 10.0.0.14 } }
+  node5:
+    <<: *vm
+    profiles: [scale]
+    container_name: fc-node5
+    hostname: thesis-node5
+    volumes: [*key, fc-node5-docker:/var/lib/docker]
+    networks: { public: { ipv4_address: 172.31.250.15 }, private: { ipv4_address: 10.0.0.15 } }
+  node6:
+    <<: *vm
+    profiles: [scale]
+    container_name: fc-node6
+    hostname: thesis-node6
+    volumes: [*key, fc-node6-docker:/var/lib/docker]
+    networks: { public: { ipv4_address: 172.31.250.16 }, private: { ipv4_address: 10.0.0.16 } }
+  node7:
+    <<: *vm
+    profiles: [scale]
+    container_name: fc-node7
+    hostname: thesis-node7
+    volumes: [*key, fc-node7-docker:/var/lib/docker]
+    networks: { public: { ipv4_address: 172.31.250.17 }, private: { ipv4_address: 10.0.0.17 } }
   loadgen:
     <<: *vm
     container_name: fc-loadgen
@@ -75,5 +97,8 @@ volumes:
   fc-node2-docker: { name: fc-node2-docker }
   fc-node3-docker: { name: fc-node3-docker }
   fc-node4-docker: { name: fc-node4-docker }
+  fc-node5-docker: { name: fc-node5-docker }
+  fc-node6-docker: { name: fc-node6-docker }
+  fc-node7-docker: { name: fc-node7-docker }
   fc-loadgen-docker: { name: fc-loadgen-docker }
   fc-obs-docker: { name: fc-obs-docker }
