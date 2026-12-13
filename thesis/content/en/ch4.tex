@@ -15,7 +15,8 @@
 %   - Only CometBFT v0.38.17 is measured (D19). PBFT, HotStuff,
 %     Fast-HotStuff and HotStuff-2 come from the literature.
 %   - The HotStuff code in the repository (asonnino/hotstuff, commit
-%     dc01ac8) is the 2-chain variant, per its README and core.rs. It
+%     dc01ac8) is the 2-chain variant, per its README and core.rs. The
+%     README links it to Jolteon (arXiv:2106.10362, not read). It
 %     is not the three-phase protocol of the PODC '19 paper. The comment
 %     in infra/hotstuff/Dockerfile ("the PODC'19 protocol's research
 %     implementation") is imprecise. It is not changed here, because
@@ -41,9 +42,10 @@ Chapter~\ref{ch:cft} followed the crash-fault family. This chapter
 follows the Byzantine family. Here a faulty replica can behave
 arbitrarily. It can stop, send wrong messages, or send different
 messages to different replicas. To tolerate \(f\) such faults, a
-protocol needs \(n \geq 3f + 1\) replicas, and every quorum then has
-\(2f + 1\) of them (Equation~\eqref{eq:bftquorum}). Two quorums share at
-least \(f + 1\) replicas, so they always share a correct replica.
+protocol needs \(n \geq 3f + 1\) replicas. At \(n = 3f + 1\), every
+quorum has \(2f + 1\) of them (Equation~\eqref{eq:bftquorum}). Two
+quorums then share at least \(f + 1\) replicas, so they always share a
+correct replica.
 
 %%blk bft.intro.02
 The larger quorum is only one part of the cost. Replicas sign their
@@ -239,8 +241,9 @@ the total~\cite{buchman2018gossip}\prep. A round runs as follows:
   \item \textbf{Prevote.} A process prevotes for the block if the block
   is valid and the process is not locked on a different value.
   Otherwise it prevotes nil. A proposal can also release a lock. It
-  carries the round in which its block received \(2f + 1\) prevotes, and
-  a process that locked in an earlier round then accepts it.
+  carries the round \(vr\) in which its block received \(2f + 1\)
+  prevotes. A process that locked in round \(vr\) or earlier then
+  prevotes for it.
   \item \textbf{Precommit.} When a process sees \(2f + 1\) prevotes for
   the block, it \emph{locks} on the block and precommits for it. When it
   sees \(2f + 1\) prevotes for nil, it precommits nil.
@@ -302,8 +305,8 @@ power~\cite{cometbft0381spec}\grey.
 
 %%blk bft.tm.impl.01
 CometBFT separates consensus from the application. The application
-connects through ABCI and executes the ordered
-transactions~\cite{buchman2016masc,cason2021tendermint}. This thesis
+connects through ABCI, called TMSP in Buchman's thesis, and executes the
+ordered transactions~\cite{buchman2016masc,cason2021tendermint}. This thesis
 runs the built-in \texttt{kvstore} application. For the proxy name
 \texttt{kvstore}, CometBFT v0.38.17 starts the in-memory version of this
 application. Its source states that nothing is
@@ -370,18 +373,23 @@ the direction of the predictions below.
   \item[H-BFT-2 (RQ5, E3): cluster size.] From \(n = 4\) to \(n = 7\),
   each block needs five matching votes instead of three, and every vote
   reaches more peers. The maximum sustainable rate of CometBFT is
-  therefore expected to fall, and its latency at that rate to rise. The
-  fall is expected to be moderate, in line with the smooth degradation
-  that Cason et al.\ report~\cite{cason2021tendermint}.
+  therefore expected to fall, and its latency at that rate to rise.
+  Because \texttt{timeout\_commit} is the same at both sizes, the fall
+  is expected to be small. This agrees with the smooth degradation that
+  Cason et al.\ report~\cite{cason2021tendermint}.
   \item[H-BFT-3 (RQ4, E5): validator failure.] After one validator of
   four is killed, CometBFT is expected to keep committing without help,
   because the three others still form a quorum. A height whose first
   proposer is the stopped validator is expected to lose its first round.
-  This costs time of the order of \texttt{timeout\_propose}. The time
-  from the kill to the first commit is therefore expected to depend on
-  the place of the stopped validator in the rotation. The longest gap
-  without a commit is expected to stay bounded, of the order of
-  \texttt{timeout\_propose}.
+  The other validators wait for \texttt{timeout\_propose}, prevote and
+  precommit nil, and wait for \texttt{timeout\_precommit} before the
+  next round starts. With equal voting power, the stopped validator is
+  the first proposer again every four heights, so this loss repeats for
+  the rest of the run. The time from the kill to the first commit is
+  therefore expected to depend on the place of the stopped validator in
+  the rotation. The longest gap without a commit is expected to stay
+  bounded, of the order of the sum of \texttt{timeout\_commit},
+  \texttt{timeout\_propose} and \texttt{timeout\_precommit}.
 \end{description}
 % Thresholds (for example, how much higher the CometBFT median must be
 % in H-BFT-1, or how large the fall in H-BFT-2 may be) are set at the
@@ -452,10 +460,13 @@ decide message:
 The safety rule of a replica accepts a proposal whose branch extends the
 block of its locked QC. The liveness rule also accepts a proposal whose
 QC has a higher view than the locked QC~\cite{yin2019hotstuff}. The
-second rule lets a replica release an old lock without a proof from the
-leader. This is the role of the third phase. A new leader can simply
-pick the highest QC that it knows. Its leader change therefore costs the
-same linear overhead as the other phases~\cite{yin2019hotstuff}.
+second rule lets a replica accept a proposal that conflicts with its
+lock, if the proposal carries a QC of a higher view. Because of the
+third phase, the highest prepare QC among the new-view messages of
+\(n - f\) replicas is safe to extend. A new leader can therefore simply
+pick the highest QC that it knows, with no further
+proof~\cite{yin2019hotstuff}. Its leader change therefore costs the
+same linear overhead as the other phases.
 
 %%blk bft.hs.alg.03
 The phases of Basic HotStuff only collect votes, and they are all very
@@ -465,7 +476,8 @@ of one block also serves as a vote phase for its ancestors. A block
 commits when a Three-Chain of direct descendants with QCs forms on top
 of it. Each phase still passes through the leader and costs two message
 delays (Section~\ref{sec:performance}). Pipelining raises the
-throughput, but one command still needs three views to commit. A
+throughput, but a command proposed in view \(v\) commits only at the
+end of view \(v + 3\)~\cite{yin2019hotstuff}. A
 separate module, the \emph{Pacemaker}, handles liveness and decides when
 the replicas move to the next view~\cite{yin2019hotstuff}.
 
@@ -497,8 +509,9 @@ failure~\cite{jalalzai2023fasthotstuff}. Its leader must prove that the
 proposed block extends the latest block seen by a majority of replicas.
 A replica votes only for a block with this proof, so a Byzantine leader
 cannot form a fork. Chapter~\ref{ch:background} gives the price. A
-change of leader again moves a quadratic number of messages
-(Table~\ref{tab:viewchange}).
+normal rotation of the leader stays linear, but after a failed leader
+the change of view again moves a quadratic number of messages
+(Table~\ref{tab:viewchange})~\cite{jalalzai2023fasthotstuff}.
 
 %%blk bft.hs.succ.03
 Malkhi and Nayak argue that two phases are enough for
@@ -534,10 +547,13 @@ ways. It commits on a 2-chain, not on a Three-Chain. A QC is a list of
 individual Ed25519 signatures, verified as a batch, not a threshold
 signature. On a timeout, every node broadcasts a timeout message to all
 nodes, so a change of leader costs a quadratic number of
-messages~\cite{hotstuffdc01ac8}\grey. Malkhi and Nayak list DiemBFT-v4
-among the two-phase variants that return to a quadratic change of
-view~\cite{malkhi2023hotstuff2}\prep. This thesis has not checked
-whether the code matches DiemBFT-v4 in every detail.
+messages~\cite{hotstuffdc01ac8}\grey. The README links the 2-chain
+variant to the Jolteon protocol of Gelashvili
+et~al.~\cite{gelashvili2021jolteon}\prep. Malkhi and Nayak list Jolteon,
+with DiemBFT-v4 and Fast-HotStuff, among the two-phase variants that
+return to a quadratic change of view~\cite{malkhi2023hotstuff2}\prep.
+This thesis has not checked whether the code matches Jolteon in every
+detail.
 
 %%blk bft.hs.impl.03
 This thesis does not measure HotStuff, for two reasons. First, the
@@ -568,7 +584,8 @@ uses the literature on them.
 Table~\ref{tab:bft} compares the Byzantine protocols of this chapter.
 For each protocol it gives the commit path in the normal case, the
 change of leader and responsiveness. All of them need
-\(n \geq 3f + 1\) replicas and quorums of \(2f + 1\). They differ in how
+\(n \geq 3f + 1\) replicas, and at \(n = 3f + 1\) quorums of
+\(2f + 1\). They differ in how
 they pay for a change of leader. PBFT pays with messages, Tendermint
 with a timeout, and HotStuff with an extra phase.
 
@@ -577,7 +594,8 @@ with a timeout, and HotStuff with an extra phase.
 \centering
 \caption[The Byzantine-fault protocols of this chapter compared.]%
 {The Byzantine-fault protocols of this chapter compared. All of them
-need \(n \geq 3f + 1\) replicas and quorums of \(2f + 1\). The column
+need \(n \geq 3f + 1\) replicas, and at \(n = 3f + 1\) quorums of
+\(2f + 1\). The column
 \enquote{Responsive} follows Table~\ref{tab:viewchange}. For
 Fast-HotStuff, which that table does not list, it follows the abstract
 of its paper~\cite{jalalzai2023fasthotstuff}.}
@@ -614,7 +632,8 @@ Yes \\
 \addlinespace
 Fast-HotStuff &
 Two rounds. The leader proves that it extends the latest block &
-A quadratic number of messages &
+Linear on a normal rotation. A quadratic number of messages after a
+failed leader &
 Yes \\
 \addlinespace
 HotStuff-2 &
@@ -644,7 +663,7 @@ them:
   sets the median write latency of CometBFT
   (Section~\ref{sec:cometbft}).
   \item[H-BFT-2 (RQ5).] The maximum sustainable rate of CometBFT falls
-  moderately from \(n = 4\) to \(n = 7\)
+  only a little from \(n = 4\) to \(n = 7\)
   (Section~\ref{sec:tendermint}).
   \item[H-BFT-3 (RQ4).] CometBFT keeps committing after a validator
   kill. The gap depends on the place of the stopped validator in the
