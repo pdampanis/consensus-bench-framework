@@ -1,0 +1,222 @@
+# GOLDEN (G2): every remote command RemoteSshProvider runs for a CometBFT
+# size-7 start + stop, verbatim, in order, as host:port$ command.
+#
+# E3's scaling cell (PLAN 1.8.3; D21: CometBFT n = 7 on nodes 1-7).
+# n = 7 = 3f+1 with f = 2: a block commits with more than 2/3 of the
+# voting power, so 5 of 7 precommits. The recipe is
+# tendermint-size4-start-stop.txt unchanged (read that header for the full
+# checklist and the F69 host-state sweep); only the size changes:
+#  * the keygen is `testnet --v 7` with seven --hostname private IPs, so
+#    the genesis lists seven validators of power 1;
+#  * every node gets its four JSONs and its own container thesis-tm<i>;
+#    --p2p.persistent_peers lists the other SIX nodes, never self;
+#  * the container pre-clean and the host-state sweep cover all seven
+#    nodes, and each node's sweep names its six peers;
+#  * readiness is the same two gates: /health on each node, then /status
+#    on node1 until latest_block_height >= 1, which needs 5 of 7 signing.
+# The JSON payloads and the 40-char node ids are FIXTURE PLACEHOLDERS, as
+# in the size-4 golden: the keygen makes the real ones on every run.
+# VERIFIED 2026-12-13 (CometBftMultiValidatorFormationTest, 7 validators,
+# 9.8 s): the same distribution recipe at n = 7 on a local Docker network
+# forms (node1 sees 6 peers), commits a tx through BFT consensus
+# (check_tx and tx_result code 0), every replica reaches the committed
+# height, and :26660/metrics serves cometbft_consensus_rounds.
+10.0.0.11:22$ docker ps -aq --filter name=thesis- | xargs -r docker rm -f
+10.0.0.12:22$ docker ps -aq --filter name=thesis- | xargs -r docker rm -f
+10.0.0.13:22$ docker ps -aq --filter name=thesis- | xargs -r docker rm -f
+10.0.0.14:22$ docker ps -aq --filter name=thesis- | xargs -r docker rm -f
+10.0.0.15:22$ docker ps -aq --filter name=thesis- | xargs -r docker rm -f
+10.0.0.16:22$ docker ps -aq --filter name=thesis- | xargs -r docker rm -f
+10.0.0.17:22$ docker ps -aq --filter name=thesis- | xargs -r docker rm -f
+10.0.0.11:22$ sudo tc qdisc del dev $(ip -o route get 10.0.0.12 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}') root
+10.0.0.11:22$ sudo iptables -D INPUT -s 10.0.0.12 -j DROP
+10.0.0.11:22$ sudo iptables -D OUTPUT -d 10.0.0.12 -j DROP
+10.0.0.11:22$ sudo iptables -D INPUT -s 10.0.0.13 -j DROP
+10.0.0.11:22$ sudo iptables -D OUTPUT -d 10.0.0.13 -j DROP
+10.0.0.11:22$ sudo iptables -D INPUT -s 10.0.0.14 -j DROP
+10.0.0.11:22$ sudo iptables -D OUTPUT -d 10.0.0.14 -j DROP
+10.0.0.11:22$ sudo iptables -D INPUT -s 10.0.0.15 -j DROP
+10.0.0.11:22$ sudo iptables -D OUTPUT -d 10.0.0.15 -j DROP
+10.0.0.11:22$ sudo iptables -D INPUT -s 10.0.0.16 -j DROP
+10.0.0.11:22$ sudo iptables -D OUTPUT -d 10.0.0.16 -j DROP
+10.0.0.11:22$ sudo iptables -D INPUT -s 10.0.0.17 -j DROP
+10.0.0.11:22$ sudo iptables -D OUTPUT -d 10.0.0.17 -j DROP
+10.0.0.11:22$ pkill -f 'stress-n[g] --cpu 2'
+10.0.0.12:22$ sudo tc qdisc del dev $(ip -o route get 10.0.0.11 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}') root
+10.0.0.12:22$ sudo iptables -D INPUT -s 10.0.0.11 -j DROP
+10.0.0.12:22$ sudo iptables -D OUTPUT -d 10.0.0.11 -j DROP
+10.0.0.12:22$ sudo iptables -D INPUT -s 10.0.0.13 -j DROP
+10.0.0.12:22$ sudo iptables -D OUTPUT -d 10.0.0.13 -j DROP
+10.0.0.12:22$ sudo iptables -D INPUT -s 10.0.0.14 -j DROP
+10.0.0.12:22$ sudo iptables -D OUTPUT -d 10.0.0.14 -j DROP
+10.0.0.12:22$ sudo iptables -D INPUT -s 10.0.0.15 -j DROP
+10.0.0.12:22$ sudo iptables -D OUTPUT -d 10.0.0.15 -j DROP
+10.0.0.12:22$ sudo iptables -D INPUT -s 10.0.0.16 -j DROP
+10.0.0.12:22$ sudo iptables -D OUTPUT -d 10.0.0.16 -j DROP
+10.0.0.12:22$ sudo iptables -D INPUT -s 10.0.0.17 -j DROP
+10.0.0.12:22$ sudo iptables -D OUTPUT -d 10.0.0.17 -j DROP
+10.0.0.12:22$ pkill -f 'stress-n[g] --cpu 2'
+10.0.0.13:22$ sudo tc qdisc del dev $(ip -o route get 10.0.0.11 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}') root
+10.0.0.13:22$ sudo iptables -D INPUT -s 10.0.0.11 -j DROP
+10.0.0.13:22$ sudo iptables -D OUTPUT -d 10.0.0.11 -j DROP
+10.0.0.13:22$ sudo iptables -D INPUT -s 10.0.0.12 -j DROP
+10.0.0.13:22$ sudo iptables -D OUTPUT -d 10.0.0.12 -j DROP
+10.0.0.13:22$ sudo iptables -D INPUT -s 10.0.0.14 -j DROP
+10.0.0.13:22$ sudo iptables -D OUTPUT -d 10.0.0.14 -j DROP
+10.0.0.13:22$ sudo iptables -D INPUT -s 10.0.0.15 -j DROP
+10.0.0.13:22$ sudo iptables -D OUTPUT -d 10.0.0.15 -j DROP
+10.0.0.13:22$ sudo iptables -D INPUT -s 10.0.0.16 -j DROP
+10.0.0.13:22$ sudo iptables -D OUTPUT -d 10.0.0.16 -j DROP
+10.0.0.13:22$ sudo iptables -D INPUT -s 10.0.0.17 -j DROP
+10.0.0.13:22$ sudo iptables -D OUTPUT -d 10.0.0.17 -j DROP
+10.0.0.13:22$ pkill -f 'stress-n[g] --cpu 2'
+10.0.0.14:22$ sudo tc qdisc del dev $(ip -o route get 10.0.0.11 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}') root
+10.0.0.14:22$ sudo iptables -D INPUT -s 10.0.0.11 -j DROP
+10.0.0.14:22$ sudo iptables -D OUTPUT -d 10.0.0.11 -j DROP
+10.0.0.14:22$ sudo iptables -D INPUT -s 10.0.0.12 -j DROP
+10.0.0.14:22$ sudo iptables -D OUTPUT -d 10.0.0.12 -j DROP
+10.0.0.14:22$ sudo iptables -D INPUT -s 10.0.0.13 -j DROP
+10.0.0.14:22$ sudo iptables -D OUTPUT -d 10.0.0.13 -j DROP
+10.0.0.14:22$ sudo iptables -D INPUT -s 10.0.0.15 -j DROP
+10.0.0.14:22$ sudo iptables -D OUTPUT -d 10.0.0.15 -j DROP
+10.0.0.14:22$ sudo iptables -D INPUT -s 10.0.0.16 -j DROP
+10.0.0.14:22$ sudo iptables -D OUTPUT -d 10.0.0.16 -j DROP
+10.0.0.14:22$ sudo iptables -D INPUT -s 10.0.0.17 -j DROP
+10.0.0.14:22$ sudo iptables -D OUTPUT -d 10.0.0.17 -j DROP
+10.0.0.14:22$ pkill -f 'stress-n[g] --cpu 2'
+10.0.0.15:22$ sudo tc qdisc del dev $(ip -o route get 10.0.0.11 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}') root
+10.0.0.15:22$ sudo iptables -D INPUT -s 10.0.0.11 -j DROP
+10.0.0.15:22$ sudo iptables -D OUTPUT -d 10.0.0.11 -j DROP
+10.0.0.15:22$ sudo iptables -D INPUT -s 10.0.0.12 -j DROP
+10.0.0.15:22$ sudo iptables -D OUTPUT -d 10.0.0.12 -j DROP
+10.0.0.15:22$ sudo iptables -D INPUT -s 10.0.0.13 -j DROP
+10.0.0.15:22$ sudo iptables -D OUTPUT -d 10.0.0.13 -j DROP
+10.0.0.15:22$ sudo iptables -D INPUT -s 10.0.0.14 -j DROP
+10.0.0.15:22$ sudo iptables -D OUTPUT -d 10.0.0.14 -j DROP
+10.0.0.15:22$ sudo iptables -D INPUT -s 10.0.0.16 -j DROP
+10.0.0.15:22$ sudo iptables -D OUTPUT -d 10.0.0.16 -j DROP
+10.0.0.15:22$ sudo iptables -D INPUT -s 10.0.0.17 -j DROP
+10.0.0.15:22$ sudo iptables -D OUTPUT -d 10.0.0.17 -j DROP
+10.0.0.15:22$ pkill -f 'stress-n[g] --cpu 2'
+10.0.0.16:22$ sudo tc qdisc del dev $(ip -o route get 10.0.0.11 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}') root
+10.0.0.16:22$ sudo iptables -D INPUT -s 10.0.0.11 -j DROP
+10.0.0.16:22$ sudo iptables -D OUTPUT -d 10.0.0.11 -j DROP
+10.0.0.16:22$ sudo iptables -D INPUT -s 10.0.0.12 -j DROP
+10.0.0.16:22$ sudo iptables -D OUTPUT -d 10.0.0.12 -j DROP
+10.0.0.16:22$ sudo iptables -D INPUT -s 10.0.0.13 -j DROP
+10.0.0.16:22$ sudo iptables -D OUTPUT -d 10.0.0.13 -j DROP
+10.0.0.16:22$ sudo iptables -D INPUT -s 10.0.0.14 -j DROP
+10.0.0.16:22$ sudo iptables -D OUTPUT -d 10.0.0.14 -j DROP
+10.0.0.16:22$ sudo iptables -D INPUT -s 10.0.0.15 -j DROP
+10.0.0.16:22$ sudo iptables -D OUTPUT -d 10.0.0.15 -j DROP
+10.0.0.16:22$ sudo iptables -D INPUT -s 10.0.0.17 -j DROP
+10.0.0.16:22$ sudo iptables -D OUTPUT -d 10.0.0.17 -j DROP
+10.0.0.16:22$ pkill -f 'stress-n[g] --cpu 2'
+10.0.0.17:22$ sudo tc qdisc del dev $(ip -o route get 10.0.0.11 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}') root
+10.0.0.17:22$ sudo iptables -D INPUT -s 10.0.0.11 -j DROP
+10.0.0.17:22$ sudo iptables -D OUTPUT -d 10.0.0.11 -j DROP
+10.0.0.17:22$ sudo iptables -D INPUT -s 10.0.0.12 -j DROP
+10.0.0.17:22$ sudo iptables -D OUTPUT -d 10.0.0.12 -j DROP
+10.0.0.17:22$ sudo iptables -D INPUT -s 10.0.0.13 -j DROP
+10.0.0.17:22$ sudo iptables -D OUTPUT -d 10.0.0.13 -j DROP
+10.0.0.17:22$ sudo iptables -D INPUT -s 10.0.0.14 -j DROP
+10.0.0.17:22$ sudo iptables -D OUTPUT -d 10.0.0.14 -j DROP
+10.0.0.17:22$ sudo iptables -D INPUT -s 10.0.0.15 -j DROP
+10.0.0.17:22$ sudo iptables -D OUTPUT -d 10.0.0.15 -j DROP
+10.0.0.17:22$ sudo iptables -D INPUT -s 10.0.0.16 -j DROP
+10.0.0.17:22$ sudo iptables -D OUTPUT -d 10.0.0.16 -j DROP
+10.0.0.17:22$ pkill -f 'stress-n[g] --cpu 2'
+10.0.0.11:22$ rm -rf /root/thesis-tm /root/thesis-tm-testnet
+10.0.0.12:22$ rm -rf /root/thesis-tm
+10.0.0.13:22$ rm -rf /root/thesis-tm
+10.0.0.14:22$ rm -rf /root/thesis-tm
+10.0.0.15:22$ rm -rf /root/thesis-tm
+10.0.0.16:22$ rm -rf /root/thesis-tm
+10.0.0.17:22$ rm -rf /root/thesis-tm
+10.0.0.11:22$ docker run --rm -v /root/thesis-tm-testnet:/testnet cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d testnet --v 7 --o /testnet --hostname 10.0.0.11 --hostname 10.0.0.12 --hostname 10.0.0.13 --hostname 10.0.0.14 --hostname 10.0.0.15 --hostname 10.0.0.16 --hostname 10.0.0.17
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node0/config/genesis.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node0/config/priv_validator_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node0/config/node_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node0/data/priv_validator_state.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node1/config/priv_validator_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node1/config/node_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node1/data/priv_validator_state.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node2/config/priv_validator_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node2/config/node_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node2/data/priv_validator_state.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node3/config/priv_validator_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node3/config/node_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node3/data/priv_validator_state.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node4/config/priv_validator_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node4/config/node_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node4/data/priv_validator_state.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node5/config/priv_validator_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node5/config/node_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node5/data/priv_validator_state.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node6/config/priv_validator_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node6/config/node_key.json
+10.0.0.11:22$ cat /root/thesis-tm-testnet/node6/data/priv_validator_state.json
+10.0.0.11:22$ docker run --rm -v /root/thesis-tm-testnet:/testnet -e CMTHOME=/testnet/node0 cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d show-node-id
+10.0.0.11:22$ docker run --rm -v /root/thesis-tm-testnet:/testnet -e CMTHOME=/testnet/node1 cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d show-node-id
+10.0.0.11:22$ docker run --rm -v /root/thesis-tm-testnet:/testnet -e CMTHOME=/testnet/node2 cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d show-node-id
+10.0.0.11:22$ docker run --rm -v /root/thesis-tm-testnet:/testnet -e CMTHOME=/testnet/node3 cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d show-node-id
+10.0.0.11:22$ docker run --rm -v /root/thesis-tm-testnet:/testnet -e CMTHOME=/testnet/node4 cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d show-node-id
+10.0.0.11:22$ docker run --rm -v /root/thesis-tm-testnet:/testnet -e CMTHOME=/testnet/node5 cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d show-node-id
+10.0.0.11:22$ docker run --rm -v /root/thesis-tm-testnet:/testnet -e CMTHOME=/testnet/node6 cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d show-node-id
+10.0.0.11:22$ mkdir -p /root/thesis-tm/config /root/thesis-tm/data
+10.0.0.11:22$ printf '%s' '{"genesis_time":"2026-07-17T00:00:00Z","chain_id":"chain-thesis","initial_height":"0","validators":[{"address":"ADDR1","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB1"},"power":"1","name":"node0"},{"address":"ADDR2","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB2"},"power":"1","name":"node1"},{"address":"ADDR3","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB3"},"power":"1","name":"node2"},{"address":"ADDR4","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB4"},"power":"1","name":"node3"},{"address":"ADDR5","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB5"},"power":"1","name":"node4"},{"address":"ADDR6","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB6"},"power":"1","name":"node5"},{"address":"ADDR7","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB7"},"power":"1","name":"node6"}],"app_hash":""}' > /root/thesis-tm/config/genesis.json
+10.0.0.11:22$ printf '%s' '{"address":"ADDR1","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB1"},"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"PRIV1"}}' > /root/thesis-tm/config/priv_validator_key.json
+10.0.0.11:22$ printf '%s' '{"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"NKEY1"}}' > /root/thesis-tm/config/node_key.json
+10.0.0.11:22$ printf '%s' '{"height":"0","round":0,"step":0}' > /root/thesis-tm/data/priv_validator_state.json
+10.0.0.12:22$ mkdir -p /root/thesis-tm/config /root/thesis-tm/data
+10.0.0.12:22$ printf '%s' '{"genesis_time":"2026-07-17T00:00:00Z","chain_id":"chain-thesis","initial_height":"0","validators":[{"address":"ADDR1","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB1"},"power":"1","name":"node0"},{"address":"ADDR2","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB2"},"power":"1","name":"node1"},{"address":"ADDR3","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB3"},"power":"1","name":"node2"},{"address":"ADDR4","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB4"},"power":"1","name":"node3"},{"address":"ADDR5","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB5"},"power":"1","name":"node4"},{"address":"ADDR6","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB6"},"power":"1","name":"node5"},{"address":"ADDR7","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB7"},"power":"1","name":"node6"}],"app_hash":""}' > /root/thesis-tm/config/genesis.json
+10.0.0.12:22$ printf '%s' '{"address":"ADDR2","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB2"},"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"PRIV2"}}' > /root/thesis-tm/config/priv_validator_key.json
+10.0.0.12:22$ printf '%s' '{"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"NKEY2"}}' > /root/thesis-tm/config/node_key.json
+10.0.0.12:22$ printf '%s' '{"height":"0","round":0,"step":0}' > /root/thesis-tm/data/priv_validator_state.json
+10.0.0.13:22$ mkdir -p /root/thesis-tm/config /root/thesis-tm/data
+10.0.0.13:22$ printf '%s' '{"genesis_time":"2026-07-17T00:00:00Z","chain_id":"chain-thesis","initial_height":"0","validators":[{"address":"ADDR1","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB1"},"power":"1","name":"node0"},{"address":"ADDR2","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB2"},"power":"1","name":"node1"},{"address":"ADDR3","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB3"},"power":"1","name":"node2"},{"address":"ADDR4","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB4"},"power":"1","name":"node3"},{"address":"ADDR5","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB5"},"power":"1","name":"node4"},{"address":"ADDR6","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB6"},"power":"1","name":"node5"},{"address":"ADDR7","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB7"},"power":"1","name":"node6"}],"app_hash":""}' > /root/thesis-tm/config/genesis.json
+10.0.0.13:22$ printf '%s' '{"address":"ADDR3","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB3"},"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"PRIV3"}}' > /root/thesis-tm/config/priv_validator_key.json
+10.0.0.13:22$ printf '%s' '{"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"NKEY3"}}' > /root/thesis-tm/config/node_key.json
+10.0.0.13:22$ printf '%s' '{"height":"0","round":0,"step":0}' > /root/thesis-tm/data/priv_validator_state.json
+10.0.0.14:22$ mkdir -p /root/thesis-tm/config /root/thesis-tm/data
+10.0.0.14:22$ printf '%s' '{"genesis_time":"2026-07-17T00:00:00Z","chain_id":"chain-thesis","initial_height":"0","validators":[{"address":"ADDR1","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB1"},"power":"1","name":"node0"},{"address":"ADDR2","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB2"},"power":"1","name":"node1"},{"address":"ADDR3","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB3"},"power":"1","name":"node2"},{"address":"ADDR4","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB4"},"power":"1","name":"node3"},{"address":"ADDR5","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB5"},"power":"1","name":"node4"},{"address":"ADDR6","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB6"},"power":"1","name":"node5"},{"address":"ADDR7","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB7"},"power":"1","name":"node6"}],"app_hash":""}' > /root/thesis-tm/config/genesis.json
+10.0.0.14:22$ printf '%s' '{"address":"ADDR4","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB4"},"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"PRIV4"}}' > /root/thesis-tm/config/priv_validator_key.json
+10.0.0.14:22$ printf '%s' '{"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"NKEY4"}}' > /root/thesis-tm/config/node_key.json
+10.0.0.14:22$ printf '%s' '{"height":"0","round":0,"step":0}' > /root/thesis-tm/data/priv_validator_state.json
+10.0.0.15:22$ mkdir -p /root/thesis-tm/config /root/thesis-tm/data
+10.0.0.15:22$ printf '%s' '{"genesis_time":"2026-07-17T00:00:00Z","chain_id":"chain-thesis","initial_height":"0","validators":[{"address":"ADDR1","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB1"},"power":"1","name":"node0"},{"address":"ADDR2","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB2"},"power":"1","name":"node1"},{"address":"ADDR3","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB3"},"power":"1","name":"node2"},{"address":"ADDR4","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB4"},"power":"1","name":"node3"},{"address":"ADDR5","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB5"},"power":"1","name":"node4"},{"address":"ADDR6","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB6"},"power":"1","name":"node5"},{"address":"ADDR7","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB7"},"power":"1","name":"node6"}],"app_hash":""}' > /root/thesis-tm/config/genesis.json
+10.0.0.15:22$ printf '%s' '{"address":"ADDR5","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB5"},"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"PRIV5"}}' > /root/thesis-tm/config/priv_validator_key.json
+10.0.0.15:22$ printf '%s' '{"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"NKEY5"}}' > /root/thesis-tm/config/node_key.json
+10.0.0.15:22$ printf '%s' '{"height":"0","round":0,"step":0}' > /root/thesis-tm/data/priv_validator_state.json
+10.0.0.16:22$ mkdir -p /root/thesis-tm/config /root/thesis-tm/data
+10.0.0.16:22$ printf '%s' '{"genesis_time":"2026-07-17T00:00:00Z","chain_id":"chain-thesis","initial_height":"0","validators":[{"address":"ADDR1","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB1"},"power":"1","name":"node0"},{"address":"ADDR2","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB2"},"power":"1","name":"node1"},{"address":"ADDR3","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB3"},"power":"1","name":"node2"},{"address":"ADDR4","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB4"},"power":"1","name":"node3"},{"address":"ADDR5","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB5"},"power":"1","name":"node4"},{"address":"ADDR6","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB6"},"power":"1","name":"node5"},{"address":"ADDR7","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB7"},"power":"1","name":"node6"}],"app_hash":""}' > /root/thesis-tm/config/genesis.json
+10.0.0.16:22$ printf '%s' '{"address":"ADDR6","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB6"},"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"PRIV6"}}' > /root/thesis-tm/config/priv_validator_key.json
+10.0.0.16:22$ printf '%s' '{"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"NKEY6"}}' > /root/thesis-tm/config/node_key.json
+10.0.0.16:22$ printf '%s' '{"height":"0","round":0,"step":0}' > /root/thesis-tm/data/priv_validator_state.json
+10.0.0.17:22$ mkdir -p /root/thesis-tm/config /root/thesis-tm/data
+10.0.0.17:22$ printf '%s' '{"genesis_time":"2026-07-17T00:00:00Z","chain_id":"chain-thesis","initial_height":"0","validators":[{"address":"ADDR1","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB1"},"power":"1","name":"node0"},{"address":"ADDR2","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB2"},"power":"1","name":"node1"},{"address":"ADDR3","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB3"},"power":"1","name":"node2"},{"address":"ADDR4","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB4"},"power":"1","name":"node3"},{"address":"ADDR5","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB5"},"power":"1","name":"node4"},{"address":"ADDR6","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB6"},"power":"1","name":"node5"},{"address":"ADDR7","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB7"},"power":"1","name":"node6"}],"app_hash":""}' > /root/thesis-tm/config/genesis.json
+10.0.0.17:22$ printf '%s' '{"address":"ADDR7","pub_key":{"type":"tendermint/PubKeyEd25519","value":"PUB7"},"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"PRIV7"}}' > /root/thesis-tm/config/priv_validator_key.json
+10.0.0.17:22$ printf '%s' '{"priv_key":{"type":"tendermint/PrivKeyEd25519","value":"NKEY7"}}' > /root/thesis-tm/config/node_key.json
+10.0.0.17:22$ printf '%s' '{"height":"0","round":0,"step":0}' > /root/thesis-tm/data/priv_validator_state.json
+10.0.0.11:22$ docker run -d --name thesis-tm1 --network host -v /root/thesis-tm:/cometbft --entrypoint sh cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d -c "cometbft init && sed -i 's/^max_subscription_clients = .*/max_subscription_clients = 2000/' /cometbft/config/config.toml && sed -i 's/^addr_book_strict = .*/addr_book_strict = false/' /cometbft/config/config.toml && sed -i 's/^prometheus = .*/prometheus = true/' /cometbft/config/config.toml && cometbft start --proxy_app=kvstore --rpc.laddr=tcp://0.0.0.0:26657 --p2p.laddr=tcp://0.0.0.0:26656 --p2p.persistent_peers=2222222222222222222222222222222222222222@10.0.0.12:26656,3333333333333333333333333333333333333333@10.0.0.13:26656,4444444444444444444444444444444444444444@10.0.0.14:26656,5555555555555555555555555555555555555555@10.0.0.15:26656,6666666666666666666666666666666666666666@10.0.0.16:26656,7777777777777777777777777777777777777777@10.0.0.17:26656"
+10.0.0.12:22$ docker run -d --name thesis-tm2 --network host -v /root/thesis-tm:/cometbft --entrypoint sh cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d -c "cometbft init && sed -i 's/^max_subscription_clients = .*/max_subscription_clients = 2000/' /cometbft/config/config.toml && sed -i 's/^addr_book_strict = .*/addr_book_strict = false/' /cometbft/config/config.toml && sed -i 's/^prometheus = .*/prometheus = true/' /cometbft/config/config.toml && cometbft start --proxy_app=kvstore --rpc.laddr=tcp://0.0.0.0:26657 --p2p.laddr=tcp://0.0.0.0:26656 --p2p.persistent_peers=1111111111111111111111111111111111111111@10.0.0.11:26656,3333333333333333333333333333333333333333@10.0.0.13:26656,4444444444444444444444444444444444444444@10.0.0.14:26656,5555555555555555555555555555555555555555@10.0.0.15:26656,6666666666666666666666666666666666666666@10.0.0.16:26656,7777777777777777777777777777777777777777@10.0.0.17:26656"
+10.0.0.13:22$ docker run -d --name thesis-tm3 --network host -v /root/thesis-tm:/cometbft --entrypoint sh cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d -c "cometbft init && sed -i 's/^max_subscription_clients = .*/max_subscription_clients = 2000/' /cometbft/config/config.toml && sed -i 's/^addr_book_strict = .*/addr_book_strict = false/' /cometbft/config/config.toml && sed -i 's/^prometheus = .*/prometheus = true/' /cometbft/config/config.toml && cometbft start --proxy_app=kvstore --rpc.laddr=tcp://0.0.0.0:26657 --p2p.laddr=tcp://0.0.0.0:26656 --p2p.persistent_peers=1111111111111111111111111111111111111111@10.0.0.11:26656,2222222222222222222222222222222222222222@10.0.0.12:26656,4444444444444444444444444444444444444444@10.0.0.14:26656,5555555555555555555555555555555555555555@10.0.0.15:26656,6666666666666666666666666666666666666666@10.0.0.16:26656,7777777777777777777777777777777777777777@10.0.0.17:26656"
+10.0.0.14:22$ docker run -d --name thesis-tm4 --network host -v /root/thesis-tm:/cometbft --entrypoint sh cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d -c "cometbft init && sed -i 's/^max_subscription_clients = .*/max_subscription_clients = 2000/' /cometbft/config/config.toml && sed -i 's/^addr_book_strict = .*/addr_book_strict = false/' /cometbft/config/config.toml && sed -i 's/^prometheus = .*/prometheus = true/' /cometbft/config/config.toml && cometbft start --proxy_app=kvstore --rpc.laddr=tcp://0.0.0.0:26657 --p2p.laddr=tcp://0.0.0.0:26656 --p2p.persistent_peers=1111111111111111111111111111111111111111@10.0.0.11:26656,2222222222222222222222222222222222222222@10.0.0.12:26656,3333333333333333333333333333333333333333@10.0.0.13:26656,5555555555555555555555555555555555555555@10.0.0.15:26656,6666666666666666666666666666666666666666@10.0.0.16:26656,7777777777777777777777777777777777777777@10.0.0.17:26656"
+10.0.0.15:22$ docker run -d --name thesis-tm5 --network host -v /root/thesis-tm:/cometbft --entrypoint sh cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d -c "cometbft init && sed -i 's/^max_subscription_clients = .*/max_subscription_clients = 2000/' /cometbft/config/config.toml && sed -i 's/^addr_book_strict = .*/addr_book_strict = false/' /cometbft/config/config.toml && sed -i 's/^prometheus = .*/prometheus = true/' /cometbft/config/config.toml && cometbft start --proxy_app=kvstore --rpc.laddr=tcp://0.0.0.0:26657 --p2p.laddr=tcp://0.0.0.0:26656 --p2p.persistent_peers=1111111111111111111111111111111111111111@10.0.0.11:26656,2222222222222222222222222222222222222222@10.0.0.12:26656,3333333333333333333333333333333333333333@10.0.0.13:26656,4444444444444444444444444444444444444444@10.0.0.14:26656,6666666666666666666666666666666666666666@10.0.0.16:26656,7777777777777777777777777777777777777777@10.0.0.17:26656"
+10.0.0.16:22$ docker run -d --name thesis-tm6 --network host -v /root/thesis-tm:/cometbft --entrypoint sh cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d -c "cometbft init && sed -i 's/^max_subscription_clients = .*/max_subscription_clients = 2000/' /cometbft/config/config.toml && sed -i 's/^addr_book_strict = .*/addr_book_strict = false/' /cometbft/config/config.toml && sed -i 's/^prometheus = .*/prometheus = true/' /cometbft/config/config.toml && cometbft start --proxy_app=kvstore --rpc.laddr=tcp://0.0.0.0:26657 --p2p.laddr=tcp://0.0.0.0:26656 --p2p.persistent_peers=1111111111111111111111111111111111111111@10.0.0.11:26656,2222222222222222222222222222222222222222@10.0.0.12:26656,3333333333333333333333333333333333333333@10.0.0.13:26656,4444444444444444444444444444444444444444@10.0.0.14:26656,5555555555555555555555555555555555555555@10.0.0.15:26656,7777777777777777777777777777777777777777@10.0.0.17:26656"
+10.0.0.17:22$ docker run -d --name thesis-tm7 --network host -v /root/thesis-tm:/cometbft --entrypoint sh cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d -c "cometbft init && sed -i 's/^max_subscription_clients = .*/max_subscription_clients = 2000/' /cometbft/config/config.toml && sed -i 's/^addr_book_strict = .*/addr_book_strict = false/' /cometbft/config/config.toml && sed -i 's/^prometheus = .*/prometheus = true/' /cometbft/config/config.toml && cometbft start --proxy_app=kvstore --rpc.laddr=tcp://0.0.0.0:26657 --p2p.laddr=tcp://0.0.0.0:26656 --p2p.persistent_peers=1111111111111111111111111111111111111111@10.0.0.11:26656,2222222222222222222222222222222222222222@10.0.0.12:26656,3333333333333333333333333333333333333333@10.0.0.13:26656,4444444444444444444444444444444444444444@10.0.0.14:26656,5555555555555555555555555555555555555555@10.0.0.15:26656,6666666666666666666666666666666666666666@10.0.0.16:26656"
+10.0.0.11:22$ curl -sf --max-time 2 http://127.0.0.1:26657/health
+10.0.0.12:22$ curl -sf --max-time 2 http://127.0.0.1:26657/health
+10.0.0.13:22$ curl -sf --max-time 2 http://127.0.0.1:26657/health
+10.0.0.14:22$ curl -sf --max-time 2 http://127.0.0.1:26657/health
+10.0.0.15:22$ curl -sf --max-time 2 http://127.0.0.1:26657/health
+10.0.0.16:22$ curl -sf --max-time 2 http://127.0.0.1:26657/health
+10.0.0.17:22$ curl -sf --max-time 2 http://127.0.0.1:26657/health
+10.0.0.11:22$ curl -sf --max-time 2 http://127.0.0.1:26657/status
+10.0.0.11:22$ docker rm -f thesis-tm1
+10.0.0.12:22$ docker rm -f thesis-tm2
+10.0.0.13:22$ docker rm -f thesis-tm3
+10.0.0.14:22$ docker rm -f thesis-tm4
+10.0.0.15:22$ docker rm -f thesis-tm5
+10.0.0.16:22$ docker rm -f thesis-tm6
+10.0.0.17:22$ docker rm -f thesis-tm7

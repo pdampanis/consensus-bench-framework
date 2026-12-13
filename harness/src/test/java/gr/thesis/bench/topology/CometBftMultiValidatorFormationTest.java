@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * P3.3d-cometbft PREREQUISITE — verifies the 4-validator CometBFT wiring the
- * campaign will use, on a user-defined Docker network (one alias per node,
+ * campaign will use (and, since 1.8.3, the same recipe at 7 validators), on a user-defined Docker network (one alias per node,
  * mirroring one-node-per-VM), BEFORE any of it is written into an SSH golden
  * (the same verify-first step that de-risked the KRaft recipe).
  *
@@ -63,26 +63,38 @@ class CometBftMultiValidatorFormationTest {
     private static final DockerImageName COMETBFT =
             DockerImageName.parse(LocalDockerProvider.COMETBFT_IMAGE)
                     .asCompatibleSubstituteFor("cometbft/cometbft");
-    private static final int N = 4;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
     void fourValidatorTestnetFormsQuorumAndCommitsThroughBftConsensus() throws Exception {
+        formsQuorumAndCommits(4);
+    }
+
+    /** E3 (PLAN 1.8.3): the n = 7 scaling cell, 3f+1 with f = 2, so a commit
+     *  needs 5-of-7 precommits. Verified here before its golden exists. */
+    @Test
+    void sevenValidatorTestnetFormsQuorumAndCommitsThroughBftConsensus() throws Exception {
+        formsQuorumAndCommits(7);
+    }
+
+    private static void formsQuorumAndCommits(int n) throws Exception {
         // ---- 1. keygen: one testnet generation, material extracted ----
         String genesis;
-        String[] privKey = new String[N], nodeKey = new String[N],
-                 privState = new String[N], ids = new String[N];
+        String[] privKey = new String[n], nodeKey = new String[n],
+                 privState = new String[n], ids = new String[n];
+        StringBuilder hostnames = new StringBuilder();
+        for (int i = 1; i <= n; i++) hostnames.append(" --hostname tm").append(i);
         try (GenericContainer<?> gen = new GenericContainer<>(COMETBFT)
                 .withCreateContainerCmdModifier(cmd -> cmd.withUser("root")
                         .withEntrypoint("sh", "-c")
-                        .withCmd("cometbft testnet --v " + N + " --o /testnet"
-                                + " --hostname tm1 --hostname tm2 --hostname tm3 --hostname tm4"
+                        .withCmd("cometbft testnet --v " + n + " --o /testnet"
+                                + hostnames
                                 + " && sleep 600"))
                 .waitingFor(Wait.forLogMessage(".*Successfully initialized.*", 1)
                         .withStartupTimeout(Duration.ofSeconds(30)))) {
             gen.start();
             genesis = execOut(gen, "cat", "/testnet/node0/config/genesis.json");
-            for (int i = 0; i < N; i++) {
+            for (int i = 0; i < n; i++) {
                 privKey[i] = execOut(gen, "cat", "/testnet/node" + i + "/config/priv_validator_key.json");
                 nodeKey[i] = execOut(gen, "cat", "/testnet/node" + i + "/config/node_key.json");
                 privState[i] = execOut(gen, "cat", "/testnet/node" + i + "/data/priv_validator_state.json");
@@ -93,12 +105,12 @@ class CometBftMultiValidatorFormationTest {
             }
         }
 
-        // ---- 2. four validators from DISTRIBUTED files, one alias each ----
+        // ---- 2. n validators from DISTRIBUTED files, one alias each ----
         Network net = Network.newNetwork();
-        List<GenericContainer<?>> nodes = new ArrayList<>(N);
-        for (int i = 0; i < N; i++) {
+        List<GenericContainer<?>> nodes = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
             StringBuilder peers = new StringBuilder();
-            for (int j = 0; j < N; j++) {
+            for (int j = 0; j < n; j++) {
                 if (j == i) continue; // a self-entry is refused by the dialer
                 if (peers.length() > 0) peers.append(',');
                 peers.append(ids[j]).append("@tm").append(j + 1).append(":26656");
@@ -144,12 +156,12 @@ class CometBftMultiValidatorFormationTest {
             while (System.nanoTime() < deadline) {
                 nPeers = JSON.readTree(get(http, rpc1 + "/net_info"))
                         .path("result").path("n_peers").asInt(-1);
-                if (nPeers == N - 1) break;
+                if (nPeers == n - 1) break;
                 Thread.sleep(500);
             }
-            assertEquals(N - 1, nPeers, "node1 must connect to the other " + (N - 1) + " validators");
+            assertEquals(n - 1, nPeers, "node1 must connect to the other " + (n - 1) + " validators");
 
-            // 4. A tx commits through REAL BFT consensus (3-of-4 precommits).
+            // 4. A tx commits through REAL BFT consensus (> 2/3 precommits).
             String tx = HexFormat.of().formatHex(
                     ("bench=" + System.nanoTime()).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             JsonNode resp = JSON.readTree(get(http, rpc1 + "/broadcast_tx_commit?tx=0x" + tx));
@@ -162,7 +174,7 @@ class CometBftMultiValidatorFormationTest {
             assertTrue(committedAt > 0, "committed height must be positive: " + resp);
 
             // 5. Every replica reaches the committed height — replication is
-            //    observable on all four nodes, not just the RPC entry point.
+            //    observable on all n nodes, not just the RPC entry point.
             for (GenericContainer<?> node : nodes) {
                 long end = System.nanoTime() + Duration.ofSeconds(20).toNanos();
                 long h = -1;

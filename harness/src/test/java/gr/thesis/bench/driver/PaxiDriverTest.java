@@ -4,18 +4,29 @@ import gr.thesis.bench.core.SystemUnderTest;
 import gr.thesis.bench.topology.ClusterProvider;
 import gr.thesis.bench.topology.LocalDockerProvider;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.DockerClientFactory;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
+import static gr.thesis.bench.driver.WriteOutcome.INDETERMINATE;
+import static gr.thesis.bench.driver.WriteOutcome.REJECTED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -78,6 +89,108 @@ class PaxiDriverTest {
                         .killContainerCmd(nodes.get(followerEntry).containerName()).exec();
                 driver.write(8, new byte[64]).toCompletableFuture().get(10, TimeUnit.SECONDS);
             }
+        }
+    }
+
+    /** A local stand-in for a paxi node: answers every request 200 and
+     *  closes the connection, so nothing stays pooled. */
+    private static HttpServer stubNode() throws Exception {
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/", ex -> {
+            ex.getRequestBody().readAllBytes();
+            ex.getResponseHeaders().add("Connection", "close");
+            ex.sendResponseHeaders(200, -1);
+            ex.close();
+        });
+        s.start();
+        return s;
+    }
+
+    @Test
+    void connectRefusedIsRejectedTimeoutIsIndeterminate() throws Exception {
+        // F5 (R2, tables 2.2/2.3). A refused connection is never sent (P2, Q2):
+        // REJECTED. Checked through write() on a real refused connection.
+        HttpServer node = stubNode();
+        try (var driver = new PaxiDriver(SystemUnderTest.PAXOS,
+                List.of("http://127.0.0.1:" + node.getAddress().getPort()))) {
+            driver.connect();
+            node.stop(0);
+            var f = driver.write(7, new byte[8]).toCompletableFuture();
+            ExecutionException e = assertThrows(ExecutionException.class, () -> f.get(5, TimeUnit.SECONDS));
+            assertEquals(REJECTED, OpFailure.outcomeOf(e), "refused connection: " + e.getCause());
+        }
+
+        // Anything after the send may still commit: INDETERMINATE (P3, P4, P5).
+        assertEquals(INDETERMINATE,
+                PaxiDriver.classify(new HttpTimeoutException("request timed out")).outcome());
+        assertEquals(INDETERMINATE,
+                PaxiDriver.classify(new IOException("Connection reset by peer")).outcome());
+        // HTTP replies: 400 is refused before ordering (P6); a 500 may commit.
+        assertEquals(REJECTED, PaxiDriver.classify(400, "invalid path").outcome());
+        OpFailure f500 = PaxiDriver.classify(500, "x".repeat(5_000));
+        assertEquals(INDETERMINATE, f500.outcome());
+        assertTrue(f500.getCause().getMessage().length() < 300, "body is cut to 200 chars");
+    }
+
+    @Test
+    void everyPutCarriesAUniqueCommandId() throws Exception {
+        // F9(b) (P9): paxi keys a forwarded request by Command.String(),
+        // which holds the Id and Cid headers (http.go @ 6823d0b). With no
+        // ids, two equal commands in flight share one entry: a reply reaches
+        // the wrong request and the other one hangs. Same key, same value:
+        // only the ids can tell these 1000 PUTs apart.
+        Queue<String> ids = new ConcurrentLinkedQueue<>();
+        Queue<String> cids = new ConcurrentLinkedQueue<>();
+        HttpServer node = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        node.createContext("/", ex -> {
+            if ("PUT".equals(ex.getRequestMethod())) {
+                ids.add(String.valueOf(ex.getRequestHeaders().getFirst("Id")));
+                cids.add(String.valueOf(ex.getRequestHeaders().getFirst("Cid")));
+            }
+            ex.getRequestBody().readAllBytes();
+            ex.sendResponseHeaders(200, -1);
+            ex.close();
+        });
+        node.start();
+        try (var driver = new PaxiDriver(SystemUnderTest.PAXOS,
+                List.of("http://127.0.0.1:" + node.getAddress().getPort()))) {
+            driver.connect(); // its probe PUT must carry ids too
+            for (int i = 0; i < 1000; i++) {
+                driver.write(7, new byte[8]).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            }
+        } finally {
+            node.stop(0);
+        }
+        assertEquals(1001, cids.size(), "1 probe + 1000 writes");
+        assertEquals(1001, new HashSet<>(cids).size(), "every PUT has its own Cid: " + cids.peek());
+        cids.forEach(Long::parseLong); // paxi Atoi-parses Cid; a bad one is logged and left 0
+        assertTrue(ids.stream().noneMatch(id -> id.equals("null") || id.isEmpty()),
+                "every PUT carries a client Id");
+    }
+
+    @Test
+    void epaxosEjectsADeadEndpointAfterConnectFailure() throws Exception {
+        // F8 (Q2): EPaxos round-robin must not keep 1/n of the writes on a
+        // dead node; a connect failure takes it out for 1 s.
+        HttpServer live = stubNode();
+        HttpServer dead = stubNode();
+        String deadUrl = "http://127.0.0.1:" + dead.getAddress().getPort();
+        dead.stop(0);
+        try (var driver = new PaxiDriver(SystemUnderTest.EPAXOS,
+                List.of("http://127.0.0.1:" + live.getAddress().getPort(), deadUrl))) {
+            driver.connect();
+            int failed = 0;
+            for (int i = 0; i < 100; i++) {
+                try {
+                    driver.write(7, new byte[8]).toCompletableFuture().get(5, TimeUnit.SECONDS);
+                } catch (ExecutionException e) {
+                    assertEquals(REJECTED, OpFailure.outcomeOf(e), "the dead port refuses: " + e.getCause());
+                    failed++;
+                }
+            }
+            assertTrue(failed <= 2, "at most 2 of 100 writes may hit the dead port, got " + failed);
+        } finally {
+            live.stop(0);
         }
     }
 }

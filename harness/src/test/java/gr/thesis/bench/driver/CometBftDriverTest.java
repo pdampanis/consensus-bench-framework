@@ -5,10 +5,30 @@ import gr.thesis.bench.core.SystemUnderTest;
 import gr.thesis.bench.core.WorkloadEngine;
 import gr.thesis.bench.topology.LocalDockerProvider;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
+import static gr.thesis.bench.driver.WriteOutcome.INDETERMINATE;
+import static gr.thesis.bench.driver.WriteOutcome.REJECTED;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -85,6 +105,158 @@ class CometBftDriverTest {
                 assertTrue(p50 > 1_000 && p50 < 3_000_000,
                         "p50 should sit near the block cadence, got " + p50 + " us");
             }
+        }
+    }
+
+    /** The JSON-RPC error body cometbft v0.38.17 sends with HTTP 500 for
+     *  any broadcast_tx_commit error (http_uri_handler.go). */
+    private static String rpcError(String data) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":-1,\"error\":{\"code\":-32603,"
+                + "\"message\":\"Internal error\",\"data\":\"" + data + "\"}}";
+    }
+
+    @Test
+    void http500BodyIsClassified() {
+        // F5 (R2, table 2.4): refusals before the mempool are REJECTED; the
+        // rest may still commit. Messages as cometbft v0.38.17 builds them.
+        Map<String, WriteOutcome> cases = new LinkedHashMap<>();
+        cases.put("error on broadcastTxCommit: mempool is full: number of txs 5000 (max: 5000), "
+                + "total txs bytes 365000 (max: 1073741824)", REJECTED);                         // T4
+        cases.put("error on broadcastTxCommit: mempool is still rechecking after a new committed "
+                + "block, so it is considered as full", REJECTED);                               // T4
+        cases.put("max_subscription_clients 2000 reached", REJECTED);                            // T5
+        cases.put("max_subscriptions_per_client 5 reached", REJECTED);                           // T5
+        cases.put("timed out waiting for tx to be included in a block", INDETERMINATE);         // T7
+        cases.put("error on broadcastTxCommit: tx already exists in cache", INDETERMINATE);     // T6
+        cases.put("txSub was canceled (reason: CometBFT exited)", INDETERMINATE);
+        cases.forEach((data, expected) -> {
+            OpFailure f = assertThrows(OpFailure.class,
+                    () -> CometBftDriver.requireCommitted(500, rpcError(data)));
+            assertEquals(expected, f.outcome(), data);
+            // The JSON-RPC error.data is cometbft's reason: it is the message,
+            // not the JSON wrapper around it (review-B1, S1 optional part).
+            assertEquals("cometbft HTTP 500: " + data, f.getCause().getMessage());
+        });
+
+        // A non-JSON 500 is still a failure, and only 200 chars of the body are kept.
+        String huge = "x".repeat(5_000);
+        OpFailure f = assertThrows(OpFailure.class, () -> CometBftDriver.requireCommitted(500, huge));
+        assertEquals(INDETERMINATE, f.outcome());
+        assertTrue(f.getCause().getMessage().length() < 300, "body is cut to 200 chars");
+    }
+
+    @Test
+    void http200WithFailedCheckTxIsRejected() {
+        // T2: refused by CheckTx, never in the mempool -> REJECTED.
+        // T3: in a block but the app failed -> committed, so never REJECTED;
+        // it stays a failure (INDETERMINATE) until an app_rejected count exists.
+        // T1: both codes zero -> committed (no exception).
+        assertEquals(REJECTED, assertThrows(OpFailure.class, () -> CometBftDriver.requireCommitted(200,
+                "{\"result\":{\"check_tx\":{\"code\":2},\"tx_result\":{\"code\":0}}}")).outcome());
+        assertEquals(INDETERMINATE, assertThrows(OpFailure.class, () -> CometBftDriver.requireCommitted(200,
+                "{\"result\":{\"check_tx\":{\"code\":0},\"tx_result\":{\"code\":1}}}")).outcome());
+        // A 200 without a check_tx code proves nothing about the mempool:
+        // never REJECTED (S4 MC, review-B1).
+        assertEquals(INDETERMINATE, assertThrows(OpFailure.class, () -> CometBftDriver.requireCommitted(200,
+                "{\"result\":{\"tx_result\":{\"code\":0}}}")).outcome());
+        CometBftDriver.requireCommitted(200,
+                "{\"result\":{\"check_tx\":{\"code\":0},\"tx_result\":{\"code\":0}}}");
+    }
+
+    /** A local stand-in for a cometbft RPC node: every request gets a
+     *  committed broadcast_tx_commit reply; counts the txs it receives.
+     *  It closes each connection: on a kept-alive one, the separate header
+     *  and body writes stall ~40 ms (Nagle + delayed ACK), which would
+     *  stretch 100 writes past the 1 s ejection. */
+    private static HttpServer stubNode(AtomicInteger txs) throws Exception {
+        byte[] ok = "{\"jsonrpc\":\"2.0\",\"id\":-1,\"result\":{\"check_tx\":{\"code\":0},\"tx_result\":{\"code\":0}}}"
+                .getBytes(StandardCharsets.UTF_8);
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/", ex -> {
+            if (ex.getRequestURI().getPath().equals("/broadcast_tx_commit")) txs.incrementAndGet();
+            ex.getResponseHeaders().add("Connection", "close");
+            ex.sendResponseHeaders(200, ok.length);
+            ex.getResponseBody().write(ok);
+            ex.close();
+        });
+        s.start();
+        return s;
+    }
+
+    @Test
+    void deadEndpointIsEjectedAfterConnectFailure() throws Exception {
+        // F8 (T9): without ejection, round-robin keeps 1/n of the writes on a
+        // dead node for the rest of the run. A connect failure must take the
+        // node out for 1 s, as gRPC round_robin already does for etcd.
+        AtomicInteger liveTxs = new AtomicInteger();
+        HttpServer live = stubNode(liveTxs);
+        HttpServer dead = stubNode(new AtomicInteger());
+        String deadUrl = "http://127.0.0.1:" + dead.getAddress().getPort();
+        dead.stop(0);
+        try (var driver = new CometBftDriver(
+                List.of("http://127.0.0.1:" + live.getAddress().getPort(), deadUrl))) {
+            driver.connect();
+            int committed = 0;
+            int failed = 0;
+            for (int i = 0; i < 100; i++) {
+                try {
+                    driver.write(7, new byte[8]).toCompletableFuture().get(5, TimeUnit.SECONDS);
+                    committed++;
+                } catch (ExecutionException e) {
+                    assertEquals(REJECTED, OpFailure.outcomeOf(e), "the dead port refuses: " + e.getCause());
+                    failed++;
+                }
+            }
+            assertTrue(failed <= 2, "at most 2 of 100 writes may hit the dead port, got " + failed);
+            assertTrue(committed >= 98, "at least 98 of 100 writes must commit, got " + committed);
+            assertEquals(committed, liveTxs.get(), "every commit came from the live node");
+        } finally {
+            live.stop(0);
+        }
+    }
+
+    @Test
+    void writeReceivedThenNodeDiesIsIndeterminate() throws Exception {
+        // M1 (review-B1): the node reads the whole broadcast request on the
+        // pooled keep-alive connection, then dies before it answers (socket
+        // and port closed). The tx may be in its mempool and gossiped, so it
+        // may still commit: INDETERMINATE. Sent as a GET, the JDK re-sent it
+        // once on a new connection, got ConnectException and the write
+        // read REJECTED ("proven not committed").
+        ServerSocket node = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        AtomicReference<String> received = new AtomicReference<>();
+        Thread server = new Thread(() -> {
+            try (Socket s = node.accept()) { // the one pooled connection
+                var in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.ISO_8859_1));
+                OutputStream out = s.getOutputStream();
+                for (String line; (line = in.readLine()) != null; ) {
+                    String requestLine = line;
+                    while (!(line = in.readLine()).isEmpty()) { } // headers; no body is sent
+                    if (requestLine.startsWith("GET /health")) {
+                        out.write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                        out.flush();
+                        continue;
+                    }
+                    received.set(requestLine); // the broadcast is fully received ...
+                    node.close();              // ... and the node dies before it answers
+                    return;
+                }
+            } catch (IOException e) {
+                received.compareAndSet(null, "server failed: " + e);
+            }
+        });
+        server.start();
+        try (var driver = new CometBftDriver(List.of("http://127.0.0.1:" + node.getLocalPort()))) {
+            driver.connect();
+            ExecutionException e = assertThrows(ExecutionException.class,
+                    () -> driver.write(5, new byte[16]).toCompletableFuture().get(10, TimeUnit.SECONDS));
+            server.join(5_000);
+            assertTrue(String.valueOf(received.get()).contains("/broadcast_tx_commit?tx=0x"),
+                    "the node must have received the broadcast: " + received.get());
+            assertEquals(INDETERMINATE, OpFailure.outcomeOf(e),
+                    "a received write may commit, so never REJECTED: " + e.getCause());
+        } finally {
+            node.close();
         }
     }
 

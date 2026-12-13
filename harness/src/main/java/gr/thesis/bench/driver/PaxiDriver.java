@@ -9,7 +9,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
@@ -36,13 +35,17 @@ import java.util.concurrent.atomic.AtomicLong;
  *    {@code Ballot} response header every executed paxos command returns
  *    ("n.zone.node"; the ID part IS the leader — paxi's own client parses
  *    leadership exactly this way).
- *  - Endpoint strategy (F24): the endpoint list is NODE-ORDERED for both
- *    systems (index identity for fault targeting). PAXOS pins every write
- *    to endpoint 0 — one client entry; a non-leader entry forwards
- *    internally (documented hop), though in practice the provider's
- *    probe-write gate makes node 0 the elected leader. EPAXOS round-robins
- *    all endpoints: leaderless, and single-endpoint traffic could never
- *    exercise it (the retired probe's exact mistake).
+ *  - Endpoint strategy (F24): PAXOS pins every write to endpoint 0, one
+ *    client entry; a non-leader entry forwards internally (documented
+ *    hop). The list is node-ordered, so endpoint 0 is node 1, which in
+ *    practice the provider's probe-write gate makes the leader — EXCEPT in a
+ *    PAXOS leader_kill run: RemoteRunner.driverEndpoints rotates the list
+ *    so endpoint 0 is node 2 (F9b). That entry survives the kill of
+ *    node 1 and forwards to it, and the run records the F26 wedge.
+ *    Leader detection does not depend on the order: the Ballot header
+ *    names the node, and currentLeaderIndex() returns that NODE's index.
+ *    EPAXOS round-robins all endpoints: leaderless, and single-endpoint
+ *    traffic could never exercise it (the retired probe's exact mistake).
  */
 public final class PaxiDriver implements ConsensusDriver {
 
@@ -53,9 +56,19 @@ public final class PaxiDriver implements ConsensusDriver {
      *  conflict key and stays exclusive to conflict traffic. */
     private static final int PROBE_KEY = 1;
 
+    /** F9(b): paxi keys a forwarded request by Command.String(), which holds
+     *  the client id and the command id. With no ids, two equal commands in
+     *  flight share one entry: a reply reaches the wrong request and the
+     *  other one hangs (P9). Header names from paxi http.go @ 6823d0b. */
+    private static final String CLIENT_ID_HEADER = "Id";
+    private static final String COMMAND_ID_HEADER = "Cid";
+    private static final String CLIENT_ID = "bench";
+
     private final SystemUnderTest system;
     private final List<URI> endpoints;
     private final AtomicLong rr = new AtomicLong();
+    private final AtomicLong commandId = new AtomicLong(); // seeded at connect()
+    private final Ejections ejections;
     private HttpClient client;
     private URI[][] putUris; // [endpoint][keyId], precomputed at connect()
 
@@ -65,6 +78,7 @@ public final class PaxiDriver implements ConsensusDriver {
         if (baseUrls.isEmpty()) throw new IllegalArgumentException("no endpoints");
         this.system = system;
         this.endpoints = baseUrls.stream().map(URI::create).toList();
+        this.ejections = new Ejections(endpoints.size());
     }
 
     /** Paxi's native encoding of a workload keyId: an INTEGER in the URL
@@ -116,8 +130,9 @@ public final class PaxiDriver implements ConsensusDriver {
         for (int e = 0; e < endpoints.size(); e++)
             for (int k = 0; k < KEY_SPACE; k++)
                 putUris[e][k] = endpoints.get(e).resolve(keyPath(k));
+        commandId.set(System.nanoTime()); // command ids unique across runs on one cluster
         client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(5))
+                .connectTimeout(OP_BACKSTOP)
                 .version(HttpClient.Version.HTTP_1_1)
                 .build();
         // Fail closed HERE, not at the first measured op — and warm the
@@ -132,16 +147,32 @@ public final class PaxiDriver implements ConsensusDriver {
     }
 
     @Override public CompletionStage<Void> write(int keyId, byte[] value) {
-        int e = endpointIndexFor(system, rr.getAndIncrement(), endpoints.size());
-        HttpRequest req = HttpRequest.newBuilder(putUris[e][keyId])
-                .timeout(Duration.ofSeconds(5))
-                .PUT(HttpRequest.BodyPublishers.ofByteArray(value))
-                .build();
-        return client.sendAsync(req, HttpResponse.BodyHandlers.discarding())
-                .thenAccept(resp -> {
-                    if (resp.statusCode() != 200)
-                        throw new IllegalStateException("paxi status " + resp.statusCode());
+        // F8: skip an endpoint for 1 s after it refused a connection. Only
+        // EPAXOS has a choice; PAXOS keeps its one entry.
+        int e = ejections.pick(() -> endpointIndexFor(system, rr.getAndIncrement(), endpoints.size()));
+        return client.sendAsync(put(e, keyId, value), HttpResponse.BodyHandlers.ofString())
+                .handle((resp, err) -> {
+                    if (err != null) {
+                        if (Failures.neverSent(err)) ejections.eject(e);
+                        throw classify(err);
+                    }
+                    if (resp.statusCode() != 200) throw classify(resp.statusCode(), resp.body());
+                    return null;
                 });
+    }
+
+    /** R2 for a transport failure: REJECTED only if the request was never
+     *  sent (P2, Q2). After the send, paxi may still commit it (P3-P5). */
+    static OpFailure classify(Throwable failure) {
+        Throwable cause = Failures.unwrap(failure);
+        return new OpFailure(Failures.neverSent(cause) ? WriteOutcome.REJECTED : WriteOutcome.INDETERMINATE, cause);
+    }
+
+    /** R2 for a reply other than 200: a 400 is refused before ordering (P6);
+     *  any other status, 500 included, may still commit. */
+    static OpFailure classify(int status, String body) {
+        return new OpFailure(status == 400 ? WriteOutcome.REJECTED : WriteOutcome.INDETERMINATE,
+                new IllegalStateException("paxi HTTP " + status + ": " + Failures.head(body)));
     }
 
     /**
@@ -179,17 +210,23 @@ public final class PaxiDriver implements ConsensusDriver {
      *  thread (injection time), so one probe write lands inside the
      *  measurement window — a single unrecorded op, stated not hidden. */
     private HttpResponse<Void> probePut(int endpointIdx) throws Exception {
-        HttpRequest req = HttpRequest.newBuilder(putUris[endpointIdx][PROBE_KEY])
-                .timeout(Duration.ofSeconds(5))
-                .PUT(HttpRequest.BodyPublishers.ofByteArray(new byte[8]))
+        return client.send(put(endpointIdx, PROBE_KEY, new byte[8]), HttpResponse.BodyHandlers.discarding());
+    }
+
+    /** Every PUT, measured or probe, carries its own command id (F9). */
+    private HttpRequest put(int endpointIdx, int keyId, byte[] value) {
+        return HttpRequest.newBuilder(putUris[endpointIdx][keyId])
+                .timeout(OP_BACKSTOP)
+                .header(CLIENT_ID_HEADER, CLIENT_ID)
+                .header(COMMAND_ID_HEADER, Long.toString(commandId.getAndIncrement()))
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(value))
                 .build();
-        return client.send(req, HttpResponse.BodyHandlers.discarding());
     }
 
     @Override public void close() {
         log.debug("phase: driver close");
         // JDK 21 HttpClient.close() releases the client's threads; every
-        // request is bounded at 5 s, so this cannot hang (F17 residual).
+        // request is bounded by OP_BACKSTOP, so this cannot hang (F17 residual).
         if (client != null) client.close();
         client = null;
     }

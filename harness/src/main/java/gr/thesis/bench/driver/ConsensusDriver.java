@@ -1,6 +1,7 @@
 package gr.thesis.bench.driver;
 
 import gr.thesis.bench.core.SystemUnderTest;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
@@ -40,6 +41,13 @@ public interface ConsensusDriver extends AutoCloseable {
      */
     int KEY_SPACE = 1000;
 
+    /**
+     * Each driver's own per-op timeout. The engine applies the uniform 5 s
+     * bound to every op (R3); this backstop is only a safety net, so it is
+     * the bound + 1 s and the engine's bound is the one that fires.
+     */
+    Duration OP_BACKSTOP = Duration.ofSeconds(6);
+
     SystemUnderTest system();
 
     /** Establish pooled, persistent connections (and precompute per-keyId
@@ -50,10 +58,11 @@ public interface ConsensusDriver extends AutoCloseable {
     /** Async committed write of keyId ∈ [0, KEY_SPACE). The returned stage
      *  completes on consensus commitment, exceptionally on failure/timeout.
      *  Implementations must reuse connections (Kafka producer, jetcd
-     *  channel, pooled HttpClient) — and must BOUND completion time (5 s
-     *  per op is the established bound): the engine's drain barrier waits
-     *  for every issued write, so one unbounded op on a quorum-lost cluster
-     *  hangs the whole fault run instead of failing closed. */
+     *  channel, pooled HttpClient) — and must BOUND completion time with
+     *  {@link #OP_BACKSTOP}, as a safety net behind the engine's bound: the
+     *  engine's drain barrier waits for every issued write, so one unbounded
+     *  op on a quorum-lost cluster hangs the whole fault run instead of
+     *  failing closed. */
     CompletionStage<Void> write(int keyId, byte[] value);
 
     /**
