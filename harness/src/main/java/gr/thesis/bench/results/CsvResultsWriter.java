@@ -148,18 +148,16 @@ public final class CsvResultsWriter {
         // methodology's pooled-distribution analysis (§3: merge histograms,
         // never average percentiles) possible — latency.csv above is a
         // human-readable summary, latency.hlog is the analysis input.
-        try (var hlogStream = new java.io.PrintStream(
-                Files.newOutputStream(dir.resolve("latency.hlog")))) {
-            var w = new org.HdrHistogram.HistogramLogWriter(hlogStream);
-            w.outputComment("consensus-bench post-warmup latency, unit=microseconds");
-            w.outputLogFormatVersion();
-            w.outputStartTime(started.toEpochMilli());
-            w.outputLegend();
-            w.outputIntervalHistogram(
-                    started.getEpochSecond() + warmupSecs,   // measurement start
-                    ended.getEpochSecond(),                  // run end
-                    lat.warmSnapshot());
-        }
+        writeHlog(dir.resolve("latency.hlog"),
+                "consensus-bench post-warmup latency, unit=microseconds",
+                lat.warmSnapshot(), started, ended, warmupSecs);
+        // R4: the ops the engine's bound ended, intended -> give-up time.
+        // Each value is a lower bound (right-censored at the bound). Pooled
+        // with latency.hlog it gives the headline tail (p99_all below).
+        writeHlog(dir.resolve("latency_timedout.hlog"),
+                "consensus-bench post-warmup timed-out ops, intended to give-up time"
+                        + " (lower bounds), unit=microseconds",
+                lat.timedOutSnapshot(), started, ended, warmupSecs);
 
         long opsAfterWarmup = lat.countAfterWarmup();
         // error_rate is the whole-run failure fraction (committed + failed
@@ -239,6 +237,13 @@ public final class CsvResultsWriter {
                   "ops_after_warmup": %d,
                   "errors": %d,
                   "error_rate": %s,
+                  "committed": %d,
+                  "rejected": %d,
+                  "indeterminate": %d,
+                  "omitted_by_schedule": %d,
+                  "timed_out_after_warmup": %d,
+                  "p99_success": %d,
+                  "p99_all": %d,
                   "loss_percent": %s,
                   "fault_injected_at_ms": %s,
                   "failover_ms": %s,
@@ -259,11 +264,35 @@ public final class CsvResultsWriter {
                               cfg.targetRatePerSec(), cfg.maxInFlight(), cfg.valueSizeBytes(),
                               opsAfterWarmup, r.errors(),
                               String.format(java.util.Locale.ROOT, "%.4f", errorRate),
+                              // R6: whole-run count per outcome class;
+                              // omitted_by_schedule is the UNSENT class (M4).
+                              // R4: p99 in us, success-only and merged.
+                              r.outcomes().committed(), r.outcomes().rejected(),
+                              r.outcomes().indeterminate(), r.outcomes().unsent(),
+                              lat.timedOutCountAfterWarmup(),
+                              lat.percentileMicros(99.0), lat.percentileAllMicros(99.0),
                               // Absent, not zero, where severity has no meaning.
                               id.lossPercent() > 0 ? Integer.toString(id.lossPercent()) : "null",
                               faultAt, failover, eventsDropped,
                               status);
         Files.writeString(dir.resolve("manifest.json"), manifest);
+    }
+
+    /** One post-warmup histogram in standard .hlog format. */
+    private static void writeHlog(Path file, String comment, org.HdrHistogram.Histogram h,
+                                  Instant started, Instant ended, int warmupSecs)
+            throws IOException {
+        try (var hlogStream = new java.io.PrintStream(Files.newOutputStream(file))) {
+            var w = new org.HdrHistogram.HistogramLogWriter(hlogStream);
+            w.outputComment(comment);
+            w.outputLogFormatVersion();
+            w.outputStartTime(started.toEpochMilli());
+            w.outputLegend();
+            w.outputIntervalHistogram(
+                    started.getEpochSecond() + warmupSecs,   // measurement start
+                    ended.getEpochSecond(),                  // run end
+                    h);
+        }
     }
 
     /** Implementation-Version from the shaded jar's manifest; "dev" when

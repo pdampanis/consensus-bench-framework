@@ -70,6 +70,15 @@ public final class LatencyRecorder {
         return warm.copy();
     }
 
+    /** Percentile over committed AND timed-out post-warmup ops: R4's
+     *  headline tail (p99_all). The timed-out values are lower bounds, so the
+     *  result is a lower bound on the true percentile. Results time only. */
+    public long percentileAllMicros(double p) {
+        Histogram merged = warm.copy();
+        merged.add(timedOut);
+        return merged.getValueAtPercentile(p);
+    }
+
     public long timedOutCountAfterWarmup() {
         return timedOut.getTotalCount();
     }

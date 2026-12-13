@@ -180,6 +180,43 @@ class CsvResultsWriterTest {
         }
     }
 
+    // ---- 1.3/F2: outcome classes and the censored tail (R4, R6) ----
+
+    @Test
+    void manifestCarriesOutcomeCountsAndCensoredTail() throws IOException {
+        // 100 commits at 1 ms, and 5 ops the bound ended at >= 5 s. The
+        // success tail stays at 1 ms; the merged tail must show the censored
+        // values, and the timed-out histogram must reach the disk.
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        for (int i = 0; i < 5; i++) rec.recordTimedOut(5_000_000, true);
+        var outcomes = new WorkloadEngine.Outcomes(100, 3, 5, 7);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, outcomes, null, null), CFG);
+
+        var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(manifest(ID));
+        assertEquals(100, m.path("committed").asLong(-1), m.toString());
+        assertEquals(3, m.path("rejected").asLong(-1), m.toString());
+        assertEquals(5, m.path("indeterminate").asLong(-1), m.toString());
+        assertEquals(7, m.path("omitted_by_schedule").asLong(-1), m.toString());
+        assertEquals(5, m.path("timed_out_after_warmup").asLong(-1), m.toString());
+        long p99Success = m.path("p99_success").asLong(-1);
+        long p99All = m.path("p99_all").asLong(-1);
+        assertTrue(p99Success > 0 && p99All >= p99Success,
+                "p99_all >= p99_success: " + p99All + " vs " + p99Success);
+        assertTrue(p99Success < 2_000, "p99_success holds committed ops only: " + p99Success);
+        assertTrue(p99All >= 4_990_000,
+                "5 of 105 ops timed out, so p99_all is a censored value: " + p99All);
+
+        var hlog = ID.dir(root).resolve("latency_timedout.hlog");
+        assertTrue(Files.exists(hlog), "latency_timedout.hlog must be written beside latency.hlog");
+        try (var reader = new org.HdrHistogram.HistogramLogReader(hlog.toFile())) {
+            var h = (org.HdrHistogram.Histogram) reader.nextIntervalHistogram();
+            assertEquals(5, h.getTotalCount(), "re-read timed-out histogram carries every op");
+            assertTrue(h.getMinValue() >= h.lowestEquivalentValue(5_000_000),
+                    "re-read values are the censored ones, got min " + h.getMinValue());
+        }
+    }
+
     // ---- P1.6: the manifest pins what the methodology claims ----
 
     @Test
