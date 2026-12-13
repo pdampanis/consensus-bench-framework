@@ -134,9 +134,9 @@ public final class RemoteSshProvider implements ClusterProvider {
             throw new UnsupportedOperationException(
                     "HOTSTUFF runs the thesis shape of 4 (D9: n=3f+1, f=1); asked for " + clusterSize);
         }
-        if (system == SystemUnderTest.TENDERMINT && clusterSize != 4) {
-            throw new UnsupportedOperationException(
-                    "TENDERMINT runs the thesis shape of 4 (D9: n=3f+1, f=1); asked for " + clusterSize);
+        if (system == SystemUnderTest.TENDERMINT && clusterSize != 4 && clusterSize != 7) {
+            throw new UnsupportedOperationException("TENDERMINT runs the thesis shapes of 4 or 7"
+                    + " (n=3f+1, f=1 or 2; D9, E3); asked for " + clusterSize);
         }
         if (system == SystemUnderTest.KAFKA_ZK && clusterSize != 3) {
             throw new UnsupportedOperationException(
