@@ -7,6 +7,7 @@ import io.etcd.jetcd.Client;
 import io.etcd.jetcd.ClientBuilder;
 import io.etcd.jetcd.KV;
 import io.etcd.jetcd.maintenance.StatusResponse;
+import io.grpc.Status;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,6 +37,12 @@ import java.util.concurrent.TimeUnit;
 public final class EtcdDriver implements ConsensusDriver {
 
     private static final Logger log = LoggerFactory.getLogger(EtcdDriver.class);
+
+    /** etcd errors that prove the put never reached any log (table 2.1). */
+    private static final List<String> REJECTED_MESSAGES = List.of(
+            "raft proposal dropped",    // E2: candidate, leaderless follower, leader transfer
+            "too many requests",        // E3: apply lags commit by > 5000 entries
+            "database space exceeded"); // E4: NOSPACE alarm
 
     private final List<String> endpoints; // node order — index IS the node index
     private Client client;
@@ -87,9 +94,26 @@ public final class EtcdDriver implements ConsensusDriver {
         // reachable member grants (measured: etcd holds a quorum-less
         // proposal ~7 s server-side; an unreachable endpoint grants nothing)
         // — and the engine's drain barrier waits on EVERY completion.
+        // Every failure, the timeout included, leaves as a classified OpFailure.
         return kv.put(keys[keyId], ByteSequence.from(value))
                 .thenApply(r -> (Void) null)
-                .orTimeout(5, TimeUnit.SECONDS);
+                .orTimeout(5, TimeUnit.SECONDS)
+                .exceptionally(e -> { throw classify(e); });
+    }
+
+    /**
+     * R2 for etcd v3.4.30: REJECTED only when the put provably never
+     * reached a log; anything else may still commit and is INDETERMINATE
+     * (our timeout, UNAVAILABLE during the call, etcd's own "request timed
+     * out"). The original failure, with etcd's message, is the cause.
+     */
+    static OpFailure classify(Throwable failure) {
+        Throwable cause = Failures.unwrap(failure);
+        String message = String.valueOf(cause.getMessage());
+        boolean rejected = Failures.neverSent(cause)
+                || Status.fromThrowable(cause).getCode() == Status.Code.INVALID_ARGUMENT
+                || REJECTED_MESSAGES.stream().anyMatch(message::contains);
+        return new OpFailure(rejected ? WriteOutcome.REJECTED : WriteOutcome.INDETERMINATE, cause);
     }
 
     @Override public Optional<Integer> currentLeaderIndex() throws Exception {

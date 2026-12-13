@@ -7,6 +7,8 @@ import gr.thesis.bench.topology.LocalDockerProvider;
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
 import io.etcd.jetcd.ClientBuilder;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -17,13 +19,20 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
+import static gr.thesis.bench.driver.WriteOutcome.INDETERMINATE;
+import static gr.thesis.bench.driver.WriteOutcome.REJECTED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -159,6 +168,44 @@ class EtcdDriverTest {
             long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
             assertTrue(elapsedMs < 2_000, "must fail fast, took " + elapsedMs + " ms");
         }
+    }
+
+    @Test
+    void proposalDroppedIsRejectedTimeoutIsIndeterminate() throws Exception {
+        // F5 (R2, table 2.1): REJECTED only when positively matched as never
+        // committed; every other failure may still commit -> INDETERMINATE.
+        // Messages as etcd v3.4.30 sends them (unmapped errors are UNKNOWN).
+        Map<Throwable, WriteOutcome> cases = new LinkedHashMap<>();
+        cases.put(sre(Status.UNKNOWN.withDescription("raft proposal dropped")), REJECTED);              // E2
+        cases.put(sre(Status.UNKNOWN.withDescription("etcdserver: too many requests")), REJECTED);      // E3
+        cases.put(sre(Status.RESOURCE_EXHAUSTED.withDescription(
+                "etcdserver: mvcc: database space exceeded")), REJECTED);                               // E4
+        cases.put(sre(Status.INVALID_ARGUMENT.withDescription("etcdserver: key is not provided")), REJECTED);
+        cases.put(sre(Status.UNAVAILABLE.withDescription("io exception")
+                .withCause(new java.net.ConnectException("Connection refused"))), REJECTED);           // never sent
+        cases.put(new TimeoutException(), INDETERMINATE);                                                // E7
+        cases.put(sre(Status.UNAVAILABLE.withDescription("io exception")
+                .withCause(new java.io.IOException("Connection reset by peer"))), INDETERMINATE);      // E8
+        cases.put(sre(Status.UNAVAILABLE.withDescription("etcdserver: request timed out")), INDETERMINATE); // E5
+        cases.put(new IllegalStateException("anything else"), INDETERMINATE);
+        cases.forEach((failure, expected) -> {
+            OpFailure f = EtcdDriver.classify(new CompletionException(failure));
+            assertEquals(expected, f.outcome(), "classify(" + failure + ")");
+            assertSame(failure, f.getCause(), "the original failure is kept as the cause");
+        });
+
+        // The real failure for a dead member (no cluster): fail fast, REJECTED.
+        int deadPort;
+        try (var s = new java.net.ServerSocket(0)) { deadPort = s.getLocalPort(); }
+        try (Client c = new EtcdDriver(List.of("http://127.0.0.1:" + deadPort)).builder().build()) {
+            var put = c.getKVClient().put(ByteSequence.from(new byte[]{1}), ByteSequence.from(new byte[]{1}));
+            ExecutionException e = assertThrows(ExecutionException.class, () -> put.get(3, TimeUnit.SECONDS));
+            assertEquals(REJECTED, EtcdDriver.classify(e).outcome(), "dead member: " + e.getCause());
+        }
+    }
+
+    private static StatusRuntimeException sre(Status s) {
+        return s.asRuntimeException();
     }
 
     @Test
