@@ -70,4 +70,56 @@ class EventLogTest {
         assertEquals(4, log.commitCount());
         assertEquals(6, log.dropped());
     }
+
+    // ---- F7 (R8): a failover the client's own window delayed is censored ----
+
+    @Test
+    void aFullWindowBetweenTheMarkAndTheFirstCommitCensorsTheFailover() {
+        // Hung ops filled the window 50 ms after the kill, and nothing could
+        // be sent until our bound freed a slot at +1100 ms. The first commit
+        // came right after: the number is our bound, not the system's outage.
+        var log = new EventLog(16);
+        log.start(0);
+        log.faultInjectedAt(100_000_000L);
+        log.windowWait(150_000_000L, 1_100_000_000L);
+        log.append(1_101_000_000L, true);
+
+        assertEquals(1_001, log.failoverMillis().orElseThrow());
+        assertEquals(java.util.Optional.of(true), log.failoverCensored());
+    }
+
+    @Test
+    void aWindowAlreadyFullAtTheKillCensorsTheFailover() {
+        // review-B1 S4/MD: a wait is judged by its END. This one began 50 ms
+        // BEFORE the mark and ended after it: the window was full at the kill
+        // and stayed full until +800 ms, so the first commit is our delay.
+        var log = new EventLog(16);
+        log.start(0);
+        log.faultInjectedAt(100_000_000L);
+        log.windowWait(50_000_000L, 900_000_000L);
+        log.append(901_000_000L, true);
+
+        assertEquals(java.util.Optional.of(true), log.failoverCensored());
+    }
+
+    @Test
+    void aFullWindowOutsideTheOutageDoesNotCensor() {
+        var log = new EventLog(16);
+        log.start(0);
+        log.windowWait(10_000_000L, 20_000_000L);   // before the kill
+        log.faultInjectedAt(100_000_000L);
+        log.append(300_000_000L, true);            // the system recovered by itself
+        log.windowWait(400_000_000L, 500_000_000L); // after the first commit
+
+        assertEquals(200, log.failoverMillis().orElseThrow());
+        assertEquals(java.util.Optional.of(false), log.failoverCensored());
+    }
+
+    @Test
+    void noMarkNoCensoringVerdict() {
+        var log = new EventLog(16);
+        log.start(0);
+        log.windowWait(10_000_000L, 20_000_000L);
+        assertTrue(log.failoverCensored().isEmpty(), "no fault, so no failover to censor");
+    }
 }

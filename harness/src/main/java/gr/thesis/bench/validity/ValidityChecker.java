@@ -20,13 +20,15 @@ import java.util.Map;
  * VALID; the analysis (analyse.py) excludes the rest and lists why (the
  * no-silent-outlier-removal rule).
  *
- * Three gate states, kept distinct on purpose:
+ * Four gate states, kept distinct on purpose:
  *  - PASS / FAIL — the gate was EVALUATED against real inputs.
- *  - SKIP        — the gate's input FEATURE is not present (e.g. no
- *                  {@code metrics/} dir because PrometheusExporter (M5.4)
- *                  has not run yet, or the durability probe (P2.6) is
- *                  undecided). SKIP is loud (listed with a reason), never a
- *                  silent pass.
+ *  - SKIP        — the gate applies, but its input FEATURE is not present
+ *                  (e.g. no {@code metrics/} dir because PrometheusExporter
+ *                  (M5.4) has not run). SKIP is loud (listed with a reason),
+ *                  never a silent pass, and it costs the cell its grade A.
+ *  - NA          — the gate does not apply to this run (gate 3 on a
+ *                  baseline, durability as a label). Nothing was left
+ *                  unevaluated, so it costs no grade (1.4, M8).
  *
  * The §4 META-RULE is honored precisely: if {@code metrics/} EXISTS (M5.4
  * ran) but a series a gate needs is empty/missing, that gate FAILS — an
@@ -125,8 +127,8 @@ public final class ValidityChecker {
                             + " the run's own convergence gate passed before blaming the"
                             + " client")),
             java.util.Map.entry("baseline_error_rate", new GateSpec(
-                    "error_rate < " + BASELINE_ERROR_RATE_MAX + " (PROVISIONAL until M6.2)",
-                    "§4.1 / F52",
+                    "non_committed_rate < " + BASELINE_ERROR_RATE_MAX + " (PROVISIONAL until"
+                            + " M6.2); fault runs: pre_mark_non_committed_rate", "§4.1 / F52 / R7",
                     "errors concentrated at the very start are connect-time, not"
                             + " steady-state — check firstError in the run log")),
             java.util.Map.entry("window_headroom", new GateSpec(
@@ -167,16 +169,24 @@ public final class ValidityChecker {
                             + " survives it. An unmoved witness on paxi/hotstuff is the"
                             + " documented no-server-metrics limitation, not a targeting"
                             + " bug; on etcd/kafka/cometbft it IS a reclassify")),
+            java.util.Map.entry("event_log", new GateSpec(
+                    "fault run: events_dropped == 0, or a failover resolved before the"
+                            + " buffer filled", "§4 / F70",
+                    "a fault run at a high rate outgrows an undersized event buffer; check"
+                            + " the buffer size against rate x duration before reading the"
+                            + " cluster as never recovered")),
             java.util.Map.entry("durability", new GateSpec(
-                    "per-system correctness probe passes", "§4.2 / P2.6",
-                    "not implemented — the SKIP is the honest state, not a pass")));
+                    "not judged per run: durability is a manifest label (1.8)", "§4.2 / P2.6",
+                    "never FAILs: NA by design (P2.6 default), so a durability claim rests"
+                            + " on the label, not on a probe")));
 
-    public enum State { PASS, FAIL, SKIP }
+    public enum State { PASS, FAIL, SKIP, NA }
 
     public record GateResult(String gate, State state, String detail) {
         static GateResult pass(String g, String d) { return new GateResult(g, State.PASS, d); }
         static GateResult fail(String g, String d) { return new GateResult(g, State.FAIL, d); }
         static GateResult skip(String g, String d) { return new GateResult(g, State.SKIP, d); }
+        static GateResult na(String g, String d) { return new GateResult(g, State.NA, d); }
     }
 
     public record Report(boolean valid, List<GateResult> gates) {
@@ -208,8 +218,9 @@ public final class ValidityChecker {
         gates.add(gateContainerRestarts(runDir, manifest));
         gates.add(gateClock(runDir, hasMetrics));
         gates.add(gateFaultGroundTruth(runDir, manifest, system, hasMetrics));
-        gates.add(GateResult.skip("durability",
-                "per-system correctness probe not implemented (P2.6 scope undecided)"));
+        gates.add(gateEventLog(manifest));
+        gates.add(GateResult.na("durability",
+                "durability is a manifest label (1.8), not a per-run probe (P2.6 default)"));
 
         boolean valid = gates.stream().noneMatch(g -> g.state() == State.FAIL);
         Report report = new Report(valid, gates);
@@ -229,9 +240,9 @@ public final class ValidityChecker {
                 try {
                     Report r = check(m.getParent());
                     if (r.valid()) valid++;
-                    log.info("{}: {} ({} pass, {} fail, {} skip)", m.getParent(),
-                            r.valid() ? "VALID" : "INVALID",
-                            r.count(State.PASS), r.count(State.FAIL), r.count(State.SKIP));
+                    log.info("{}: {} ({} pass, {} fail, {} skip, {} n/a)", m.getParent(),
+                            r.valid() ? "VALID" : "INVALID", r.count(State.PASS),
+                            r.count(State.FAIL), r.count(State.SKIP), r.count(State.NA));
                 } catch (Exception e) {
                     log.error("{}: UNCHECKABLE — {} (counted as not valid)", m.getParent(), e.toString());
                 }
@@ -253,7 +264,9 @@ public final class ValidityChecker {
     }
 
     /** Gate 1a (§4.1): fixed-rate runs must achieve ≥99% of target over the
-     *  measurement window. Saturation runs (rate 0) have no target → N/A. */
+     *  measurement window. Saturation runs (rate 0) have no target → N/A.
+     *  A fault run is judged on [warmup, mark) only (R8): the throughput
+     *  after the mark is the fault's effect, not the client's. */
     private static GateResult gateRateAdherence(Path dir, JsonNode m, String system) throws IOException {
         if (hasNoThroughputSeries(system)) {
             return GateResult.skip("rate_adherence",
@@ -262,10 +275,18 @@ public final class ValidityChecker {
         }
         long target = m.path("rate_ops_s").asLong(0);
         if (target <= 0) {
-            return GateResult.skip("rate_adherence", "saturation run (no target rate) — N/A");
+            return GateResult.na("rate_adherence", "saturation run (no target rate) — N/A");
         }
         int warmup = m.path("warmup_secs").asInt(0);
         int duration = m.path("duration_secs").asInt(Integer.MAX_VALUE);
+        if (!"baseline".equals(m.path("scenario").asText(""))) {
+            JsonNode mark = m.get("fault_injected_at_ms");
+            if (mark == null || !mark.isNumber()) {
+                return GateResult.fail("rate_adherence",
+                        "fault run without a mark — no pre-fault window to judge (R8)");
+            }
+            duration = (int) Math.min(duration, mark.asLong() / 1_000);
+        }
         double[] window = throughputWindow(dir, warmup, duration);
         if (window.length == 0) {
             return GateResult.fail("rate_adherence", "throughput.csv has no measurement-window rows");
@@ -295,7 +316,7 @@ public final class ValidityChecker {
     private static GateResult gateWindowHeadroom(Path dir, JsonNode m, boolean hasMetrics)
             throws IOException {
         if (m.path("rate_ops_s").asLong(0) <= 0) {
-            return GateResult.skip("window_headroom",
+            return GateResult.na("window_headroom",
                     "saturation run — a pinned window is the METHOD here, not a defect");
         }
         int window = m.path("window").asInt(0);
@@ -318,6 +339,31 @@ public final class ValidityChecker {
                     "metrics/ present but harness_inflight series empty — the harness's own"
                             + " :9400 endpoint was not scraped (§4 meta-rule)");
         }
+        if (!"baseline".equals(m.path("scenario").asText(""))) {
+            // Coordinator decision 3 (F7): after the kill, hung ops pin the
+            // window by design (that is failover_censored); judge [warmup, mark).
+            JsonNode mark = m.get("fault_injected_at_ms");
+            if (mark == null || !mark.isNumber()) {
+                return GateResult.fail("window_headroom",
+                        "fault run without a mark — no pre-fault window to judge (R8)");
+            }
+            double startSec;
+            try {
+                startSec = java.time.Instant.parse(m.path("started_at").asText())
+                        .toEpochMilli() / 1000.0;
+            } catch (Exception e) {
+                return GateResult.fail("window_headroom",
+                        "cannot align the fault mark: unreadable started_at (" + e.getMessage() + ")");
+            }
+            double from = startSec + m.path("warmup_secs").asInt(0);
+            double to = startSec + mark.asLong() / 1000.0;
+            s = s.stream().filter(v -> v[0] >= from && v[0] < to).toList();
+            if (s.isEmpty()) {
+                return GateResult.fail("window_headroom",
+                        "no harness_inflight sample in [warmup, mark) — nothing to judge the"
+                                + " pre-fault window by (§4 meta-rule)");
+            }
+        }
         double peak = s.stream().mapToDouble(v -> v[1]).max().orElse(0);
         double occupancy = peak / window;
         return occupancy < WINDOW_OCCUPANCY_MAX
@@ -331,49 +377,82 @@ public final class ValidityChecker {
     }
 
     /**
-     * Gate 1d (F52): the manifest's own `error_rate`, gated at last. The
-     * writer computed it from the first commit onward and NOTHING consulted
-     * it — `status` tolerates up to 50% failures and `rate_adherence` SKIPs
-     * for saturation runs, so a baseline that failed 49% of its operations
-     * reported `valid: true`.
+     * Gate 1d (F52, R7): the non-committed fraction the writer's status
+     * judges, gated with the same number. A baseline reads
+     * {@code non_committed_rate} (measurement window, UNSENT included); a
+     * fault run reads {@code pre_mark_non_committed_rate} ([warmup, mark)).
+     * Failures after the mark are the fault's own evidence — the paxi wedge
+     * (F26) and DOUBLE_KILL exist to produce them (ledger note N1) — so they
+     * are never judged here.
      *
-     * <p>BASELINE ONLY, by decision (D15/F52). Fault scenarios are SUPPOSED
-     * to error: the preregistered paxi wedge (F26) fails every write at the
-     * 5 s driver bound by design, and DOUBLE_KILL is an intentional
-     * liveness-loss demonstration. Gating those on error rate would throw
-     * away precisely the evidence they exist to produce (ledger note N1).
-     * The fault-side question — are the errors CONCENTRATED around the fault
-     * mark, or spread across the run like a broken client? — is a better
-     * gate and a different one; it needs EventLog analysis and is not in
-     * scope here.
-     *
-     * <p>A missing `error_rate` FAILs rather than passes: an unmeasured
-     * error rate is not a zero one. That is the §4 meta-rule applied to a
-     * manifest field, and the same absent-is-not-zero discipline the writer
-     * follows for the fault fields.
+     * <p>A missing fraction FAILs rather than passes: an unmeasured fraction
+     * is not a zero one. That is the §4 meta-rule applied to a manifest
+     * field, and the same absent-is-not-zero discipline the writer follows
+     * for the fault fields.
      */
     private static GateResult gateBaselineErrorRate(JsonNode m) {
         String scenario = m.path("scenario").asText("");
         if (!"baseline".equals(scenario)) {
-            return GateResult.skip("baseline_error_rate",
-                    "'" + scenario + "' is a fault scenario — errors are the expected"
-                            + " observation, not a defect (D15/F52)");
+            // R7 (F6): errors after the mark are the fault's evidence (D15/F52,
+            // N1); errors before it mean no steady state when the fault hit.
+            JsonNode pre = m.get("pre_mark_non_committed_rate");
+            if (pre == null || !pre.isNumber()) {
+                return GateResult.fail("baseline_error_rate",
+                        "'" + scenario + "' run carries no numeric pre_mark_non_committed_rate"
+                                + " — an unmeasured pre-fault fraction is not a zero one");
+            }
+            double rate = pre.asDouble();
+            return rate < BASELINE_ERROR_RATE_MAX
+                    ? GateResult.pass("baseline_error_rate", String.format(
+                            "%.2f%% of ops before the fault did not commit (< %.0f%%)",
+                            rate * 100, BASELINE_ERROR_RATE_MAX * 100))
+                    : GateResult.fail("baseline_error_rate", String.format(
+                            "%.2f%% of ops before the fault did not commit (>= %.0f%%) —"
+                                    + " no steady state when the fault hit",
+                            rate * 100, BASELINE_ERROR_RATE_MAX * 100));
         }
-        JsonNode er = m.get("error_rate");
+        // The fraction status judges (R7): measurement window, UNSENT included.
+        JsonNode er = m.get("non_committed_rate");
         if (er == null || er.isNull() || !er.isNumber()) {
             return GateResult.fail("baseline_error_rate",
-                    "manifest carries no numeric error_rate — an unmeasured error rate is"
-                            + " not a zero one (§4 meta-rule)");
+                    "manifest carries no numeric non_committed_rate — an unmeasured fraction"
+                            + " is not a zero one (§4 meta-rule)");
         }
         double rate = er.asDouble();
         return rate < BASELINE_ERROR_RATE_MAX
                 ? GateResult.pass("baseline_error_rate",
-                        String.format("%.2f%% of ops failed (< %.0f%%)",
+                        String.format("%.2f%% of ops did not commit (< %.0f%%)",
                                 rate * 100, BASELINE_ERROR_RATE_MAX * 100))
                 : GateResult.fail("baseline_error_rate",
-                        String.format("%.2f%% of ops failed on a BASELINE run (>= %.0f%%) —"
+                        String.format("%.2f%% of ops did not commit on a BASELINE run (>= %.0f%%) —"
                                         + " this is not a steady-state measurement",
                                 rate * 100, BASELINE_ERROR_RATE_MAX * 100));
+    }
+
+    /**
+     * 1.4 (M5): the writer records {@code events_dropped} (F70) and no gate
+     * read it. A fault run's failover number rests on its event log: drops
+     * with no failover resolved cannot tell "never recovered" from "we lost
+     * the record". Drops after a captured recovery leave the number real.
+     * A missing count FAILs (absent is not zero); a baseline keeps no log.
+     */
+    private static GateResult gateEventLog(JsonNode m) {
+        if ("baseline".equals(m.path("scenario").asText(""))) {
+            return GateResult.na("event_log", "baseline run — no event log is kept");
+        }
+        JsonNode dropped = m.get("events_dropped");
+        if (dropped == null || !dropped.isNumber()) {
+            return GateResult.fail("event_log", "fault run carries no numeric events_dropped —"
+                    + " an unmeasured drop count is not a zero one (§4 meta-rule)");
+        }
+        long n = dropped.asLong();
+        if (n == 0) return GateResult.pass("event_log", "no event dropped");
+        JsonNode failover = m.get("failover_ms");
+        return failover != null && failover.isNumber()
+                ? GateResult.pass("event_log", n + " event(s) dropped after the recovery was"
+                        + " recorded — the failover number stands")
+                : GateResult.fail("event_log", n + " event(s) dropped and no failover resolved —"
+                        + " 'never recovered' and 'evidence lost' look the same (F70)");
     }
 
     /** Gate 5 (§4.5): warmup-tail vs measurement-head throughput must agree
@@ -504,8 +583,9 @@ public final class ValidityChecker {
      * within ±60 s of the fault mark. The corroboration source is
      * PER-SYSTEM (F41) — the same window rule, different witness:
      *  - etcd: etcd_leader_chg counter increments (a real re-election);
-     *  - tendermint: cmt_rounds increases (a height needed extra rounds —
-     *    a healthy chain sits at round 0);
+     *  - tendermint: cmt_rounds rises above zero (a height needed extra
+     *    rounds — a healthy chain sits at round 0). A GAUGE (the current
+     *    round, 1.1/M2): a recovered chain reads 0 -> 2 -> 0;
      *  - kraft/kafka_zk: kafka_urp rises above zero (replication degraded —
      *    the broker-fault signature the F6 dashboards read);
      *  - paxos/epaxos/hotstuff: NO server-side metric exists (documented
@@ -532,7 +612,7 @@ public final class ValidityChecker {
             // not explicitly baseline fails closed here.
             String scenario = m.path("scenario").asText("");
             if ("baseline".equals(scenario)) {
-                return GateResult.skip("fault_ground_truth",
+                return GateResult.na("fault_ground_truth",
                         "baseline run (no fault injected) — N/A");
             }
             return GateResult.fail("fault_ground_truth",
@@ -589,7 +669,7 @@ public final class ValidityChecker {
             return GateResult.fail("fault_ground_truth",
                     "cannot align fault mark: unreadable started_at (" + e.getMessage() + ")");
         }
-        boolean witnessMoved = witness.equals("kafka_urp")
+        boolean witnessMoved = witness.equals("kafka_urp") || witness.equals("cmt_rounds")
                 ? seriesExceedsZeroInWindow(dir, witness, faultEpochSec)
                 : counterIncreasesInWindow(dir, witness, faultEpochSec);
         boolean nodeDropped = seriesHitsZeroInWindow(dir, "node_up", faultEpochSec);
@@ -719,8 +799,9 @@ public final class ValidityChecker {
         return inWindow(metricValues(dir, name), faultEpochSec).stream().anyMatch(v -> v[1] == 0.0);
     }
 
-    /** Gauge witness (kafka_urp): any sample above zero inside the window —
-     *  under-replicated partitions exist only while replication is degraded. */
+    /** Gauge witness (kafka_urp, cmt_rounds): any sample above zero inside
+     *  the window — under-replicated partitions exist only while replication
+     *  is degraded, and a round above 0 only while a height is stuck. */
     private static boolean seriesExceedsZeroInWindow(Path dir, String name, long faultEpochSec)
             throws IOException {
         return inWindow(metricValues(dir, name), faultEpochSec).stream().anyMatch(v -> v[1] > 0.0);
@@ -759,6 +840,7 @@ public final class ValidityChecker {
         sb.append("  \"passed\": ").append(r.count(State.PASS)).append(",\n");
         sb.append("  \"failed\": ").append(r.count(State.FAIL)).append(",\n");
         sb.append("  \"skipped\": ").append(r.count(State.SKIP)).append(",\n");
+        sb.append("  \"not_applicable\": ").append(r.count(State.NA)).append(",\n");
         sb.append("  \"gates\": [\n");
         for (int i = 0; i < r.gates().size(); i++) {
             GateResult g = r.gates().get(i);

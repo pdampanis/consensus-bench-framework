@@ -180,6 +180,332 @@ class CsvResultsWriterTest {
         }
     }
 
+    // ---- 1.3/F2: outcome classes and the censored tail (R4, R6) ----
+
+    @Test
+    void manifestCarriesOutcomeCountsAndCensoredTail() throws IOException {
+        // 100 commits at 1 ms, and 5 ops the bound ended at >= 5 s. The
+        // success tail stays at 1 ms; the merged tail must show the censored
+        // values, and the timed-out histogram must reach the disk.
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        for (int i = 0; i < 5; i++) rec.recordTimedOut(5_000_000, true);
+        var outcomes = new WorkloadEngine.Outcomes(100, 3, 5, 7);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, outcomes, null, null), CFG);
+
+        var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(manifest(ID));
+        assertEquals(100, m.path("committed").asLong(-1), m.toString());
+        assertEquals(3, m.path("rejected").asLong(-1), m.toString());
+        assertEquals(5, m.path("indeterminate").asLong(-1), m.toString());
+        assertEquals(7, m.path("omitted_by_schedule").asLong(-1), m.toString());
+        assertEquals(5, m.path("timed_out_after_warmup").asLong(-1), m.toString());
+        long p99Success = m.path("p99_success").asLong(-1);
+        long p99All = m.path("p99_all").asLong(-1);
+        assertTrue(p99Success > 0 && p99All >= p99Success,
+                "p99_all >= p99_success: " + p99All + " vs " + p99Success);
+        assertTrue(p99Success < 2_000, "p99_success holds committed ops only: " + p99Success);
+        assertTrue(p99All >= 4_990_000,
+                "5 of 105 ops timed out, so p99_all is a censored value: " + p99All);
+
+        var hlog = ID.dir(root).resolve("latency_timedout.hlog");
+        assertTrue(Files.exists(hlog), "latency_timedout.hlog must be written beside latency.hlog");
+        try (var reader = new org.HdrHistogram.HistogramLogReader(hlog.toFile())) {
+            var h = (org.HdrHistogram.Histogram) reader.nextIntervalHistogram();
+            assertEquals(5, h.getTotalCount(), "re-read timed-out histogram carries every op");
+            assertTrue(h.getMinValue() >= h.lowestEquivalentValue(5_000_000),
+                    "re-read values are the censored ones, got min " + h.getMinValue());
+        }
+    }
+
+    @Test
+    void aP99OfAnEmptyHistogramIsAbsentNotZero() throws IOException {
+        // review-O-M1 finding 5. No op at all: neither p99 has a value.
+        writeRun(ID, result(new long[15], 0, 0), CFG);
+        var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(manifest(ID));
+        assertTrue(m.has("p99_success") && m.get("p99_success").isNull(), m.toString());
+        assertTrue(m.has("p99_all") && m.get("p99_all").isNull(), m.toString());
+
+        // Timed-out ops only: no commit gives p99_success a value, but the
+        // merged tail has the censored ones.
+        var rec = new LatencyRecorder();
+        rec.recordTimedOut(5_000_000, true);
+        writeRun(ID, new WorkloadEngine.Result(new long[15], rec,
+                new WorkloadEngine.Outcomes(0, 0, 1, 0), null, null), CFG);
+        m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(manifest(ID));
+        assertTrue(m.has("p99_success") && m.get("p99_success").isNull(), m.toString());
+        assertTrue(m.path("p99_all").asLong(-1) >= 4_990_000, m.toString());
+    }
+
+    @Test
+    void p50AllIsTheMedianOfCommittedAndTimedOutOpsAbsentWhenBothAreEmpty() throws IOException {
+        // Lane A's E4 test reads per-run p50 and p99 of the all-outcomes
+        // histogram. 40 commits at 1 ms, 60 timed out at 5 s: the success
+        // median is 1 ms, the all-outcomes median is a censored 5 s.
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 40; i++) rec.record(1_000, true);
+        for (int i = 0; i < 60; i++) rec.recordTimedOut(5_000_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec,
+                new WorkloadEngine.Outcomes(40, 0, 60, 0), null, null), CFG);
+        var m = json(manifest(ID));
+        assertTrue(m.path("p50_all").asLong(-1) >= 4_990_000, m.toString());
+
+        writeRun(ID, result(new long[15], 0, 0), CFG);
+        m = json(manifest(ID));
+        assertTrue(m.has("p50_all") && m.get("p50_all").isNull(), m.toString());
+    }
+
+    @Test
+    void errorRateCountsEveryCommitNotOnlyTheBucketedOnes() throws IOException {
+        // review-O-M1 finding 6: one committed total in the manifest. A
+        // commit outside the bucket array is still a commit, so error_rate
+        // uses the outcome count (100), not the bucket sum (50).
+        long[] ps = new long[15];
+        Arrays.fill(ps, 0, 10, 5L);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(ps, rec,
+                new WorkloadEngine.Outcomes(100, 0, 100, 0), null, null), CFG);
+        assertTrue(manifest(ID).contains("\"error_rate\": 0.5000"),
+                "100 failed of 200 issued: " + manifest(ID));
+    }
+
+    // ---- F6 (R7): status reads the non-committed fraction ----
+    // A baseline over the whole run, UNSENT included (review-O-M1 finding 7);
+    // a fault run over [warmup, mark) only: errors after the mark are data.
+
+    private static com.fasterxml.jackson.databind.JsonNode json(String raw) throws IOException {
+        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(raw);
+    }
+
+    /** 10 s, warmup 2 s, kill marked at 5 s: 100 commits a second before
+     *  it, none after (the Paxos wedge); INDETERMINATE ops per second. */
+    private static WorkloadEngine.Result wedgeRun(long[] indeterminate) {
+        return wedgeRun(indeterminate, 5_000_000_000L);
+    }
+
+    private static WorkloadEngine.Result wedgeRun(long[] indeterminate, long markNanos) {
+        long[] ps = new long[15];
+        Arrays.fill(ps, 0, 5, 100L);
+        var events = new EventLog(16);
+        events.start(0);
+        events.faultInjectedAt(markNanos);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 300; i++) rec.record(1_000, true);
+        var outcomes = new WorkloadEngine.Outcomes(500, 0, Arrays.stream(indeterminate).sum(), 0,
+                new long[15], indeterminate, null, null);
+        return new WorkloadEngine.Result(ps, rec, outcomes, events, null);
+    }
+
+    @Test
+    void paxosWedgeRunWithCleanPreFaultWindowIsComplete() throws IOException {
+        // 50.1 % of the run fails, every failure after the mark: the old
+        // whole-run "error_rate <= 0.5" rule called this preregistered
+        // result failed (N1).
+        long[] ind = new long[15];
+        ind[5] = 101; ind[6] = 100; ind[7] = 100; ind[8] = 100; ind[9] = 101;
+        writeRun(FAULT_ID, wedgeRun(ind), CFG);
+        var m = json(manifest(FAULT_ID));
+        assertEquals(0.5010, m.path("error_rate").asDouble(), 1e-9, m.toString());
+        // Measurement window: 300 commits after warmup + the 502 failures.
+        assertEquals(502 / 802.0, m.path("non_committed_rate").asDouble(), 1e-4, m.toString());
+        assertEquals(0.0, m.path("pre_mark_non_committed_rate").asDouble(-1), 1e-9, m.toString());
+        assertEquals("complete", m.path("status").asText(), m.toString());
+    }
+
+    @Test
+    void preMarkErrorsFailAFaultRun() throws IOException {
+        long[] ind = new long[15];
+        ind[3] = 4; // inside [warmup, mark): 4 of 304 = 1.3 %
+        writeRun(FAULT_ID, wedgeRun(ind), CFG);
+        var m = json(manifest(FAULT_ID));
+        assertEquals(4 / 304.0, m.path("pre_mark_non_committed_rate").asDouble(), 1e-4, m.toString());
+        assertEquals("failed", m.path("status").asText(), m.toString());
+
+        // The window is [warmup, mark): a warmup second and the mark's own
+        // second are outside it.
+        ind = new long[15];
+        ind[1] = 50;
+        ind[5] = 50;
+        writeRun(FAULT_ID, wedgeRun(ind), CFG);
+        m = json(manifest(FAULT_ID));
+        assertEquals(0.0, m.path("pre_mark_non_committed_rate").asDouble(-1), 1e-9, m.toString());
+        assertEquals("complete", m.path("status").asText(), m.toString());
+    }
+
+    @Test
+    void aBaselineIsJudgedOnItsMeasurementWindow() throws IOException {
+        // Coordinator decision 1 (R7): [warmup, end). 50 failures in a warmup
+        // second (connect time) do not fail the run; 1 after warmup does.
+        long[] ind = new long[15];
+        ind[1] = 50;
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 80; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec,
+                new WorkloadEngine.Outcomes(100, 0, 50, 0, new long[15], ind, null, null),
+                null, null), CFG);
+        var m = json(manifest(ID));
+        assertEquals(0.0, m.path("non_committed_rate").asDouble(-1), 1e-9, m.toString());
+        assertEquals("complete", m.path("status").asText(), m.toString());
+
+        ind = new long[15];
+        ind[5] = 1; // 1 of 80 commits + 1 after warmup
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec,
+                new WorkloadEngine.Outcomes(100, 0, 1, 0, new long[15], ind, null, null),
+                null, null), CFG);
+        m = json(manifest(ID));
+        assertEquals(1 / 81.0, m.path("non_committed_rate").asDouble(), 1e-4, m.toString());
+        assertEquals("failed", m.path("status").asText(), m.toString());
+    }
+
+    @Test
+    void aFaultRunWithNoOpBeforeTheMarkIsFailed() throws IOException {
+        // Coordinator decision 2: the kill at 2 s = the warmup end leaves
+        // [warmup, mark) empty. No pre-fault evidence is not clean data.
+        writeRun(FAULT_ID, wedgeRun(new long[15], 2_000_000_000L), CFG);
+        var m = json(manifest(FAULT_ID));
+        assertTrue(m.has("pre_mark_non_committed_rate")
+                && m.get("pre_mark_non_committed_rate").isNull(), m.toString());
+        assertEquals("failed", m.path("status").asText(), m.toString());
+    }
+
+    /** The baseline_error_rate verdict on a run directory the writer wrote. */
+    private gr.thesis.bench.validity.ValidityChecker.State errorGate(
+            CsvResultsWriter.RunIdentity id) throws IOException {
+        return gr.thesis.bench.validity.ValidityChecker.check(id.dir(root)).gates().stream()
+                .filter(g -> g.gate().equals("baseline_error_rate")).findFirst().orElseThrow()
+                .state();
+    }
+
+    @Test
+    void statusAndTheErrorGateJudgeTheSameWrittenNumber() throws IOException {
+        // review-B1 S3: status judged the unrounded fraction, the gate the
+        // rounded one in the manifest; near 1 % they disagreed. One rule: the
+        // fraction is written with 6 decimals and status judges that value.
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        // 200 never sent of 20 100: 0.0099502 -> "0.009950", under 1 %.
+        writeRun(ID, new WorkloadEngine.Result(new long[15], rec,
+                new WorkloadEngine.Outcomes(19_900, 0, 0, 200), null, null), CFG);
+        var m = json(manifest(ID));
+        assertEquals("complete", m.path("status").asText(), m.toString());
+        assertEquals(gr.thesis.bench.validity.ValidityChecker.State.PASS, errorGate(ID),
+                m.toString());
+
+        // 99 996 of 10 000 000: 0.0099996 -> "0.010000", which is 1 %.
+        writeRun(ID, new WorkloadEngine.Result(new long[15], rec,
+                new WorkloadEngine.Outcomes(9_900_004, 0, 0, 99_996), null, null), CFG);
+        m = json(manifest(ID));
+        assertEquals("failed", m.path("status").asText(), m.toString());
+        assertEquals(gr.thesis.bench.validity.ValidityChecker.State.FAIL, errorGate(ID),
+                m.toString());
+    }
+
+    @Test
+    void unsentCountsAsNonCommitted() throws IOException {
+        // 2 errors (no completion second, so in the window) against 80
+        // commits after warmup: complete under the old rule, failed under R7.
+        writeRun(ID, result(tenGoodSeconds(), 2, 100), CFG);
+        var m = json(manifest(ID));
+        assertEquals("failed", m.path("status").asText(), m.toString());
+        assertTrue(m.get("pre_mark_non_committed_rate").isNull(), "a baseline has no mark: " + m);
+
+        // No error at all, but 2 scheduled ops were never sent: 2 of the
+        // 80 commits after warmup + 2.
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec,
+                new WorkloadEngine.Outcomes(100, 0, 0, 2), null, null), CFG);
+        m = json(manifest(ID));
+        assertEquals(0.0, m.path("error_rate").asDouble(), 1e-9, m.toString());
+        assertEquals(2 / 82.0, m.path("non_committed_rate").asDouble(), 1e-4, m.toString());
+        assertEquals("failed", m.path("status").asText(), m.toString());
+
+        // Under 1 % stays complete: 5 unsent against 800 commits after warmup.
+        long[] ps = new long[15];
+        Arrays.fill(ps, 0, 10, 100L);
+        writeRun(ID, new WorkloadEngine.Result(ps, rec,
+                new WorkloadEngine.Outcomes(1000, 0, 0, 5), null, null), CFG);
+        assertEquals("complete", json(manifest(ID)).path("status").asText(), manifest(ID));
+
+        // Nothing scheduled: no fraction, absent rather than zero.
+        writeRun(ID, result(new long[15], 0, 0), CFG);
+        assertTrue(json(manifest(ID)).get("non_committed_rate").isNull(), manifest(ID));
+    }
+
+    // ---- R6: per-second class counts and the first cause of each class ----
+
+    @Test
+    void outcomesCsvSplitsEverySecondByClass() throws IOException {
+        long[] rejected = new long[15];
+        long[] indeterminate = new long[15];
+        rejected[3] = 4;
+        indeterminate[4] = 2;
+        indeterminate[12] = 1; // a give-up after the run window, like a late commit
+        var outcomes = new WorkloadEngine.Outcomes(100, 4, 3, 0, rejected, indeterminate,
+                null, null);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, outcomes, null, null), CFG);
+
+        var lines = Files.readAllLines(ID.dir(root).resolve("outcomes.csv"));
+        assertEquals("t_off,committed,rejected,indeterminate", lines.get(0));
+        assertEquals("3,10,4,0", lines.get(4));
+        assertEquals("4,10,0,2", lines.get(5));
+        assertTrue(lines.contains("12,0,0,1"),
+                "a nonzero second after the run window is kept: " + lines);
+        assertEquals(1 + 10 + 1, lines.size(),
+                "header + every run-window second + the nonzero late one: " + lines);
+    }
+
+    @Test
+    void manifestCarriesTheFirstCauseOfEachClassJsonEscaped() throws IOException {
+        var refused = new java.net.ConnectException("refused \"node 2\"\n" + (char) 1);
+        var timedOut = new java.util.concurrent.TimeoutException("x".repeat(300));
+        var outcomes = new WorkloadEngine.Outcomes(100, 1, 1, 0, new long[15], new long[15],
+                refused, timedOut);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, outcomes, null, null), CFG);
+
+        String raw = manifest(ID);
+        assertTrue(raw.contains("\\u000a") && raw.contains("\\u0001"),
+                "every control char is written as \\u00XX: " + raw);
+        var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(raw); // valid JSON
+        assertEquals(String.valueOf(refused), m.path("first_cause_rejected").asText(), raw);
+        String cause = m.path("first_cause_indeterminate").asText();
+        assertEquals(200, cause.length(), "a cause is cut to 200 chars: " + cause);
+        assertTrue(String.valueOf(timedOut).startsWith(cause), cause);
+
+        // An empty class has no first cause: the key is absent, not null.
+        writeRun(ID, result(tenGoodSeconds(), 0, 100), CFG);
+        var clean = new com.fasterxml.jackson.databind.ObjectMapper().readTree(manifest(ID));
+        assertFalse(clean.has("first_cause_rejected") || clean.has("first_cause_indeterminate"),
+                clean.toString());
+    }
+
+    @Test
+    void firstCauseIsTheInnermostCauseNotItsWrappers() throws IOException {
+        // review-B1 S1: the stage failure arrives wrapped (CompletionException,
+        // OpFailure). Written whole, the wrappers spent the 200 chars and the
+        // node's own error text never reached the manifest.
+        var refused = new java.util.concurrent.CompletionException(
+                new gr.thesis.bench.driver.OpFailure(gr.thesis.bench.driver.WriteOutcome.REJECTED,
+                        new IllegalStateException("cometbft HTTP 500: mempool is full")));
+        var timedOut = new java.util.concurrent.ExecutionException(
+                new java.util.concurrent.TimeoutException("bound"));
+        var outcomes = new WorkloadEngine.Outcomes(100, 1, 1, 0, new long[15], new long[15],
+                refused, timedOut);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, outcomes, null, null), CFG);
+
+        var m = json(manifest(ID));
+        assertEquals("java.lang.IllegalStateException: cometbft HTTP 500: mempool is full",
+                m.path("first_cause_rejected").asText(), m.toString());
+        assertEquals("java.util.concurrent.TimeoutException: bound",
+                m.path("first_cause_indeterminate").asText(), m.toString());
+    }
+
     // ---- P1.6: the manifest pins what the methodology claims ----
 
     @Test
@@ -253,6 +579,30 @@ class CsvResultsWriterTest {
                 "no recovery -> null, never a fabricated number: " + manifest(ID));
     }
 
+    @Test
+    void failoverCensoredIsWrittenWithEveryMarkAndOnlyThen() throws IOException {
+        // R8: failover_ms comes with failover_censored. No mark, no verdict:
+        // null, not false.
+        writeRun(ID, result(tenGoodSeconds(), 0, 100), CFG);
+        var m = json(manifest(ID));
+        assertTrue(m.has("failover_censored") && m.get("failover_censored").isNull(), m.toString());
+
+        writeRun(FAULT_ID, markedFaultResult(), CFG);
+        assertFalse(json(manifest(FAULT_ID)).path("failover_censored").asBoolean(true),
+                manifest(FAULT_ID));
+
+        var events = new EventLog(16);
+        events.start(0);
+        events.faultInjectedAt(25_000_000L);
+        events.windowWait(30_000_000L, 90_000_000L); // the window was full until +90 ms
+        events.append(95_000_000L, true);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(FAULT_ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0, events), CFG);
+        assertTrue(json(manifest(FAULT_ID)).path("failover_censored").asBoolean(false),
+                manifest(FAULT_ID));
+    }
+
     // ---- F50: a fault run whose fault never fired is not a fault result ----
     // The mark is stamped only after FaultInjector.apply() RETURNS, so
     // "mark present" <=> "the fault demonstrably fired". A fault-scenario run
@@ -290,12 +640,13 @@ class CsvResultsWriterTest {
     @Test
     void faultScenarioWithAMarkStillCompletes() throws IOException {
         // The guard against over-correcting: a fault that DID fire is a
-        // perfectly good fault result.
+        // perfectly good fault result. The kill is after the warmup (2 s), so
+        // [warmup, mark) holds ops (decision 2).
         var events = new EventLog(16);
         events.start(0);
         events.append(10_000_000L, true);
-        events.faultInjectedAt(25_000_000L);
-        events.append(95_000_000L, true);
+        events.faultInjectedAt(5_025_000_000L);
+        events.append(5_095_000_000L, true);
         var rec = new LatencyRecorder();
         for (int i = 0; i < 100; i++) rec.record(1_000, true);
         writeRun(FAULT_ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0, events), CFG);
@@ -452,11 +803,11 @@ class CsvResultsWriterTest {
         var events = new EventLog(4);
         events.start(0);
         events.append(1_000_000L, true);
-        events.faultInjectedAt(25_000_000L);
-        events.append(95_000_000L, true);         // recovery, captured
-        events.append(96_000_000L, true);
-        events.append(97_000_000L, true);
-        events.append(98_000_000L, true);         // dropped
+        events.faultInjectedAt(5_025_000_000L);     // after the warmup (decision 2)
+        events.append(5_095_000_000L, true);        // recovery, captured
+        events.append(5_096_000_000L, true);
+        events.append(5_097_000_000L, true);
+        events.append(5_098_000_000L, true);        // dropped
 
         var rec = new LatencyRecorder();
         for (int i = 0; i < 100; i++) rec.record(1_000, true);
