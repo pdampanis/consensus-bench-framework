@@ -8,7 +8,14 @@ import gr.thesis.bench.topology.LocalDockerProvider;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,6 +23,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static gr.thesis.bench.driver.WriteOutcome.INDETERMINATE;
 import static gr.thesis.bench.driver.WriteOutcome.REJECTED;
@@ -199,6 +207,51 @@ class CometBftDriverTest {
             assertEquals(committed, liveTxs.get(), "every commit came from the live node");
         } finally {
             live.stop(0);
+        }
+    }
+
+    @Test
+    void writeReceivedThenNodeDiesIsIndeterminate() throws Exception {
+        // M1 (review-B1): the node reads the whole broadcast request on the
+        // pooled keep-alive connection, then dies before it answers (socket
+        // and port closed). The tx may be in its mempool and gossiped, so it
+        // may still commit: INDETERMINATE. Sent as a GET, the JDK re-sent it
+        // once on a new connection, got ConnectException and the write
+        // read REJECTED ("proven not committed").
+        ServerSocket node = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        AtomicReference<String> received = new AtomicReference<>();
+        Thread server = new Thread(() -> {
+            try (Socket s = node.accept()) { // the one pooled connection
+                var in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.ISO_8859_1));
+                OutputStream out = s.getOutputStream();
+                for (String line; (line = in.readLine()) != null; ) {
+                    String requestLine = line;
+                    while (!(line = in.readLine()).isEmpty()) { } // headers; no body is sent
+                    if (requestLine.startsWith("GET /health")) {
+                        out.write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                        out.flush();
+                        continue;
+                    }
+                    received.set(requestLine); // the broadcast is fully received ...
+                    node.close();              // ... and the node dies before it answers
+                    return;
+                }
+            } catch (IOException e) {
+                received.compareAndSet(null, "server failed: " + e);
+            }
+        });
+        server.start();
+        try (var driver = new CometBftDriver(List.of("http://127.0.0.1:" + node.getLocalPort()))) {
+            driver.connect();
+            ExecutionException e = assertThrows(ExecutionException.class,
+                    () -> driver.write(5, new byte[16]).toCompletableFuture().get(10, TimeUnit.SECONDS));
+            server.join(5_000);
+            assertTrue(String.valueOf(received.get()).contains("/broadcast_tx_commit?tx=0x"),
+                    "the node must have received the broadcast: " + received.get());
+            assertEquals(INDETERMINATE, OpFailure.outcomeOf(e),
+                    "a received write may commit, so never REJECTED: " + e.getCause());
+        } finally {
+            node.close();
         }
     }
 
