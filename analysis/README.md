@@ -50,8 +50,9 @@ Outputs in `--out` (statistics per D28):
   with the default. E4's runs at Paxos's E1 rate are therefore their own
   cell. Columns: n
   and a `warning` when R < 6; for throughput, per-run p50, per-run
-  `p99_success` (latency.csv) and, when every manifest has it, per-run
-  `p99_all` (R4's headline tail) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
+  `p99_success` (latency.csv) and, when every run has them, per-run
+  `p50_all` and `p99_all` (R4's all-outcomes values: the manifest's, else
+  from the run's two .hlog files) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
   gives [min, max] at 96.9%) and the raw points; the **pooled** percentiles
   `lat_*` from the merged `latency.hlog` files (percentiles are never
   averaged), then `lat_all_*` (merged with `latency_timedout.hlog`;
@@ -72,9 +73,11 @@ Outputs in `--out` (statistics per D28):
   load differ by design and show as `<field>_a` / `<field>_b`. Other
   factors pair only when every other field is equal, within one experiment
   or for an E2 variant against E1's cell. `source` is `all` when
-  every run of both cells has the manifest's all-outcomes percentile
-  (`p99_all`; the manifest has no p50 equivalent, so p50 is always
-  `success`), else `success` (latency.csv). Mann–Whitney U with
+  every run of both cells has an all-outcomes percentile (the manifest's
+  `p50_all` / `p99_all`, else computed from the run's `latency.hlog` +
+  `latency_timedout.hlog`), else `success` (latency.csv). The E4 test
+  never uses `success`: a pair without all-outcomes values gets a
+  `warning` row ("E4 test refused") instead of a test. Mann–Whitney U with
   Holm correction only for Paxos vs EPaxos in E4 (the `exp` column of
   plan.tsv); the Holm family is that pair's two tests
   (p50, p99); p-values carry 3 significant figures. `timedout_share_a/_b`

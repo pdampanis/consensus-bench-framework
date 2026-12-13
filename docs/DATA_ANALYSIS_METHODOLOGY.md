@@ -151,10 +151,12 @@ continuity correction. A test at R = 6 would add little: the
 smallest two-sided p of 6 against 6 runs is 2/924 ≈ 0.0022, whereas 20
 against 20 can reach 1.45 × 10⁻¹¹. No bootstrap and no mean is a summary:
 the percentile bootstrap undercovers at this n, and the order-statistic
-interval is exact. The per-run p99 of a comparison is the all-outcomes
-value (the manifest's `p99_all`) when every run of both cells has it; the
-manifest has no all-outcomes p50, so p50 comparisons use committed
-operations only, and `comparisons.csv` names the source of each row.
+interval is exact. The per-run p50 and p99 of a comparison are the
+all-outcomes values (the manifest's `p50_all` / `p99_all`, else computed
+from the run's two merged histograms) when every run of both cells has
+them; otherwise committed operations only, and `comparisons.csv` names the
+source of each row. The E4 test and E4's keys and figure never use
+committed-only values: without the all-outcomes values there is no test.
 
 Latency requires special handling that most benchmark reports get wrong:
 percentiles are never averaged across runs. Per-run HdrHistograms are
