@@ -29,8 +29,11 @@ expected=$(git ls-files -- "$GOLDENS" | while IFS= read -r f; do
 done | LC_ALL=C sort)
 locked=$(git show ":$LOCK" 2>/dev/null | LC_ALL=C sort || true)
 
-[ "$expected" = "$locked" ] \
-  || die "the staged goldens do not match $LOCK (see the header of $0)"
+if [ "$expected" != "$locked" ]; then
+  echo "[pre-commit] To change a golden, update $LOCK in the same commit" \
+    "(sha256sum $GOLDENS/*.txt > $LOCK) and commit with ALLOW_GOLDEN_UPDATE=1." >&2
+  die "the staged goldens do not match $LOCK"
+fi
 if grep -qE "^($GOLDENS/|$LOCK\$)" <<<"$touched" && [ "${ALLOW_GOLDEN_UPDATE:-0}" != 1 ]; then
   die "this commit changes a golden or $LOCK; set ALLOW_GOLDEN_UPDATE=1 if that is intended"
 fi
