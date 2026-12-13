@@ -1,0 +1,42 @@
+# inv.sh — sourced by the deploy scripts, never run: `. scripts/inv.sh "$1"`.
+# Loads an inventory (deploy/inventory.env from Terraform, or
+# deploy/inventory.compose.env from the fake cloud), moves to the repo root,
+# and defines `on <ip> <cmd>` / `put <src> <ip>:<dst>` as root over SSH.
+#
+# Host keys: a fresh apply or `compose up` brings new VMs, often on the same
+# IPs. The known_hosts file sits beside the inventory and is reset whenever
+# the inventory is newer than it (every apply or gen-inventory.sh rewrites it).
+INV=$(realpath "${1:?usage: $0 <inventory.env> ...}")
+set -a
+# shellcheck disable=SC1090
+. "$INV"
+set +a
+: "${SSH_KEY:?$INV has no SSH_KEY}" "${PUBLIC_LOADGEN:?$INV has no PUBLIC_LOADGEN}"
+: "${CONSENSUS_NODE_COUNT:?$INV has no CONSENSUS_NODE_COUNT}" "${ENVIRONMENT:?$INV has no ENVIRONMENT}"
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+KNOWN_HOSTS=${INV%.env}.known_hosts
+[ "$INV" -nt "$KNOWN_HOSTS" ] && rm -f "$KNOWN_HOSTS"
+SSH_OPTS=(-i "$SSH_KEY" -o BatchMode=yes -o ConnectTimeout=10
+          -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$KNOWN_HOSTS")
+on() { local ip=$1; shift; ssh "${SSH_OPTS[@]}" "root@$ip" "$@"; }
+put() { scp -q -r "${SSH_OPTS[@]}" "$1" "root@$2"; }
+
+# The Hetzner token as /etc/thesis/hcloud.token (0600), over SSH stdin: it
+# never goes into user_data, which the metadata service serves to the VM.
+put_token() {
+  printf '%s' "${HCLOUD_TOKEN:?}" | on "$1" \
+    'install -d -m 700 /etc/thesis && (umask 077 && cat > /etc/thesis/hcloud.token) && chmod 600 /etc/thesis/hcloud.token'
+}
+
+# The public IPs of the consensus nodes, in order.
+node_ips() { local i v; for i in $(seq 1 "$CONSENSUS_NODE_COUNT"); do v=PUBLIC_NODE$i; echo "${!v}"; done; }
+
+# First-boot provisioning done: cloud-init on Hetzner, fc-vm-init on Compose.
+wait_ready() {
+  local i
+  for i in $(seq 1 60); do on "$1" true 2>/dev/null && break; sleep 5; done
+  on "$1" 'if command -v cloud-init >/dev/null; then cloud-init status --wait >/dev/null; else
+    for i in $(seq 1 300); do [ -e /run/fc-ready ] && exit 0; [ -e /run/fc-failed ] && exit 1; sleep 1; done; exit 1; fi' \
+    || { echo "$1: first-boot provisioning did not finish cleanly" >&2; return 1; }
+}
