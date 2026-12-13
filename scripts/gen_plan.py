@@ -24,9 +24,11 @@ Rules:
 - Run length (D22): steady = warmup 60 s + measure max(120 s, 15000/rate);
   leader_kill = warmup 60, fault at 120, duration 240 (measure 180, fault a
   third of the way in). --warmup/--measure override both, for smoke runs.
-- Target: baseline "-"; leader_kill on Paxos and EPaxos = node 2 (F9, the
-  kill must not hit the single entry node); CometBFT rotates over all nodes
-  (D15); every other system kills the leader detected at injection time.
+- Target: baseline "-"; leader_kill on Paxos = node 1, the leader (F9b:
+  the harness enters via node 2, so the kill does not take the single
+  entry node with it and the F26 wedge is recorded); CometBFT rotates over
+  all nodes (D15); every other system kills the leader detected at
+  injection time.
 - Window: steady rows take rates.json's `window`; leader_kill rows take
   `failover_window`, or ceil(rate x (bound + 1 s)) when it is absent (F7).
 
@@ -36,7 +38,8 @@ Refusals (the whole plan is refused, every reason listed, exit 2):
 - a leader_kill row with window < rate x (bound + 1 s) (F7: hung ops would
   pin the window and censor the failover time);
 - a CometBFT row with more than 899 in-flight ops per node (F7/T12: the
-  node accepts at most 900 connections, one per in-flight call).
+  node accepts at most 900 connections, one per in-flight call);
+- an EPaxos leader_kill entry (leaderless; E5 has no EPaxos cells).
 """
 import argparse
 import csv
@@ -72,7 +75,7 @@ DEFAULTS = {
 }
 # The only non-default variants the harness implements (E2).
 VARIANTS = {("etcd", "durability"): {"no-fsync"}, ("etcd", "routing"): {"leader"}}
-FIXED_TARGET = {"paxos": "2", "epaxos": "2"}
+FIXED_TARGET = {"paxos": "1"}
 ROTATING_TARGET = {"tendermint"}
 
 ENTRY_KEYS = {"exp", "system", "size", "scenario", "rate_pct", "conflict",
@@ -109,6 +112,9 @@ def cells_from(matrix, rates):
             raise Refused(f"{where}: unknown system {system}")
         if scenario not in SCENARIOS:
             raise Refused(f"{where}: scenario {scenario} is not run (D23)")
+        if scenario == "leader_kill" and system == "epaxos":
+            raise Refused(f"{where}: epaxos has no leader to kill (E5 runs etcd,"
+                          f" CometBFT and Paxos)")
         durability = e.get("durability", DEFAULTS[system][0])
         routing = e.get("routing", DEFAULTS[system][1])
         for kind, value, vocab, default in (
@@ -372,10 +378,11 @@ def selftest():
     assert sorted(r["block"] for r in merged if r["exp"] == "E1") == [1, 2, 3, 4, 5, 6]
     assert sum(r["exp"] == "E4" for r in merged) == 14
 
-    # 5. Targets: Paxos/EPaxos leader_kill = node 2; CometBFT rotates over
-    #    all 4 nodes; etcd kills the detected leader; baseline has none.
+    # 5. Targets: Paxos leader_kill = node 1, the leader (the client enters
+    #    via node 2, F9b); CometBFT rotates over all 4 nodes; etcd kills
+    #    the detected leader; baseline has none.
     lk = [r for r in rows if r["scenario"] == "leader_kill"]
-    assert {r["target"] for r in lk if r["system"] == "paxos"} == {"2"}
+    assert {r["target"] for r in lk if r["system"] == "paxos"} == {"1"}
     assert {r["target"] for r in lk if r["system"] == "tendermint"} == {"1", "2", "3", "4"}
     assert {r["target"] for r in lk if r["system"] == "etcd"} == {"leader"}
     assert {r["target"] for r in rows if r["scenario"] == "baseline"} == {"-"}
@@ -414,6 +421,11 @@ def selftest():
         {"exp": "S", "system": "paxos", "size": 3, "scenario": "baseline",
          "rate_pct": 50, "reps": 1, "routing": "leader"}]}
     refused(lambda: generate(variant, rates, 1, "hetzner"), "has no routing=leader")
+
+    epaxos_kill = {"blocks": 1, "cells": [
+        {"exp": "S", "system": "epaxos", "size": 3, "scenario": "leader_kill",
+         "rate_pct": 50, "reps": 1}]}
+    refused(lambda: generate(epaxos_kill, rates, 1, "hetzner"), "epaxos has no leader")
 
     # 8. The TSV round-trips through a DictReader (what analyse.py uses).
     with tempfile.TemporaryDirectory() as td:

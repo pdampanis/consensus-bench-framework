@@ -534,7 +534,7 @@ class RemoteRunnerTest {
 
     @Test
     void aPlanTargetIsTheKillTargetAndLeaderMeansDetected() throws Exception {
-        // Paxos rows pin node 2 (index 1); no driver is consulted.
+        // A row that names a node is obeyed; no driver is consulted.
         var pinned = planSpec(SystemUnderTest.PAXOS, Scenario.LEADER_KILL, Path.of("r"),
                 "paxos-n3-lk-r50-b1", RunOptions.defaultsFor(SystemUnderTest.PAXOS),
                 new Plan.Tag(42, 1, 1, 50, 1));
@@ -544,6 +544,22 @@ class RemoteRunnerTest {
                 "etcd-n3-lk-r50-b1", RunOptions.defaultsFor(SystemUnderTest.ETCD),
                 new Plan.Tag(42, 1, 1, 50, null));
         assertEquals(0, RemoteRunner.faultTarget(detected, leaderReporting(Optional.of(0))));
+    }
+
+    @Test
+    void paxosLeaderKillRunsEnterViaNode2() {
+        // F9(b): PaxiDriver sends every PAXOS write to endpoint 0. A leader
+        // kill hits node 1 (the leader the provider's probe write elects), so
+        // node 2 is the entry and the F26 wedge is what the run records.
+        List<String> byNode = List.of("http://n1:1080", "http://n2:1080", "http://n3:1080");
+        assertEquals(List.of("http://n2:1080", "http://n3:1080", "http://n1:1080"),
+                RemoteRunner.driverEndpoints(SystemUnderTest.PAXOS, Scenario.LEADER_KILL, byNode));
+        assertEquals(byNode,
+                RemoteRunner.driverEndpoints(SystemUnderTest.PAXOS, Scenario.BASELINE, byNode));
+        assertEquals(byNode,
+                RemoteRunner.driverEndpoints(SystemUnderTest.EPAXOS, Scenario.LEADER_KILL, byNode));
+        assertEquals(byNode,
+                RemoteRunner.driverEndpoints(SystemUnderTest.ETCD, Scenario.LEADER_KILL, byNode));
     }
 
     @Test
