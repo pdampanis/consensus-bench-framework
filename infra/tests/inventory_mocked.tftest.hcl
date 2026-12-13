@@ -1,4 +1,5 @@
-# tests/inventory_mocked.tftest.hcl — the apply path, offline (Terraform 1.7+).
+# tests/inventory_mocked.tftest.hcl — the apply path, offline (Terraform 1.7+,
+# hence required_version in main.tf).
 #
 # `command = plan` cannot see "(known after apply)" values, and the inventory
 # is built from them (every ipv4_address). `mock_provider` lets a run block
