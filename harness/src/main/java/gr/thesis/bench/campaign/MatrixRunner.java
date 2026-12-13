@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,7 +30,8 @@ import java.util.Random;
  * same command; path identity IS run identity), and on a cell failure
  * records it to {@code campaign-log.jsonl} and CONTINUES — an invalid
  * cell is rerun by hand, never silently hidden and never allowed to
- * abort the night's remaining cells.
+ * abort the night's remaining cells. Only a systemic fault stops the
+ * block: the N-7 breaker ({@link #breakerReason}), exit code 2.
  *
  * Run-id convention (from the M0 evidence tree, where rate lives in the
  * runId because it is NOT a path segment): {@code rate<R>r<NN>} for
@@ -124,7 +126,43 @@ public final class MatrixRunner {
         void run(RemoteRunner.Spec spec) throws Exception;
     }
 
-    public record Summary(int ran, int skipped, int failed) { }
+    /** @param aborted the breaker stopped the block before its last cell. */
+    public record Summary(int ran, int skipped, int failed, boolean aborted) {
+        /** The process exit code: 2 when the breaker stopped the block, so a
+         *  wrapper or a watchdog learns it from {@code $?} alone. */
+        public int exitCode() {
+            return aborted ? 2 : 0;
+        }
+    }
+
+    /** N-7's ceilings: 3 failures back to back mean the fault is systemic,
+     *  not the cell; above 25 % of at least 8 ATTEMPTED cells (resume skips
+     *  are not attempts), the block is not worth finishing. */
+    static final int MAX_CONSECUTIVE_FAILURES = 3;
+    static final int RATIO_MIN_ATTEMPTS = 8;
+    static final double MAX_FAILURE_RATIO = 0.25;
+
+    /**
+     * The money guard (N-7). A failed cell is recorded and the block goes
+     * on, which is right for one bad cell and wrong for a systemic fault (a
+     * broken SSH key, a full disk, a missing image): that fails EVERY cell,
+     * and the block would cycle clusters for hours, billing and producing
+     * nothing. Stopping loses no data: every completed cell is on disk, and
+     * rerunning the same command resumes past it.
+     *
+     * @return the reason the block must stop, or null when it may go on
+     */
+    static String breakerReason(int consecutiveFailures, int failed, int attempted) {
+        if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+            return consecutiveFailures + " consecutive cells failed (limit "
+                    + MAX_CONSECUTIVE_FAILURES + "): a systemic fault, not a bad cell";
+        }
+        if (attempted >= RATIO_MIN_ATTEMPTS && failed > attempted * MAX_FAILURE_RATIO) {
+            return failed + " of " + attempted + " attempted cells failed (more than "
+                    + Math.round(MAX_FAILURE_RATIO * 100) + " %)";
+        }
+        return null;
+    }
 
     /** Every cell of the block, in seeded-shuffled execution order. */
     public static List<RemoteRunner.Spec> specs(Block b) {
@@ -295,7 +333,8 @@ public final class MatrixRunner {
         log.info("block {} size={}: {} cells, seed={} (order is reproducible){}",
                 b.system(), b.clusterSize(), specs.size(), b.seed(),
                 dryRun ? " — DRY RUN, executing nothing" : "");
-        int ran = 0, skipped = 0, failed = 0;
+        int ran = 0, skipped = 0, failed = 0, consecutiveFailures = 0;
+        String abortReason = null;
         for (RemoteRunner.Spec spec : specs) {
             // Mirrors RunIdentity.dir()'s segments, severity included (D14) —
             // otherwise two severities log and fail under the same cell name.
@@ -312,26 +351,86 @@ public final class MatrixRunner {
                 log.info("resume: {} already complete — skipping", cell);
                 skipped++;
                 journal(b.out(), cell, "skipped", cellStart, "already complete (resume)");
+                // A resume that skips every cell must still leave a heartbeat:
+                // a watchdog cannot tell "finished at once" from "never started".
+                writeHeartbeat(b, specs.size(), ran, skipped, failed, consecutiveFailures,
+                        cell, null, null);
                 continue;
             }
+            String error = null;
             try {
                 runner.run(spec);
                 ran++;
+                consecutiveFailures = 0;
                 journal(b.out(), cell, "ran", cellStart, "");
             } catch (Exception e) {
                 failed++;
-                log.error("cell {} FAILED — recorded, continuing: {}", cell, e.toString());
+                consecutiveFailures++;
+                error = e.toString();
+                log.error("cell {} FAILED ({} in a row) — recorded: {}",
+                        cell, consecutiveFailures, error);
                 appendFailure(b.out(), cell, e);
-                journal(b.out(), cell, "failed", cellStart, e.toString());
+                journal(b.out(), cell, "failed", cellStart, error);
+            }
+            abortReason = breakerReason(consecutiveFailures, failed, ran + failed);
+            writeHeartbeat(b, specs.size(), ran, skipped, failed, consecutiveFailures,
+                    cell, error, abortReason);
+            if (abortReason != null) {
+                log.error("BLOCK ABORTED: {}. {} cells were not attempted. Every completed"
+                        + " cell is on disk: fix the cause and rerun the same command to"
+                        + " resume.", abortReason, specs.size() - (ran + skipped + failed));
+                break;
             }
         }
         if (!dryRun) {
+            // Also after an abort: grade what exists.
             gradeCells(b);
         }
-        log.info("block {} done: {} ran, {} skipped (resume), {} failed{}",
+        log.info("block {} done: {} ran, {} skipped (resume), {} failed{}{}",
                 b.system(), ran, skipped, failed,
-                failed > 0 ? " — see campaign-log.jsonl, rerun those cells" : "");
-        return new Summary(ran, skipped, failed);
+                failed > 0 ? " — see campaign-log.jsonl, rerun those cells" : "",
+                abortReason != null ? " — ABORTED: " + abortReason : "");
+        return new Summary(ran, skipped, failed, abortReason != null);
+    }
+
+    /**
+     * {@code <out>/heartbeat.json}, overwritten after every cell: the
+     * campaign's pulse, which the watchdog reads to tell "still working"
+     * from "wedged" (a stale heartbeat is itself the alert) and to see that
+     * the breaker tripped. Written to a temp file and moved into place, so
+     * a reader never sees half a file. Best-effort like the journal: a
+     * heartbeat that cannot be written must not stop a block that is fine.
+     */
+    private static void writeHeartbeat(Block b, int total, int ran, int skipped, int failed,
+                                       int consecutiveFailures, String cell, String error,
+                                       String abortReason) {
+        try {
+            Files.createDirectories(b.out());
+            String json = "{\n"
+                    + "  \"t\": \"" + Instant.now() + "\",\n"
+                    + "  \"system\": \"" + b.system().name().toLowerCase() + "\",\n"
+                    + "  \"cluster_size\": " + b.clusterSize() + ",\n"
+                    + "  \"cells_total\": " + total + ",\n"
+                    + "  \"cells_done\": " + (ran + skipped + failed) + ",\n"
+                    + "  \"ran\": " + ran + ",\n"
+                    + "  \"skipped\": " + skipped + ",\n"
+                    + "  \"failed\": " + failed + ",\n"
+                    + "  \"consecutive_failures\": " + consecutiveFailures + ",\n"
+                    + "  \"last_cell\": \"" + escape(cell) + "\",\n"
+                    + "  \"last_error\": " + jsonOrNull(error) + ",\n"
+                    + "  \"abort_reason\": " + jsonOrNull(abortReason) + "\n"
+                    + "}\n";
+            Path tmp = b.out().resolve("heartbeat.json.tmp");
+            Files.writeString(tmp, json);
+            Files.move(tmp, b.out().resolve("heartbeat.json"),
+                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (Exception io) {
+            log.error("could not write heartbeat.json: {}", io.toString());
+        }
+    }
+
+    private static String jsonOrNull(String s) {
+        return s == null ? "null" : "\"" + escape(s) + "\"";
     }
 
     /**
