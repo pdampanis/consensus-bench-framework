@@ -1,34 +1,226 @@
 % =====================================================================
-%  CHAPTER 2 — THEORETICAL BACKGROUND
-%  Rules that hold here (Ch. 1 \S1.6):
+%  CHAPTER 2 — THEORETICAL FOUNDATIONS
+%  Text: the Word draft v2 of 13 Dec 2026 (chapter-review-2026-12-13/
+%  extracted/ch2), with every MUST fix of review-ch2.md applied. Where
+%  the earlier LaTeX text was better sourced, it stays: the two axes of
+%  synchrony and Table~\ref{tab:dls}, the FLP precision list, the
+%  conditions of the 3f+1 bound, Flexible Paxos, Schneider's counting
+%  trap, the message and two-step bounds, and the phase tables.
+%  Rules that hold here:
 %   - a primary source for every bound and every definition
-%   - no verbatim quotation from a paper that is not in the corpus/
-%   - the framework of validity does NOT go here. It belongs to the
-%     methodology chapter, as \S1.4 promises.
+%   - no verbatim quotation from a paper that is not in corpus/
+%   - the validity framework belongs to the methodology chapter
+%     (Chapter~\ref{ch:method}, as Section 1.6 states)
+%  US spelling. Citations are IEEE, as in the rest of the thesis.
 %
 %  ENGLISH IS THE MASTER. content/el/ch2.tex follows this file, block
-%  for block.
+%  for block. See docs/SYNC.md.
 % =====================================================================
 
 %%blk background.head
-\chapter{Theoretical background: models, bounds and criteria of
-correctness}
+% Set ragged right: justified, the title overflowed the line by 40 pt.
+% The paragraph must end inside the argument, or the line breaks after
+% the setting has ended. \chapter does not accept \par, so \endgraf.
+% The optional argument keeps the contents entry clean.
+\chapter[Theoretical foundations of distributed consensus]%
+{\raggedright Theoretical foundations of distributed consensus\endgraf}
 \label{ch:background}
 
 %%blk background.intro.01
-Chapter~\ref{ch:intro} followed the protocols as moves inside a design
-space. This chapter defines the axes of that space.
-Without them, the comparisons of the later chapters have no units.
+Chapter~\ref{ch:intro} stated the research questions and the scope of
+the thesis. This chapter gives the models, the bounds and the vocabulary
+that the later chapters use. Without these foundations, a difference in
+cluster size, consistency semantics, timing assumptions or disk
+durability is easily attributed to the algorithm.
 
 %%blk background.intro.02
-The order is deliberate. First comes the environment in which a protocol
-runs, that is the synchrony and the faults. Then comes the problem that
-it solves. Then come the bounds that no protocol breaks. Last come the
-criteria that judge its correctness and its performance.
+Section~\ref{sec:smr} defines state machine replication, consensus and
+atomic broadcast. Section~\ref{sec:synchrony} gives the synchrony models,
+the FLP result and the three ways in which practical systems avoid it.
+Section~\ref{sec:faults} gives the fault models,
+Section~\ref{sec:bounds} the bounds that no protocol breaks, and
+Section~\ref{sec:quorums} the quorum sizes that follow from them.
+Section~\ref{sec:correctness} defines the criteria of correctness, and
+Section~\ref{sec:performance} defines what performance means for a
+protocol.
+
+%%blk background.smr.head
+\section{State machine replication, consensus and atomic broadcast}
+\label{sec:smr}
+
+%%blk background.smr.sub.smr
+\subsection{Deterministic state machine replication}
+
+%%blk background.smr.01
+A single server is a single point of failure. A kernel panic, a disk
+fault or a power loss stops the whole service. To survive such faults, a
+distributed system replicates the state of the service on \(N\)
+independent nodes with \emph{state machine replication} (SMR). Lamport
+introduced the replicated state machine~\cite{lamport1978time}, and
+Schneider described it as a general method for fault-tolerant
+services~\cite{schneider1990implementing}.
+
+%%blk background.smr.02
+SMR models the service as a deterministic state machine
+\(M = (S, C, O, \delta, S_0)\). Here \(S\) is the set of states, \(C\) the
+set of client commands, \(O\) the set of outputs,
+\(\delta\colon S \times C \to S \times O\) a deterministic transition
+function, and \(S_0 \in S\) the initial state. Every non-faulty replica
+starts in \(S_0\) and executes the same totally ordered sequence of
+commands \(c_1, c_2, c_3, \dots\). By induction on that sequence, all
+non-faulty replicas pass through the same states and return the same
+outputs~\cite{schneider1990implementing,ongaro2014raft,howard2015raftrefloated}.
+
+%%blk background.smr.03
+Schneider divides the requirement into two
+conditions~\cite{schneider1990implementing}. Every non-faulty replica
+receives every request. This condition is \emph{agreement}. Every
+non-faulty replica processes the requests in the same relative order.
+This condition is \emph{order}. Note that the second condition speaks of
+a \emph{relative} order, and not of a global timestamp.
+
+%%blk background.smr.determinism
+The model holds only if the sequence of requests fixes the outputs of the
+machine completely, and nothing else affects
+them~\cite{schneider1990implementing}. In practice this constraint is
+easy to break. Buchman calls determinism the most critical caveat for
+applications that run on Tendermint. He names random numbers, time,
+floating-point precision and the iteration order of hash tables as
+sources of non-determinism. He also requires that the execution of every
+transaction terminates, because termination preserves
+liveness~\cite{buchman2016masc}. Tendermint draws this boundary in
+software. The Application Blockchain Interface (ABCI, originally TMSP)
+separates the ordering of transactions from their deterministic
+execution in the application~\cite{buchman2016masc}.
+
+%%blk background.smr.sub.consensus
+\subsection{Consensus and atomic broadcast}
+
+%%blk background.smr.consensus.01
+An identical command log on every replica reduces to the problem of
+consensus. In \emph{single-decree consensus}, each of \(N\) processes
+proposes an initial value and must decide, irrevocably, on one value. The
+standard definition, which Buchman restates from Chandra and
+Toueg~\cite{chandra1996unreliable,buchman2016masc}, has four properties:
+
+%%blk background.smr.consensus.list
+\begin{enumerate}
+  \item \textbf{Termination.} Every correct process eventually decides.
+  \item \textbf{Integrity.} Every process decides at most once.
+  \item \textbf{Agreement.} No two correct processes decide different
+  values.
+  \item \textbf{Validity.} If a process decides \(v\), then some process
+  proposed \(v\). Byzantine settings often use \emph{external
+  validity} instead: the decided value must satisfy a predicate that the
+  application defines, such as valid transaction
+  signatures~\cite{buchman2018gossip}\prep. Fischer, Lynch and Paterson
+  use a weaker condition, \emph{non-triviality}: each of the values 0
+  and 1 is the decision of some execution~\cite{fischer1985impossibility}.
+\end{enumerate}
+
+%%blk background.smr.consensus.02
+Databases, configuration stores and blockchains need an unbounded
+sequence of decisions, not one value. The matching abstraction is
+\emph{atomic broadcast}, also called total-order
+broadcast~\cite{defago2004total}. It adds one property to reliable
+broadcast: if two correct processes deliver the messages \(m\) and
+\(m'\), they deliver them in the same order~\cite{buchman2016masc}.
+Chandra and Toueg show that consensus and atomic broadcast are
+equivalent in asynchronous systems with crash
+failures~\cite{chandra1996unreliable}. The two reductions are
+simple~\cite{buchman2016masc}. Consensus reduces to atomic broadcast:
+every process decides the first value that is delivered. Atomic
+broadcast reduces to consensus: the processes run one consensus
+instance after the other, one for each position in the sequence.
+
+%%blk background.smr.consensus.03
+Practical systems use this equivalence in two ways. Log-based
+crash-fault protocols such as Multi-Paxos and Raft assign consecutive
+log positions to single commands or small
+batches~\cite{lamport2001simple,ongaro2014raft}. Blockchain Byzantine
+protocols such as Tendermint and HotStuff commit hash-linked blocks of
+transactions, one block for each
+height~\cite{buchman2016masc,yin2019hotstuff,cason2021tendermint}.
+
+%%blk background.smr.list
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[Consensus.] The nodes agree on \emph{one} value.
+  \item[Atomic broadcast.] The nodes deliver the \emph{same sequence} of
+  messages in the same order.
+  \item[State machine replication (SMR).] The atomic broadcast is
+  applied to a deterministic machine, so that all the replicas reach the
+  same state~\cite{schneider1990implementing}.
+\end{description}
+
+%%blk background.smr.02b
+Figure~\ref{fig:smr} summarizes the stack. The three names are often
+used as if they were synonyms. They are not, and the confusion produces
+wrong comparisons in the later chapters. SMR is the level where this
+thesis lives.
+
+%%blk background.smr.fig.smr
+\dgfigure{fig:smr}%
+{The stack: where each thing lives.}%
+{The stack: where each thing lives. Consensus solves the order. The
+state machine executes. All the protocols of this thesis live in the
+middle box, and for that reason they compare. The determinism of the
+machines is an assumption and not a conclusion
+\cite{schneider1990implementing}.}%
+{\input{figures/src/fig-smr}}
+
+%%blk background.smr.separation
+A related refinement separates agreement from
+execution~\cite{yin2003separating}. The ordering layer agrees on a total
+order and hands the ordered requests to an execution layer. Yin et al.\
+show that \(3f{+}1\) replicas remain necessary to agree on the order,
+while \(2f{+}1\) replicas are enough to execute it and produce a majority
+output. Buchman points to this result when he introduces TMSP, the
+predecessor of ABCI~\cite{buchman2016masc}. In CometBFT as this thesis
+deploys it, however, every validator runs the application. ABCI
+therefore separates the two layers in software, and execution still
+runs on all \(3f{+}1\) nodes.
+
+%%blk background.smr.sub.trap
+\subsection{A counting trap: \(2t{+}1\) and \(3t{+}1\) do not count the
+same thing}
+
+%%blk background.smr.04
+Schneider writes that Byzantine faults need at least \(2t{+}1\) replicas,
+while fail-stop faults need only \(t{+}1\)
+\cite{schneider1990implementing}. The second value assumes that the
+failure is \emph{detectable}. In that case it is enough to believe any
+node that is alive. Chapter~\ref{ch:intro} writes \(3f{+}1\) for the
+Byzantine model, and so does the separation of Yin et al.\ for the
+ordering layer. The values do not conflict, because they count different
+things.
+
+%%blk background.smr.trap.list
+\begin{itemize}
+  \item Schneider counts replicas whose \emph{outputs are voted on}.
+  With $2t{+}1$ replicas the majority of the outputs stays correct even
+  after $t$ faults. Agreement and order are already taken as solved.
+  \item The bound $3f{+}1$ is the bound for \emph{solving} agreement,
+  that is the bound for the consensus protocol itself
+  \cite{pease1980reaching}.
+\end{itemize}
+
+%%blk background.smr.05
+The two are easy to confuse, because both quantities are written as a
+function of the number of faults. This thesis uses $3f{+}1$ everywhere,
+because it measures consensus protocols and not the voting of outputs.
 
 %%blk background.synchrony.head
-\section{Two axes of synchrony, not one}
+\section{Synchrony models and the FLP result}
 \label{sec:synchrony}
+
+%%blk background.synchrony.lead
+The solvability of consensus, its guarantees and its recovery time all
+depend on what a protocol assumes about message delays and processor
+speeds. This section gives the timing models, the FLP impossibility
+result, and the three ways in which practical systems avoid it.
+
+%%blk background.synchrony.sub.axes
+\subsection{Two axes of synchrony, not one}
 
 %%blk background.synchrony.01
 The literature often speaks of \enquote{synchronous} and
@@ -53,8 +245,27 @@ separation is not pedantry. For exactly this reason the same authors
 give a table of resilience with five columns instead of two, and
 Table~\ref{tab:dls} reproduces three of them.
 
+%%blk background.synchrony.models
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[Synchronous.] Both bounds exist and are known. A protocol can run
+  in lockstep rounds of length \(\Delta\). If a replica does not reply
+  within \(\Delta\), the others know with certainty that it has crashed.
+  Deterministic consensus is solvable in this model, and Byzantine
+  agreement without signatures is solvable with \(N \ge 3f{+}1\)
+  nodes~\cite{pease1980reaching}. A real network, however, can delay a
+  message beyond any bound that the protocol assumes. When that happens,
+  the guarantees of a synchronous protocol no longer hold.
+  \item[Asynchronous.] Messages between non-faulty processes are
+  eventually delivered, and processors take steps at a finite speed. But
+  there is no bound on message delay or step time. No timeout can then
+  tell a crashed replica from a slow one.
+  \item[Partially synchronous.] Bounds exist, but in a weaker form, which
+  Section~\ref{sec:partialsync} defines.
+\end{description}
+
 %%blk background.synchrony.sub.partial
 \subsection{The two forms of partial synchrony}
+\label{sec:partialsync}
 
 %%blk background.synchrony.03
 Between the two extremes lies \emph{partial synchrony}. The same paper
@@ -72,6 +283,12 @@ does not always respect it. The authors add one constraint. In every
 execution there is a moment in time that the nodes do not know. From
 that moment on, the message system respects $\Delta$. They call it the
 \emph{global stabilization time} and they abbreviate it GST.
+
+%%blk background.synchrony.05b
+Before the GST, messages may arrive late or not at
+all~\cite{dwork1988consensus}. The paper calls communication partially
+synchronous if either of the two forms holds. It does not call the two
+forms equivalent.
 
 %%blk background.synchrony.06
 The same two forms are defined for $\Phi$ as well. For that reason the
@@ -97,6 +314,117 @@ adopt \cite{yin2019hotstuff} and \cite{malkhi2023hotstuff2}\prep. The
 practical consequence appears in Figure~\ref{fig:synchrony}. Safety
 holds along the whole axis. Liveness is guaranteed only to the right of
 the GST.
+
+%%blk background.synchrony.sub.flp
+\subsection{The FLP result}
+
+%%blk background.flp.01
+The fundamental negative result fits in one line. In 1985 Fischer, Lynch
+and Paterson proved that no completely asynchronous consensus protocol
+tolerates even one unannounced process crash. Their own words are
+\enquote{No consensus protocol is totally correct in spite of one
+fault}~\cite{fischer1985impossibility}.
+
+%%blk background.bounds.02
+The one line, however, carries two assumptions, and the paper itself
+states both of them explicitly. The system is \emph{fully asynchronous}
+and the protocol is \emph{deterministic}. The second assumption is the
+way out. Randomized protocols do not fall under the theorem, and the
+paper itself points to such work. All the protocols of this thesis are
+deterministic, so the theorem binds them.
+
+%%blk background.bounds.03
+Three points of precision change the way the result is stated. We read
+all three in the paper itself.
+
+%%blk background.bounds.flp.list
+\begin{enumerate}
+  \item The paper does \textbf{not} define correctness through the named
+  properties \enquote{agreement} and \enquote{validity}. The word
+  \emph{validity} does not appear at all, and the word \emph{agreement}
+  appears only as the name of the problem. It defines a protocol as
+  \emph{partially correct} with two conditions. No accessible
+  configuration has more than one decision value, and for every value
+  there is an accessible configuration that decides it. The second
+  condition is \emph{non-triviality}, which is weaker than validity.
+  \item The paper does \textbf{not} examine Byzantine faults, and it
+  states this explicitly. It assumes a reliable message system and one
+  single crash. This makes the result \emph{stronger}. If consensus is
+  impossible in the weaker fault model, it is all the more impossible in
+  the Byzantine one.
+  \item The requirement of termination is \textbf{extremely weak}, and
+  the paper states this. It is enough that \emph{some} node decides
+  eventually, and not all of them. The negative result therefore comes
+  neither from malicious nodes nor from lost messages. It comes only
+  from the fact that silence does not differ from delay.
+\end{enumerate}
+
+%%blk background.flp.proof
+The structure of the proof explains why timeouts, leaders and view
+changes dominate practical designs. A configuration is \emph{0-valent}
+if every execution from it decides~0, \emph{1-valent} if every execution
+from it decides~1, and \emph{bivalent} if both decisions can still be
+reached. The proof rests on two lemmas.
+
+%%blk background.flp.lemmas
+\begin{enumerate}
+  \item Every partially correct protocol has a bivalent initial
+  configuration. Otherwise two adjacent initial configurations, which
+  differ only in the input of one process \(p\), would have different
+  valences. Yet a run in which \(p\) takes no steps cannot tell them
+  apart.
+  \item Take a bivalent configuration and any pending event \(e\), that
+  is, the receipt of a message \(m\) by a process \(p\). Some
+  configuration that is reached by delaying \(e\) and then applying it is
+  still bivalent.
+\end{enumerate}
+
+%%blk background.flp.construction
+The scheduler of the proof keeps the processes in a queue. At each stage
+it delivers the oldest pending message of the process at the head of the
+queue, and it moves that process to the back. Every process takes
+infinitely many steps and receives every message, so the run is
+admissible. Yet each stage ends in a bivalent configuration, and no
+process ever decides~\cite[pp.~377--380]{fischer1985impossibility}.
+
+%%blk background.synchrony.sub.escape
+\subsection{Three ways around FLP}
+
+%%blk background.escape.01
+Practical systems do not contradict FLP. They relax one of its
+assumptions: full asynchrony, determinism or unconditional termination.
+Three mechanisms do this.
+
+%%blk background.escape.list
+\begin{enumerate}
+  \item \textbf{Partial synchrony.} Safety holds at all times, and
+  liveness holds after the GST. Paxos, Raft, PBFT, Tendermint and
+  HotStuff take this route~\cite{dwork1988consensus,castro1999pbft,%
+ongaro2014raft,yin2019hotstuff}, \cite{buchman2018gossip}\prep. They
+  stay safe during an unbounded partition before the GST. They make
+  progress once the network is stable and a correct leader stays in
+  office long enough to complete a quorum round.
+  \item \textbf{Unreliable failure detectors.} Chandra and Toueg model
+  timeouts as failure-detector modules that can make
+  mistakes~\cite{chandra1996unreliable}. Two properties characterize a
+  detector. \emph{Completeness}: every crashed process is eventually
+  suspected. \emph{Accuracy}: correct processes are not suspected,
+  possibly only after some time. Chandra and Toueg show that consensus
+  is solvable with the eventually weak detector \(◊\mathcal{W}\),
+  which can make mistakes for an arbitrary but finite time, if a
+  majority of the processes is correct. A companion paper proves that
+  \(◊\mathcal{W}\) is the weakest failure detector with which
+  consensus can be solved~\cite{chandra1996weakest}.
+  \item \textbf{Randomization.} A randomized protocol is not
+  deterministic, so FLP does not apply to it, and it terminates with
+  probability~1. Buchman summarizes the early work. In the asynchronous
+  case, Ben-Or's common coin needs a number of rounds that is
+  exponential in the number of validators. Rabin built a common coin
+  from Shamir's secret sharing and reached consensus in a fixed number
+  of rounds~\cite{buchman2016masc}. Raft uses randomness in a narrower
+  way. Its election timeouts are random, for example between 150 and
+  300~ms, so that repeated split votes are unlikely~\cite{ongaro2014raft}.
+\end{enumerate}
 
 %%blk background.faults.head
 \section{Fault models}
@@ -128,6 +456,23 @@ that the values stay recognizable in it.
   other faulty nodes \cite{lamport1982byzantine}.
 \end{description}
 
+%%blk background.faults.recovery
+A crashed machine often restarts and rejoins the cluster. This is the
+\emph{crash-recovery} case. A restarted node must not forget a vote and
+then vote twice in the same term or ballot, because that would break the
+safety of the quorums. A crash-recovery protocol therefore writes its
+critical state to stable storage before it replies. In Raft, every
+server persists its current term, its vote and its log before it
+responds to a request~\cite{ongaro2014raft}. This rule puts a disk flush
+on the commit path of a production store such as etcd.
+Section~\ref{sec:performance} returns to its cost.
+
+%%blk background.faults.byzantine
+A Byzantine node can deviate from the protocol in any
+way~\cite{pease1980reaching,lamport1982byzantine}. It can drop messages
+selectively, delay its replies, collude with other faulty nodes, or say
+different things to different peers.
+
 %%blk background.faults.03
 The behaviour that separates the Byzantine model from the others has a
 name. It is \emph{equivocation}. The same node says different things to
@@ -150,6 +495,21 @@ hardware to which that survey points: TrInc, which it names, and others
 that it cites by reference number without naming them. This thesis has
 \emph{not} checked them independently.}%
 {\input{figures/src/fig-equivocation}}
+
+%%blk background.faults.crypto
+Practical Byzantine protocols therefore use cryptography that crash-fault
+protocols do not need. Digital signatures, such as the Ed25519 Schnorr
+signatures of Tendermint~\cite{buchman2016masc}, prevent impersonation.
+They also give \emph{accountability}. A validator that signs two
+conflicting votes leaves a proof, and the honest validators can use it
+to identify and punish the validator~\cite{cason2021tendermint}.
+HotStuff uses threshold signatures to combine the \(n - f\) votes of a
+phase into one quorum certificate of constant size. This reduces the
+authenticators of a view change from \(O(n^3)\) in PBFT to \(O(n)\)
+\cite{yin2019hotstuff}. Fast-HotStuff uses aggregated signatures. Its
+view change still sends a quadratic number of messages, but each
+replica verifies only two aggregated
+signatures~\cite{jalalzai2023fasthotstuff}.
 
 %%blk background.faults.04
 Table~\ref{tab:dls} combines the two axes. It is the most compressed
@@ -215,133 +575,17 @@ Section~\ref{sec:smr}: one word, two counts.
 \end{minipage}
 \end{table}
 
-%%blk background.smr.head
-\section{Consensus, atomic broadcast and SMR are not the same}
-\label{sec:smr}
-
-%%blk background.smr.01
-The three names are often used interchangeably. They are not synonyms,
-and the confusion produces wrong comparisons in the later chapters.
-
-%%blk background.smr.list
-\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
-  \item[Consensus.] The nodes agree on \emph{one} value.
-  \item[Atomic broadcast.] The nodes deliver the \emph{same sequence} of
-  messages in the same order.
-  \item[State machine replication (SMR).] The atomic broadcast is
-  applied to a deterministic machine, so that all the replicas reach the
-  same state \cite{schneider1990implementing}.
-\end{description}
-
-%%blk background.smr.02
-Figure~\ref{fig:smr} summarizes the stack. SMR is the level where this
-thesis lives. Schneider divides its requirement into two conditions.
-Every non-faulty replica receives every request, and every non-faulty
-replica processes the requests in the same relative order. The first
-condition is called \emph{agreement}, the second one \emph{order}. Note
-that the second one speaks of \emph{relative} order, and not of a global
-timestamp.
-
-%%blk background.smr.03
-Above all of this stands an assumption that breaks easily in practice.
-The sequence of requests must fix the outputs of the machine completely,
-and nothing else must affect them \cite{schneider1990implementing}. If
-the machine calls a generator of random numbers or a clock, SMR stops
-holding.
-
-%%blk background.smr.fig.smr
-\dgfigure{fig:smr}%
-{The stack: where each thing lives.}%
-{The stack: where each thing lives. Consensus solves the order. The
-state machine executes. All the protocols of this thesis live in the
-middle box, and for that reason they compare. The determinism of the
-machines is an assumption and not a conclusion
-\cite{schneider1990implementing}.}%
-{\input{figures/src/fig-smr}}
-
-%%blk background.smr.sub.trap
-\subsection{A counting trap: $2t{+}1$ and $3t{+}1$ do not count the same
-thing}
-
-%%blk background.smr.04
-Schneider writes that Byzantine faults need at least $2t{+}1$ replicas,
-while fail-stop faults need only $t{+}1$
-\cite{schneider1990implementing}. The second value assumes that the
-failure is \emph{detectable}. In that case it is enough to believe any
-node that is alive. Chapter~\ref{ch:intro} writes $3f{+}1$ for the
-Byzantine model. The two do not conflict, because they count different
-things.
-
-%%blk background.smr.trap.list
-\begin{itemize}
-  \item Schneider counts replicas whose \emph{outputs are voted on}.
-  With $2t{+}1$ replicas the majority of the outputs stays correct even
-  after $t$ faults. Agreement and order are already taken as solved.
-  \item The bound $3f{+}1$ is the bound for \emph{solving} agreement,
-  that is the bound for the consensus protocol itself
-  \cite{pease1980reaching}.
-\end{itemize}
-
-%%blk background.smr.05
-The two are easy to confuse, because both quantities are written as a
-function of the number of faults. This thesis uses $3f{+}1$ everywhere,
-because it measures consensus protocols and not the voting of outputs.
-
 %%blk background.bounds.head
 \section{What is impossible and what it costs}
 \label{sec:bounds}
 
 %%blk background.bounds.roadmap
-Four results bound every protocol in this thesis. The first says that in
-a fully asynchronous system no deterministic protocol always terminates.
-The second gives the smallest number of nodes that tolerates a given
-number of Byzantine faults. The third gives the cost in messages. The
-fourth gives the smallest number of communication steps. They are taken
-in that order, because each one narrows the space that the one before it
-left open.
-
-%%blk background.bounds.sub.flp
-\subsection{FLP}
-
-%%blk background.bounds.01
-The fundamental negative result fits in one line. Fischer, Lynch and
-Paterson prove that \enquote{No consensus protocol is totally correct in
-spite of one fault} \cite{fischer1985impossibility}. The original is in
-the corpus and the sentence is quoted verbatim.
-
-%%blk background.bounds.02
-The one line, however, carries two assumptions, and the paper itself
-states both of them explicitly. The system is \emph{fully asynchronous}
-and the protocol is \emph{deterministic}. The second assumption is the
-way out. Randomized protocols do not fall under the theorem, and the
-paper itself points to such work. All the protocols of this thesis are
-deterministic, so the theorem binds them.
-
-%%blk background.bounds.03
-Three points of precision change the way the result is stated. We read
-all three in the paper itself.
-
-%%blk background.bounds.flp.list
-\begin{enumerate}
-  \item The paper does \textbf{not} define correctness through the named
-  properties \enquote{agreement} and \enquote{validity}. The word
-  \emph{validity} does not appear at all, and the word \emph{agreement}
-  appears only as the name of the problem. It defines a protocol as
-  \emph{partially correct} with two conditions. No accessible
-  configuration has more than one decision value, and for every value
-  there is an accessible configuration that decides it. The second
-  condition is \emph{non-triviality}, which is weaker than validity.
-  \item The paper does \textbf{not} examine Byzantine faults, and it
-  states this explicitly. It assumes a reliable message system and one
-  single crash. This makes the result \emph{stronger}. If consensus is
-  impossible in the weaker fault model, it is all the more impossible in
-  the Byzantine one.
-  \item The requirement of termination is \textbf{extremely weak}, and
-  the paper states this. It is enough that \emph{some} node decides
-  eventually, and not all of them. The negative result therefore comes
-  neither from malicious nodes nor from lost messages. It comes only
-  from the fact that silence does not differ from delay.
-\end{enumerate}
+Beside FLP (Section~\ref{sec:synchrony}), three results bound every
+protocol in this thesis. The first gives the smallest number of nodes
+that tolerates a given number of Byzantine faults. The second gives the
+cost in messages. The third gives the smallest number of communication
+steps. They are taken in that order, because each one narrows the space
+that the one before it left open.
 
 %%blk background.bounds.sub.third
 \subsection{The bound of one third}
@@ -500,15 +744,52 @@ their documentation.
 \label{sec:quorums}
 
 %%blk background.quorums.01
-A \emph{quorum} is the smallest set of nodes that makes a decision
-final. The only property that it needs is intersection.
+A \emph{quorum} is the smallest set of nodes whose agreement makes a
+decision final. The only property that it needs is intersection. The
+cluster size \(N\) and the quorum size \(Q\) that tolerate \(f\) faults
+follow from two constraints. \emph{Liveness}: the cluster must commit
+while \(f\) nodes are silent, so \(Q \le N - f\). \emph{Safety}: two
+quorums must overlap in enough nodes to carry a committed value into
+every later quorum. By inclusion--exclusion, two quorums of size \(Q\)
+overlap in at least \(2Q - N\) nodes.
 
 %%blk background.quorums.sub.derivation
 \subsection{The derivation}
 
-%%blk background.quorums.02
-Figure~\ref{fig:quorum} gives the sizes. Here
-is the argument that produces them, in three steps.
+%%blk background.quorums.cft
+In the crash model a faulty node never lies, so one common node is
+enough~\cite{lamport1998parttime,howard2020paxosraft}:
+\begin{equation}
+  2Q - N \ge 1 \;\wedge\; Q \le N - f
+  \;\Longrightarrow\; 2(N - f) - N \ge 1
+  \;\Longrightarrow\; N \ge 2f + 1 .
+  \label{eq:cftquorum}
+\end{equation}
+At the minimum size \(N = 2f + 1\), the quorum is \(Q = f + 1\).
+Crash-fault deployments therefore usually have an odd number of nodes.
+\(N = 3\) tolerates \(f = 1\) with \(Q = 2\), and \(N = 5\) tolerates
+\(f = 2\) with \(Q = 3\). \(N = 4\) raises the quorum to 3 but still
+tolerates only one fault.
+
+%%blk background.quorums.bft
+In the Byzantine model one common node is not enough, because that node
+can be Byzantine and equivocate (Figure~\ref{fig:equivocation}). Buchman
+gives the smallest example~\cite{buchman2016masc}. Take three nodes
+\(A\), \(B\) and \(C\). \(A\) and \(B\) are honest and propose 0 and 1.
+\(C\) is Byzantine. It sends 0 to \(A\) and 1 to \(B\). \(A\) collects
+\(\{0, 1, 0\}\), a majority for 0, and decides 0. \(B\) collects
+\(\{0, 1, 1\}\), a majority for 1, and decides 1. The two honest nodes
+now disagree. The intersection must therefore hold at least \(f + 1\)
+nodes, so that one honest witness remains when all \(f\) Byzantine nodes
+sit in it~\cite{castro1999pbft}, \cite{buchman2018gossip}\prep:
+\begin{equation}
+  2Q - N \ge f + 1 \;\wedge\; Q \le N - f
+  \;\Longrightarrow\; 2(N - f) - N \ge f + 1
+  \;\Longrightarrow\; N \ge 3f + 1 .
+  \label{eq:bftquorum}
+\end{equation}
+At the minimum size \(N = 3f + 1\), the quorum is \(Q = 2f + 1\).
+Figure~\ref{fig:quorum} gives the sizes for \(f = 1\) to 4.
 
 %%blk background.quorums.fig.quorum
 \dgfigure{fig:quorum}%
@@ -542,22 +823,6 @@ and passive nodes the quorum falls to $2f{+}1$ while $n$ stays
 $3f{+}1$.}%
 {\input{figures/src/fig-quorum}}
 
-%%blk background.quorums.list
-\begin{enumerate}
-  \item You cannot wait for more than $n-f$ answers. The $f$ faulty
-  nodes may stay silent, and silence does not differ from delay. The
-  quorum therefore has size $q = n-f$.
-  \item Two quorums intersect in at least $2q - n = n - 2f$ nodes.
-  \item In the Byzantine model the intersection must contain at least
-  one \emph{honest} node. Up to $f$ Byzantine nodes hide inside the
-  intersection, so $n - 2f > f$, that is $n \ge 3f+1$.
-\end{enumerate}
-
-%%blk background.quorums.03
-In the crash model step~3 does not exist. It is enough that
-$n - 2f > 0$, that is $n \ge 2f+1$. That one step is the whole
-difference of cost between the two models.
-
 %%blk background.quorums.quote
 \begin{quote}\small
 \textbf{What this is and what it is not.} The derivation above is an
@@ -567,21 +832,55 @@ belongs to \cite{pease1980reaching}.
 \end{quote}
 
 %%blk background.quorums.sub.intersection
-\subsection{Intersection is required less than we thought}
+\subsection{Flexible and fast-path quorums}
 
 %%blk background.quorums.04
-From Paxos onward, the majority quorum was taken to be necessary.
-Howard, Malkhi and Spiegelman show that it is not
-\cite{howard2016flexiblepaxos}. In Paxos, intersection is required only
-\emph{between} the two phases. The quorums of Phase~1 do not need to
-intersect with each other, and neither do the quorums of Phase~2.
+Quorums do not always need to be majorities. Howard, Malkhi and
+Spiegelman show that Paxos needs intersection only between the quorums
+of Phase~1 (leader election and recovery) and the quorums of Phase~2
+(replication)~\cite{howard2016flexiblepaxos}. Two Phase-2 quorums need
+not intersect, and neither need two Phase-1 quorums. For quorums that
+are defined by their size, the condition is
+\(|Q_{\mathrm{I}}| + |Q_{\mathrm{II}}| > N\), where \(Q_{\mathrm{I}}\) is a
+Phase-1 quorum and \(Q_{\mathrm{II}}\) a Phase-2 quorum.
 
 %%blk background.quorums.05
 The practical consequence is that you can make the quorum of Phase~2
 smaller, that is the quorum of the steady state. You pay with a larger
-quorum in the election of the leader. The chapter on Paxos returns to
+quorum in the election of the leader. Chapter~\ref{ch:cft} returns to
 this, because it changes the reading of the arithmetic of
 Figure~\ref{fig:quorum}.
+
+%%blk background.quorums.epaxos
+Leaderless protocols move in the other direction. EPaxos has no single
+leader. It uses a larger \emph{fast-path quorum} so that a command that
+does not interfere with others commits after one round trip, while
+recovery can still rebuild its dependencies~\cite{moraru2013epaxos}. The
+basic protocol uses a fast-path quorum of \(2f\) nodes. The optimized
+protocol reduces it to \(F\) nodes, and its slow-path quorum is always
+\(f + 1\)~\cite{moraru2013epaxos}. Equation~\eqref{eq:flexquorum} gives
+the Flexible Paxos condition and the optimized fast-path quorum of
+EPaxos:
+\begin{equation}
+  |Q_{\mathrm{I}}| + |Q_{\mathrm{II}}| > N
+  \qquad\qquad
+  F = f + \left\lfloor \frac{f + 1}{2} \right\rfloor .
+  \label{eq:flexquorum}
+\end{equation}
+For \(N = 3\) (\(f = 1\)) the optimized fast-path quorum is \(F = 2\), a
+simple majority. For \(N = 5\) (\(f = 2\)) it is \(F = 3\), again a
+majority. The fast-path quorum of Generalized Paxos is always one node
+larger~\cite{moraru2013epaxos,tollman2021epaxosrevisited}.
+
+%%blk background.quorums.constantf
+Equations~\eqref{eq:cftquorum} and~\eqref{eq:bftquorum} give the rule
+for comparing the two fault models in Chapter~\ref{ch:results}. A fair
+comparison holds the number of tolerated faults \(f\) constant, not the
+number of nodes. Experiment E3 pairs \(N = 3\) crash-fault nodes with
+\(N = 4\) Byzantine nodes at \(f = 1\), and \(N = 5\) with \(N = 7\) at
+\(f = 2\) (Table~\ref{tab:rqmap}). Its etcd cluster of \(N = 7\)
+(\(f = 3\)) has no Byzantine partner. Experiments E1, E2 and E4 run at
+\(f = 1\).
 
 %%blk background.correctness.head
 \section{Criteria of correctness}
