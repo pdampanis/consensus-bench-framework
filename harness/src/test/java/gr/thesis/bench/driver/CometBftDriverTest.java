@@ -154,6 +154,10 @@ class CometBftDriverTest {
                 "{\"result\":{\"check_tx\":{\"code\":2},\"tx_result\":{\"code\":0}}}")).outcome());
         assertEquals(INDETERMINATE, assertThrows(OpFailure.class, () -> CometBftDriver.requireCommitted(200,
                 "{\"result\":{\"check_tx\":{\"code\":0},\"tx_result\":{\"code\":1}}}")).outcome());
+        // A 200 without a check_tx code proves nothing about the mempool:
+        // never REJECTED (S4 MC, review-B1).
+        assertEquals(INDETERMINATE, assertThrows(OpFailure.class, () -> CometBftDriver.requireCommitted(200,
+                "{\"result\":{\"tx_result\":{\"code\":0}}}")).outcome());
         CometBftDriver.requireCommitted(200,
                 "{\"result\":{\"check_tx\":{\"code\":0},\"tx_result\":{\"code\":0}}}");
     }
