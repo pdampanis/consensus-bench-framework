@@ -1,5 +1,8 @@
 package gr.thesis.bench;
 
+import gr.thesis.bench.campaign.RunOptions;
+import gr.thesis.bench.core.SystemUnderTest;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -91,5 +94,36 @@ class ArgParserTest {
         // simulation would produce a whole block of the wrong experiment.
         assertTrue(gr.thesis.bench.campaign.Simulations.byName().containsKey("standard"));
         assertFalse(gr.thesis.bench.campaign.Simulations.byName().containsKey("stanadrd"));
+    }
+
+    // ---- 1.8.7: the E2 variant flags of remote-run ----
+
+    @Test
+    void bareEtcdNoFsyncFlagDoesNotEatTheNextKey() {
+        Map<String, String> m = Main.parse(new String[]{"--etcd-no-fsync", "--routing", "leader"});
+        assertEquals("true", m.get("etcd-no-fsync"));
+        assertEquals("leader", m.get("routing"));
+    }
+
+    @Test
+    void remoteRunTurnsTheVariantFlagsIntoRunOptions() {
+        var variant = Main.remoteSpec(Main.parse(new String[]{"--system", "etcd",
+                "--etcd-no-fsync", "--routing", "leader", "--run", "etcd-nofsync-leader"}));
+        assertEquals(new RunOptions("no-fsync", "leader"), variant.options());
+        var plain = Main.remoteSpec(Main.parse(new String[]{"--system", "etcd"}));
+        assertEquals(RunOptions.defaultsFor(SystemUnderTest.ETCD), plain.options());
+        var paxos = Main.remoteSpec(Main.parse(new String[]{"--system", "paxos"}));
+        assertEquals(RunOptions.defaultsFor(SystemUnderTest.PAXOS), paxos.options());
+    }
+
+    @Test
+    void theVariantFlagsFailClosed() {
+        // --etcd-no-fsync is etcd's flag only; silently running another
+        // system with fsync under a no-fsync name would be the F32 disease.
+        var e = assertThrows(IllegalArgumentException.class, () -> Main.remoteSpec(
+                Main.parse(new String[]{"--system", "paxos", "--etcd-no-fsync"})));
+        assertTrue(e.getMessage().contains("--etcd-no-fsync"), e.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> Main.remoteSpec(
+                Main.parse(new String[]{"--system", "etcd", "--routing", "nearest"})));
     }
 }
