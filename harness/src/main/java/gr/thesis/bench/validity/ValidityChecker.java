@@ -175,6 +175,12 @@ public final class ValidityChecker {
                     "a fault run at a high rate outgrows an undersized event buffer; check"
                             + " the buffer size against rate x duration before reading the"
                             + " cluster as never recovered")),
+            java.util.Map.entry("hw_fingerprint", new GateSpec(
+                    "every node's hw_fingerprint equals the apply-time record (node_facts.tsv)",
+                    "PLAN 1.9 / B3.6",
+                    "a reboot into a newer kernel changes the fingerprint with the same"
+                            + " silicon: compare the kernel column of node_facts.tsv with the"
+                            + " node's uname -r before calling it a host migration")),
             java.util.Map.entry("durability", new GateSpec(
                     "not judged per run: durability is a manifest label (1.8)", "§4.2 / P2.6",
                     "never FAILs: NA by design (P2.6 default), so a durability claim rests"
@@ -219,6 +225,7 @@ public final class ValidityChecker {
         gates.add(gateClock(runDir, hasMetrics));
         gates.add(gateFaultGroundTruth(runDir, manifest, system, hasMetrics));
         gates.add(gateEventLog(manifest));
+        gates.add(gateHwFingerprint(manifest));   // gate 12 (PLAN 1.9)
         gates.add(GateResult.na("durability",
                 "durability is a manifest label (1.8), not a per-run probe (P2.6 default)"));
 
@@ -535,6 +542,41 @@ public final class ValidityChecker {
                 : GateResult.pass("container_restarts",
                         disruptive.size() + " container event(s), expected for this scenario: "
                                 + disruptive.get(0));
+    }
+
+    /**
+     * Gate 12 (PLAN 1.9): the run's nodes are the hardware that
+     * scripts/node_facts.sh recorded at apply time. FAIL when a node's
+     * fingerprint differs, was not read, or was not recorded, and when a
+     * hetzner run has no record (it cannot show its hardware). NA when no
+     * record can exist (Compose) or the manifest predates fingerprints;
+     * State.NA arrives with 1.4, so NA is a SKIP whose detail says "NA:".
+     */
+    static GateResult gateHwFingerprint(JsonNode m) {
+        final String g = "hw_fingerprint";
+        JsonNode run = m.path("hw_fingerprint");
+        JsonNode record = m.path("hw_fingerprint_record");
+        if (!run.isObject()) {
+            return GateResult.skip(g, "NA: the manifest has no hw_fingerprint");
+        }
+        if (!record.isObject()) {
+            return "hetzner".equals(m.path("environment").asText())
+                    ? GateResult.fail(g, "no apply-time record: run scripts/node_facts.sh after"
+                            + " the apply, before the first run")
+                    : GateResult.skip(g, "NA: no apply-time record in environment "
+                            + m.path("environment").asText("(none)"));
+        }
+        List<String> bad = new ArrayList<>();
+        run.fieldNames().forEachRemaining(node -> {
+            String now = run.path(node).asText(null);
+            String then = record.path(node).asText(null);
+            if (now == null || then == null || !now.equals(then)) {
+                bad.add("node " + node + ": " + now + " (run) vs " + then + " (record)");
+            }
+        });
+        return bad.isEmpty()
+                ? GateResult.pass(g, run.size() + " node(s) match the apply-time record")
+                : GateResult.fail(g, String.join("; ", bad));
     }
 
     // ---- gates that need metrics/ (SKIP until M5.4; FAIL on empty series) ----
