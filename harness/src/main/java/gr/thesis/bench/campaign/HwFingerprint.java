@@ -3,6 +3,7 @@ package gr.thesis.bench.campaign;
 import gr.thesis.bench.topology.ClusterProvider.NodeHandle;
 import gr.thesis.bench.topology.SshExecutor;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,7 +62,8 @@ final class HwFingerprint {
 
     private record Recorded(String serverType, String fingerprint) { }
 
-    /** node number -> its apply-time row; null when the file does not exist. */
+    /** node number -> its apply-time row; null when the file does not exist.
+     *  A broken file throws, with a message that names the problem. */
     private static Map<Integer, Recorded> readRecord(Path tsv) throws IOException {
         if (!Files.exists(tsv)) {
             return null;
@@ -72,15 +74,19 @@ final class HwFingerprint {
         int type = header.indexOf("server_type");
         int fp = header.indexOf("hw_fingerprint");
         if (node < 0 || type < 0 || fp < 0) {
-            throw new IllegalArgumentException(tsv + " needs the columns node, server_type and"
+            throw new IllegalArgumentException("needs the columns node, server_type and"
                     + " hw_fingerprint; got " + header);
         }
         Map<Integer, Recorded> rows = new HashMap<>();
         for (String line : lines.subList(1, lines.size())) {
             if (line.isBlank()) continue;
             String[] f = line.split("\t", -1);
+            if (f.length < header.size()) {
+                throw new IllegalArgumentException("row '" + line + "' has " + f.length
+                        + " fields, the header " + header.size());
+            }
             if (!f[fp].matches("[0-9a-f]{12}")) {   // it goes into the manifest unescaped
-                throw new IllegalArgumentException(tsv + ": node " + f[node]
+                throw new IllegalArgumentException("node " + f[node]
                         + " has no 12-hex hw_fingerprint: " + f[fp]);
             }
             rows.put(Integer.parseInt(f[node]), new Recorded(f[type], f[fp]));
@@ -93,11 +99,21 @@ final class HwFingerprint {
      * {@code hw_fingerprint_record} (the apply-time record, or null when
      * there is none), as JSON objects keyed by node number. A node that
      * cannot be read, or is not in the record, is null: unknown, never a
-     * guess. Gate 12 judges the pair.
+     * guess. Gate 12 judges the pair. A record that cannot be read never
+     * throws (the run's numbers are already on disk, Q5): the record is
+     * null and {@code hw_fingerprint_record_error} names the problem, which
+     * gate 12 FAILs.
      */
     static Map<String, String> manifestFields(SshExecutor ssh, List<NodeHandle> nodes,
                                               Path recordFile) throws IOException {
-        Map<Integer, Recorded> record = readRecord(recordFile);
+        Map<Integer, Recorded> record = null;
+        String error = null;
+        try {
+            record = readRecord(recordFile);
+        } catch (IOException | IllegalArgumentException e) {
+            error = recordFile + ": " + e.getMessage();
+            log.warn("apply-time record unreadable, gate 12 will FAIL: {}", error);
+        }
         Map<String, String> measured = new LinkedHashMap<>();
         Map<String, String> recorded = new LinkedHashMap<>();
         for (NodeHandle n : nodes) {
@@ -110,6 +126,9 @@ final class HwFingerprint {
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("hw_fingerprint", object(measured));
         fields.put("hw_fingerprint_record", record == null ? "null" : object(recorded));
+        if (error != null) {
+            fields.put("hw_fingerprint_record_error", new ObjectMapper().writeValueAsString(error));
+        }
         return fields;
     }
 

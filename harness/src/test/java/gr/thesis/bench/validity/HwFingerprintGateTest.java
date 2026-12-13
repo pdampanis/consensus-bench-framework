@@ -70,4 +70,18 @@ class HwFingerprintGateTest {
         assertEquals(State.SKIP, g.state());
         assertTrue(g.detail().startsWith("NA:"), g.detail());
     }
+
+    @Test
+    void anUnreadableRecordFailsAndSaysWhyOnAnyEnvironment() throws Exception {
+        // Q5: a record exists but cannot be read; NA would hide it.
+        for (String env : java.util.List.of("hetzner", "compose")) {
+            var g = ValidityChecker.gateHwFingerprint(new ObjectMapper().readTree(
+                    "{\"environment\": \"" + env + "\", \"hw_fingerprint\": {\"1\":"
+                            + " \"fd11a3b150df\"}, \"hw_fingerprint_record\": null,"
+                            + " \"hw_fingerprint_record_error\": \"x/node_facts.tsv: needs"
+                            + " the columns node, server_type and hw_fingerprint\"}"));
+            assertEquals(State.FAIL, g.state(), env);
+            assertTrue(g.detail().contains("x/node_facts.tsv: needs the columns"), g.detail());
+        }
+    }
 }

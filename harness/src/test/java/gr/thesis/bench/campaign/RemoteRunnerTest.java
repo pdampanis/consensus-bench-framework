@@ -629,10 +629,9 @@ class RemoteRunnerTest {
 
     // ---- 1.9: every run fingerprints its nodes, and gate 12 judges them ----
 
-    @Test
-    void aRunRecordsItsNodesFingerprintsAndGate12JudgesThem(@TempDir Path out)
-            throws Exception {
-        // node_facts.sh wrote its record beside the inventory at apply time.
+    /** Finishes one etcd run whose inventory has {@code record} beside it as
+     *  node_facts.tsv; returns the run directory. */
+    private static Path finishRunWithRecord(Path out, String record) throws Exception {
         Path invFile = out.resolve("inventory.env");
         java.nio.file.Files.writeString(invFile, """
                 CONSENSUS_NODE_COUNT=1
@@ -641,9 +640,7 @@ class RemoteRunnerTest {
                 SSH_KEY=/tmp/k
                 ENVIRONMENT=hetzner
                 """);
-        java.nio.file.Files.writeString(out.resolve("node_facts.tsv"), HwFingerprintTest.HEADER
-                + "1\t10.0.0.11\tccx13\tAMD EPYC Processor\t2\t7937\t6.8.0-51-generic"
-                + "\tfd11a3b150df\t812\t2034\t1=-\n");
+        java.nio.file.Files.writeString(out.resolve("node_facts.tsv"), record);
         var logs = cannedLogs();
         var ssh = new gr.thesis.bench.topology.SshExecutor() {
             @Override public ExecResult exec(String host, int port, String command)
@@ -664,16 +661,44 @@ class RemoteRunnerTest {
         RemoteRunner.finishRun(ssh, nodes, java.util.List.<String[]>of(), spec,
                 Inventory.parse(invFile), spec.identity(), steadyResult(), cfg,
                 java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+        return spec.identity().dir(spec.out());
+    }
 
-        var json = new com.fasterxml.jackson.databind.ObjectMapper();
-        Path dir = spec.identity().dir(spec.out());
-        var m = json.readTree(dir.resolve("manifest.json").toFile());
+    private static com.fasterxml.jackson.databind.JsonNode gate12(Path dir) throws Exception {
+        return java.util.stream.StreamSupport.stream(new com.fasterxml.jackson.databind
+                        .ObjectMapper().readTree(dir.resolve("validity.json").toFile())
+                        .path("gates").spliterator(), false)
+                .filter(g -> g.path("gate").asText().equals("hw_fingerprint"))
+                .findFirst().orElseThrow();
+    }
+
+    @Test
+    void aRunRecordsItsNodesFingerprintsAndGate12JudgesThem(@TempDir Path out)
+            throws Exception {
+        // node_facts.sh wrote its record beside the inventory at apply time.
+        Path dir = finishRunWithRecord(out, HwFingerprintTest.HEADER
+                + "1\t10.0.0.11\tccx13\tAMD EPYC Processor\t2\t7937\t6.8.0-51-generic"
+                + "\tfd11a3b150df\t812\t2034\t1=-\n");
+
+        var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                dir.resolve("manifest.json").toFile());
         assertEquals("fd11a3b150df", m.path("hw_fingerprint").path("1").asText(), m.toString());
         assertEquals("fd11a3b150df", m.path("hw_fingerprint_record").path("1").asText());
-        var gate12 = java.util.stream.StreamSupport.stream(
-                json.readTree(dir.resolve("validity.json").toFile()).path("gates").spliterator(),
-                false).filter(g -> g.path("gate").asText().equals("hw_fingerprint"))
-                .findFirst().orElseThrow();
-        assertEquals("PASS", gate12.path("state").asText(), gate12.toString());
+        assertEquals("PASS", gate12(dir).path("state").asText(), gate12(dir).toString());
+    }
+
+    @Test
+    void aBrokenRecordIsGate12sFailAndTheRunKeepsItsLogsAndVerdict(@TempDir Path out)
+            throws Exception {
+        // Q5: the measurement is on disk when the record is read, so a
+        // broken node_facts.tsv must not throw: the logs and the verdict
+        // still follow, and gate 12 names the problem.
+        Path dir = finishRunWithRecord(out, "node\tip\n1\t10.0.0.11\n");
+
+        assertEquals(NODE_LOG, java.nio.file.Files.readString(
+                dir.resolve("logs").resolve("thesis-etcd1.log")));
+        var g = gate12(dir);
+        assertEquals("FAIL", g.path("state").asText(), g.toString());
+        assertTrue(g.path("detail").asText().contains("node_facts.tsv"), g.toString());
     }
 }
