@@ -5,11 +5,17 @@ import gr.thesis.bench.core.SystemUnderTest;
 import gr.thesis.bench.core.WorkloadEngine;
 import gr.thesis.bench.topology.LocalDockerProvider;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static gr.thesis.bench.driver.WriteOutcome.INDETERMINATE;
 import static gr.thesis.bench.driver.WriteOutcome.REJECTED;
@@ -142,6 +148,58 @@ class CometBftDriverTest {
                 "{\"result\":{\"check_tx\":{\"code\":0},\"tx_result\":{\"code\":1}}}")).outcome());
         CometBftDriver.requireCommitted(200,
                 "{\"result\":{\"check_tx\":{\"code\":0},\"tx_result\":{\"code\":0}}}");
+    }
+
+    /** A local stand-in for a cometbft RPC node: every request gets a
+     *  committed broadcast_tx_commit reply; counts the txs it receives.
+     *  It closes each connection: on a kept-alive one, the separate header
+     *  and body writes stall ~40 ms (Nagle + delayed ACK), which would
+     *  stretch 100 writes past the 1 s ejection. */
+    private static HttpServer stubNode(AtomicInteger txs) throws Exception {
+        byte[] ok = "{\"jsonrpc\":\"2.0\",\"id\":-1,\"result\":{\"check_tx\":{\"code\":0},\"tx_result\":{\"code\":0}}}"
+                .getBytes(StandardCharsets.UTF_8);
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/", ex -> {
+            if (ex.getRequestURI().getPath().equals("/broadcast_tx_commit")) txs.incrementAndGet();
+            ex.getResponseHeaders().add("Connection", "close");
+            ex.sendResponseHeaders(200, ok.length);
+            ex.getResponseBody().write(ok);
+            ex.close();
+        });
+        s.start();
+        return s;
+    }
+
+    @Test
+    void deadEndpointIsEjectedAfterConnectFailure() throws Exception {
+        // F8 (T9): without ejection, round-robin keeps 1/n of the writes on a
+        // dead node for the rest of the run. A connect failure must take the
+        // node out for 1 s, as gRPC round_robin already does for etcd.
+        AtomicInteger liveTxs = new AtomicInteger();
+        HttpServer live = stubNode(liveTxs);
+        HttpServer dead = stubNode(new AtomicInteger());
+        String deadUrl = "http://127.0.0.1:" + dead.getAddress().getPort();
+        dead.stop(0);
+        try (var driver = new CometBftDriver(
+                List.of("http://127.0.0.1:" + live.getAddress().getPort(), deadUrl))) {
+            driver.connect();
+            int committed = 0;
+            int failed = 0;
+            for (int i = 0; i < 100; i++) {
+                try {
+                    driver.write(7, new byte[8]).toCompletableFuture().get(5, TimeUnit.SECONDS);
+                    committed++;
+                } catch (ExecutionException e) {
+                    assertEquals(REJECTED, OpFailure.outcomeOf(e), "the dead port refuses: " + e.getCause());
+                    failed++;
+                }
+            }
+            assertTrue(failed <= 2, "at most 2 of 100 writes may hit the dead port, got " + failed);
+            assertTrue(committed >= 98, "at least 98 of 100 writes must commit, got " + committed);
+            assertEquals(committed, liveTxs.get(), "every commit came from the live node");
+        } finally {
+            live.stop(0);
+        }
     }
 
     @Test

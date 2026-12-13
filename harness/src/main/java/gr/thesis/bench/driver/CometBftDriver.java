@@ -62,6 +62,7 @@ public final class CometBftDriver implements ConsensusDriver {
     private final List<String> endpoints; // RPC base URLs, node order
     private final AtomicLong seq = new AtomicLong();
     private final AtomicLong rr = new AtomicLong(); // txs accepted by any node
+    private final Ejections ejections;
     private long nonceBase;
     private HttpClient client;
     private String[] txPrefixHex; // hex("k<id>=") per keyId
@@ -69,6 +70,7 @@ public final class CometBftDriver implements ConsensusDriver {
     public CometBftDriver(List<String> rpcBaseUrls) {
         if (rpcBaseUrls.isEmpty()) throw new IllegalArgumentException("no endpoints");
         this.endpoints = List.copyOf(rpcBaseUrls);
+        this.ejections = new Ejections(endpoints.size());
     }
 
     /** kvstore's native key part: the tx is "k<id>=<value>". CheckTx splits
@@ -107,12 +109,14 @@ public final class CometBftDriver implements ConsensusDriver {
         // ('=') often enough to fail ~12% of txs with check_tx.code=2
         // (measured red). Hex chars never include '='; the engine's zeroed
         // payload cannot either. Any node accepts txs (gossip to the
-        // proposer is the protocol's job) — round-robin.
+        // proposer is the protocol's job) — round-robin, skipping a node
+        // for 1 s after it refused a connection (F8).
         String nonceAscii = HexFormat.of().toHexDigits(nonceBase + seq.getAndIncrement());
         String tx = txPrefixHex[keyId]
                 + HEX.formatHex(nonceAscii.getBytes(java.nio.charset.StandardCharsets.US_ASCII))
                 + HEX.formatHex(value);
-        String base = endpoints.get((int) (rr.getAndIncrement() % endpoints.size()));
+        int e = ejections.pick(() -> (int) (rr.getAndIncrement() % endpoints.size()));
+        String base = endpoints.get(e);
         HttpRequest req = HttpRequest.newBuilder(
                         URI.create(base + "/broadcast_tx_commit?tx=0x" + tx))
                 .timeout(Duration.ofSeconds(5)) // F18 bounded completion
@@ -120,7 +124,10 @@ public final class CometBftDriver implements ConsensusDriver {
                 .build();
         return client.sendAsync(req, HttpResponse.BodyHandlers.ofString())
                 .handle((resp, err) -> {
-                    if (err != null) throw classify(err);
+                    if (err != null) {
+                        if (Failures.neverSent(err)) ejections.eject(e);
+                        throw classify(err);
+                    }
                     requireCommitted(resp.statusCode(), resp.body());
                     return null;
                 });

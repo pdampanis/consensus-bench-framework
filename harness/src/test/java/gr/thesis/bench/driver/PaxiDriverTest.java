@@ -128,4 +128,30 @@ class PaxiDriverTest {
         assertEquals(INDETERMINATE, f500.outcome());
         assertTrue(f500.getCause().getMessage().length() < 300, "body is cut to 200 chars");
     }
+
+    @Test
+    void epaxosEjectsADeadEndpointAfterConnectFailure() throws Exception {
+        // F8 (Q2): EPaxos round-robin must not keep 1/n of the writes on a
+        // dead node; a connect failure takes it out for 1 s.
+        HttpServer live = stubNode();
+        HttpServer dead = stubNode();
+        String deadUrl = "http://127.0.0.1:" + dead.getAddress().getPort();
+        dead.stop(0);
+        try (var driver = new PaxiDriver(SystemUnderTest.EPAXOS,
+                List.of("http://127.0.0.1:" + live.getAddress().getPort(), deadUrl))) {
+            driver.connect();
+            int failed = 0;
+            for (int i = 0; i < 100; i++) {
+                try {
+                    driver.write(7, new byte[8]).toCompletableFuture().get(5, TimeUnit.SECONDS);
+                } catch (ExecutionException e) {
+                    assertEquals(REJECTED, OpFailure.outcomeOf(e), "the dead port refuses: " + e.getCause());
+                    failed++;
+                }
+            }
+            assertTrue(failed <= 2, "at most 2 of 100 writes may hit the dead port, got " + failed);
+        } finally {
+            live.stop(0);
+        }
+    }
 }
