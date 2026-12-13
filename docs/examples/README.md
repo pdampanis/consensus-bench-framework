@@ -2,12 +2,18 @@
 
 Three tiny samples so you can SEE the output contract before any campaign.
 Two are labeled SYNTHETIC (hand-written shapes, no such run happened); one
-is REAL but from a laptop, which the analysis excludes by default — try it:
+is REAL but from a laptop, which the analysis excludes — try it:
 
 ```bash
-python3 analysis/analyse.py docs/examples/sample-results            # excludes it (environment=local)
-python3 analysis/analyse.py docs/examples/sample-results --include-local   # includes it
+python3 analysis/analyse.py docs/examples/sample-results                         # excluded: environment=local
+python3 analysis/analyse.py docs/examples/sample-results --include-env local     # still excluded: no validity.json
 ```
+
+The second command admits the laptop environment, but the sample predates
+validity checking and the campaign seal: it has no `validity.json`, and no
+`plan.tsv` or `SHA256SUMS` lists it. So `excluded.csv` names the next rule
+it fails. A run enters the tables only if it passes all of them
+(`analysis/README.md`).
 
 ## sample-results/etcd/baseline/size1/sample01/ — a REAL run (laptop, 2026-07-18)
 
