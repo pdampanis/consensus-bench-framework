@@ -33,8 +33,8 @@ HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
  * every exclusion is listed with its reason in excluded.csv, never silent
    (the no-silent-outlier-removal rule).
  * a cell is (system, scenario, size, conflict, rate, rate_pct, durability,
-   client_routing, warmup, duration): a variant or a different run length
-   is a different cell, never pooled with the default.
+   client_routing, warmup, duration, environment): a variant, a different
+   run length or another environment is a different cell, never pooled.
 
 Usage:
   python3 analyse.py <results_root> [--out DIR] [--include-env ENV ...]
@@ -65,10 +65,12 @@ MIN_R = 6                      # D20: every base cell runs once in each of 6 blo
 MAX_LATENCY_US = 3_600_000_000 # pooled-histogram range: one hour
 PERCENTILES = (("p50", 50.0), ("p95", 95.0), ("p99", 99.0), ("p99_9", 99.9),
                ("max", 100.0))
+# environment is identity too: a --include-env run never pools with hetzner.
 CELL_KEY = ("system", "scenario", "cluster_size", "conflict_ratio", "rate_ops_s",
-            "rate_pct", "durability", "client_routing", "warmup_secs", "duration_secs")
+            "rate_pct", "durability", "client_routing", "warmup_secs", "duration_secs",
+            "environment")
 CELL_COLUMNS = ("system", "scenario", "size", "conflict", "rate", "rate_pct",
-                "durability", "client_routing", "warmup", "duration")
+                "durability", "client_routing", "warmup", "duration", "environment")
 # Manifest fields from the outcome classes (03-error-semantics R4/R6), lane
 # O's names, passed through to runs.csv; absent = not measured (older
 # manifests, HotStuff). Whole run: committed .. omitted_by_schedule (= UNSENT).
@@ -683,7 +685,8 @@ def selftest_filter(td: Path):
     # One fixture per exclusion reason: the substring its reason must carry.
     excluded = {
         "environment=local": run("x01", env="local"),
-        "environment=compose": run("x02", env="compose"),
+        # Same identity as r01/r02 except the environment (see --include-env).
+        "environment=compose": run("x02", env="compose", tps=[300, 300, 300], p50=2000),
         "status=failed": run("x03", status="failed"),
         # F54: absence is not permission — a manifest that never recorded
         # its environment cannot be shown to be cluster data, and one with no
@@ -726,7 +729,11 @@ def selftest_filter(td: Path):
 
     # --include-env admits another environment, and only that one.
     stats = analyse(root, td / "out-compose", include_env=["compose"])
-    assert stats["included"] == 7, stats
+    assert (stats["included"], stats["cells"]) == (7, 6), stats   # its own cell
+    cells = list(csv.DictReader((td / "out-compose" / "cells.csv").open()))
+    assert {(c["environment"], c["n"]) for c in cells
+            if (c["durability"], c["client_routing"], c["warmup"], c["duration"])
+            == ("", "", "0", "3")} == {("hetzner", "2"), ("compose", "1")}, cells
     excl = (td / "out-compose" / "excluded.csv").read_text()
     assert "environment=compose" not in excl and "environment=local" in excl, excl
 

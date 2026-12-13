@@ -27,8 +27,9 @@ Outputs in `--out` (statistics per D28):
   and for fault runs the longest zero-commit gap and the gap count in
   [warmup, duration).
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
-  conflict, rate, rate_pct, durability, client_routing, warmup, duration): a variant
-  or a different run length is never pooled with the default. Columns: n
+  conflict, rate, rate_pct, durability, client_routing, warmup, duration,
+  environment): a variant, a different run length or another environment
+  is never pooled with the default. Columns: n
   and a `warning` when R < 6; for throughput and per-run p50/p99 the median,
   its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
   gives [min, max] at 96.9%) and the raw points; the **pooled** percentiles
