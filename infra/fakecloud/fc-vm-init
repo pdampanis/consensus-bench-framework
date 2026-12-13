@@ -42,6 +42,13 @@ case "${1:-run}" in
   *) echo "usage: fc-vm-init [run|packages|write-files]" >&2; exit 2 ;;
 esac
 
+# 0. A VM's /run is a fresh tmpfs at boot; here /run survives a container
+# restart (compose stop/start, a laptop reboot). Nothing runs yet, so every
+# marker and pid file in it is stale: an old fc-ready fools the waiters, and
+# an old docker.pid that names a live process stops dockerd from starting.
+rm -f /run/fc-ready /run/fc-failed
+find /run -name '*.pid' -delete
+
 # 1. sshd, root login by key only (Ubuntu's default PermitRootLogin).
 ssh-keygen -A
 install -d -m 700 /root/.ssh
