@@ -78,7 +78,7 @@ public final class EtcdDriver implements ConsensusDriver {
 
     /** F10: round_robin is set explicitly (it was only jetcd's implicit
      *  default), and waitForReady is off: jetcd defaults it to true, which
-     *  queues a put while no member is READY until our 5 s bound, and the
+     *  queues a put while no member is READY until our time bound, and the
      *  queued put can still be sent and commit later (E9). Off, the put
      *  fails fast with a connect error. */
     ClientBuilder builder() {
@@ -89,7 +89,7 @@ public final class EtcdDriver implements ConsensusDriver {
     }
 
     @Override public CompletionStage<Void> write(int keyId, byte[] value) {
-        // 5 s deadline, same as the HTTP drivers: jetcd sets no per-op
+        // OP_BACKSTOP deadline, as in the HTTP drivers: jetcd sets no per-op
         // deadline of its own, so without this the bound is whatever a
         // reachable member grants (measured: etcd holds a quorum-less
         // proposal ~7 s server-side; an unreachable endpoint grants nothing)
@@ -97,7 +97,7 @@ public final class EtcdDriver implements ConsensusDriver {
         // Every failure, the timeout included, leaves as a classified OpFailure.
         return kv.put(keys[keyId], ByteSequence.from(value))
                 .thenApply(r -> (Void) null)
-                .orTimeout(5, TimeUnit.SECONDS)
+                .orTimeout(OP_BACKSTOP.toMillis(), TimeUnit.MILLISECONDS)
                 .exceptionally(e -> { throw classify(e); });
     }
 

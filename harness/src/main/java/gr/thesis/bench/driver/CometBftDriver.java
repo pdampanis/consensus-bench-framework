@@ -11,7 +11,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
@@ -40,8 +39,9 @@ import java.util.concurrent.atomic.AtomicLong;
  *    '=' and requires EXACTLY two parts (code 2 otherwise — measured), so
  *    the nonce rides as ASCII hex characters and the value bytes must not
  *    contain 0x3d (the engine's zeroed payload never does).
- *  - The 5 s request timeout implements the F18 bounded-completion
- *    contract; block-inclusion latency (~1 s cadence) sits well inside it.
+ *  - The OP_BACKSTOP request timeout implements the F18 bounded-completion
+ *    contract behind the engine's bound; block-inclusion latency (~1 s
+ *    cadence) sits well inside it.
  *
  * Latency semantics (methodology): CometBFT latency STRUCTURALLY includes
  * the wait for block inclusion — stated wherever its numbers appear.
@@ -88,7 +88,7 @@ public final class CometBftDriver implements ConsensusDriver {
         for (int i = 0; i < KEY_SPACE; i++) txPrefixHex[i] = HEX.formatHex(txPrefix(i));
         nonceBase = System.nanoTime(); // tx uniqueness across runs on one chain
         client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(5))
+                .connectTimeout(OP_BACKSTOP)
                 .version(HttpClient.Version.HTTP_1_1)
                 .build();
         // Fail closed before any latency sample: /health answers 200 only
@@ -119,7 +119,7 @@ public final class CometBftDriver implements ConsensusDriver {
         String base = endpoints.get(e);
         HttpRequest req = HttpRequest.newBuilder(
                         URI.create(base + "/broadcast_tx_commit?tx=0x" + tx))
-                .timeout(Duration.ofSeconds(5)) // F18 bounded completion
+                .timeout(OP_BACKSTOP) // F18 bounded completion
                 .GET()
                 .build();
         return client.sendAsync(req, HttpResponse.BodyHandlers.ofString())
