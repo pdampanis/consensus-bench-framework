@@ -6,8 +6,9 @@ import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
 import io.etcd.jetcd.ClientBuilder;
 import io.etcd.jetcd.KV;
+import io.etcd.jetcd.common.exception.ErrorCode;
+import io.etcd.jetcd.common.exception.EtcdException;
 import io.etcd.jetcd.maintenance.StatusResponse;
-import io.grpc.Status;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -135,7 +136,9 @@ public final class EtcdDriver implements ConsensusDriver {
         Throwable cause = Failures.unwrap(failure);
         String message = String.valueOf(cause.getMessage());
         boolean rejected = Failures.neverSent(cause)
-                || Status.fromThrowable(cause).getCode() == Status.Code.INVALID_ARGUMENT
+                // jetcd 0.8.5 delivers every failure as an EtcdException that
+                // keeps only the gRPC code (S2, review-B1).
+                || (cause instanceof EtcdException ee && ee.getErrorCode() == ErrorCode.INVALID_ARGUMENT)
                 || REJECTED_MESSAGES.stream().anyMatch(message::contains);
         return new OpFailure(rejected ? WriteOutcome.REJECTED : WriteOutcome.INDETERMINATE, cause);
     }
