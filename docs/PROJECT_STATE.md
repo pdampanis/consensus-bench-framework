@@ -218,7 +218,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | D3 | Dedicated vCPU (CCX13) for consensus nodes — shared vCPU is a validity threat |
 | D4 | The Java harness is the load generator; Paxi is a system under test **and** a cross-validation oracle, never the harness |
 | D5 | Harness = primary instrument; Prometheus = explanation + validity |
-| D6 | Paxi's in-memory commit vs fsync-backed etcd/Kafka is **documented, not equalized** |
+| D6 | Paxi's in-memory commit vs fsync-backed etcd is **documented, not equalized**. Kafka does not fsync per write by default (`log.flush.interval.messages` = Long.MAX_VALUE in 3.9.1); D19 leaves Kafka to the literature |
 | D7 | Conflict ratio (0/2/10%) is a workload factor for the Paxi pair |
 | D8 | Raft scalability {3,5,7} on 7 provisioned VMs |
 | D9 | BFT nodes upsized (CCX23/33) — the CFT/BFT hardware seam is an accepted, documented threat |
