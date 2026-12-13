@@ -443,10 +443,11 @@ ongaro2014raft,yin2019hotstuff}, \cite{buchman2018gossip}\prep. They
   \item \textbf{Randomization.} A randomized protocol is not
   deterministic, so FLP does not apply to it, and it terminates with
   probability~1. Buchman summarizes the early work. In the asynchronous
-  case, Ben-Or's common coin needs a number of rounds that is
-  exponential in the number of validators. Rabin built a common coin
-  from Shamir's secret sharing and reached consensus in a fixed number
-  of rounds~\cite{buchman2016masc}. Raft uses randomness in a narrower
+  case, Ben-Or's protocol, in which every process flips its own coin,
+  needs an expected number of rounds that is exponential in the number
+  of processes. Rabin built a common coin from Shamir's secret sharing
+  and reached consensus in a constant expected number of
+  rounds~\cite{buchman2016masc}. Raft uses randomness in a narrower
   way. Its election timeouts are random, for example between 150 and
   300~ms, so that repeated split votes are unlikely~\cite{ongaro2014raft}.
 \end{enumerate}
@@ -691,8 +692,8 @@ instead of hiding them.
 %%blk background.bounds.10
 The consequence concerns the chapters on the Byzantine protocols
 directly. When HotStuff advertises a \emph{linear} view change, the
-claim holds for the view change as well, provided that the leader who
-takes over is correct and the network is stable~\cite{yin2019hotstuff}.
+claim holds only when the leader who takes over is correct and the
+network is stable~\cite{yin2019hotstuff}.
 The lower bound is not violated. It moves to the worst case. The same
 paper reports $O(fn)$ \emph{authenticators} over $f$ consecutive faulty
 leaders, and that is $O(n^{2})$ when $f$ grows with $n$.
@@ -731,7 +732,6 @@ The survey~\cite{amiri2024bedrock} carries both quantities, and this
 thesis took them from there. The text names the primary sources. Their
 bibliographic data were checked in Crossref, but this thesis has not
 read them.
-Table~\ref{tab:bounds} states this.
 
 %%blk background.bounds.tab.bounds
 \begin{table}[t]
@@ -831,13 +831,15 @@ tolerated faults $f$.}%
 tolerated faults $f$. These are not measurements. They are pure
 arithmetic from bounds that the literature states. For $f=3$: Byzantine
 tolerance costs 10 nodes against 7, fair ordering costs 13, and one phase
-fewer costs 16. \emph{Sources.} The survey~\cite{amiri2024bedrock}
+fewer costs 16. For fair ordering, the figure takes the fairness
+parameter $\gamma$ of Kelkar et al.\ at 1, the value that needs the
+fewest nodes~\cite{kelkar2020orderfairness}. \emph{Sources.} The survey~\cite{amiri2024bedrock}
 collects all five bounds: $3f{+}1$, $2f{+}1$ and $5f{\pm}1$ in \S3.2 E1,
 trusted hardware in Appendix~A, O7, and fair ordering in \S3.3 Q1 and in design
 choice 13. For these bounds it is a secondary source. For $3f{+}1$ it
-gives five references, of which this thesis names
-one,~\cite{lamport1982byzantine}. The other four are Bracha 1984, Bracha
-and Toueg 1985, Correia et al.\ 2006 and~\cite{dwork1988consensus}. The
+gives five references, of which this thesis cites
+two,~\cite{lamport1982byzantine} and~\cite{dwork1988consensus}. The other
+three are Bracha 1984, Bracha and Toueg 1985 and Correia et al.\ 2006. The
 primary statement is earlier still, from 1980~\cite{pease1980reaching},
 which the survey does \emph{not} cite. That attribution is this
 thesis's own, and Section~\ref{sec:bounds} gives the argument for it.
