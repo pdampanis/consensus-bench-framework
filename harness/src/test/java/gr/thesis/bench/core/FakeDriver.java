@@ -1,7 +1,10 @@
 package gr.thesis.bench.core;
 
 import gr.thesis.bench.driver.ConsensusDriver;
+import gr.thesis.bench.driver.OpFailure;
+import gr.thesis.bench.driver.WriteOutcome;
 
+import java.net.ConnectException;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -15,8 +18,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * each write after a fixed service delay on its own scheduler thread; can hold
  * every completion arriving inside a configured stall window until the window
  * ends (a leader election / GC pause in miniature); can fail every write (a
- * dead cluster). No network, no Docker — the WorkloadEngine's behavior is the
- * only thing under test.
+ * dead cluster); can swallow or refuse the writes sent inside a window. No
+ * network, no Docker — the WorkloadEngine's behavior is the only thing under
+ * test.
  */
 final class FakeDriver implements ConsensusDriver {
 
@@ -24,7 +28,11 @@ final class FakeDriver implements ConsensusDriver {
     private final long stallStartMillis; // relative to connect(); -1 = never stalls
     private final long stallEndMillis;
     private final boolean failAll;
+    private long blackholeStartMillis = -1, blackholeEndMillis = -1;
+    private long rejectStartMillis = -1, rejectEndMillis = -1;
     private final AtomicLong issued = new AtomicLong();
+    private final AtomicLong blackholed = new AtomicLong();
+    private final AtomicLong refused = new AtomicLong();
     private volatile long connectNanos;
     private final ScheduledExecutorService exec =
             Executors.newSingleThreadScheduledExecutor(r -> {
@@ -56,9 +64,36 @@ final class FakeDriver implements ConsensusDriver {
         this.failAll = failAll;
     }
 
+    /** Writes sent in [start, end) ms after connect are swallowed: their stage
+     *  never completes (a dead leader that drops forwarded proposals, E6).
+     *  Only a bound can end them. Call before the run. */
+    FakeDriver blackholing(long startMillis, long endMillis) {
+        this.blackholeStartMillis = startMillis;
+        this.blackholeEndMillis = endMillis;
+        return this;
+    }
+
+    /** Writes sent in [start, end) ms after connect fail at once as REJECTED
+     *  (refused before ordering, so proven not committed). Call before the run. */
+    FakeDriver rejecting(long startMillis, long endMillis) {
+        this.rejectStartMillis = startMillis;
+        this.rejectEndMillis = endMillis;
+        return this;
+    }
+
     /** Total writes the engine submitted — the accounting ground truth. */
     long issued() {
         return issued.get();
+    }
+
+    /** Writes swallowed by the blackhole window. */
+    long blackholed() {
+        return blackholed.get();
+    }
+
+    /** Writes refused by the rejecting window. */
+    long refused() {
+        return refused.get();
     }
 
     /** Per-keyId write counts — pins the K=1000 reuse contract (P1.1). */
@@ -90,6 +125,16 @@ final class FakeDriver implements ConsensusDriver {
             return f;
         }
         long nowMillis = (System.nanoTime() - connectNanos) / 1_000_000L;
+        if (nowMillis >= rejectStartMillis && nowMillis < rejectEndMillis) {
+            refused.incrementAndGet();
+            f.completeExceptionally(new OpFailure(WriteOutcome.REJECTED,
+                    new ConnectException("fake: connection refused")));
+            return f;
+        }
+        if (nowMillis >= blackholeStartMillis && nowMillis < blackholeEndMillis) {
+            blackholed.incrementAndGet();
+            return f; // never completed
+        }
         long completeAtMillis = nowMillis + delayMillis;
         if (stallStartMillis >= 0 && nowMillis >= stallStartMillis && nowMillis < stallEndMillis) {
             completeAtMillis = stallEndMillis + delayMillis; // held until the stall lifts
