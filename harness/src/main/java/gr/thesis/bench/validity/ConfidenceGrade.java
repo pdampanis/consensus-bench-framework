@@ -15,7 +15,7 @@ import java.util.List;
  * <ul>
  *   <li><b>The grade attaches to a CELL, never to one run.</b> GRADE is
  *       explicit that quality is a property of a BODY of evidence. Our body
- *       is the cell (n = 5 repetitions); a single run only contributes to
+ *       is the cell (n = 6 repetitions, D20); a single run only contributes to
  *       it.</li>
  *   <li><b>Downgrade reasons use GRADE's vocabulary</b>, so the thesis can
  *       state the mapping instead of inventing one: <i>imprecision</i> ← too
@@ -41,7 +41,7 @@ public final class ConfidenceGrade {
     public enum Level {
         /** The cell cannot evidence what it claims (F50/F70 class). */
         VOID,
-        /** A gate FAILed, or too few runs to estimate — observation only. */
+        /** A gate FAILed, a run was VOID, or too few runs to estimate — observation only. */
         C,
         /** Everything evaluated PASSed, but some gates could not be evaluated. */
         B,
@@ -56,8 +56,8 @@ public final class ConfidenceGrade {
         }
     }
 
-    /** methodology §1: n = 5 repetitions per cell. */
-    static final int EXPECTED_REPETITIONS = 5;
+    /** D20: R = 6 repetitions per cell, one in each block. */
+    static final int EXPECTED_REPETITIONS = 6;
 
     private ConfidenceGrade() { }
 
@@ -93,17 +93,21 @@ public final class ConfidenceGrade {
         }
         if (reports.size() < EXPECTED_REPETITIONS) {
             // GRADE: imprecision. With fewer repetitions the interval widens
-            // and, at n=5, methodology §3 already says the CIs carry the
+            // and, at n=6, methodology §3 already says the CIs carry the
             // argument — so losing runs costs the claim directly.
             reasons.add("imprecision: " + reports.size() + " of " + EXPECTED_REPETITIONS
                     + " repetitions available");
         }
-        if (failing > 0 || reports.size() < EXPECTED_REPETITIONS) {
+        // A VOID run downgrades too: before, a full cell dropped its reason
+        // here and graded A (the old test passed only via imprecision).
+        if (failing > 0 || voidRuns > 0 || reports.size() < EXPECTED_REPETITIONS) {
             return new Grade(Level.C, reasons);
         }
 
-        // Everything that ran, passed. What could NOT run decides A vs B.
-        List<String> skipped = reports.get(0).gates().stream()
+        // Everything that ran, passed. What could NOT run, in ANY run of the
+        // cell (M9), decides A vs B. NA is not in it: a gate that does not
+        // apply was not left unevaluated (M8).
+        List<String> skipped = reports.stream().flatMap(r -> r.gates().stream())
                 .filter(g -> g.state() == ValidityChecker.State.SKIP)
                 .map(ValidityChecker.GateResult::gate)
                 .distinct().sorted().toList();

@@ -37,9 +37,31 @@ class ConfidenceGradeTest {
     @Test
     void everyGateEvaluatedAndPassedAtFullRepetitionsGradesA() {
         var grade = ConfidenceGrade.of(
-                nRuns(5, report(true, State.PASS, State.PASS)), 0);
+                nRuns(6, report(true, State.PASS, State.PASS)), 0);
         assertEquals(ConfidenceGrade.Level.A, grade.level());
         assertTrue(grade.reasons().isEmpty(), "an A has nothing to caveat");
+    }
+
+    @Test
+    void aGateThatDoesNotApplyDoesNotDowngrade() {
+        // 1.4 (M8): six runs (D20), every gate PASS or NA. A gate that does
+        // not apply to the run (gate 3 on a baseline) was not left
+        // unevaluated, so it costs no directness: the cell grades A.
+        var grade = ConfidenceGrade.of(
+                nRuns(6, report(true, State.PASS, State.NA)), 0);
+        assertEquals(ConfidenceGrade.Level.A, grade.level(), grade.reasons().toString());
+    }
+
+    @Test
+    void aSkipInAnyRunDowngradesNotOnlyOneInTheFirst() {
+        // 1.4 (M9): the SKIP set is read from EVERY report. Read from the
+        // first one only, a gate that could not run in run 6 went unnamed
+        // and the cell graded A.
+        List<Report> runs = new java.util.ArrayList<>(nRuns(5, report(true, State.PASS, State.NA)));
+        runs.add(report(true, State.PASS, State.SKIP));
+        var grade = ConfidenceGrade.of(runs, 0);
+        assertEquals(ConfidenceGrade.Level.B, grade.level());
+        assertTrue(grade.reasons().get(0).contains("gate1"), grade.reasons().toString());
     }
 
     @Test
@@ -48,7 +70,7 @@ class ConfidenceGradeTest {
         // the methodology specifies. "B" alone would tell a reader nothing
         // about what to be careful of, so the grade names the gate.
         var grade = ConfidenceGrade.of(
-                nRuns(5, report(true, State.PASS, State.SKIP)), 0);
+                nRuns(6, report(true, State.PASS, State.SKIP)), 0);
         assertEquals(ConfidenceGrade.Level.B, grade.level());
         assertTrue(grade.reasons().get(0).contains("indirectness"), grade.reasons().toString());
         assertTrue(grade.reasons().get(0).contains("gate1"), grade.reasons().toString());
@@ -59,7 +81,7 @@ class ConfidenceGradeTest {
         var grade = ConfidenceGrade.of(
                 List.of(report(true, State.PASS), report(false, State.FAIL),
                         report(true, State.PASS), report(true, State.PASS),
-                        report(true, State.PASS)), 0);
+                        report(true, State.PASS), report(true, State.PASS)), 0);
         assertEquals(ConfidenceGrade.Level.C, grade.level());
         assertTrue(grade.reasons().stream().anyMatch(r -> r.contains("risk of bias")),
                 grade.reasons().toString());
@@ -67,12 +89,12 @@ class ConfidenceGradeTest {
 
     @Test
     void missingRepetitionsAreImprecisionNotAnInconvenience() {
-        // methodology §3: at n=5 the CIs carry the argument, so losing runs
-        // costs the claim directly rather than costing tidiness.
+        // methodology §3: at n=6 (D20) the CIs carry the argument, so losing
+        // runs costs the claim directly rather than costing tidiness.
         var grade = ConfidenceGrade.of(nRuns(3, report(true, State.PASS)), 0);
         assertEquals(ConfidenceGrade.Level.C, grade.level());
         assertTrue(grade.reasons().stream()
-                        .anyMatch(r -> r.contains("imprecision") && r.contains("3 of 5")),
+                        .anyMatch(r -> r.contains("imprecision") && r.contains("3 of 6")),
                 grade.reasons().toString());
     }
 
@@ -90,10 +112,10 @@ class ConfidenceGradeTest {
 
     @Test
     void voidRunsAlongsideGoodOnesStillDowngradeTheCell() {
-        // Four clean runs and one that could not evidence itself is not a
+        // Six clean runs and one that could not evidence itself is not a
         // clean cell with a footnote: something in the campaign misbehaved,
         // and the reader has to know before quoting the number.
-        var grade = ConfidenceGrade.of(nRuns(4, report(true, State.PASS)), 1);
+        var grade = ConfidenceGrade.of(nRuns(6, report(true, State.PASS)), 1);
         assertEquals(ConfidenceGrade.Level.C, grade.level());
         assertTrue(grade.reasons().stream().anyMatch(r -> r.contains("VOID")),
                 grade.reasons().toString());

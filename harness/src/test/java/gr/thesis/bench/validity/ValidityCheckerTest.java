@@ -85,7 +85,8 @@ class ValidityCheckerTest {
         assertEquals(State.PASS, stateOf(r, "rate_adherence"));
         assertEquals(State.PASS, stateOf(r, "convergence"));
         assertEquals(State.SKIP, stateOf(r, "loadgen_cpu"));
-        assertEquals(State.SKIP, stateOf(r, "durability"));
+        assertEquals(State.NA, stateOf(r, "durability"),
+                "durability is a manifest label (1.8), not a probe of this run");
         assertTrue(Files.exists(dir.resolve("validity.json")));
     }
 
@@ -151,11 +152,53 @@ class ValidityCheckerTest {
     }
 
     @Test
-    void baselineRunSkipsFaultGroundTruth(@TempDir Path dir) throws IOException {
+    void baselineRunHasNoFaultToCorroborate(@TempDir Path dir) throws IOException {
         baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
         metric(dir, "node_up", "1000,10.0.0.11,1\n");
         Report r = ValidityChecker.check(dir);
-        assertEquals(State.SKIP, stateOf(r, "fault_ground_truth"), "no fault injected — N/A");
+        assertEquals(State.NA, stateOf(r, "fault_ground_truth"),
+                "no fault injected: the gate does not apply, it was not left unevaluated");
+    }
+
+    // ---- 1.4 (M5): events_dropped was written and read by no gate ----
+
+    private static Report faultRunWithEventLog(Path dir, String eventsDropped, String failoverMs)
+            throws IOException {
+        faultRun(dir, "etcd");
+        String m = Files.readString(dir.resolve("manifest.json"));
+        Files.writeString(dir.resolve("manifest.json"), m.replace(
+                "\"fault_injected_at_ms\": 3000\n",
+                "\"fault_injected_at_ms\": 3000,\n  \"events_dropped\": " + eventsDropped
+                        + ",\n  \"failover_ms\": " + failoverMs + "\n"));
+        return ValidityChecker.check(dir);
+    }
+
+    @Test
+    void aFaultRunMustAccountForItsEventLog(@TempDir Path dir) throws IOException {
+        assertEquals(State.PASS, stateOf(faultRunWithEventLog(dir.resolve("a"), "0", "null"),
+                "event_log"), "no event lost: even 'never recovered' is a real result");
+        assertEquals(State.PASS, stateOf(faultRunWithEventLog(dir.resolve("b"), "12", "850"),
+                "event_log"), "drops after a captured recovery leave the failover number real");
+        assertEquals(State.FAIL, stateOf(faultRunWithEventLog(dir.resolve("c"), "12", "null"),
+                "event_log"), "drops and no failover: 'never recovered' or 'evidence lost'");
+        assertEquals(State.FAIL, stateOf(faultRunWithEventLog(dir.resolve("d"), "null", "850"),
+                "event_log"), "a fault run with no drop count did not measure it");
+    }
+
+    @Test
+    void aBaselineHasNoEventLogToJudge(@TempDir Path dir) throws IOException {
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        assertEquals(State.NA, stateOf(ValidityChecker.check(dir), "event_log"));
+    }
+
+    @Test
+    void theReportCountsGatesThatDoNotApplyApartFromSkips(@TempDir Path dir) throws IOException {
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        ValidityChecker.check(dir);
+        var v = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(Files.readString(dir.resolve("validity.json")));
+        assertEquals(3, v.path("not_applicable").asInt(-1),
+                "fault_ground_truth, event_log and durability do not apply: " + v);
     }
 
     @Test
