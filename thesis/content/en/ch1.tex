@@ -7,8 +7,8 @@
 %  "Author~\cite". Every number in this chapter comes from a cited
 %  source. No measurement of this thesis appears in this chapter.
 %
-%  FIRST HALF: §1.1-§1.3, Figure 1.1, Table 1.1. The second half
-%  (§1.4-§1.6) follows after the review of this half.
+%  §1.4 boundary 3 follows the v3 PDF, which has two sentences on
+%  Paxi's EPaxos that apply_v3.py P[44] lacks (coordinator, 13 Dec).
 %
 %  ENGLISH IS THE MASTER. content/el/ch1.tex follows this file, block
 %  for block. See docs/SYNC.md.
@@ -219,32 +219,9 @@ that are measured or covered from the literature.}%
 \label{sec:rq}
 
 %%blk intro.rq.01
-% v3 says "Chapter 5 specifies ...". Chapter 5 does not exist yet, and a
-% typed chapter number fails latex-check (L07): use
-% Chapter~\ref{ch:method} when it exists.
 The thesis answers five research questions. Table~\ref{tab:rqmap} maps
-each one to its experiments, metrics and literature anchors; the
-methodology chapter specifies the experiments E1--E5.
-
-%%blk intro.aims.rq
-\begin{description}[leftmargin=2.1em,style=nextline,font=\normalfont\bfseries]
-  \item[RQ1 --- Evolution.] Which specific trade-offs explain each move
-  inside the design space, and what price does each one pay? The answer
-  is analytic and comes from the primary sources.
-  \item[RQ2 --- Common structure.] Which invariants do all the protocols
-  share, so that one single scheme can describe them instead of a list of
-  independent algorithms?
-  \item[RQ3 --- Comparability.] Under which conditions is a direct
-  comparison of two implementations legitimate, and when does the
-  measurement capture engineering of the implementation instead of a
-  property of the protocol?
-  \item[RQ4 --- Empirical behavior.] How do selected production
-  implementations behave in a controlled environment of a small cluster,
-  in latency, throughput and fault tolerance?
-  \item[RQ5 --- Scaling.] How does the behavior change as the quorum
-  grows? The experiments cover small cluster sizes only; the literature
-  covers the large sizes, where the asymptotic behavior appears.
-\end{description}
+each one to its experiments, metrics and literature anchors;
+Chapter~\ref{ch:method} specifies the experiments E1--E5.
 
 %%blk intro.rq.tab.rqmap
 \begin{table}[tbp]
@@ -322,3 +299,204 @@ Reiser~\cite{berger2023simulation} \\
 \bottomrule
 \end{tabularx}
 \end{table}
+
+%%blk intro.aims.rq
+\begin{description}[leftmargin=2.1em,style=nextline,font=\normalfont\bfseries]
+  \item[RQ1 --- Evolution.] Which specific trade-offs explain each move
+  inside the design space, and what price does each one pay? The answer
+  is analytic and comes from the primary sources.
+  \item[RQ2 --- Common structure.] Which invariants do all the protocols
+  share, so that one single scheme can describe them instead of a list of
+  independent algorithms?
+  \item[RQ3 --- Comparability.] Under which conditions is a direct
+  comparison of two implementations legitimate, and when does the
+  measurement capture engineering of the implementation instead of a
+  property of the protocol?
+  \item[RQ4 --- Empirical behavior.] How do selected production
+  implementations behave in a controlled environment of a small cluster,
+  in latency, throughput and fault tolerance?
+  \item[RQ5 --- Scaling.] How does the behavior change as the quorum
+  grows? The experiments cover small cluster sizes only; the literature
+  covers the large sizes, where the asymptotic behavior appears.
+\end{description}
+
+%%blk intro.scope.head
+% The heading does not fit one line. Set ragged right so that it breaks
+% between words and does not hyphenate (justified, it hyphenated
+% "Bound-aries"); the optional argument keeps the contents entry clean.
+\section[Empirical Scope, Stratification, and Explicit Boundaries]%
+{\raggedright Empirical Scope, Stratification, and Explicit Boundaries}
+\label{sec:scope}
+
+%%blk intro.scope.01
+The thesis measures four systems in depth instead of seven systems
+superficially. Each base configuration runs six times, in six blocks with
+a randomized order across systems. The conflict experiment uses 20 runs
+per configuration and the failover experiment uses 30 trials per system.
+Every steady-state run measures at least 15,000 operations, so that the
+99.9th percentile rests on at least 15 samples per run.
+Table~\ref{tab:tiers} groups the systems by how durable a write is when
+it is acknowledged.
+
+%%blk intro.scope.tab.tiers
+\begin{table}[tbp]
+\centering
+\caption[The systems grouped by how durable a write is when it is
+acknowledged.]%
+{The systems grouped by how durable a write is when it is acknowledged,
+and the role of each group in the evaluation.}
+\label{tab:tiers}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash\hsize=0.85\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.95\hsize}X
+    >{\raggedright\arraybackslash\hsize=1.20\hsize}X@{}}
+\toprule
+\textbf{Durability of a write at commit} & \textbf{Systems measured} &
+\textbf{Role in the evaluation} \\
+\midrule
+Log forced to disk (fsync) before the reply &
+etcd v3.4.30 (fsync on, the default) &
+Production crash-fault baseline (E1); scaling to \(n = 5\) and 7 (E3);
+leader-kill recovery (E5) \\
+\addlinespace
+Log written but not forced (\texttt{-{}-unsafe-no-fsync}) &
+etcd v3.4.30, ablation (E2) &
+Measures the cost of fsync on the same machines; E2 also measures client
+routing (round-robin vs leader-pinned) \\
+\addlinespace
+Blocks and consensus log on disk; application state in memory &
+CometBFT v0.38.17 with the built-in \texttt{kvstore} application &
+Byzantine-fault baseline at \(n = 4\) (E1) and \(n = 7\) (E3);
+validator-kill recovery (E5) \\
+\addlinespace
+In memory only &
+Paxos and EPaxos in Paxi (commit 6823d0b) &
+Leader-based vs leaderless at conflict 0\% and 50\% (E1, E4); the leader
+kill records the missing failure detector (E5) \\
+\addlinespace
+Literature only &
+Apache Kafka 3.9.1 (ZooKeeper and KRaft modes); HotStuff (commit
+dc01ac8); PBFT, Fast-HotStuff, HotStuff-2 &
+Kafka's producer path measures partition replication, not the Raft or
+Zab metadata quorum. HotStuff's benchmark uses its own client and
+reports summaries only. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%%blk intro.scope.02
+Four boundaries apply throughout the evaluation chapters:
+
+%%blk intro.scope.durable
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
+  \item \textbf{Durable and in-memory systems are not ranked as peers.}
+  Every comparison between them is shown next to the etcd no-fsync
+  ablation, measured on the same virtual machines. The ablation removes
+  the wait for the disk, but etcd still writes its log.
+
+%%blk intro.scope.planes
+  \item \textbf{Control plane and data plane are kept apart.} Apache
+  Kafka's move from ZooKeeper to KRaft under
+  KIP-500~\cite{kafka2019kip500}\grey, completed in Kafka
+  4.0~\cite{kafka2025release40}\grey, is treated in
+  Chapter~\ref{ch:cft} as an industrial consensus migration. Kafka topic
+  writes are not plotted next to key-value consensus latencies.
+
+%%blk intro.scope.prototype
+  \item \textbf{A prototype limit.} In its default configuration, Paxi at
+  commit 6823d0b has no failure detector: after the leader is killed,
+  followers keep forwarding requests to it and no new leader is elected.
+  Paxi is therefore measured in steady state (E1) and under command
+  conflicts (E4). Three leader-kill runs (E5) record the stall instead of
+  a recovery time. This is a property of the implementation, not of
+  Multi-Paxos. Paxi's EPaxos is also simpler than the published protocol:
+  it executes committed commands in slot order for each command leader,
+  without the dependency graph, and it has no recovery phase. The
+  execution delay described by Tollman, Park and
+  Ousterhout~\cite{tollman2021epaxosrevisited} therefore cannot appear in
+  these measurements.
+
+%%blk intro.scope.bft
+  \item \textbf{Crash faults only for BFT.} BFT clusters are evaluated for
+  their normal-case and crash-fault cost (larger quorums, signatures, and
+  view or round timeouts), not under active Byzantine attacks, which need
+  dedicated adversarial test frameworks such as
+  Twins~\cite{bano2022twins}\unver.
+\end{enumerate}
+
+%%blk intro.contrib.head
+\section{Contributions}
+\label{sec:contrib}
+
+%%blk intro.contrib.01
+This thesis does not propose a new consensus algorithm. It aims at four
+contributions:
+
+%%blk intro.contrib.account
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
+  \item \textbf{An account of the evolution and one structural
+  description (Chapters~\ref{ch:background}--\ref{ch:bft}).} The thesis
+  follows the protocols from FLP and partial synchrony through Paxos,
+  Raft, EPaxos and Kafka's KRaft to PBFT, Tendermint/CometBFT and the
+  HotStuff family. It explains each design step by the trade-off behind
+  it, describes both fault models with one reading scheme, and turns
+  protocol properties into predictions that the experiments test.
+
+%%blk intro.contrib.harness
+  \item \textbf{A benchmark harness (Chapter~\ref{ch:method}).} A Java 21
+  harness drives every measured system with the same open-loop load model
+  and key stream, and charges latency from the intended send time, so
+  that a stall shows up in the tail instead of being hidden. Workload
+  generation, latency recording (HdrHistogram), fault injection over SSH
+  and cluster provisioning sit behind separate interfaces. A unit test
+  with a simulated one-second stall checks the intended-time accounting.
+
+%%blk intro.contrib.comparison
+  \item \textbf{A controlled comparison of four implementations
+  (Chapters~\ref{ch:method}--\ref{ch:decision}).} Six runs per
+  configuration in randomized blocks across
+  systems~\cite{duplyakin2023ordering}\unver, a fresh cluster for every
+  run, a hardware fingerprint of every node, medians with order-statistic
+  confidence intervals~\cite{hoefler2015benchmarking}\unver, Cliff's
+  delta~\cite{romano2006ordinal}\grey\unver, and predictions registered
+  before the campaign. Chapter~\ref{ch:decision} turns the results into a
+  decision framework that maps requirements to protocol families.
+
+%%blk intro.contrib.artifact
+  \item \textbf{A reproducible artifact.} Terraform infrastructure,
+  container images pinned by digest, Prometheus and Grafana configuration
+  with offline replay, and an analysis script that is planned to rebuild
+  every figure and every measured value in the thesis from the archived
+  raw runs.
+\end{enumerate}
+
+%%blk intro.structure.head
+\section{Thesis Structure}
+\label{sec:structure}
+
+%%blk intro.structure.body
+Chapter~\ref{ch:background} gives the theoretical background: state
+machine replication, synchrony models and the FLP result, fault models
+and quorum bounds, correctness criteria, the durability classes used in
+the evaluation, and a timeline of the protocols from 1978 to 2025. The
+thesis then follows two paths, one per fault model, instead of one
+chronological order. Chapter~\ref{ch:cft} covers the crash-fault family:
+Paxos and Multi-Paxos, Raft and etcd, EPaxos, and ZooKeeper (Zab) to
+KRaft. Chapter~\ref{ch:bft} covers the Byzantine family: PBFT, Tendermint
+and CometBFT, and HotStuff with its successors. For each protocol these
+two chapters give the historical context and the primary source, the
+algorithm, and the implementation that is evaluated or the reason for
+its absence, and they state the predictions that the experiments test.
+Chapter~\ref{ch:method} describes the methodology and its validity: the
+harness, the test bed, the experiments E1--E5, the run order, the
+statistics and the threats to validity. Chapter~\ref{ch:results} presents
+the measurements and reads them against the predictions registered
+before the campaign. Chapter~\ref{ch:decision} gives a decision framework
+that maps requirements to protocol families, and
+Chapter~\ref{ch:conclusions} the conclusions, the limitations and future
+work. Two choices in this structure are proposed to the supervisor
+explicitly: two paths by fault model instead of one chronological order,
+and one results chapter instead of a measurements section for each
+protocol, because most experiments compare several systems with each
+other.
