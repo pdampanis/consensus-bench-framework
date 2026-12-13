@@ -179,7 +179,17 @@ public final class CometBftDriver implements ConsensusDriver {
 
     private static OpFailure failure(WriteOutcome outcome, int status, String body) {
         return new OpFailure(outcome,
-                new IllegalStateException("cometbft HTTP " + status + ": " + Failures.head(body)));
+                new IllegalStateException("cometbft HTTP " + status + ": " + Failures.head(reason(body))));
+    }
+
+    /** cometbft's reason, the JSON-RPC error.data; else the raw body. */
+    private static String reason(String body) {
+        try {
+            JsonNode data = JSON.readTree(body).path("error").path("data");
+            return data.isTextual() ? data.asText() : body;
+        } catch (java.io.IOException e) {
+            return body;
+        }
     }
 
     @Override public Optional<Integer> currentLeaderIndex() {

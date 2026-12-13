@@ -133,8 +133,9 @@ class CometBftDriverTest {
             OpFailure f = assertThrows(OpFailure.class,
                     () -> CometBftDriver.requireCommitted(500, rpcError(data)));
             assertEquals(expected, f.outcome(), data);
-            assertTrue(f.getCause().getMessage().contains(data.substring(0, 20)),
-                    "the error body is kept: " + f.getCause().getMessage());
+            // The JSON-RPC error.data is cometbft's reason: it is the message,
+            // not the JSON wrapper around it (review-B1, S1 optional part).
+            assertEquals("cometbft HTTP 500: " + data, f.getCause().getMessage());
         });
 
         // A non-JSON 500 is still a failure, and only 200 chars of the body are kept.
