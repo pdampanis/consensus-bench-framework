@@ -789,7 +789,7 @@ def compare_cells(cells):
 
 # ---------------------------------------------------------------- thesis outputs (3.3)
 
-RMAX_PCT, BASE_PCT = 100, 75   # D22: the r_max cell; the load E1, E2 and E4 share
+RMAX_PCT, BASE_PCT = 100, 75   # D22: the r_max cell; the load E1 and E2 share
 LAT_KEY = {"p50": "p50", "p99": "p99", "p999": "p99_9"}
 # E2 variant -> (cell field, its value); the baseline is the E1 etcd cell
 VARIANT_KEY = {"nofsync": ("durability", "no-fsync"), "pinned": ("client_routing", "leader")}
@@ -926,7 +926,7 @@ def resolve(key, cells, comps):
     when no rule covers the key."""
     base = {"scenario": "baseline", "conflict_ratio": 0.0}
 
-    def e1(system, **size):        # E1 at 75 % of r_max: the base runs only
+    def e1(system, **size):        # E1 at 75 % of r_max: E1's own cell
         return one_cell(cells, {"E1"}, system=system, rate_pct=BASE_PCT, **size, **base)
 
     def at_rmax(system, size):     # the r_max cell of E1 (n = 3, 4) or E3 (n = 5, 7)
