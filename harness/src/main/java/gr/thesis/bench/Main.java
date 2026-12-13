@@ -188,9 +188,17 @@ public final class Main {
      *  cross-system contract, F21), duration 480 = 180 warmup + 300
      *  measurement (runbook §3), fault at warmup+60. */
     private static void remoteRun(Map<String, String> a) throws Exception {
+        gr.thesis.bench.campaign.RemoteRunner.run(remoteSpec(a));
+    }
+
+    /** remote-run's arguments as the Spec it runs. E2's variants (1.8.7):
+     *  {@code --etcd-no-fsync} and {@code --routing}; without them the run
+     *  has its system's default durability and routing. */
+    static gr.thesis.bench.campaign.RemoteRunner.Spec remoteSpec(Map<String, String> a) {
         requireKnownKeys(a, java.util.Set.of("inventory", "system", "scenario", "size",
                 "rate", "duration", "warmup", "window", "valsize", "out", "run",
-                "conflict", "fault-at", "loss", "ssh-user", "verbose"));
+                "conflict", "fault-at", "loss", "ssh-user", "verbose", "etcd-no-fsync",
+                "routing"));
         String systemArg = a.get("system");
         if (systemArg == null) {
             throw new IllegalArgumentException("--system is required (one of: "
@@ -209,7 +217,15 @@ public final class Main {
                     "--run must be [a-z0-9]+(-[a-z0-9]+)*, got: " + runId);
         }
         requireDurationExceedsWarmup(duration, warmup);
-        var spec = new gr.thesis.bench.campaign.RemoteRunner.Spec(
+        var defaults = gr.thesis.bench.campaign.RunOptions.defaultsFor(system);
+        if (a.containsKey("etcd-no-fsync") && system != SystemUnderTest.ETCD) {
+            throw new IllegalArgumentException("--etcd-no-fsync is for --system etcd only, got "
+                    + systemArg);
+        }
+        var options = new gr.thesis.bench.campaign.RunOptions(
+                a.containsKey("etcd-no-fsync") ? "no-fsync" : defaults.durability(),
+                a.getOrDefault("routing", defaults.routing()));
+        return new gr.thesis.bench.campaign.RemoteRunner.Spec(
                 system, scenario,
                 Integer.parseInt(a.getOrDefault("size",
                         String.valueOf(system.defaultClusterSize()))),
@@ -231,8 +247,7 @@ public final class Main {
                 Path.of(a.getOrDefault("out", "results")),
                 runId,
                 Path.of(a.getOrDefault("inventory", "deploy/inventory.env")),
-                a.getOrDefault("ssh-user", "root"));
-        gr.thesis.bench.campaign.RemoteRunner.run(spec);
+                a.getOrDefault("ssh-user", "root"), options, null);
     }
 
     /** M0 behavior: measure an etcd that someone else already runs. */
@@ -371,6 +386,8 @@ public final class Main {
                 m.put("verbose", "true");           // boolean flag: consumes no value
             } else if (args[i].equals("--dry-run")) {
                 m.put("dry-run", "true");           // boolean flag (campaign-run preflight)
+            } else if (args[i].equals("--etcd-no-fsync")) {
+                m.put("etcd-no-fsync", "true");     // boolean flag (remote-run, E2)
             } else if (i + 1 < args.length) {
                 m.put(args[i].replaceFirst("^--", ""), args[++i]);
             } else {

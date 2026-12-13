@@ -380,11 +380,14 @@ public final class RemoteRunner {
         }
     }
 
-    /** The campaign's fields in every manifest: the plan tags (null outside
-     *  a plan, never a made-up 0). */
+    /** The campaign's fields in every manifest: durability and client
+     *  routing (1.8.6; closed vocabularies, so quoting is enough), and the
+     *  plan tags (null outside a plan, never a made-up 0). */
     static java.util.Map<String, String> campaignFields(Spec spec) {
         Plan.Tag t = spec.plan();
         var f = new java.util.LinkedHashMap<String, String>();
+        f.put("durability", "\"" + spec.options().durability() + "\"");
+        f.put("client_routing", "\"" + spec.options().routing() + "\"");
         f.put("seed", t == null ? "null" : String.valueOf(t.seed()));
         f.put("block", t == null ? "null" : String.valueOf(t.block()));
         f.put("position", t == null ? "null" : String.valueOf(t.position()));

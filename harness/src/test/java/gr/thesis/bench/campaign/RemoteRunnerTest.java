@@ -558,4 +558,56 @@ class RemoteRunnerTest {
                 Path.of("r"), "etcd-n3-r75-b1", RunOptions.defaultsFor(SystemUnderTest.ETCD),
                 null));   // the default must not throw
     }
+
+    // ---- 1.8.6: every manifest names its durability and client routing ----
+
+    private static com.fasterxml.jackson.databind.JsonNode finishedManifest(
+            RemoteRunner.Spec spec) throws Exception {
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-n1", "10.0.0.11", "10.0.0.11"));
+        var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
+                Optional.empty(), Path.of("key"), "hetzner");
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+        RemoteRunner.finishRun(cannedLogs(), nodes, java.util.List.<String[]>of(), spec, inv,
+                spec.identity(), steadyResult(), cfg,
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                spec.identity().dir(spec.out()).resolve("manifest.json").toFile());
+    }
+
+    @Test
+    void everyManifestRecordsDurabilityAndClientRouting(@TempDir Path out) throws Exception {
+        for (SystemUnderTest system : List.of(SystemUnderTest.ETCD, SystemUnderTest.PAXOS,
+                SystemUnderTest.EPAXOS, SystemUnderTest.TENDERMINT)) {
+            var spec = new RemoteRunner.Spec(system, Scenario.BASELINE, 1, 100, 6, 2, 64, 1024,
+                    0.0, 3, 0, 0, out, "r010", Path.of("deploy/inventory.env"), "root");
+            var m = finishedManifest(spec);
+            RunOptions d = RunOptions.defaultsFor(system);
+            assertEquals(d.durability(), m.path("durability").asText(), system + ": " + m);
+            assertEquals(d.routing(), m.path("client_routing").asText(), system + ": " + m);
+        }
+        // A variant records itself, never its system's default.
+        var m = finishedManifest(planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, out,
+                "etcd-n3-r75-nofsync-b1", new RunOptions("no-fsync", "round_robin"),
+                new Plan.Tag(42, 1, 1, 75, null)));
+        assertEquals("no-fsync", m.path("durability").asText(), m.toString());
+        assertEquals("round_robin", m.path("client_routing").asText(), m.toString());
+    }
+
+    @Test
+    void theHotStuffManifestRecordsDurabilityAndClientRoutingToo(@TempDir Path out)
+            throws Exception {
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-hs1", "10.0.0.11", "10.0.0.11"));
+        var spec = new RemoteRunner.Spec(SystemUnderTest.HOTSTUFF, Scenario.BASELINE, 4,
+                350, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r011",
+                Path.of("deploy/inventory.env"), "root");
+        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", "client log", List.of(NODE_LOG),
+                nodes, java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6),
+                "compose");
+        var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                spec.identity().dir(out).resolve("manifest.json").toFile());
+        assertEquals("no-fsync", m.path("durability").asText(), m.toString());
+        assertEquals("single-entry", m.path("client_routing").asText(), m.toString());
+    }
 }
