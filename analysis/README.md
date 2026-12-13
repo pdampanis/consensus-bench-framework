@@ -1,13 +1,18 @@
 # analysis/ — the offline analysis pipeline (M6.4 foundation)
 
-`analyse.py` (Python 3.9+, stdlib only; `pip install hdrhistogram` adds the
-pooled percentiles) turns a collected results tree into per-run and per-cell
-CSV tables. It is the in-repo successor the F15 finding asked for; the
-figures build ON these tables in a later increment.
+`analyse.py` (Python 3.12, the version it is tested on; stdlib only for
+the CSV tables. `pip install -r requirements.txt` adds the pooled
+percentiles, `--write-meas` and the PDF figures; those pins, a full freeze,
+need Python >= 3.12) turns a collected results
+tree into per-run and per-cell CSV tables, the thesis figures and the
+values of `thesis/data/measurements.tex`. It is the in-repo successor the
+F15 finding asked for.
 
 ```bash
 python3 analyse.py --selftest                 # end-to-end check, no inputs needed
 python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out
+python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out \
+    --write-meas ../thesis/data/measurements.tex   # plan 3.3 / 7.1
 ```
 
 A run enters the tables only if all of these hold (plan task 3.1):
@@ -16,7 +21,8 @@ A run enters the tables only if all of these hold (plan task 3.1):
 `"valid": true`, `plan.tsv` lists its `run_id`, the run has `latency.csv`,
 `throughput.csv` and `latency.hlog`, and `SHA256SUMS` lists every file the
 analysis reads from the run (manifest, validity, latency, throughput and
-both .hlog files) with a matching sha256. A `plan.tsv` without a `run_id`
+both .hlog files, `metrics/node_cpu.csv` and the names in `events/`) with a
+matching sha256. A `plan.tsv` without a `run_id`
 column is an error.
 `plan.tsv` and `SHA256SUMS` are read from the results root, else from its
 parent (the archive directory). `--include-env ENV` (repeatable) also admits
@@ -30,39 +36,62 @@ Outputs in `--out` (statistics per D28):
   (`committed`, `rejected`, `indeterminate`, `omitted_by_schedule`,
   `timed_out_after_warmup`, `p99_success`, `p99_all`, `non_committed_rate`,
   `first_cause_*`, `failover_censored`; blank = not measured), failover_ms,
-  and for fault runs the longest zero-commit gap and the gap count in
-  [warmup, duration).
+  and for fault runs the longest zero-commit gap, the gap count in
+  [warmup, duration) and `zero_gap_censored` (the window ends inside a
+  zero run, so the longest gap is only a lower bound). `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
+  metric): the aggregate CPU % of the cluster's consensus nodes from
+  `metrics/node_cpu.csv` (per node the busy fraction averaged over its own
+  vCPUs, so 100 % = one whole node; summed over nodes), using only the
+  samples whose 30 s rate window lies wholly in the measured window
+  (t in [start + warmup + 30, start + duration]), and the mean throughput
+  per CPU %. The cluster's nodes are the hosts named by
+  `events/<host>.txt` (the harness writes one per SUT node; the host is the
+  node's private IP, Prometheus's `instance <ip>:9100`). Blank (unknown,
+  never a partial sum) when there is no CSV, `events/` does not name
+  `cluster_size` hosts, or a node has under 80 % of the window's expected
+  samples (one per 5 s export step).
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
   conflict, rate, rate_pct, durability, client_routing, warmup, duration,
-  environment): a variant, a different run length or another environment
-  is never pooled with the default. Columns: n
+  environment, exp): a variant, a different run length, another
+  environment or another experiment (plan.tsv's `exp`) is never pooled
+  with the default. E4's runs at Paxos's E1 rate are therefore their own
+  cell. Columns: n
   and a `warning` when R < 6; for throughput, per-run p50, per-run
-  `p99_success` (latency.csv) and, when every manifest has it, per-run
-  `p99_all` (R4's headline tail) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
+  `p99_success` (latency.csv) and, when every run has them, per-run
+  `p50_all` and `p99_all` (R4's all-outcomes values: the manifest's, else
+  from the run's two .hlog files) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
   gives [min, max] at 96.9%) and the raw points; the **pooled** percentiles
   `lat_*` from the merged `latency.hlog` files (percentiles are never
   averaged), then `lat_all_*` (merged with `latency_timedout.hlog`;
   timed-out values are lower bounds), `timedout_n` and `timedout_share`;
-  failover
+  `tpcpu_*` (median, CI, points) when every run has it; failover
   counts (`failover_reported_n`, `failover_censored_n`,
   `failover_unreported_n`), median and p95 (the ⌈q·n⌉-th smallest over
   all trials, so the median of an even n is the lower middle one; `inf`
   when that trial never recovered). A censored failover
   (`failover_censored`: no commit within the bound) is never shown as a
-  recovery time.
+  recovery time. The longest zero-commit gap over trials:
+  `zero_gap_median_s` (the ⌈n/2⌉-th smallest), `zero_gap_ci_lo_s` /
+  `_hi_s` (the order-statistic 95 % CI, blank when R gives none),
+  `zero_gap_points_s` and `zero_gap_censored_n`; a value that is only a
+  lower bound is marked `>=`. A fault cell has its planned trial count
+  (E5 Paxos: 3), so it gets no R < 6 warning.
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
-  points of per-run p50 and p99. Two systems pair when the rest of the
-  cell key matches, with the load matched on `rate_pct` (% of each
-  system's own r_max) when both cells carry it, else on the absolute rate
-  (`basis`); routing, durability and the absolute rate differ by design
-  and show as `<field>_a` / `<field>_b`. Other factors pair only when every
-  other field is equal. `source` is `all` when
-  every run of both cells has the manifest's all-outcomes percentile
-  (`p99_all`; the manifest has no p50 equivalent, so p50 is always
-  `success`), else `success` (latency.csv). Mann–Whitney U with
-  Holm correction only for Paxos vs EPaxos when both cells hold E4 runs
-  (the `exp` column of plan.tsv); the Holm family is that pair's two tests
+  points of per-run p50 and p99. Two systems pair within E1, with the load
+  matched on `rate_pct` (% of each system's own r_max; the absolute rate
+  when a cell has none), or within E4, at the one shared absolute rate
+  (`basis`); routing, durability and the field that does not match the
+  load differ by design and show as `<field>_a` / `<field>_b`. Other
+  factors pair only when every other field is equal, within one experiment
+  or for an E2 variant against E1's cell. `source` is `all` when
+  every run of both cells has an all-outcomes percentile (the manifest's
+  `p50_all` / `p99_all`, else computed from the run's `latency.hlog` +
+  `latency_timedout.hlog`), else `success` (latency.csv). The E4 test
+  never uses `success`: a pair without all-outcomes values gets a
+  `warning` row ("E4 test refused") instead of a test. Mann–Whitney U with
+  Holm correction only for Paxos vs EPaxos in E4 (the `exp` column of
+  plan.tsv); the Holm family is that pair's two tests
   (p50, p99); p-values carry 3 significant figures. `timedout_share_a/_b`
   stand beside the percentiles. An E4 cell with no partner gets a
   `warning` row, also printed to stderr.
@@ -71,6 +100,43 @@ Outputs in `--out` (statistics per D28):
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
   silently, ever. Two directories that claim the same `run_id` are both
   excluded ("duplicate run_id").
+- `figures/*.pdf` (needs matplotlib) — `fig-saturation` (throughput in the
+  r_max cells: median, CI, raw points), `fig-failover-ecdf`,
+  `fig-e4-conflict` (per-run all-outcomes p50 against the conflict rate;
+  a cell is left out, with a NOTE, when a run's value or its lower-bound
+  status is unknown); with hdrhistogram also `fig-tput-latency` (E1
+  throughput against the pooled all-outcomes p99) and
+  `fig-latency-percentiles` (the pooled E1 distribution at 75 % of each
+  system's own r_max). A latency that lands on timed-out operations is an
+  open (white) marker, explained in the legend, and a non-zero timed-out
+  share is in the series label. With `--include-env` every figure carries
+  "NOT THESIS DATA (<env>)".
+- `meas.csv` (with `--write-meas`) — one row per register key: `filled`
+  with its value and the cell it came from, `pending` with the reason, or
+  `untouched` (no rule).
+
+`--write-meas FILE` rewrites each `\pendingmeasurement{k}` line of the
+register as `\declaremeasurement{k}{v}` in place (a rerun rewrites the
+value), keeping the rest of the line. It never adds or removes a line, so
+no key is declared twice. It reads the register as `thesis/tools/data-check.py`
+does (every declaration on every line, comments stripped, `\%` kept) and
+refuses, with the file untouched, a declaration not at column 0, two on
+one line, a value whose braces do not close on its line, or a key
+declared twice. Values have 3 significant figures; latency keys
+are the pooled all-outcomes percentiles in ms, printed as a lower bound
+`\ensuremath{\geq}X` when the percentile lands on timed-out operations
+(at or above the smallest timed-out value); `.timedout` keys the timed-out
+share of the same pooled histograms, in %; `.tput` keys the median of
+the per-run mean throughput in the r_max cell; `.tpcpu` keys the median
+of the per-run `tpcpu` in the r_max cell; `delta` keys Cliff's delta
+over the per-run percentiles; `pholm` the Holm-corrected E4 p-value.
+Each key reads the cell of its own experiment (plan.tsv's `exp`). A key stays
+pending, with its reason in `meas.csv`, when no cell or several cells
+match, R < 6 (not for `failover.gap`: E5's planned trial counts, Paxos 3),
+or a percentile lands on an unrecovered trial (`inf`). `failover.gap`
+keys carry their unit: `3\,s`, or `\ensuremath{\geq}120\,s (3 of 3
+censored)` when the median is only a lower bound. It refuses `--include-env` (only
+hetzner runs are thesis data) and needs hdrhistogram.
 
 The committed sample (`../docs/examples/sample-results`) is a laptop run
 with no `validity.json`, `plan.tsv` or `SHA256SUMS`, so the rules above

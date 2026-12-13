@@ -114,7 +114,7 @@ Events ride the main workload (no separate probe lane — a second traffic
 class would perturb what it measures). Preallocated `long[]`, lock-free slot
 claim; overflow **counts** dropped events (validity evidence), never crashes.
 No recovery ⇒ empty Optional — an absent number, never a fabricated one.
-Resolution: per completion (bounded by op rate), ≥30 trials → ECDF (F4).
+Resolution: per completion (bounded by op rate), 30 trials for etcd and CometBFT, 3 for Paxos → ECDF (F4).
 
 ### 1.5 Case: dead / quorum-less cluster — fail closed
 
