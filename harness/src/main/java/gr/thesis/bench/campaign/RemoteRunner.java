@@ -36,8 +36,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * The campaign session mode (M3.3 core): ONE (system, scenario, size, load)
  * cell against the real VMs, driven end-to-end from the loadgen —
  * inventory-typed topology, golden-tested provider + injector, per-system
- * production driver, fault mark + failover events, environment=hetzner
- * results. The full-matrix runner (randomized order, n=5, resume) loops
+ * production driver, fault mark + failover events, results labelled with
+ * the inventory's ENVIRONMENT. The full-matrix runner (randomized order, n=5, resume) loops
  * THIS; it is deliberately a thin future layer, because everything with
  * failure modes lives behind tests here.
  *
@@ -235,17 +235,17 @@ public final class RemoteRunner {
         // The measurement first: every collector below is best-effort
         // BECAUSE the numbers are already safe, and that licence has to be
         // true when they run, not merely intended.
-        new CsvResultsWriter().write(spec.out(), id, result, cfg, "hetzner",
+        new CsvResultsWriter().write(spec.out(), id, result, cfg, inv.environment(),
                 imageFor(spec.system()), started, ended);
-        if (spec.scenario() != Scenario.BASELINE) {
-            // Fault forensics (P4.5) — SUT nodes AND any auxiliary
-            // containers. KAFKA_ZK colocates a ZooKeeper ensemble beside
-            // each broker (D10), and omitting it left a ZAB fault run's
-            // evidence missing precisely the coordination half the
-            // F6 comparison is about (F58).
-            collectSutLogs(ssh, nodes, runDir);
-            collectAuxLogs(ssh, aux, runDir);
-        }
+        // Forensics (P4.5) for EVERY run, baseline included (1.6): the
+        // provider removes the containers afterwards, so logs not taken now
+        // are gone, and a baseline is where an unexpected error would hide.
+        // SUT nodes AND any auxiliary containers: KAFKA_ZK colocates a
+        // ZooKeeper ensemble beside each broker (D10), and omitting it left
+        // a ZAB run's evidence missing precisely the coordination half the
+        // F6 comparison is about (F58).
+        collectSutLogs(ssh, nodes, runDir);
+        collectAuxLogs(ssh, aux, runDir);
         // The events audit is collected for EVERY run, not just fault
         // runs: gate 4 asks whether an UNEXPECTED restart happened, and a
         // baseline is exactly where an unexpected one would hide.
@@ -482,7 +482,7 @@ public final class RemoteRunner {
      *  teardown, so the load does not lift while the last ops are landing. */
     static final int SLOW_NODE_SLACK_SECS = 30;
 
-    /** Fault forensics (P4.5): full SUT logs beside the CSVs, collected via
+    /** Forensics (P4.5): full SUT logs beside the CSVs, collected via
      *  the chunked path so size can never truncate them. */
     private static void collectSutLogs(SshExecutor ssh, List<NodeHandle> nodes, Path runDir)
             throws Exception {
@@ -630,7 +630,8 @@ public final class RemoteRunner {
         // are saved below, so the full-run number stays recomputable.
         String summary = HotStuffLogAnalyzer.summarize(
                 List.of(clientLog), nodeLogs, 0, spec.warmupSecs());
-        writeHotStuffResults(spec, summary, clientLog, nodeLogs, nodes, started, ended);
+        writeHotStuffResults(spec, summary, clientLog, nodeLogs, nodes, started, ended,
+                inv.environment());
     }
 
     /**
@@ -639,10 +640,12 @@ public final class RemoteRunner {
      * histogram; every figure that uses these numbers carries that caveat,
      * methodology §2). The manifest mirrors CsvResultsWriter's fields where
      * they exist and stays silent where HotStuff cannot honestly fill them.
+     * Package-private: the environment label is pinned by test.
      */
-    private static void writeHotStuffResults(Spec spec, String summary, String clientLog,
-                                             List<String> nodeLogs, List<NodeHandle> nodes,
-                                             Instant started, Instant ended) throws Exception {
+    static void writeHotStuffResults(Spec spec, String summary, String clientLog,
+                                     List<String> nodeLogs, List<NodeHandle> nodes,
+                                     Instant started, Instant ended, String environment)
+            throws Exception {
         var id = new CsvResultsWriter.RunIdentity(spec.system(), spec.scenario(),
                 spec.clusterSize(), spec.conflictRatio(), spec.packetLossPercent(),
                 spec.runId());
@@ -660,7 +663,7 @@ public final class RemoteRunner {
                   "scenario": "%s",
                   "cluster_size": %d,
                   "run_id": "%s",
-                  "environment": "hetzner",
+                  "environment": "%s",
                   "image": "%s",
                   "started_at": "%s",
                   "ended_at": "%s",
@@ -675,7 +678,7 @@ public final class RemoteRunner {
                   "harness": "consensus-bench-java"
                 }
                 """.formatted(spec.scenario().name().toLowerCase(), spec.clusterSize(),
-                spec.runId(), LocalDockerProvider.HOTSTUFF_IMAGE, started, ended,
+                spec.runId(), environment, LocalDockerProvider.HOTSTUFF_IMAGE, started, ended,
                 spec.durationSecs(), spec.warmupSecs(), spec.ratePerSec(), spec.valueSizeBytes(),
                 // F58: HotStuff cells were the ONLY ones with no version and no
                 // config_hash, so they alone could not be shown individually
