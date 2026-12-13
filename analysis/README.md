@@ -34,8 +34,9 @@ Outputs in `--out` (statistics per D28):
   (`committed`, `rejected`, `indeterminate`, `omitted_by_schedule`,
   `timed_out_after_warmup`, `p99_success`, `p99_all`, `non_committed_rate`,
   `first_cause_*`, `failover_censored`; blank = not measured), failover_ms,
-  and for fault runs the longest zero-commit gap and the gap count in
-  [warmup, duration). `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
+  and for fault runs the longest zero-commit gap, the gap count in
+  [warmup, duration) and `zero_gap_censored` (the window ends inside a
+  zero run, so the longest gap is only a lower bound). `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
   metric): the aggregate CPU % of the cluster's consensus nodes in
   [start + warmup, start + duration] from `metrics/node_cpu.csv`, and the
   mean throughput per CPU %. The cluster's nodes are the hosts named by
@@ -63,7 +64,12 @@ Outputs in `--out` (statistics per D28):
   all trials, so the median of an even n is the lower middle one; `inf`
   when that trial never recovered). A censored failover
   (`failover_censored`: no commit within the bound) is never shown as a
-  recovery time.
+  recovery time. The longest zero-commit gap over trials:
+  `zero_gap_median_s` (the ⌈n/2⌉-th smallest), `zero_gap_ci_lo_s` /
+  `_hi_s` (the order-statistic 95 % CI, blank when R gives none),
+  `zero_gap_points_s` and `zero_gap_censored_n`; a value that is only a
+  lower bound is marked `>=`. A fault cell has its planned trial count
+  (E5 Paxos: 3), so it gets no R < 6 warning.
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
   points of per-run p50 and p99. Two systems pair within E1, with the load
@@ -111,8 +117,10 @@ of the per-run `tpcpu` in the r_max cell; `delta` keys Cliff's delta
 over the per-run percentiles; `pholm` the Holm-corrected E4 p-value.
 Each key reads the cell of its own experiment (plan.tsv's `exp`). A key stays
 pending, with its reason in `meas.csv`, when no cell or several cells
-match, R < 6, a percentile lands on an unrecovered trial (`inf`), or the
-rule is undefined (`failover.gap`). It refuses `--include-env` (only
+match, R < 6 (not for `failover.gap`: E5's planned trial counts, Paxos 3),
+or a percentile lands on an unrecovered trial (`inf`). `failover.gap`
+keys carry their unit: `3\,s`, or `\ensuremath{\geq}120\,s (3 of 3
+censored)` when the median is only a lower bound. It refuses `--include-env` (only
 hetzner runs are thesis data) and needs hdrhistogram.
 
 The committed sample (`../docs/examples/sample-results`) is a laptop run
