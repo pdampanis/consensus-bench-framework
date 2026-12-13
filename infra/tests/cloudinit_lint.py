@@ -27,6 +27,7 @@ Exit:   0 clean, 1 any finding (error OR warning), 2 could not read/parse.
 """
 from __future__ import annotations
 
+import re
 import sys
 
 try:
@@ -147,6 +148,12 @@ def lint(path: str) -> int:
     for image in ("apache/kafka", "zookeeper"):
         if f"docker pull {image}" in runcmd_text:
             errors.append(f"runcmd pulls {image}, which D19 does not measure")
+    # cloud-init runs runcmd as one sh script without `set -e`: only the last
+    # command's status counts, so a failed pull would still report "done".
+    for i, c in enumerate(doc.get("runcmd") or []):
+        line = c if isinstance(c, str) else " ".join(c)
+        if not re.search(r"exit 1(; \})?$", line.strip()):
+            errors.append(f"runcmd[{i}] does not stop on failure (end it with `|| exit 1`): {line[:60]!r}")
     if "docker run" in runcmd_text and "systemctl enable --now docker" not in runcmd_text:
         warnings.append(
             "runcmd calls `docker run` but never ensures the daemon is up — "
