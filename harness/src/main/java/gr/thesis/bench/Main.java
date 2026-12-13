@@ -67,7 +67,10 @@ public final class Main {
         Logger log = LoggerFactory.getLogger(Main.class);
 
         if (campaign) {
-            campaignRun(a);
+            int code = campaignRun(a);
+            if (code != 0) {
+                System.exit(code);   // 2 = the N-7 breaker stopped the block
+            }
         } else if (remote) {
             remoteRun(a);
         } else if (local) {
@@ -80,8 +83,9 @@ public final class Main {
     /** M3.3-full: one SYSTEM BLOCK — the campaign's execution unit. Sweep
      *  rates are operator inputs (25/50/75% of the measured saturation from
      *  a prior sat block — the runbook's procedure); failover distributions
-     *  are their own block (--scenarios leader_kill --reps 30). */
-    private static void campaignRun(Map<String, String> a) throws Exception {
+     *  are their own block (--scenarios leader_kill --reps 30).
+     *  @return the process exit code (2 when the N-7 breaker tripped) */
+    private static int campaignRun(Map<String, String> a) throws Exception {
         requireKnownKeys(a, java.util.Set.of("inventory", "system", "size", "scenarios",
                 "rates", "conflicts", "reps", "seed", "out", "ssh-user", "dry-run", "verbose",
                 "simulation"));
@@ -118,17 +122,18 @@ public final class Main {
                         + " (valid: " + builders.keySet() + ")");
             }
             var named = builder.build(system, size, rates, seed, out, inventory, sshUser);
-            gr.thesis.bench.campaign.MatrixRunner.run(named,
-                    gr.thesis.bench.campaign.RemoteRunner::run, a.containsKey("dry-run"));
-            return;
+            return gr.thesis.bench.campaign.MatrixRunner.run(named,
+                    gr.thesis.bench.campaign.RemoteRunner::run, a.containsKey("dry-run"))
+                    .exitCode();
         }
 
         var block = gr.thesis.bench.campaign.MatrixRunner.block(
                 system, size, scenarios, rates, conflicts,
                 Integer.parseInt(a.getOrDefault("reps", "5")),
                 seed, out, inventory, sshUser);
-        gr.thesis.bench.campaign.MatrixRunner.run(block,
-                gr.thesis.bench.campaign.RemoteRunner::run, a.containsKey("dry-run"));
+        return gr.thesis.bench.campaign.MatrixRunner.run(block,
+                gr.thesis.bench.campaign.RemoteRunner::run, a.containsKey("dry-run"))
+                .exitCode();
     }
 
     /** M3.3 session mode: one campaign cell on the real VMs. Everything
