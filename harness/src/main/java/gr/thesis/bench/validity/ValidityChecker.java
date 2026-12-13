@@ -565,8 +565,9 @@ public final class ValidityChecker {
      * within ±60 s of the fault mark. The corroboration source is
      * PER-SYSTEM (F41) — the same window rule, different witness:
      *  - etcd: etcd_leader_chg counter increments (a real re-election);
-     *  - tendermint: cmt_rounds increases (a height needed extra rounds —
-     *    a healthy chain sits at round 0);
+     *  - tendermint: cmt_rounds rises above zero (a height needed extra
+     *    rounds — a healthy chain sits at round 0). A GAUGE (the current
+     *    round, 1.1/M2): a recovered chain reads 0 -> 2 -> 0;
      *  - kraft/kafka_zk: kafka_urp rises above zero (replication degraded —
      *    the broker-fault signature the F6 dashboards read);
      *  - paxos/epaxos/hotstuff: NO server-side metric exists (documented
@@ -650,7 +651,7 @@ public final class ValidityChecker {
             return GateResult.fail("fault_ground_truth",
                     "cannot align fault mark: unreadable started_at (" + e.getMessage() + ")");
         }
-        boolean witnessMoved = witness.equals("kafka_urp")
+        boolean witnessMoved = witness.equals("kafka_urp") || witness.equals("cmt_rounds")
                 ? seriesExceedsZeroInWindow(dir, witness, faultEpochSec)
                 : counterIncreasesInWindow(dir, witness, faultEpochSec);
         boolean nodeDropped = seriesHitsZeroInWindow(dir, "node_up", faultEpochSec);
@@ -780,8 +781,9 @@ public final class ValidityChecker {
         return inWindow(metricValues(dir, name), faultEpochSec).stream().anyMatch(v -> v[1] == 0.0);
     }
 
-    /** Gauge witness (kafka_urp): any sample above zero inside the window —
-     *  under-replicated partitions exist only while replication is degraded. */
+    /** Gauge witness (kafka_urp, cmt_rounds): any sample above zero inside
+     *  the window — under-replicated partitions exist only while replication
+     *  is degraded, and a round above 0 only while a height is stuck. */
     private static boolean seriesExceedsZeroInWindow(Path dir, String name, long faultEpochSec)
             throws IOException {
         return inWindow(metricValues(dir, name), faultEpochSec).stream().anyMatch(v -> v[1] > 0.0);
