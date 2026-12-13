@@ -262,11 +262,26 @@
   howpublished = {Apache Software Foundation wiki},
   year         = {2019},
   url          = {https://cwiki.apache.org/confluence/display/KAFKA/KIP-500:+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum},
-  note         = {Τεχνική τεκμηρίωση (γκρίζα βιβλιογραφία)· γενική διάθεση
-                  στο Apache Kafka 3.3 (2022)},
-  verification = {[corpus 42] GREY. Δεν είναι δημοσίευση με κρίση.
-                  url added 2026-12-13 from the Chapter 1 v3 reference
-                  list (there with the colon URL-encoded); not opened}
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {[corpus 42] GREY. Not a refereed publication.
+                  VERIFIED-WEB 2026-12-13 (page opened with the colon
+                  URL-encoded): "Created by Colin McCabe, last updated on
+                  Jul 09, 2020", status Accepted. The year 2019 is not
+                  printed on the page and comes from the Chapter 1 v3
+                  reference list. Quotes used in Chapter 3: system
+                  administrators "need to learn how to manage and deploy
+                  two separate distributed systems"; a broker can be left
+                  "in a divergent state"; "the state in ZooKeeper often
+                  doesn't match the state that is held in memory in the
+                  controller"; "The controller nodes comprise a Raft
+                  quorum which manages the metadata log"; followers
+                  "serve as hot standbys"; failover "will not require a
+                  lengthy reloading period"; brokers "fetch the deltas";
+                  "a three-node controller cluster can survive one
+                  failure". CORRECTED 13 Dec 2026: the printed note was
+                  Greek text with an unverified claim (general
+                  availability in Kafka 3.3, 2022). It is now the access
+                  date only}
 }
 
 % ------------------------------------------------------ Οικογένεια Byzantine
@@ -903,7 +918,14 @@
                   to commit the data to permanent storage"; "etcd batches
                   multiple requests together and submits them to Raft";
                   its benchmark table has linearizable and serializable
-                  read rows}
+                  read rows. Read again 13 Dec 2026 for Chapter 3 ("Last
+                  modified April 26, 2021"): the benchmark used "etcd
+                  3.2.0, go 1.8.3" on "Google Cloud Compute Engine 3
+                  machines of 8 vCPUs + 16GB Memory + 50GB SSD"; write
+                  rows: 1 client, leader only, 583 QPS, 1.6ms; 1000
+                  clients, leader only, 44,341 QPS, 22ms; 1000 clients,
+                  all members, 50,104 QPS, 20ms; "more than 30,000
+                  requests per second under heavy load"}
 }
 
 @inproceedings{maricq2018taming,
@@ -1148,4 +1170,153 @@
                   "should call the sync() method ... before it performs its
                   read". 3.8.4 is the ZooKeeper version in Kafka 3.9.1's
                   gradle/dependencies.gradle}
+}
+
+% =====================================================================
+%  ADDITIONS FOR CHAPTER 3 (13 Dec 2026). Every entry below was checked
+%  on the date given in its verification field. None is in corpus/.
+% =====================================================================
+
+@inproceedings{chandra2007paxoslive,
+  author    = {Chandra, Tushar D. and Griesemer, Robert and Redstone,
+               Joshua},
+  title     = {Paxos Made Live: An Engineering Perspective},
+  booktitle = {Proc. 26th Annual ACM Symposium on Principles of
+               Distributed Computing (PODC '07)},
+  pages     = {398--407},
+  year      = {2007},
+  doi       = {10.1145/1281100.1281103},
+  verification = {VERIFIED-DOI 2026-12-13 (Crossref: title "Paxos made
+                  live", subtitle "an engineering perspective", authors
+                  Tushar D. Chandra, Robert Griesemer, Joshua Redstone,
+                  PODC 2007, pages 398-407). Content read 13 Dec 2026 in
+                  the 16-page authors' copy dated June 26, 2007, at
+                  https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf
+                  (not in corpus/). Abstract: "building such a database
+                  proved to be non-trivial". Section 5 subsections: 5.1
+                  Handling disk corruption, 5.2 Master leases, 5.3 Epoch
+                  numbers, 5.4 Group membership, 5.5 Snapshots, 5.6
+                  Database transactions. Page 14 of that copy: "There are
+                  significant gaps between the description of the Paxos
+                  algorithm and the needs of a real-world system". The
+                  copy has its own page numbers}
+}
+
+@misc{lamportwritings,
+  author       = {Lamport, Leslie},
+  title        = {My Writings},
+  howpublished = {Author's web page},
+  url          = {https://lamport.azurewebsites.net/pubs/pubs.html},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: the entry for The
+                  Part-Time Parliament says "This paper was first
+                  submitted in 1990" and "Also appeared as SRC Research
+                  Report 49"}
+}
+
+@misc{etcd34tuning,
+  author       = {{etcd}},
+  title        = {Tuning (etcd v3.4 Documentation)},
+  howpublished = {etcd documentation},
+  url          = {https://etcd.io/docs/v3.4/tuning/},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: "By default, etcd uses
+                  a 100ms heartbeat interval"; "By default, etcd uses a
+                  1000ms election timeout"; "etcd may miss heartbeats,
+                  causing request timeouts and temporary leader loss".
+                  The page says "Last modified August 6, 2021"}
+}
+
+@misc{etcd3430source,
+  author       = {{etcd}},
+  title        = {go.mod, wal/wal.go and mvcc/backend/backend.go, etcd
+                  v3.4.30 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/etcd-io/etcd/tree/v3.4.30},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13 from
+                  raw.githubusercontent.com at tag v3.4.30: go.mod line
+                  35 requires go.etcd.io/bbolt v1.3.8; wal/wal.go,
+                  func sync(), flushes the encoder and then calls
+                  fileutil.Fdatasync on the tail file unless unsafeNoSync
+                  is set (field comment "if set, do not fsync");
+                  mvcc/backend/backend.go imports go.etcd.io/bbolt and
+                  opens the backend file with bolt.Open}
+}
+
+@misc{paxi6823d0b,
+  author       = {Ailijiang, Ailidani},
+  title        = {Paxi, Commit 6823d0b, Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/ailidani/paxi/tree/6823d0b},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13 from the
+                  codeload tarball of commit 6823d0b. quorum.go:
+                  FastQuorum() is q.size >= config.n*3/4 ("FastQuorum from
+                  fast paxos"). epaxos/replica.go: flag ReplyWhenCommit,
+                  default false (paxos/paxos.go also defaults
+                  ReplyWhenCommit to false, so both protocols reply after
+                  execution); handlePreAcceptReply takes the fast path
+                  only if !i.changed and committed (no dependency of the
+                  reply is uncommitted), else it sends Accept; execute()
+                  runs the committed instances of each replica in slot
+                  order and builds no dependency graph. epaxos/msg.go
+                  defines PreAccept, PreAcceptReply, Accept, AcceptReply
+                  and Commit only (no recovery messages).
+                  paxos/replica.go: flag ephemeral_leader, default false;
+                  a replica that is not the leader and has a ballot
+                  forwards the request to the known leader; the paxos/
+                  directory has no timer, heartbeat or timeout. db.go:
+                  the key-value store is a Go map in memory. The author
+                  name is the GitHub account owner (ailidani)}
+}
+
+@misc{zookeeper384internals,
+  author       = {{Apache ZooKeeper}},
+  title        = {{ZooKeeper} Internals ({ZooKeeper} 3.8.4
+                  Documentation)},
+  howpublished = {Apache ZooKeeper documentation},
+  url          = {https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: guarantees "Reliable
+                  delivery", "Total order" and "Causal order"; proposals
+                  are "committed when a quorum of them acknowledge the
+                  proposal"; "Acknowledgement means the server has
+                  recorded the proposal to persistent storage"; quorums of
+                  size n/2+1; "the zxid is a 64-bit number" with the
+                  epoch in the high 32 bits and a counter in the low 32
+                  bits; after leader election the leader syncs followers
+                  by "sending any proposals they are missing" or a full
+                  snapshot}
+}
+
+@misc{zookeeper384admin,
+  author       = {{Apache ZooKeeper}},
+  title        = {{ZooKeeper} Administrator's Guide ({ZooKeeper} 3.8.4
+                  Documentation)},
+  howpublished = {Apache ZooKeeper documentation},
+  url          = {https://zookeeper.apache.org/doc/r3.8.4/zookeeperAdmin.html},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13, section "Unsafe
+                  Options": forceSync "Requires updates to be synced to
+                  media of the transaction log before finishing
+                  processing the update. If this option is set to no,
+                  ZooKeeper will not require updates to be synced to the
+                  media." The extract shows no default value}
+}
+
+@misc{kafka2024release39,
+  author       = {{Apache Kafka}},
+  title        = {{Apache Kafka} 3.9.0 Release Announcement},
+  howpublished = {Apache Kafka blog},
+  year         = {2024},
+  month        = nov,
+  url          = {https://kafka.apache.org/blog/2024/11/06/apache-kafka-3.9.0-release-announcement/},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: byline Colin P.
+                  McCabe, Wednesday, November 06, 2024; "This will also
+                  be the final major release to feature the deprecated
+                  Apache ZooKeeper mode"; "Kafka 3.9 serves as the
+                  bridge to 4.0" (quotation marks around bridge in the
+                  original)}
 }
