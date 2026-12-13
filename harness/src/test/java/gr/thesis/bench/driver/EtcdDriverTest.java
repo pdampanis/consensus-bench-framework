@@ -22,6 +22,7 @@ import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -156,7 +157,7 @@ class EtcdDriverTest {
         // queuing until our 5 s bound and being sent later as a "zombie".
         int deadPort;
         try (var s = new java.net.ServerSocket(0)) { deadPort = s.getLocalPort(); }
-        ClientBuilder b = new EtcdDriver(List.of("http://127.0.0.1:" + deadPort)).builder();
+        ClientBuilder b = EtcdDriver.builder(List.of("http://127.0.0.1:" + deadPort));
         assertEquals("round_robin", b.loadBalancerPolicy());
         assertFalse(b.waitForReady(), "waitForReady must be off: no queuing on a dead member");
 
@@ -197,7 +198,7 @@ class EtcdDriverTest {
         // The real failure for a dead member (no cluster): fail fast, REJECTED.
         int deadPort;
         try (var s = new java.net.ServerSocket(0)) { deadPort = s.getLocalPort(); }
-        try (Client c = new EtcdDriver(List.of("http://127.0.0.1:" + deadPort)).builder().build()) {
+        try (Client c = EtcdDriver.builder(List.of("http://127.0.0.1:" + deadPort)).build()) {
             var put = c.getKVClient().put(ByteSequence.from(new byte[]{1}), ByteSequence.from(new byte[]{1}));
             ExecutionException e = assertThrows(ExecutionException.class, () -> put.get(3, TimeUnit.SECONDS));
             assertEquals(REJECTED, EtcdDriver.classify(e).outcome(), "dead member: " + e.getCause());
@@ -206,6 +207,66 @@ class EtcdDriverTest {
 
     private static StatusRuntimeException sre(Status s) {
         return s.asRuntimeException();
+    }
+
+    @Test
+    void leaderPinnedSendsEveryPutToTheLeaderAndNoneToAFollower() throws Exception {
+        // 1.8.4 (E2, client_routing = leader). The witness is each member's
+        // own count of the Put RPCs it served (etcd's gRPC server metric),
+        // read over HTTP /metrics: a stack independent of jetcd.
+        try (var provider = new LocalDockerProvider()) {
+            provider.start(SystemUnderTest.ETCD, 3);
+            List<String> eps = provider.clientEndpoints();
+            int leader = leaderIndexViaHttpGateway(eps);
+
+            // Control: the default round-robin client reaches a follower.
+            double[] before = putsServed(eps);
+            try (var rr = new EtcdDriver(eps)) {
+                rr.connect();
+                for (int k = 0; k < 30; k++) {
+                    rr.write(k, new byte[8]).toCompletableFuture().get(10, TimeUnit.SECONDS);
+                }
+            }
+            double[] mid = putsServed(eps);
+            assertTrue(followerPuts(before, mid, leader) > 0,
+                    "control: round_robin must send some puts to a follower");
+
+            try (var pinned = new EtcdDriver(eps, true)) {
+                pinned.connect();
+                for (int k = 0; k < 30; k++) {
+                    pinned.write(k, new byte[8]).toCompletableFuture().get(10, TimeUnit.SECONDS);
+                }
+                assertEquals(Optional.of(leader), pinned.currentLeaderIndex(),
+                        "leader detection still asks every member");
+            }
+            double[] after = putsServed(eps);
+            assertEquals(30d, after[leader] - mid[leader], "the leader serves every pinned put");
+            assertEquals(0d, followerPuts(mid, after, leader), "no pinned put may reach a follower");
+        }
+    }
+
+    /** Per member: the successful Put RPCs it served so far. */
+    private static double[] putsServed(List<String> endpoints) throws Exception {
+        HttpClient http = HttpClient.newHttpClient();
+        double[] puts = new double[endpoints.size()];
+        for (int i = 0; i < endpoints.size(); i++) {
+            String body = http.send(HttpRequest.newBuilder(URI.create(endpoints.get(i) + "/metrics")).build(),
+                    HttpResponse.BodyHandlers.ofString()).body();
+            puts[i] = body.lines()
+                    .filter(l -> l.startsWith("grpc_server_handled_total{")
+                            && l.contains("grpc_method=\"Put\"") && l.contains("grpc_code=\"OK\""))
+                    .mapToDouble(l -> Double.parseDouble(l.substring(l.lastIndexOf(' ') + 1)))
+                    .sum();
+        }
+        return puts;
+    }
+
+    private static double followerPuts(double[] from, double[] to, int leader) {
+        double sum = 0;
+        for (int i = 0; i < from.length; i++) {
+            if (i != leader) sum += to[i] - from[i];
+        }
+        return sum;
     }
 
     @Test
