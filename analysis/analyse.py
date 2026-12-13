@@ -97,10 +97,10 @@ CELL_COLUMNS = ("system", "scenario", "size", "conflict", "rate", "rate_pct",
 # Manifest fields from the outcome classes (03-error-semantics R4/R6), lane
 # O's names, passed through to runs.csv; absent = not measured (older
 # manifests, HotStuff). Whole run: committed .. omitted_by_schedule (= UNSENT).
-# Post-warmup: timed_out_after_warmup, p99_success, p99_all (us; p99_all from
-# the merged success + timed-out histogram, a lower bound).
+# Post-warmup: timed_out_after_warmup, p99_success, p50_all, p99_all (us; the
+# _all values from the merged success + timed-out histogram, lower bounds).
 OUTCOME_FIELDS = ("committed", "rejected", "indeterminate", "omitted_by_schedule",
-                  "timed_out_after_warmup", "p99_success", "p99_all",
+                  "timed_out_after_warmup", "p99_success", "p50_all", "p99_all",
                   "non_committed_rate", "first_cause_rejected",
                   "first_cause_indeterminate", "failover_censored")
 # A run's evidence: without any of these it cannot enter a table.
@@ -110,9 +110,9 @@ RUN_FILES = ("latency.csv", "throughput.csv", "latency.hlog")
 # when present; seal_problem adds the events/*.txt whose names it reads).
 SEALED_FILES = ("manifest.json", "validity.json", *RUN_FILES, "latency_timedout.hlog",
                 "metrics/node_cpu.csv")
-# The manifest's all-outcomes per-run percentile, per comparison metric. There
-# is no p50_all, so p50 comparisons use latency.csv (success only).
-ALL_OUTCOMES = {"p99": "p99_all"}
+# The manifest's all-outcomes per-run percentile, per comparison metric; a
+# manifest without it falls back to the run's two merged .hlog files.
+ALL_OUTCOMES = {"p50": "p50_all", "p99": "p99_all"}
 
 
 # ---------------------------------------------------------------- loading
@@ -243,9 +243,15 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         run["hlog_timedout"] = (d / "latency_timedout.hlog"
                                 if (d / "latency_timedout.hlog").exists() else None)
         run["committed_n"] = run["timedout_n"] = None
-        if HdrHistogram is not None and run["hlog"] and run["hlog_timedout"]:
-            run["committed_n"] = merged_hlogs([run["hlog"]]).get_total_count()
-            run["timedout_n"] = merged_hlogs([run["hlog_timedout"]]).get_total_count()
+        run["lat_all_us"] = {}     # the run's all-outcomes percentiles, from its hlogs
+        if HdrHistogram is not None and run["hlog_timedout"]:
+            merged, timed = merged_hlogs([run["hlog"]]), merged_hlogs([run["hlog_timedout"]])
+            run["committed_n"], run["timedout_n"] = (merged.get_total_count(),
+                                                     timed.get_total_count())
+            merged.add(timed)
+            if merged.get_total_count():
+                run["lat_all_us"] = {m: percentile(merged, q) for m, q in PERCENTILES
+                                     if m in ALL_OUTCOMES}
         run["timedout_share"] = timed_out([run])[1]
         yield run, None
 
@@ -574,10 +580,11 @@ def summarize_cell(runs):
         # Per-run percentiles are RAW POINTS, never averaged (methodology §3).
         row.update(median_summary("p50", p50s, int, "_us"))
         row.update(median_summary("p99_success", p99s, int, "_us"))
-    # R4's headline tail: the manifest's all-outcomes p99, when every run has it.
-    p99_all = [r.get("p99_all") for r in runs]
-    if all(v is not None for v in p99_all):
-        row.update(median_summary("p99_all", p99_all, int, "_us"))
+    # R4's headline: each run's all-outcomes p50 and p99, when every run has it.
+    for metric in ALL_OUTCOMES:
+        values = [all_outcomes(r, metric) for r in runs]
+        if None not in values:
+            row.update(median_summary(f"{metric}_all", values, int, "_us"))
     tpcpu = [r.get("tpcpu") for r in runs]
     if all(v is not None for v in tpcpu):
         row.update(median_summary("tpcpu", tpcpu, sig))
@@ -635,16 +642,27 @@ def pairing(ka, kb):
     return diff[0], "rate_pct" if by_pct else "rate"
 
 
-def pair_samples(ra, rb, metric):
+def all_outcomes(run, metric):
+    """The run's all-outcomes percentile in us (R4): the manifest's p50_all /
+    p99_all, else from its merged latency.hlog + latency_timedout.hlog;
+    None when it has neither."""
+    v = run.get(ALL_OUTCOMES[metric])
+    return v if v is not None else run.get("lat_all_us", {}).get(metric)
+
+
+def pair_samples(ra, rb, metric, strict=False):
     """Per-run samples of both cells -> (xa, xb, source).
 
-    source "all": the manifest's all-outcomes percentile (ALL_OUTCOMES, R4),
-    used only when every run of BOTH cells has it; otherwise "success":
-    latency.csv. One comparison never mixes the two.
+    source "all": each run's all-outcomes percentile (all_outcomes), used
+    only when every run of BOTH cells has it; otherwise "success":
+    latency.csv. One comparison never mixes the two. strict (the E4 test):
+    no fallback to committed-only values, ([], [], "none") instead.
     """
-    field = ALL_OUTCOMES.get(metric)
-    if field and all(r.get(field) is not None for r in ra + rb):
-        return [r[field] for r in ra], [r[field] for r in rb], "all"
+    xa, xb = ([all_outcomes(r, metric) for r in runs] for runs in (ra, rb))
+    if None not in xa + xb:
+        return xa, xb, "all"
+    if strict:
+        return [], [], "none"
     xa = [r["latency_us"][metric] for r in ra if metric in r.get("latency_us", {})]
     xb = [r["latency_us"][metric] for r in rb if metric in r.get("latency_us", {})]
     return xa, xb, "success"
@@ -678,7 +696,13 @@ def compare_cells(cells):
             paired |= {ka, kb}
         tested = []
         for metric in ("p50", "p99"):
-            xa, xb, source = pair_samples(ra, rb, metric)
+            xa, xb, source = pair_samples(ra, rb, metric, strict=test)
+            if test and source == "none":
+                rows.append({"factor": "system", "a": ka[i], "b": kb[i], "basis": basis,
+                             **ident, "warning": f"E4 test refused for {metric}_us: a run "
+                             "has no all-outcomes value (manifest or latency_timedout.hlog), "
+                             "and the test never uses committed-only values"})
+                continue
             if not xa or not xb:
                 continue
             row = {"factor": CELL_COLUMNS[i], "a": ka[i], "b": kb[i], "basis": basis,
@@ -767,11 +791,15 @@ def latency_ms(runs, metric):
     return v / 1000
 
 
-def delta(cell_a, cell_b, metric):
+def delta(cell_a, cell_b, metric, strict=False):
     """Cliff's delta of cell a against cell b over the per-run values of the
-    latency percentile (pair_samples: the same samples as comparisons.csv)."""
+    latency percentile (pair_samples: the same samples as comparisons.csv;
+    strict for E4)."""
     (ra, src_a), (rb, src_b) = cell_a, cell_b
-    xa, xb, source = pair_samples(ra, rb, metric)
+    xa, xb, source = pair_samples(ra, rb, metric, strict)
+    if not xa or not xb:
+        raise Pending(f"a run has no all-outcomes {metric}: E4 never uses committed-only "
+                      "values")
     return tex_num(cliffs_delta(xa, xb)), f"{src_a} vs {src_b} ({metric}, {source})"
 
 
@@ -833,7 +861,7 @@ def resolve(key, cells, comps):
     if m := re.fullmatch(r"e3\.delta\.(p50|p99)\.([a-z_]+)\.n(\d+)n(\d+)", key):
         return delta(at_rmax(m[2], int(m[4])), at_rmax(m[2], int(m[3])), m[1])  # large vs small
     if m := re.fullmatch(r"e4\.delta\.(p50|p99)\.c(\d+)", key):
-        return delta(e4("epaxos", m[2]), e4("paxos", m[2]), m[1])  # EPaxos against Paxos
+        return delta(e4("epaxos", m[2]), e4("paxos", m[2]), m[1], strict=True)  # EPaxos vs Paxos
     if m := re.fullmatch(r"e4\.pholm\.(p50|p99)\.c(\d+)", key):
         return holm_p(comps, m[1], int(m[2]) / 100)
     if m := re.fullmatch(r"([a-z_]+)\.tpcpu\.n(\d+)\.rmax", key):
@@ -965,11 +993,19 @@ def write_figures(fig_dir: Path, cells):
         save(fig, ax, "fig-failover-ecdf.pdf", "time from kill to first commit (ms)",
              "share of trials")
 
-    e4 = cells_where(cells, {"E4"}, scenario="baseline")
-    if e4:      # E4: per-run p50 against the conflict rate, the median joined
+    # E4: per-run all-outcomes p50 against the conflict rate, the median
+    # joined; a cell with a run that has no all-outcomes p50 is left out.
+    e4_all = cells_where(cells, {"E4"}, scenario="baseline")
+    e4 = [(c, runs) for c, runs in e4_all
+          if all(all_outcomes(r, "p50") is not None for r in runs)]
+    if len(e4) < len(e4_all):
+        print(f"NOTE: fig-e4-conflict leaves out {len(e4_all) - len(e4)} E4 cell(s) with a "
+              "run that has no all-outcomes p50 (no p50_all, no latency_timedout.hlog)")
+    if e4:
         fig, ax = plt.subplots(figsize=(6, 3.5))
         for i, system in enumerate(sorted({c["system"] for c, _ in e4})):
-            pts = sorted((c["conflict_ratio"] * 100, [r["latency_us"]["p50"] / 1000 for r in runs])
+            pts = sorted((c["conflict_ratio"] * 100,
+                          [all_outcomes(r, "p50") / 1000 for r in runs])
                          for c, runs in e4 if c["system"] == system)
             s, dx = style(system), (i - 0.5) * 1.5
             for x, ys in pts:
@@ -977,7 +1013,7 @@ def write_figures(fig_dir: Path, cells):
             ax.plot([x + dx for x, _ in pts], [statistics.median(ys) for _, ys in pts],
                     label=system, **s)
         save(fig, ax, "fig-e4-conflict.pdf", "conflicting commands (%)",
-             "per-run p50, committed ops (ms)")
+             "per-run p50, all outcomes (ms)")
 
     if HdrHistogram is None:
         return
@@ -1275,15 +1311,17 @@ def selftest_stats(td: Path):
     assert (u, round(p, 6), method) == (30, round(2 / 462, 6), "exact"), (u, p, method)
     assert mann_whitney([1, 1, 2], [2, 3, 3])[2] == "normal"     # ties
     assert [round(x, 9) for x in holm([0.01, 0.04, 0.03])] == [0.03, 0.06, 0.06]
-    # MWU samples: the all-outcomes per-run percentiles when EVERY run of both
-    # cells has them in its manifest, else latency.csv (success only).
-    full = [{"latency_us": {"p99": 10.0}, "p99_all": 50}]
-    old = [{"latency_us": {"p99": 20.0}, "p99_all": None}]
+    # Comparison samples: each run's all-outcomes percentile (the manifest's
+    # p50_all / p99_all, else from its two merged .hlog files) when EVERY run
+    # of both cells has one, else latency.csv (success only). The E4 test
+    # (strict) never falls back to committed-only values.
+    full = [{"latency_us": {"p50": 5.0, "p99": 10.0}, "p50_all": 7, "p99_all": 50}]
+    hlogs = [{"latency_us": {"p50": 5.0}, "lat_all_us": {"p50": 8}}]
+    old = [{"latency_us": {"p50": 6.0, "p99": 20.0}}]
     assert pair_samples(full, full, "p99") == ([50], [50], "all")
+    assert pair_samples(full, hlogs, "p50") == ([7], [8], "all")
     assert pair_samples(full, old, "p99") == ([10.0], [20.0], "success")
-    # The manifest has no p50_all (lane O writes p99_all only): p50 is success.
-    full[0]["latency_us"]["p50"] = 5.0
-    assert pair_samples(full, full, "p50") == ([5.0], [5.0], "success")
+    assert pair_samples(full, old, "p50", strict=True) == ([], [], "none")
 
     root, out = td / "results", td / "out"
     every, e4_runs = [], []
@@ -1325,12 +1363,18 @@ def selftest_stats(td: Path):
                    client_routing=routing, extra={"rate_ops_s": rate, "rate_pct": 75})
             every.append(d)
     # E4 at conflict 50 %: a second Paxos/EPaxos pair, so a second Holm family.
+    # The manifests carry the all-outcomes p50/p99 (lane O). Paxos's
+    # timed-out ops move its p50 from 1.5 ms (committed) to 4 ms (all), so
+    # EPaxos is faster on all outcomes and slower on committed ops only.
     for i in range(6):
-        for system, base, load, routing in (("paxos", 1500, px_load, "single-entry"),
-                                            ("epaxos", 3000, ep_load, "round_robin")):
+        for system, base, p50_all, load, routing in (
+                ("paxos", 1500, 4000, px_load, "single-entry"),
+                ("epaxos", 3000, 3000, ep_load, "round_robin")):
             d = root / f"{system}/baseline/size3/c50/{system}-c50-{i}"
             mk_run(d, system=system, tps=[load["rate_ops_s"]] * 3, client_routing=routing,
-                   lat_values=[base + 10 * i] * 100, extra={**load, "conflict_ratio": 0.5})
+                   lat_values=[base + 10 * i] * 100,
+                   extra={**load, "conflict_ratio": 0.5, "p50_all": p50_all + 10 * i,
+                          "p99_all": p50_all + 10 * i + 5})
             every.append(d)
             e4_runs.append(d)
     # An E4 Paxos cell whose EPaxos partner is missing (conflict 10 %): a loud
@@ -1382,29 +1426,33 @@ def selftest_stats(td: Path):
     tests = [c for c in comps if c["metric"]]
     sys_p50 = {(c["exp"], c["conflict"], c["rate_a"], c["rate_b"]): c for c in tests
                if c["metric"] == "p50_us" and c["factor"] == "system"}
-    assert set(sys_p50) == {("E4", "0.0", "300", "300"), ("E1", "0.0", "400", "300"),
-                            ("E4", "0.5", "300", "300")}, comps
-    assert {(c["factor"], c["exp"], c["basis"]) for c in tests} == {
-        ("system", "E1", "rate_pct"), ("system", "E4", "rate"),
-        ("conflict", "E4", "rate_pct")}, comps
-    c0 = sys_p50["E4", "0.0", "300", "300"]
-    assert (c0["a"], c0["b"], c0["source"]) == ("epaxos", "paxos", "success"), c0
-    assert (c0["client_routing_a"], c0["client_routing_b"], c0["rate_pct_a"],
-            c0["rate_pct_b"]) == ("round_robin", "single-entry", "56.3", "75"), c0
-    # The E4 test reads the E4 runs only: Paxos's E1 cell at the same rate
-    # stays out (n 6, not 12).
-    assert (c0["n_a"], c0["n_b"], float(c0["cliffs_delta"])) == ("5", "6", 1.0), c0
-    # p-values and shares carry 3 significant figures, never rounded to 0.
-    assert (c0["mwu_p"], c0["holm_p"]) == ("0.00433", "0.00866"), c0
+    assert set(sys_p50) == {("E1", "0.0", "400", "300"), ("E4", "0.5", "300", "300")}, comps
+    assert {(c["factor"], c["exp"], c["basis"]) for c in tests if c["factor"] == "system"} == {
+        ("system", "E1", "rate_pct"), ("system", "E4", "rate")}, comps
+    assert {c["basis"] for c in tests if c["factor"] == "conflict"} == {"rate_pct"}, comps
+    # E4 at c = 0: the old-style EPaxos runs have no all-outcomes values, so
+    # there is no test and no delta, never the committed-only values.
+    refused = [c for c in comps if c["warning"] and c["conflict"] == "0.0"]
+    assert sorted(c["warning"].split(":")[0] for c in refused) == [
+        "E4 test refused for p50_us", "E4 test refused for p99_us"], refused
+    c50 = sys_p50["E4", "0.5", "300", "300"]
+    assert (c50["a"], c50["b"], c50["source"]) == ("epaxos", "paxos", "all"), c50
+    assert (c50["client_routing_a"], c50["client_routing_b"], c50["rate_pct_a"],
+            c50["rate_pct_b"]) == ("round_robin", "single-entry", "56.3", "75"), c50
+    # All outcomes: EPaxos is faster (on committed ops only it would be +1).
+    assert (c50["n_a"], c50["n_b"], float(c50["cliffs_delta"])) == ("6", "6", -1.0), c50
+    # Both p = 2/924; Holm over the pair's own 2 tests gives 4/924 (a global
+    # family would be larger). 3 significant figures, never rounded to 0.
+    assert (c50["mwu_p"], c50["holm_p"]) == ("0.00216", "0.00433"), c50
     assert sig(2 / math.comb(40, 20)) == 1.45e-11
+    # E4's cells hold E4's runs only: Paxos's E1 cell at the same rate is
+    # its own cell.
+    assert (px["n"], cells["paxos", "0.0", "300", "E1"]["n"]) == ("6", "6"), cells
     e1 = sys_p50["E1", "0.0", "400", "300"]                     # not E4: no test
-    assert (e1["mwu_p"], e1["n_a"], e1["n_b"], e1["points_b"]) == (
-        "", "6", "6", "1100|1110|1120|1130|1140|1150"), e1
-    # c50: both p = 2/924; Holm over its own 2 tests gives 4/924 (a global
-    # family of 4 would give 8/924).
-    assert sys_p50["E4", "0.5", "300", "300"]["holm_p"] == "0.00433", comps
+    assert (e1["mwu_p"], e1["n_a"], e1["n_b"], e1["source"], e1["points_b"]) == (
+        "", "6", "6", "success", "1100|1110|1120|1130|1140|1150"), e1
     # The E4 Paxos cell with no EPaxos partner: a warning row and a warning.
-    missing = [c for c in comps if c["warning"]]
+    missing = [c for c in comps if "E4 pair missing" in c["warning"]]
     assert [(c["a"], c["conflict"]) for c in missing] == [("paxos", "0.1")], missing
     assert any("E4 pair missing" in w for w in stats["warnings"]), stats
 
@@ -1426,8 +1474,9 @@ def selftest_stats(td: Path):
     # The manifest's outcome fields (lane O's names) pass through when
     # present; absent ones stay blank ("not measured").
     assert {r["p99_success"] for r in runs if r["system"] == "paxos"} >= {"1000", "100000"}
-    assert {"timed_out_after_warmup", "non_committed_rate", "failover_censored"} <= set(runs[0])
-    assert "unsent" not in runs[0] and "p50_all" not in runs[0], list(runs[0])
+    assert {"timed_out_after_warmup", "non_committed_rate", "failover_censored",
+            "p50_all"} <= set(runs[0])
+    assert "unsent" not in runs[0], list(runs[0])
     assert {r["validity_skipped"] for r in runs} == {"0"}, runs   # SKIP gates, per run
     assert {r["failover_censored"] for r in runs if r["scenario"] == "leader_kill"} == {
         "True", "False"}, runs
@@ -1452,7 +1501,7 @@ def selftest_stats(td: Path):
     assert shares == {("10", "0.0099")}, shares
     # The timed-out count, and the share beside the comparison percentiles.
     assert (px["timedout_n"], ep["timedout_n"]) == ("60", ""), (px, ep)
-    assert (c0["timedout_share_a"], c0["timedout_share_b"]) == ("", "0.0099"), c0
+    assert (c50["timedout_share_a"], c50["timedout_share_b"]) == ("", ""), c50
 
 
 MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
@@ -1494,12 +1543,13 @@ def selftest_outputs(td: Path):
 
     def cell(name, n, system="etcd", lat=1000, rate=300, rate_pct=75, exp="E1",
              size=3, conflict=0.0, durability=None, routing=None, scenario="baseline",
-             failovers=None, cpu=None):
+             failovers=None, cpu=None, timeouts=None):
         for i in range(n):
             d = root / f"{name}-{i}"
             node_cpu, hosts = cpu(i) if cpu else (None, None)
             mk_run(d, system=system, scenario=scenario, tps=[rate] * 3,
-                   lat_values=[lat + 10 * i] * 100, timedout_values=[5_000_000],
+                   lat_values=[lat + 10 * i] * 100,
+                   timedout_values=timeouts(i) if timeouts else [5_000_000],
                    durability=durability, client_routing=routing,
                    failover=failovers[i] if failovers else None, cpu=node_cpu, events=hosts,
                    extra={"rate_ops_s": rate, "rate_pct": rate_pct, "cluster_size": size,
@@ -1536,8 +1586,11 @@ def selftest_outputs(td: Path):
     cell("paxos-c0", 6, system="paxos", lat=9000, routing="single-entry", exp="E4")
     cell("epaxos-c0", 5, system="epaxos", lat=2000, rate_pct=56.3, routing="round_robin",
          exp="E4")                                                             # R=5
+    # Paxos at c = 50 %: 150 of 250 ops timed out (at 5 s + 0.1 i s), so each
+    # run's all-outcomes p50 (from its two .hlog files; no p50_all in these
+    # manifests) is a timed-out value: EPaxos is faster on all outcomes.
     cell("paxos-c50", 6, system="paxos", lat=1500, conflict=0.5, routing="single-entry",
-         exp="E4")
+         exp="E4", timeouts=lambda i: [5_000_000 + 100_000 * i] * 150)
     cell("epaxos-c50", 6, system="epaxos", lat=3000, rate_pct=56.3, conflict=0.5,
          routing="round_robin", exp="E4")
     # Two E1 CometBFT cells at 75 % (a plan error): ambiguous, never a guess.
@@ -1562,11 +1615,14 @@ def selftest_outputs(td: Path):
             assert why in str(e), e
     assert meas.read_text() == MEAS_FIXTURE and not (td / "out-refused").exists()
 
-    figs = {"fig-saturation.pdf", "fig-failover-ecdf.pdf", "fig-e4-conflict.pdf"}
+    # The E4 figure needs every E4 run's all-outcomes p50: these manifests
+    # have no p50_all, so without hdrhistogram it is skipped, never drawn
+    # from committed-only values.
+    figs = {"fig-saturation.pdf", "fig-failover-ecdf.pdf"}
     if HdrHistogram is None:
         analyse(root, td / "out", include_env=[])
     else:
-        figs |= {"fig-tput-latency.pdf", "fig-latency-percentiles.pdf"}
+        figs |= {"fig-e4-conflict.pdf", "fig-tput-latency.pdf", "fig-latency-percentiles.pdf"}
         selftest_write_meas(root, td, meas)
     # 3.4 per run: 1000 ops/s over 100 % and 125 % aggregate CPU; unknown
     # (blank) for every run of the 7-node cell.
@@ -1618,7 +1674,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     assert (filled["e2.delta.p50.nofsync"], filled["e3.delta.p50.etcd.n3n7"],
             filled["e1.delta.p50.etcd.paxos"]) == ("\\ensuremath{-}1.00", "1.00", "1.00"), filled
     assert (filled["e4.delta.p50.c50"], filled["e4.pholm.p50.c50"]) == (
-        "1.00", "0.00433"), filled
+        "\\ensuremath{-}1.00", "0.00433"), filled
     assert filled["etcd.failover.p50"] == "1\\,000", filled          # 3rd of 6
     # 3.4: the median of 1000/100 .. 1000/125 = (1000/110 + 1000/115) / 2.
     assert filled["etcd.tpcpu.n3.rmax"] == "8.89", filled
