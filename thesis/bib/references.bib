@@ -785,16 +785,32 @@
   title        = {Broker Configs: log.flush.interval.messages ({Apache
                   Kafka} 3.9 Documentation)},
   howpublished = {Apache Kafka documentation},
-  url          = {https://kafka.apache.org/39/documentation.html#brokerconfigs_log.flush.interval.messages},
+  url          = {https://kafka.apache.org/39/configuration/broker-configs/#brokerconfigs_log.flush.interval.messages},
   note         = {Accessed: Dec.~13, 2026},
-  verification = {GREY. VERIFIED-WEB 2026-12-13. The URL above serves a
-                  redirect page; the two entries were read on
-                  kafka.apache.org/39/generated/kafka_config.html:
+  verification = {GREY. VERIFIED-WEB 2026-12-13. The URL above returns
+                  HTTP 200 and holds the anchor
+                  brokerconfigs_log.flush.interval.messages. The page gives
                   log.flush.interval.messages, default
                   9223372036854775807 (Long.MAX_VALUE), and
                   log.flush.interval.ms, default null (then
-                  log.flush.scheduler.interval.ms applies). So by default
-                  no flush is forced per message}
+                  log.flush.scheduler.interval.ms applies, default
+                  9223372036854775807). So by default no flush is forced
+                  per message. The old documentation.html anchor served a
+                  redirect page that lost the anchor}
+}
+
+@misc{kafka39design,
+  author       = {{Apache Kafka}},
+  title        = {Design: Replication ({Apache Kafka} 3.9 Documentation)},
+  howpublished = {Apache Kafka documentation},
+  url          = {https://kafka.apache.org/39/design/design/#replication},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: the page (HTTP 200, page
+                  title "Design | Apache Kafka", section id "replication")
+                  says "Followers consume messages from the leader just as
+                  a normal Kafka consumer would and apply them to their own
+                  log" and "we do not want to require the use of fsync on
+                  every write for our consistency guarantees"}
 }
 
 @inproceedings{bano2022twins,
@@ -819,8 +835,9 @@
                Implementation (OSDI '06)},
   pages     = {335--350},
   year      = {2006},
-  verification = {UNVERIFIED. Data from the Chapter 1 v3 reference list.
-                  Not in corpus/}
+  verification = {VERIFIED-IDX (OpenAlex W1992479210, 13 Dec 2026): Mike
+                  Burrows, OSDI 2006, pp. 335-350. Not in corpus/; the
+                  content (Chubby uses Paxos) was not re-read in the paper}
 }
 
 @misc{cometbft0381kvstore,
@@ -845,9 +862,10 @@
                Implementation (OSDI '12)},
   pages     = {251--264},
   year      = {2012},
-  verification = {UNVERIFIED. Data from the Chapter 1 v3 reference list,
-                  which gives the first author only ("et al."). Not in
-                  corpus/}
+  verification = {VERIFIED-IDX (OpenAlex W2013409485, 13 Dec 2026): OSDI
+                  2012, pp. 251-264, first author James C. Corbett, 26
+                  authors (printed as et al.). Not in corpus/; the content
+                  (Spanner uses Paxos) was not re-read in the paper}
 }
 
 @inproceedings{duplyakin2023ordering,
@@ -887,8 +905,9 @@
                Implementation (OSDI '18)},
   pages     = {409--425},
   year      = {2018},
-  verification = {UNVERIFIED. Data from the Chapter 1 v3 reference list.
-                  Not in corpus/}
+  verification = {VERIFIED-IDX (OpenAlex W2899117404, 13 Dec 2026): OSDI
+                  2018, pp. 409-425, the six authors above. Not in
+                  corpus/}
 }
 
 @misc{romano2006ordinal,
