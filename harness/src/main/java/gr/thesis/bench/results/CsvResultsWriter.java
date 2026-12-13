@@ -467,6 +467,12 @@ public final class CsvResultsWriter {
                 Long.toString(cfg.targetRatePerSec()), Integer.toString(cfg.maxInFlight()),
                 Integer.toString(cfg.valueSizeBytes()),
                 imageRef == null ? "unknown" : imageRef);
+        // Q2: a durability/routing variant (E2) is another experiment, so it
+        // hashes apart; a default run has no variant and keeps its old hash,
+        // as it keeps its old path.
+        if (id.variant() != null) {
+            canonical += "|" + id.variant();
+        }
         try {
             byte[] d = java.security.MessageDigest.getInstance("SHA-256")
                     .digest(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8));
