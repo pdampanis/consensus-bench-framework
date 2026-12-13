@@ -102,12 +102,14 @@ Outputs in `--out` (statistics per D28):
 register as `\declaremeasurement{k}{v}` in place (a rerun rewrites the
 value), keeping the rest of the line. It never adds or removes a line, so
 no key is declared twice. Values have 3 significant figures; latency keys
-are the pooled all-outcomes percentiles in ms; `.tput` keys the median of
+are the pooled all-outcomes percentiles in ms, printed as a lower bound
+`\ensuremath{\geq}X` when the percentile lands on timed-out operations
+(at or above the smallest timed-out value); `.timedout` keys the timed-out
+share of the same pooled histograms, in %; `.tput` keys the median of
 the per-run mean throughput in the r_max cell; `.tpcpu` keys the median
 of the per-run `tpcpu` in the r_max cell; `delta` keys Cliff's delta
-over the per-run percentiles; `pholm` the Holm-corrected E4 p-value. E1
-keys read only the runs that plan.tsv labels E1 (a cell E4's extra runs
-join keeps its 6 base runs); E4 keys read the whole cell. A key stays
+over the per-run percentiles; `pholm` the Holm-corrected E4 p-value.
+Each key reads the cell of its own experiment (plan.tsv's `exp`). A key stays
 pending, with its reason in `meas.csv`, when no cell or several cells
 match, R < 6, a percentile lands on an unrecovered trial (`inf`), or the
 rule is undefined (`failover.gap`). It refuses `--include-env` (only

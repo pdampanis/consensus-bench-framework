@@ -534,8 +534,10 @@ def pooled_latency(runs):
     """Percentiles of the MERGED per-run histograms — never averaged.
 
     lat_*: committed ops (latency.hlog). lat_all_* only when every run has
-    latency_timedout.hlog; otherwise unknown (blank). {} without
-    hdrhistogram.
+    latency_timedout.hlog; otherwise unknown (blank). timedout_min_us: the
+    smallest timed-out value (its bucket's lowest equivalent); a lat_all_*
+    at or above it lands on timed-out ops, so it is a lower bound. {}
+    without hdrhistogram.
     """
     if HdrHistogram is None:
         return {}
@@ -543,7 +545,10 @@ def pooled_latency(runs):
     committed = merged.get_total_count()
     row = {f"lat_{m}_us": percentile(merged, q) for m, q in PERCENTILES}
     if all(r["hlog_timedout"] for r in runs):
-        merged.add(merged_hlogs([r["hlog_timedout"] for r in runs]))
+        timed = merged_hlogs([r["hlog_timedout"] for r in runs])
+        if timed.get_total_count():
+            row["timedout_min_us"] = timed.get_min_value()
+        merged.add(timed)
         row.update({f"lat_all_{m}_us": percentile(merged, q)
                     for m, q in PERCENTILES})
     row["pooled_n"] = committed
@@ -782,13 +787,28 @@ def tput(cells, system, size):
     return statistics.median(r["throughput"]["mean_ops_s"] for r in runs), src
 
 
-def latency_ms(runs, metric):
-    """The pooled all-outcomes percentile (R4's headline), in ms."""
-    v = pooled_latency(runs).get(f"lat_all_{LAT_KEY[metric]}_us")
+def latency_tex(runs, metric):
+    """The pooled all-outcomes percentile (R4's headline) in ms, LaTeX-ready,
+    and a source note. When it lands on timed-out ops it is only a lower
+    bound (the true latency is unknown): printed as >= X."""
+    pooled = pooled_latency(runs)
+    v = pooled.get(f"lat_all_{LAT_KEY[metric]}_us")
     if v is None:
         raise Pending("a run has no latency_timedout.hlog: the all-outcomes percentile "
                       "is unknown")
-    return v / 1000
+    if v >= pooled.get("timedout_min_us", math.inf):
+        return GEQ + tex_num(v / 1000), "; lower bound: lands on timed-out operations"
+    return tex_num(v / 1000), ""
+
+
+def timedout_pct(runs):
+    """The timed-out share of the pooled latency histograms (committed +
+    timed out), in %, LaTeX-ready."""
+    to, _ = timed_out(runs)
+    if to is None:
+        raise Pending("a run has no latency_timedout.hlog (or hdrhistogram is not "
+                      "installed): the timed-out share is unknown")
+    return tex_num(100 * to / (to + sum(r["committed_n"] for r in runs)))
 
 
 def delta(cell_a, cell_b, metric, strict=False):
@@ -843,8 +863,8 @@ def resolve(key, cells, comps):
     if m := re.fullmatch(r"([a-z_]+)\.tput\.n(\d+)", key):
         v, src = tput(cells, m[1], int(m[2]))
         return tex_num(v), src
-    if m := re.fullmatch(r"([a-z_]+)\.(p50|p99|p999)\.(?:n(\d+)(\.rmax)?|c(\d+)|(nofsync|pinned))",
-                         key):
+    if m := re.fullmatch(r"([a-z_]+)\.(p50|p99|p999|timedout)\."
+                         r"(?:n(\d+)(\.rmax)?|c(\d+)|(nofsync|pinned))", key):
         if m[4]:
             runs, src = at_rmax(m[1], int(m[3]))
         elif m[3]:
@@ -853,7 +873,10 @@ def resolve(key, cells, comps):
             runs, src = e4(m[1], m[5])
         else:
             runs, src = e2(m[1], m[6])
-        return tex_num(latency_ms(runs, m[2])), src
+        if m[2] == "timedout":
+            return timedout_pct(runs), src
+        value, note = latency_tex(runs, m[2])
+        return value, src + note
     if m := re.fullmatch(r"e1\.delta\.(p50|p99)\.([a-z_]+)\.([a-z_]+)", key):
         return delta(e1(m[2]), e1(m[3]), m[1])                 # a against b
     if m := re.fullmatch(r"e2\.delta\.(p50|p99)\.(nofsync|pinned)", key):
@@ -1024,7 +1047,8 @@ def write_figures(fig_dir: Path, cells):
         fig, ax = plt.subplots(figsize=(6, 3.5))
         for system in sorted({c["system"] for c, _ in e1}):
             pts = sorted((statistics.median(r["throughput"]["mean_ops_s"] for r in runs),
-                          latency_ms(runs, "p99")) for c, runs in e1 if c["system"] == system)
+                          pooled_latency(runs)["lat_all_p99_us"] / 1000)
+                         for c, runs in e1 if c["system"] == system)
             ax.plot(*zip(*pts), label=system, **style(system))
         save(fig, ax, "fig-tput-latency.pdf", "throughput (ops/s, median of runs)",
              "p99, all outcomes (ms)")
@@ -1511,6 +1535,10 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 \pendingmeasurement{scaling.etcd.dropn3n7pct}
 \pendingmeasurement{etcd.p50.n3}
 \declaremeasurement{etcd.p99.n3}{99}      % stale value: a rerun rewrites it
+\pendingmeasurement{etcd.p999.n3}
+\pendingmeasurement{etcd.timedout.n3}
+\pendingmeasurement{paxos.p50.c50}
+\pendingmeasurement{paxos.timedout.c50}
 \pendingmeasurement{etcd.p50.n3.rmax}
 \pendingmeasurement{paxos.p50.n3}
 \pendingmeasurement{paxos.p50.c0}
@@ -1543,12 +1571,12 @@ def selftest_outputs(td: Path):
 
     def cell(name, n, system="etcd", lat=1000, rate=300, rate_pct=75, exp="E1",
              size=3, conflict=0.0, durability=None, routing=None, scenario="baseline",
-             failovers=None, cpu=None, timeouts=None):
+             failovers=None, cpu=None, timeouts=None, ops=100):
         for i in range(n):
             d = root / f"{name}-{i}"
             node_cpu, hosts = cpu(i) if cpu else (None, None)
             mk_run(d, system=system, scenario=scenario, tps=[rate] * 3,
-                   lat_values=[lat + 10 * i] * 100,
+                   lat_values=[lat + 10 * i] * ops,
                    timedout_values=timeouts(i) if timeouts else [5_000_000],
                    durability=durability, client_routing=routing,
                    failover=failovers[i] if failovers else None, cpu=node_cpu, events=hosts,
@@ -1575,7 +1603,11 @@ def selftest_outputs(td: Path):
          cpu=lambda i: (({h: 0.5 for h in seven}, seven[:2]) if i == 0 else
                         ({h: 0.5 for h in seven[1:]}, seven) if i == 1 else (None, None)),
          **etcd)
-    cell("etcd-75", 6, lat=2000, rate=750, **etcd)
+    # The review's case (M1): 999 committed ops near 2 ms and 2 timed out at
+    # 5.21 s per run (0.2 %, under the 1 % gate). p99.9 lands on a timed-out
+    # op: a lower bound, never a latency.
+    cell("etcd-75", 6, lat=2000, rate=750, ops=999, timeouts=lambda i: [5_210_000] * 2,
+         **etcd)
     cell("etcd-nofsync", 6, lat=1500, rate=750, exp="E2", durability="no-fsync",
          routing="round_robin")
     # E4 runs Paxos and EPaxos at one absolute rate (gen_plan shared_rate):
@@ -1656,8 +1688,8 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
         "\\declaremeasurement{etcd.tput.n3}{1\\,000}         % etcd (Raft), 3 nodes"), after
     assert lines["etcd.p99.n3"].endswith("}      % stale value: a rerun rewrites it"), after
     # Pooled all-outcomes percentiles in ms, 3 significant figures. Each run:
-    # 100 committed ops + 1 timed out at 5 s. etcd 75 %: rank 303 of 606 =
-    # 2030 us, p99 rank 600 = 2050 us. Paxos E1 key: the 6 E1 runs (rank
+    # 100 committed ops + 1 timed out at 5 s (etcd 75 %: 999 + 2 at 5.21 s:
+    # p50 rank 3003 of 6006 = 2030 us, p99 rank 5946 = 2050 us). Paxos E1 key: the 6 E1 runs (rank
     # 303 of 606 = 1030 us); E4 key: the 6 E4 runs (9030 us; HDR's 9031).
     assert {k: filled[k] for k in ("etcd.p50.n3", "etcd.p99.n3", "etcd.p50.n3.rmax",
                                    "paxos.p50.n3", "paxos.p50.c0",
@@ -1676,12 +1708,21 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     assert (filled["e4.delta.p50.c50"], filled["e4.pholm.p50.c50"]) == (
         "\\ensuremath{-}1.00", "0.00433"), filled
     assert filled["etcd.failover.p50"] == "1\\,000", filled          # 3rd of 6
+    # M1: a pooled percentile in the timed-out mass is a lower bound, and the
+    # timed-out share stands beside it: etcd p99.9 (rank 6000 of 6006; the
+    # 12 timed-out ops are ranks 5995-6006), 12 / 6006 = 0.200 %; Paxos at
+    # c = 50 %: 900 of 1500 ops timed out, so even the p50 is a lower bound.
+    assert (filled["etcd.p999.n3"], filled["etcd.timedout.n3"], filled["paxos.p50.c50"],
+            filled["paxos.timedout.c50"]) == ("\\ensuremath{\\geq}5\\,210", "0.200",
+                                              "\\ensuremath{\\geq}5\\,000", "60.0"), filled
     # 3.4: the median of 1000/100 .. 1000/125 = (1000/110 + 1000/115) / 2.
     assert filled["etcd.tpcpu.n3.rmax"] == "8.89", filled
     assert lines["env.vm.spec"] == "\\declaremeasurement{env.vm.spec}{\\textbf{2} vCPU}"
     status = {r["key"]: r for r in csv.DictReader((td / "out" / "meas.csv").open())}
     assert status["env.vm.spec"]["status"] == "untouched", status
     assert status["paxos.p50.n3"]["source"].endswith("(6 runs)"), status   # traceable
+    assert "lower bound" in status["etcd.p999.n3"]["source"], status
+    assert "lower bound" not in status["etcd.p99.n3"]["source"], status
     # Paxos's E4 c = 0 cell has its EPaxos partner: the key waits only for
     # EPaxos's R=5.
     for key, reason in (("epaxos.p50.c0", "R=5"), ("e4.delta.p50.c0", "R=5 < 6 in"),
