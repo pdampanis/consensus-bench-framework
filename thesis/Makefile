@@ -15,6 +15,11 @@
 #  one to put in CI: it exits non-zero on a stale block, a parity
 #  difference, a broken diagram standard, an undeclared measurement, a
 #  bad citation or a .docx that disagrees with its PDF.
+#
+#  ENGLISH FIRST (decision D26). Until the Greek edition catches up,
+#  `make check-en` replaces `make check-strict`: it fails on the English
+#  edition only, and skips the sync and parity checks, which can only
+#  report that the Greek is behind.
 # =====================================================================
 
 LANGS   = en el
@@ -22,8 +27,8 @@ PDFS    = $(addprefix thesis-,$(addsuffix .pdf,$(LANGS)))
 SOURCES = style/*.tex figures/src/*.tex figures/labels-*.tex \
           frontmatter/meta.tex data/*.tex bib/references.bib
 
-.PHONY: all pdf docx check check-strict sync data diagrams parity \
-        prose docx-check docx-selftest clean distclean help
+.PHONY: all pdf docx check check-strict check-en sync data diagrams \
+        parity prose docx-check docx-selftest clean distclean help
 
 pdf: $(PDFS)
 
@@ -88,6 +93,14 @@ check-strict:
 	@python3 tools/cite-check.py content/en/*.tex --bib bib/references.bib
 	@python3 tools/cite-check.py content/el/*.tex --bib bib/references.bib
 
+# The data, diagram, LaTeX and citation checks on the English edition.
+# Exits non-zero at the first check that fails.
+check-en:
+	@python3 tools/data-check.py
+	@python3 tools/diagram-check.py
+	@python3 tools/latex-check.py content/en/*.tex frontmatter/en/*.tex
+	@python3 tools/cite-check.py content/en/*.tex --bib bib/references.bib
+
 sync:
 	@python3 tools/sync.py
 
@@ -121,5 +134,6 @@ help:
 	@echo "make docx     both .docx (run make first)"
 	@echo "make all      everything, then every check"
 	@echo "make check    every check, nothing built"
+	@echo "make check-en the English checks that fail (D26)"
 	@echo "make sync     how far behind the Greek is"
 	@echo "make data     which of your measurements are still missing"

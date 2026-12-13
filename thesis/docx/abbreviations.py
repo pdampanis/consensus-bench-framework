@@ -37,7 +37,9 @@ def entries():
             while i < len(src) and src[i] in ' \n\t':
                 i += 1
         short, en, el, why = args
-        out.append((short, en if config.LANG == 'en' else el, why))
+        long_ = en if config.LANG == 'en' else el
+        if long_:   # an empty column: this edition does not use it
+            out.append((short, long_, why))
     return out
 
 

@@ -2,45 +2,50 @@
 %  ABSTRACT
 %
 %  RULE: the abstract is written LAST. Everything it promises must exist
-%  in the body. The [PENDING] marker below is where the findings go, and
+%  in the body. The findings sentence below is a marked placeholder, and
 %  it stays until the benchmark campaign has produced them. Project rule
 %  R1: no number that was not measured.
+%
+%  Text: Chapter 1 v3, agreed with the author on 13 Dec 2026
+%  (chapter-review-2026-12-13/ch1-v3). US spelling.
 %
 %  Guidelines: 250-300 words, five keywords. `make check` measures both
 %  and tells you where you stand.
 % =====================================================================
 \frontheading{ABSTRACT}{Abstract}
 
-Consensus is the mechanism by which a distributed system agrees on a
-single order of commands despite faults and delays. Dozens of protocols
-have been proposed since 1988, and the literature has not converged on a
-common basis for comparing them. Published measurements do not transfer
-between papers, because they depend on the hardware, the load model and
-the deployment topology. The same comparison also reverses depending on
-which metric is chosen.
+Consensus protocols let a group of machines agree on one order of
+commands when some machines crash or behave arbitrarily and the network
+delays messages. Since 1978 the field has moved from impossibility
+results and the crash-fault-tolerant protocols Paxos and Raft to the
+leaderless EPaxos and to Byzantine-fault-tolerant protocols such as PBFT,
+Tendermint and HotStuff. Published comparisons do not transfer well
+between papers, because the results depend on the hardware, the load
+model, storage durability and the deployment topology.
 
-This thesis studies the evolution of consensus protocols and compares
-selected \emph{implementations} of them in a controlled environment. It
-covers the crash-fault protocols Paxos, Raft and EPaxos, and the
-Byzantine protocols Tendermint and HotStuff, together with their
-predecessors and descendants. Each protocol is described from its
-primary source. Each move through the design space is attributed to the
-specific trade-off that explains it.
+This thesis studies the evolution of these protocols from their primary
+sources and relates each design step to the trade-off behind it. It then
+compares four implementations with one instrument: etcd v3.4.30 (Raft),
+Paxos and EPaxos in the Paxi framework, and CometBFT v0.38.17
+(Tendermint). Apache Kafka and HotStuff are covered from the literature,
+with the reason stated. The instrument is a Java harness with an
+open-loop load model that charges latency from the intended send time.
+The experiments run on dedicated-vCPU cloud machines. They measure
+steady-state latency and throughput, and the cost of etcd's disk
+synchronization and client routing. They measure scaling from three to
+seven nodes, with crash-fault and Byzantine clusters compared at an equal
+number of tolerated faults. They also measure the effect of command
+conflicts on EPaxos, and recovery after a node is killed. Every base
+configuration runs six times, in a randomized order across systems. The
+analysis reports medians with order-statistic confidence intervals and
+Cliff's delta, against predictions registered before the measurements.
 
-The evaluation uses a single measurement instrument on a cluster of
-virtual machines, with a hybrid load model. It runs open loop for
-throughput and latency tails, and closed loop for the saturation search.
-Predictions are registered before the measurements are taken. Every
-comparative claim carries its level of comparability, so that what is
-attributable to the protocol is separated from what is attributable to
-implementation engineering.
+\emph{[Findings: two or three sentences, written after the measurement
+campaign in January 2027.]}
 
-\textbf{[FILL IN AFTER THE DATA: the findings, in 2--3 sentences.]}
-
-The limits of the work are stated explicitly. What is measured is always
-an implementation at a named version and configuration, not the protocol
-itself. The range of cluster sizes examined experimentally is small
-relative to the scales at which asymptotic behaviour appears.
+What is measured is always an implementation at a named version and
+configuration, not the protocol itself. The cluster sizes are small
+compared with the scales where asymptotic behavior appears.
 
 \vspace{1.2em}
 \noindent\textbf{SCIENTIFIC AREA:} \thScientificAreaEN.

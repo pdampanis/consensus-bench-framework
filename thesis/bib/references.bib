@@ -261,9 +261,12 @@
                   Quorum},
   howpublished = {Apache Software Foundation wiki},
   year         = {2019},
+  url          = {https://cwiki.apache.org/confluence/display/KAFKA/KIP-500:+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum},
   note         = {Τεχνική τεκμηρίωση (γκρίζα βιβλιογραφία)· γενική διάθεση
                   στο Apache Kafka 3.3 (2022)},
-  verification = {[corpus 42] GREY. Δεν είναι δημοσίευση με κρίση}
+  verification = {[corpus 42] GREY. Δεν είναι δημοσίευση με κρίση.
+                  url added 2026-12-13 from the Chapter 1 v3 reference
+                  list (there with the colon URL-encoded); not opened}
 }
 
 % ------------------------------------------------------ Οικογένεια Byzantine
@@ -502,8 +505,11 @@
   title     = {Open Versus Closed: A Cautionary Tale},
   booktitle = {Proc. 3rd USENIX Symposium on Networked Systems Design and
                Implementation (NSDI '06)},
+  pages     = {239--252},
   year      = {2006},
-  verification = {[corpus 26] UNVERIFIED. Εκτός corpus. Η κριθείσα πηγή για
+  verification = {[corpus 26] UNVERIFIED. The pages were added
+                  2026-12-13 from the Chapter 1 v3 reference list, also
+                  unverified. Εκτός corpus. Η κριθείσα πηγή για
                   τη διαφορά ανοιχτού/κλειστού βρόχου}
 }
 
@@ -513,9 +519,12 @@
                Ways to Tell the Masses When Reporting Performance Results},
   booktitle = {Proc. International Conference for High Performance Computing,
                Networking, Storage and Analysis (SC '15)},
+  pages     = {73:1--73:12},
   year      = {2015},
   doi       = {10.1145/2807591.2807644},
-  verification = {[corpus 27] UNVERIFIED. Εκτός corpus, παρά το ότι το
+  verification = {[corpus 27] UNVERIFIED. The pages (Article 73) were
+                  added 2026-12-13 from the Chapter 1 v3 reference list,
+                  also unverified. Εκτός corpus, παρά το ότι το
                   docs/ του repo το δηλώνει ως παρόν. Δεν παρατίθεται στο
                   Κεφ. 1· απαραίτητο για το κεφάλαιο μεθοδολογίας}
 }
@@ -743,4 +752,192 @@
                   ισχύει. Το κλειδί άλλαξε από arun2017caesar.
                   Υπάρχει κριθείσα εκδοχή (DSN)· ΔΕΝ επαληθεύτηκε εδώ,
                   ούτε το έτος της}
+}
+
+% =====================================================================
+%  ADDITIONS 2026-12-13 — Chapter 1 v3 (reviewed and agreed with the
+%  author on 13 Dec 2026). Source of every printed field: the v3
+%  reference list (chapter-review-2026-12-13/ch1-v3/apply_v3.py, REFS),
+%  in Harvard form there. Only the fields that list gives are filled in.
+%
+%  Papers that are NOT in corpus/ are UNVERIFIED and carry \unver at
+%  every use. The web sources were opened on 2026-12-13 and the quoted
+%  facts checked on the page itself: VERIFIED-WEB, and GREY because none
+%  of them is refereed.
+% =====================================================================
+
+@misc{kafka2025release40,
+  author       = {{Apache Kafka}},
+  title        = {{Apache Kafka} 4.0.0 Release Announcement},
+  howpublished = {Apache Kafka blog},
+  year         = {2025},
+  month        = mar,
+  url          = {https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: title, date (18 March
+                  2025) and byline (David Jacot) read on the page, which
+                  says 4.0 is "the first major release to operate entirely
+                  without Apache ZooKeeper"}
+}
+
+@misc{kafka39flush,
+  author       = {{Apache Kafka}},
+  title        = {Broker Configs: log.flush.interval.messages ({Apache
+                  Kafka} 3.9 Documentation)},
+  howpublished = {Apache Kafka documentation},
+  url          = {https://kafka.apache.org/39/configuration/broker-configs/#brokerconfigs_log.flush.interval.messages},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13. The URL above returns
+                  HTTP 200 and holds the anchor
+                  brokerconfigs_log.flush.interval.messages. The page gives
+                  log.flush.interval.messages, default
+                  9223372036854775807 (Long.MAX_VALUE), and
+                  log.flush.interval.ms, default null (then
+                  log.flush.scheduler.interval.ms applies, default
+                  9223372036854775807). So by default no flush is forced
+                  per message. The old documentation.html anchor served a
+                  redirect page that lost the anchor}
+}
+
+@misc{kafka39design,
+  author       = {{Apache Kafka}},
+  title        = {Design: Replication ({Apache Kafka} 3.9 Documentation)},
+  howpublished = {Apache Kafka documentation},
+  url          = {https://kafka.apache.org/39/design/design/#replication},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: the page (HTTP 200, page
+                  title "Design | Apache Kafka", section id "replication")
+                  says "Followers consume messages from the leader just as
+                  a normal Kafka consumer would and apply them to their own
+                  log" and "we do not want to require the use of fsync on
+                  every write for our consistency guarantees"}
+}
+
+@inproceedings{bano2022twins,
+  author    = {Bano, S. and Sonnino, A. and Chursin, A. and Perelman, D.
+               and Li, Z. and Ching, A. and Malkhi, D.},
+  title     = {Twins: {BFT} Systems Made Robust},
+  booktitle = {Proc. 25th International Conference on Principles of
+               Distributed Systems (OPODIS 2021)},
+  series    = {LIPIcs},
+  volume    = {217},
+  pages     = {7:1--7:29},
+  year      = {2022},
+  verification = {UNVERIFIED. Data from the Chapter 1 v3 reference list.
+                  Not in corpus/}
+}
+
+@inproceedings{burrows2006chubby,
+  author    = {Burrows, M.},
+  title     = {The {Chubby} Lock Service for Loosely-Coupled Distributed
+               Systems},
+  booktitle = {Proc. 7th USENIX Symposium on Operating Systems Design and
+               Implementation (OSDI '06)},
+  pages     = {335--350},
+  year      = {2006},
+  verification = {VERIFIED-IDX (OpenAlex W1992479210, 13 Dec 2026): Mike
+                  Burrows, OSDI 2006, pp. 335-350. Not in corpus/; the
+                  content (Chubby uses Paxos) was not re-read in the paper}
+}
+
+@misc{cometbft0381kvstore,
+  author       = {{CometBFT}},
+  title        = {kvstore.go, {CometBFT} v0.38.17 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/cometbft/cometbft/blob/v0.38.17/abci/example/kvstore/kvstore.go},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13:
+                  NewInMemoryApplication uses dbm.NewMemDB() and its doc
+                  comment says "Nothing will be persisted";
+                  NewPersistentApplication uses goleveldb. In the same tag,
+                  proxy/client.go maps the proxy_app name "kvstore" to
+                  NewInMemoryApplication and "persistent_kvstore" to
+                  NewPersistentApplication}
+}
+
+@inproceedings{corbett2012spanner,
+  author    = {Corbett, J. C. and others},
+  title     = {{Spanner}: {Google}'s Globally-Distributed Database},
+  booktitle = {Proc. 10th USENIX Symposium on Operating Systems Design and
+               Implementation (OSDI '12)},
+  pages     = {251--264},
+  year      = {2012},
+  verification = {VERIFIED-IDX (OpenAlex W2013409485, 13 Dec 2026): OSDI
+                  2012, pp. 251-264, first author James C. Corbett, 26
+                  authors (printed as et al.). Not in corpus/; the content
+                  (Spanner uses Paxos) was not re-read in the paper}
+}
+
+@inproceedings{duplyakin2023ordering,
+  author    = {Duplyakin, D. and Ramesh, N. and Imburgia, C. and
+               {Al Sheikh}, H. F. and Jain, S. and Tekta, P. and Maricq, A.
+               and Wong, G. and Ricci, R.},
+  title     = {Avoiding the Ordering Trap in Systems Performance
+               Measurement},
+  booktitle = {Proc. 2023 USENIX Annual Technical Conference (USENIX ATC
+               '23)},
+  pages     = {373--386},
+  year      = {2023},
+  verification = {UNVERIFIED. Data from the Chapter 1 v3 reference list.
+                  Not in corpus/. The chapter review of 13 Dec 2026
+                  downloaded the paper from usenix.org and read the
+                  qualified 50 % and 72 % figures on p. 373 and the 2.3M
+                  measurements in the abstract; put that PDF in corpus/ to
+                  upgrade this entry}
+}
+
+@misc{etcd34performance,
+  author       = {{etcd}},
+  title        = {Performance (etcd v3.4 Documentation)},
+  howpublished = {etcd documentation},
+  url          = {https://etcd.io/docs/v3.4/op-guide/performance/},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: the page says "The
+                  typical fdatasync latency for a spinning disk is about
+                  10ms. For SSDs, the latency is often lower than 1ms."}
+}
+
+@inproceedings{maricq2018taming,
+  author    = {Maricq, A. and Duplyakin, D. and Jimenez, I. and Maltzahn,
+               C. and Stutsman, R. and Ricci, R.},
+  title     = {Taming Performance Variability},
+  booktitle = {Proc. 13th USENIX Symposium on Operating Systems Design and
+               Implementation (OSDI '18)},
+  pages     = {409--425},
+  year      = {2018},
+  verification = {VERIFIED-IDX (OpenAlex W2899117404, 13 Dec 2026): OSDI
+                  2018, pp. 409-425, the six authors above. Not in
+                  corpus/}
+}
+
+@misc{romano2006ordinal,
+  author       = {Romano, J. and Kromrey, J. D. and Coraggio, J. and
+                  Skowronek, J.},
+  title        = {Appropriate Statistics for Ordinal Level Data: Should We
+                  Really Be Using t-test and {Cohen}'s d for Evaluating
+                  Group Differences on the {NSSE} and Other Surveys?},
+  howpublished = {Annual Meeting of the Florida Association of
+                  Institutional Research, Cocoa Beach, Florida},
+  year         = {2006},
+  month        = feb,
+  verification = {GREY. UNVERIFIED. A paper given at a meeting, not
+                  peer-reviewed proceedings (grey literature: coordinator
+                  decision, 13 Dec 2026). Data from the Chapter 1 v3
+                  reference list, which dates it 1-3 February. Not in
+                  corpus/; a web search on 13 Dec 2026 found no copy}
+}
+
+@misc{tene2013coordinated,
+  author       = {Tene, G.},
+  title        = {Coordinated Omission},
+  howpublished = {mechanical-sympathy mailing list},
+  year         = {2013},
+  month        = aug,
+  url          = {https://groups.google.com/g/mechanical-sympathy/c/icNZJejUHfE},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: thread "Coordinated
+                  Omission", first post by Gil Tene on 3 August 2013 (the
+                  day is not printed: IEEEtran has no day field), which
+                  names "a common measurement technique problem I call
+                  'Coordinated Omission'"}
 }

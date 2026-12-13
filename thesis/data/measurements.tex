@@ -20,92 +20,169 @@
 %    \pendingmeasurement{raft.throughput.n3}          <- before
 %    \declaremeasurement{raft.throughput.n3}{12\,400} <- after
 %
-%  Then run `make data` — it lists what is still outstanding.
+%  Then run `make data` — it lists what is still outstanding. Keep ONE
+%  declaration per line: `analyse.py --write-meas` rewrites the lines in
+%  place.
 %
 %  NAMING
 %
 %    <system>.<quantity>.<condition>
-%    etcd.p99.n5.open      etcd, 99th percentile latency, 5 nodes, open loop
+%    etcd.p99.n3          etcd, 99th percentile latency, 3 nodes
 %
-%  Everything in this file traces back to a research question in §1.4 and
-%  to the four comparison criteria named there: consensus latency,
-%  throughput, fault tolerance, scaling.
+%  Systems are the harness ids: etcd, paxos, epaxos, tendermint (the
+%  CometBFT v0.38.17 cluster). Latency is in milliseconds, from the
+%  merged per-run histograms. A latency key with no load suffix is
+%  measured at 75 % of the system's maximum sustainable rate (r_max),
+%  the load that E1, E2 and E4 share. The suffix .rmax marks a cell that
+%  runs at r_max itself (E1 100 %, E3).
+%
+%  Every key traces back to a research question and an experiment in
+%  Table 1.1 (ch1, §1.3). Nothing that Table 1.1 does not measure is
+%  declared here. The predictions are not measurements, so they have no
+%  key: they go into PREDICTIONS.md, committed before the campaign.
 % =====================================================================
 
 % ---------------------------------------------------------------------
-%  RQ4 — empirical behaviour of selected production implementations
-%  (§1.4, "ΕΕ4 / RQ4"). Small controlled cluster.
-%
-%  Instrument: one load generator for every system, open loop for
-%  throughput and latency tails, closed loop for the saturation search
-%  (stated in the abstract). Values below are per implementation, at the
-%  cluster sizes the budget allows.
+%  RQ4 — empirical behavior, E1 steady state
+%  etcd, Paxos, EPaxos at n = 3; CometBFT at n = 4. Open loop at 25, 75
+%  and 100 % of each system's r_max, six runs per cell.
 % ---------------------------------------------------------------------
 
-% -- Throughput at saturation, requests/s ------------------------------
+% -- Throughput in the r_max cell, operations/s -------------------------
 \pendingmeasurement{etcd.tput.n3}         % etcd (Raft), 3 nodes
-\pendingmeasurement{etcd.tput.n5}         % etcd (Raft), 5 nodes
-\pendingmeasurement{etcd.tput.n7}         % etcd (Raft), 7 nodes
-\pendingmeasurement{tendermint.tput.n4}   % Tendermint, 4 nodes  (3f+1, f=1)
-\pendingmeasurement{tendermint.tput.n7}   % Tendermint, 7 nodes  (3f+1, f=2)
-\pendingmeasurement{hotstuff.tput.n4}     % HotStuff, 4 nodes
-\pendingmeasurement{hotstuff.tput.n7}     % HotStuff, 7 nodes
+\pendingmeasurement{paxos.tput.n3}        % Paxos in Paxi, 3 nodes
+\pendingmeasurement{epaxos.tput.n3}       % EPaxos in Paxi, 3 nodes
+\pendingmeasurement{tendermint.tput.n4}   % CometBFT, 4 nodes  (3f+1, f=1)
 
-% -- Latency, milliseconds. Median AND tail: the tail is the point ------
+% -- Latency at 75 % of r_max, ms. Median AND tail: the tail is the point
 \pendingmeasurement{etcd.p50.n3}
 \pendingmeasurement{etcd.p99.n3}
-\pendingmeasurement{etcd.p50.n5}
-\pendingmeasurement{etcd.p99.n5}
+\pendingmeasurement{etcd.p999.n3}
+\pendingmeasurement{paxos.p50.n3}
+\pendingmeasurement{paxos.p99.n3}
+\pendingmeasurement{paxos.p999.n3}
+\pendingmeasurement{epaxos.p50.n3}
+\pendingmeasurement{epaxos.p99.n3}
+\pendingmeasurement{epaxos.p999.n3}
 \pendingmeasurement{tendermint.p50.n4}
 \pendingmeasurement{tendermint.p99.n4}
-\pendingmeasurement{hotstuff.p50.n4}
-\pendingmeasurement{hotstuff.p99.n4}
+\pendingmeasurement{tendermint.p999.n4}
 
-% -- Fault tolerance: what a single leader failure costs ---------------
-%  Time from the failure to the first committed request afterwards, and
-%  how much throughput was lost in between. This is the measurement that
-%  turns "view change costs O(n)" from a formula into a number.
-\pendingmeasurement{etcd.failover.ms}
-\pendingmeasurement{tendermint.failover.ms}
-\pendingmeasurement{hotstuff.failover.ms}
-\pendingmeasurement{etcd.failover.losspct}
-\pendingmeasurement{tendermint.failover.losspct}
-\pendingmeasurement{hotstuff.failover.losspct}
+% -- CPU-normalized throughput in the r_max cell, a supporting metric ---
+%  operations/s per aggregate CPU % of the consensus nodes.
+\pendingmeasurement{etcd.tpcpu.n3.rmax}
+\pendingmeasurement{paxos.tpcpu.n3.rmax}
+\pendingmeasurement{epaxos.tpcpu.n3.rmax}
+\pendingmeasurement{tendermint.tpcpu.n4.rmax}
+
+% -- Cliff's delta between each pair of systems at the same load level --
+%  e1.delta.<m>.<a>.<b>: delta of system a against system b over the
+%  per-run values of latency percentile <m> (p50 or p99), at 75 % of
+%  each system's own r_max. delta = P(a > b) - P(a < b), so delta > 0
+%  means that a has the higher latency. The pairs at 25 % and 100 %
+%  of r_max go into the comparisons table that analyse.py generates,
+%  not into keys. The two names are in alphabetical order.
+\pendingmeasurement{e1.delta.p50.epaxos.etcd}
+\pendingmeasurement{e1.delta.p99.epaxos.etcd}
+\pendingmeasurement{e1.delta.p50.epaxos.paxos}
+\pendingmeasurement{e1.delta.p99.epaxos.paxos}
+\pendingmeasurement{e1.delta.p50.epaxos.tendermint}
+\pendingmeasurement{e1.delta.p99.epaxos.tendermint}
+\pendingmeasurement{e1.delta.p50.etcd.paxos}
+\pendingmeasurement{e1.delta.p99.etcd.paxos}
+\pendingmeasurement{e1.delta.p50.etcd.tendermint}
+\pendingmeasurement{e1.delta.p99.etcd.tendermint}
+\pendingmeasurement{e1.delta.p50.paxos.tendermint}
+\pendingmeasurement{e1.delta.p99.paxos.tendermint}
 
 % ---------------------------------------------------------------------
-%  RQ5 — scaling, experimental half only
-%  (§1.4 splits RQ5 deliberately: measured for small clusters, from the
-%  literature for large ones. Only the measured half belongs here.)
-%
-%  The claim under test is the arithmetic of Figure "fig:quorum": if the
-%  node count rises from 3 to 7, what actually happens to throughput?
+%  RQ4 — empirical behavior, E4 command conflicts
+%  Paxos vs EPaxos, n = 3, 75 % of r_max, conflict 0 % and 50 %, 20 runs
+%  per cell (the 6 base runs plus 14 extra runs). The E1 keys above use
+%  the 6 base runs only.
 % ---------------------------------------------------------------------
+\pendingmeasurement{paxos.p50.c0}
+\pendingmeasurement{paxos.p99.c0}
+\pendingmeasurement{paxos.p50.c50}
+\pendingmeasurement{paxos.p99.c50}
+\pendingmeasurement{epaxos.p50.c0}
+\pendingmeasurement{epaxos.p99.c0}
+\pendingmeasurement{epaxos.p50.c50}
+\pendingmeasurement{epaxos.p99.c50}
+%  EPaxos against Paxos at each conflict rate, for latency percentile
+%  p50 and p99: Cliff's delta, and the Mann-Whitney U p-value after the
+%  Holm correction.
+\pendingmeasurement{e4.delta.p50.c0}
+\pendingmeasurement{e4.delta.p99.c0}
+\pendingmeasurement{e4.delta.p50.c50}
+\pendingmeasurement{e4.delta.p99.c50}
+\pendingmeasurement{e4.pholm.p50.c0}
+\pendingmeasurement{e4.pholm.p99.c0}
+\pendingmeasurement{e4.pholm.p50.c50}
+\pendingmeasurement{e4.pholm.p99.c50}
+
+% ---------------------------------------------------------------------
+%  RQ4 — empirical behavior, E5 node kill
+%  SIGKILL at 50 % load: etcd leader (30 trials), one CometBFT validator
+%  (30 trials), Paxos leader (3 trials). Time from the kill to the first
+%  commit (median and p95 over the trials), and the longest gap with no
+%  commit. Paxi has no failure detector, so for Paxos the gap records
+%  the stall, not a recovery.
+% ---------------------------------------------------------------------
+\pendingmeasurement{etcd.failover.p50}
+\pendingmeasurement{etcd.failover.p95}
+\pendingmeasurement{etcd.failover.gap}
+\pendingmeasurement{tendermint.failover.p50}
+\pendingmeasurement{tendermint.failover.p95}
+\pendingmeasurement{tendermint.failover.gap}
+\pendingmeasurement{paxos.failover.gap}
+
+% ---------------------------------------------------------------------
+%  RQ5 — scaling, experimental half only, E3
+%  (The literature covers the large sizes. Only the measured half
+%  belongs here.) etcd n = 3, 5, 7; CometBFT n = 4, 7, each at the r_max
+%  of its own size. Pairs at equal tolerated faults: f = 1 (3 vs 4),
+%  f = 2 (5 vs 7).
+% ---------------------------------------------------------------------
+\pendingmeasurement{etcd.tput.n5}         % etcd (Raft), 5 nodes
+\pendingmeasurement{etcd.tput.n7}         % etcd (Raft), 7 nodes
+\pendingmeasurement{tendermint.tput.n7}   % CometBFT, 7 nodes  (3f+1, f=2)
+\pendingmeasurement{etcd.p50.n3.rmax}
+\pendingmeasurement{etcd.p99.n3.rmax}
+\pendingmeasurement{etcd.p50.n5.rmax}
+\pendingmeasurement{etcd.p99.n5.rmax}
+\pendingmeasurement{etcd.p50.n7.rmax}
+\pendingmeasurement{etcd.p99.n7.rmax}
+\pendingmeasurement{tendermint.p50.n4.rmax}
+\pendingmeasurement{tendermint.p99.n4.rmax}
+\pendingmeasurement{tendermint.p50.n7.rmax}
+\pendingmeasurement{tendermint.p99.n7.rmax}
 \pendingmeasurement{scaling.etcd.dropn3n7pct}       % % throughput lost, 3 -> 7
-\pendingmeasurement{scaling.tendermint.dropn4n7pct}
-\pendingmeasurement{scaling.hotstuff.dropn4n7pct}
+\pendingmeasurement{scaling.tendermint.dropn4n7pct} % % throughput lost, 4 -> 7
+%  Cliff's delta of each larger size against the smallest size of the
+%  same system, over the per-run values of latency percentile p50 or p99
+%  at r_max: e3.delta.<m>.<system>.n<small>n<large>.
+\pendingmeasurement{e3.delta.p50.etcd.n3n5}
+\pendingmeasurement{e3.delta.p99.etcd.n3n5}
+\pendingmeasurement{e3.delta.p50.etcd.n3n7}
+\pendingmeasurement{e3.delta.p99.etcd.n3n7}
+\pendingmeasurement{e3.delta.p50.tendermint.n4n7}
+\pendingmeasurement{e3.delta.p99.tendermint.n4n7}
 
 % ---------------------------------------------------------------------
-%  RQ3 — comparability
-%
-%  Not a performance number: the evidence that the comparison is fair.
-%  Same hardware, same load model, same instrument, and a run-to-run
-%  spread small enough that the differences reported are larger than the
-%  noise. Without this, every other number above is decoration.
+%  RQ3 — comparability, E2 durability and client routing
+%  etcd v3.4.30, n = 3, 75 % of r_max. The baseline is the E1 etcd cell
+%  (fsync on, client round-robin): etcd.p50.n3 and its neighbours.
 % ---------------------------------------------------------------------
-\pendingmeasurement{env.vm.spec}          % e.g. "4 vCPU, 8 GB RAM, ..."
-\pendingmeasurement{env.network.rtt}      % measured RTT between nodes
-\pendingmeasurement{env.repeats}          % runs per configuration
-\pendingmeasurement{env.cv.max}           % worst coefficient of variation
-
-% ---------------------------------------------------------------------
-%  Predictions, registered BEFORE the measurements
-%
-%  The abstract promises this: "Predictions are registered before the
-%  measurements are taken." A prediction written after the fact is not a
-%  prediction. Fill these in when the campaign is designed, not when it
-%  is finished — git history is what makes the claim checkable, so commit
-%  them in their own commit, before the first result lands.
-% ---------------------------------------------------------------------
-\pendingmeasurement{pred.tput.ranking}    % predicted order, fastest first
-\pendingmeasurement{pred.scaling.shape}   % linear? knee? where?
-\pendingmeasurement{pred.failover.ranking}
+\pendingmeasurement{etcd.p50.nofsync}     % --unsafe-no-fsync
+\pendingmeasurement{etcd.p99.nofsync}
+\pendingmeasurement{etcd.p999.nofsync}
+\pendingmeasurement{etcd.p50.pinned}      % every write sent to the leader
+\pendingmeasurement{etcd.p99.pinned}
+\pendingmeasurement{etcd.p999.pinned}
+%  Cliff's delta of each variant against the baseline, for latency
+%  percentile p50 and p99.
+\pendingmeasurement{e2.delta.p50.nofsync}
+\pendingmeasurement{e2.delta.p99.nofsync}
+\pendingmeasurement{e2.delta.p50.pinned}
+\pendingmeasurement{e2.delta.p99.pinned}
