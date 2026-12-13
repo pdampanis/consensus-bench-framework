@@ -10,7 +10,7 @@
 \providecommand{\deflabel}[2]{\expandafter\newcommand\csname figlabel@#1\endcsname{#2}}
 \providecommand{\fl}[1]{\csname figlabel@#1\endcsname}
 
-\deflabel{equivocation.byzantine.note}{$K_2$ lives on and continues\\\textbf{equivocation}}
+\deflabel{equivocation.byzantine.note}{$K_2$ continues to work\\\textbf{equivocation}}
 \deflabel{equivocation.byzantine.title}{BYZANTINE}
 \deflabel{equivocation.crash.note}{$K_2$ stops\\same message to everyone}
 \deflabel{equivocation.crash.title}{CRASH}
@@ -29,7 +29,7 @@
 \deflabel{rqmap.col.rq}{Research questions}
 \deflabel{rqmap.col.systems}{Systems}
 \deflabel{rqmap.e1}{steady state}
-\deflabel{rqmap.e2}{etcd: fsync vs no-fsync;\\round-robin vs leader}
+\deflabel{rqmap.e2}{etcd: fsync vs no-fsync;\\round-robin vs leader-pinned}
 \deflabel{rqmap.e3}{scaling}
 \deflabel{rqmap.e4}{conflicts\\(Paxos vs EPaxos)}
 \deflabel{rqmap.e5}{node kill}
@@ -60,7 +60,7 @@
 \deflabel{smr.clients}{clients}
 \deflabel{smr.consensus}{CONSENSUS /\\ATOMIC BROADCAST}
 \deflabel{smr.deterministic}{DETERMINISTIC}
-\deflabel{smr.here.live}{here live}
+\deflabel{smr.here.live}{in this box:}
 \deflabel{smr.machine}{machine}
 \deflabel{smr.same.io}{same input $\Rightarrow$ same output}
 \deflabel{sync.liveness.guaranteed}{liveness guaranteed}
@@ -69,9 +69,9 @@
 \deflabel{sync.model.partial}{Partially synchronous}
 \deflabel{sync.model.synchronous}{Synchronous}
 \deflabel{sync.note.asynchronous}{no bound}
-\deflabel{sync.note.safety}{Safety holds along the WHOLE axis, both before and after GST.}
+\deflabel{sync.note.safety}{Safety holds along the WHOLE axis, both before and after the GST.}
 \deflabel{sync.note.synchronous}{every message $\le\Delta$, and $\Delta$ is known}
-\deflabel{timeline.milestone.byzmodel}{Byzantine fault model}
+\deflabel{timeline.milestone.byzmodel}{Byzantine agreement}
 \deflabel{timeline.milestone.clocks}{logical clocks}
 \deflabel{timeline.milestone.linearizability}{linearizability}
 \deflabel{timeline.milestone.partialsync}{partial synchrony}

@@ -12,18 +12,26 @@
 %  An EMPTY language column means that edition does not use the
 %  abbreviation, and its list leaves the entry out. While the Greek
 %  edition follows the new English Chapter 1 (D26), the entries that
-%  only the new English text uses have an empty Greek column, and VR,
-%  which only the old Greek text uses, has an empty English column.
+%  only the new English text uses have an empty Greek column. VR has
+%  both columns: the old Greek text and English Chapter 2 use it.
 % =====================================================================
 \newcommand{\abbrlist}{%
   \abbrentry{ABCI}
     {Application Blockchain Interface}
     {}
     {§1.1 spells the term out and gives the abbreviation}
+  \abbrentry{ATC}
+    {USENIX Annual Technical Conference}
+    {}
+    {Figure 2.5 timeline (Raft, ATC '14); venue of \cite{ongaro2014raft} as the bibliography prints it}
   \abbrentry{BFT}
     {Byzantine-fault tolerance}
     {}
     {§1.1 spells the term out and gives the abbreviation}
+  \abbrentry{CAP}
+    {consistency, availability, partition tolerance}
+    {}
+    {§2.6.4 explains the letters C, A and P; title of \cite{gilbert2002brewer} ("Consistent, Available, Partition-Tolerant"). Added at the request of the Chapter 2 proofreader, 13 Dec 2026}
   \abbrentry{CFT}
     {crash-fault tolerance}
     {}
@@ -32,32 +40,106 @@
     {confidence interval}
     {}
     {§1.2 spells the term out and gives the abbreviation}
+  \abbrentry{CPU}
+    {central processing unit}
+    {}
+    {§1.2 spells the term out and gives the abbreviation}
+  \abbrentry{DOI}
+    {digital object identifier}
+    {}
+    {used in the caption of Table 2.2}
+  \abbrentry{DSN}
+    {International Conference on Dependable Systems and Networks}
+    {}
+    {Figure 2.5 timeline (Zab, DSN '11); venue of \cite{junqueira2011zab} as the bibliography prints it}
+  \abbrentry{EPaxos}
+    {Egalitarian Paxos}
+    {}
+    {§1.1 spells the term out and gives the abbreviation; the abstract of
+     \cite{moraru2013epaxos} (corpus PDF) writes "Egalitarian Paxos
+     (EPaxos)"}
+  \abbrentry{FaB}
+    {Fast Byzantine}
+    {}
+    {§2.4 uses FaB; title of \cite{martin2006fab} ("Fast Byzantine Consensus")}
   \abbrentry{FLP}
     {Fischer--Lynch--Paterson (impossibility of deterministic consensus
      in an asynchronous system)}
     {Fischer--Lynch--Paterson (αδυναμία ντετερμινιστικής συναίνεσης σε
      ασύγχρονο σύστημα)}
-    {§1.1 names Fischer, Lynch and Paterson; used as FLP in §2.4}
+    {§1.1 names Fischer, Lynch and Paterson and gives the abbreviation;
+     §2.2.3 names them again; the heading of §2.2 uses FLP}
   \abbrentry{GST}
     {Global Stabilization Time}
     {Global Stabilization Time --- καθολικός χρόνος σταθεροποίησης}
-    {§2.1 spells the term out and gives the abbreviation}
+    {§1.1 and §2.2.2 spell the term out and give the abbreviation}
+  \abbrentry{KIP}
+    {Kafka Improvement Proposal}
+    {}
+    {§1.4 spells it out as "Kafka Improvement Proposal 500 (KIP-500)";
+     the page of \cite{kafka2019kip500} sits under the parent page
+     "Kafka Improvement Proposals" (checked 13 Dec 2026)}
+  \abbrentry{OSDI}
+    {USENIX Symposium on Operating Systems Design and Implementation}
+    {}
+    {Figure 2.5 timeline (PBFT, OSDI '99); venue of \cite{castro1999pbft} as the bibliography prints it}
+  \abbrentry{PACELC}
+    {if partition (P), availability (A) or consistency (C); else (E), latency (L) or consistency (C)}
+    {}
+    {§2.6.4 explains every letter (Abadi, \cite{abadi2012consistency}). Added at the request of the Chapter 2 proofreader, 13 Dec 2026}
   \abbrentry{PBFT}
     {Practical Byzantine Fault Tolerance}
     {Practical Byzantine Fault Tolerance}
-    {title of \cite{castro1999pbft}}
+    {title of \cite{castro1999pbft}; §1.1 spells it out}
+  \abbrentry{PODC}
+    {ACM Symposium on Principles of Distributed Computing}
+    {}
+    {Figure 2.5 timeline (VR, PODC '88; HotStuff, PODC '19); venue of \cite{oki1988viewstamped} and \cite{yin2019hotstuff} as the bibliography prints it}
+  \abbrentry{RPC}
+    {remote procedure call}
+    {}
+    {used in §2.7 and Chapter 4; \cite{ongaro2014raft} (corpus PDF, §5.1) writes "remote procedure calls (RPCs)". Added at the request of the Chapter 2 proofreader, 13 Dec 2026}
+  \abbrentry{RQ}
+    {research question}
+    {}
+    {§1.2 writes "the five research questions (RQ1--RQ5)"}
+  \abbrentry{RTT}
+    {round-trip time}
+    {}
+    {equation of §2.7.2; \cite{etcd34performance} writes "Round Trip Time (RTT)" (quoted in its verification field)}
   \abbrentry{SMR}
-    {State Machine Replication}
+    {state machine replication}
     {State Machine Replication --- αναπαραγωγή μηχανής καταστάσεων}
-    {§2.3 spells the term out and gives the abbreviation}
+    {§1.1 and §2.1.1 spell the term out and give the abbreviation}
+  \abbrentry{SOSP}
+    {ACM Symposium on Operating Systems Principles}
+    {}
+    {Figure 2.5 timeline (EPaxos, SOSP '13); venue of \cite{moraru2013epaxos} as the bibliography prints it}
+  \abbrentry{SSD}
+    {solid-state drive}
+    {}
+    {§1.2 spells the term out and gives the abbreviation}
+  \abbrentry{SSH}
+    {Secure Shell}
+    {}
+    {§1.5 spells the term out and gives the abbreviation}
   \abbrentry{TMSP}
     {Tendermint Socket Protocol}
     {}
     {§1.1 spells it out; Buchman \cite{buchman2016masc}, §5.2}
-  \abbrentry{VR}
+  \abbrentry{TOCS}
+    {ACM Transactions on Computer Systems}
     {}
+    {Figure 2.5 timeline (Paxos, TOCS '98); journal of \cite{lamport1998parttime} as the bibliography prints it}
+  \abbrentry{VM}
+    {virtual machine}
+    {}
+    {§1.4 writes "virtual machines"; Figure 1.1 uses "VMs"}
+  \abbrentry{VR}
     {Viewstamped Replication}
-    {title of \cite{oki1988viewstamped}; Greek §1.2 only}
+    {Viewstamped Replication}
+    {title of \cite{oki1988viewstamped}; English §2.8 (Era 1) spells it
+     out and gives the abbreviation; Greek §1.2}
   \abbrentry{WAL}
     {write-ahead log}
     {}
@@ -74,16 +156,21 @@
 %    BFT, CFT  the English §1.1 now spells them out, so they are in the
 %              list above (English column). The old Greek text still
 %              uses BFT without an expansion
-%    EPaxos    \cite{moraru2013epaxos} is titled "There Is More Consensus
-%              in Egalitarian Parliaments"; it does not contain
-%              "Egalitarian Paxos"
+%    EPaxos    moved into the list on 13 Dec 2026: the English §1.1
+%              spells it out, and the abstract of \cite{moraru2013epaxos}
+%              (corpus PDF) does contain "Egalitarian Paxos (EPaxos)"
 %    ZAB       \cite{junqueira2011zab} is titled "Zab: High-Performance
-%              Broadcast for Primary-Backup Systems"; and that entry's
-%              own verification field records that the paper was not read
-%    KIP       no cited source expands the acronym
+%              Broadcast for Primary-Backup Systems". The paper (read 13
+%              Dec 2026, p. 245) calls Zab "the ZooKeeper atomic broadcast
+%              protocol", but the thesis uses Zab as a name and no thesis
+%              sentence spells it out
+%    KIP       moved into the list on 13 Dec 2026: the English §1.4
+%              spells it out (see the entry for the source)
+%    vCPU      the abstract and Figure 1.1 write "dedicated-vCPU"; no
+%              thesis sentence and no cited title spells it out
 %
 %  The fix is in the text, not in this file: the Guidelines require that
 %  a term be introduced in both languages at first use. Introduce them
 %  and they can move up into \abbrlist.
 % =====================================================================
-\newcommand{\abbrpending}{EPaxos, ZAB, KIP}
+\newcommand{\abbrpending}{ZAB, vCPU}

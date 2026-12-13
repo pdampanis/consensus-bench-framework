@@ -1,12 +1,30 @@
 % =====================================================================
-%  CHAPTER 3 — THE CRASH-FAULT-TOLERANT PATH   (STUB)
-%  A heading and a label only, so that Chapter 1 can refer to this
-%  chapter with \ref and the table of contents shows the eight-chapter
-%  structure (PLAN.md, writing track). Planned contents (Ch. 1 \S1.6):
-%  Paxos and Multi-Paxos, Raft and etcd, EPaxos, ZooKeeper (Zab) to KRaft.
-%  Each protocol section: historical context and primary source,
-%  algorithm, implementation (or the reason for its absence),
-%  prediction.
+%  CHAPTER 3 — THE CRASH-FAULT-TOLERANT PATH
+%  Text: the Word draft "Thesis_Chapter_3_CFT_Evolution.docx"
+%  (chapter-review-2026-12-13/extracted/ch3), with every MUST fix of
+%  review-ch3.md applied and the SHOULD fixes that carry exact text.
+%  Structure (Ch. 1, Section "Thesis structure"): for each protocol,
+%  history and primary source, algorithm, implementation or the reason
+%  for its absence, prediction. Predictions are qualitative. Their exact
+%  form is registered in docs/PREDICTIONS.md before the campaign
+%  (PLAN.md), so this chapter states no threshold.
+%  Decisions taken here:
+%   - the experiment set is the one of Chapter 1 (E1-E5, no E6, no
+%     wide-area delay, E4 = Paxos vs EPaxos at 0 and 50 % conflict)
+%   - the RQ labels are the ones of Chapter 1 (RQ3 comparability,
+%     RQ4 empirical behavior, RQ5 scaling); there is no CPU RQ
+%   - the Word figures 3.1-3.5 are not ported: the repo draws figures in
+%     TikZ only, and every figure label needs a Greek twin
+%   - Zab: the DSN '11 paper is not in corpus/. The protocol facts come
+%     from the ZooKeeper 3.8.4 documentation, and the open copy of the
+%     paper (cs.cornell.edu, cs6452 2012sp, zab-ieee.pdf, printed pp.
+%     245-256), read on 13 Dec 2026, confirms them (review-T3 A-S8).
+%     The verification note of junqueira2011zab in the bib still says
+%     "not read". The entry is cited in ch1/ch2, which other branches
+%     edit now, so the note is left for them to update
+%   - Paxi facts come from the pinned source (commit 6823d0b), read on
+%     13 Dec 2026, and from reviews/paxi-epaxos-fastpath.md
+%  US spelling. Citations are IEEE, as in the rest of the thesis.
 %
 %  ENGLISH IS THE MASTER. content/el/ch3.tex follows this file, block
 %  for block. See docs/SYNC.md.
@@ -15,3 +33,837 @@
 %%blk cft.head
 \chapter{The crash-fault-tolerant path}
 \label{ch:cft}
+
+%%blk cft.intro.01
+Chapter~\ref{ch:background} gave the models, the bounds and the
+durability classes. This chapter follows the crash-fault family. In this
+fault model a server fails by stopping, and it can restart later. It
+never sends a wrong message. Under this assumption, \(n = 2f + 1\)
+servers tolerate \(f\) crashes, and every majority of \(f + 1\) servers
+is a quorum (Equation~\eqref{eq:cftquorum}). No signature is on the
+critical path, and a stable leader commits a write after one round trip
+to a majority.
+
+%%blk cft.intro.02
+The chapter covers four steps in this family. Section~\ref{sec:paxos}
+gives Paxos and Multi-Paxos. Section~\ref{sec:raft} gives Raft and its
+implementation in etcd. Section~\ref{sec:epaxos} gives the leaderless
+protocol EPaxos. Section~\ref{sec:zabkraft} gives the move of Apache
+Kafka from ZooKeeper and its protocol Zab to KRaft. Each section gives
+the history and the primary source, and then the algorithm. It then
+gives the implementation that this thesis measures, or the reason why it
+measures none, and the predictions for the experiments. Section~\ref{sec:cftsummary} compares
+the protocols in one table and lists the predictions.
+
+%%blk cft.intro.03
+Two parts of the chapter come from the literature only. Zab, ZooKeeper
+and KRaft are not measured. Wide-area behavior is not measured either,
+because all experiments run in one datacenter
+(Chapter~\ref{ch:method}).
+
+% ---------------------------------------------------------------------
+%%blk cft.paxos.head
+\section{Paxos and Multi-Paxos}
+\label{sec:paxos}
+
+%%blk cft.paxos.hist.head
+\subsection{History and primary sources}
+
+%%blk cft.paxos.hist.01
+Lamport introduced Paxos in \emph{The Part-Time
+Parliament}~\cite{lamport1998parttime}. The paper was first submitted in
+1990 and published in 1998~\cite{lamportwritings}\grey. It presents the
+algorithm as the parliament of the island of Paxos, whose part-time
+legislators come and go~\cite{lamport1998parttime}. The allegory hid
+the algorithm from many readers. Lamport later restated it in plain
+terms in \emph{Paxos Made Simple}~\cite{lamport2001simple}.
+
+%%blk cft.paxos.alg.head
+\subsection{The algorithm}
+
+%%blk cft.paxos.alg.roles
+The core of Paxos is the Synod protocol, which chooses one value. It has
+three roles. Proposers propose values, acceptors vote on them, and
+learners find out which value was chosen. One process can play more than
+one role~\cite[\S2.1]{lamport2001simple}. In the implementation that
+Lamport describes, each process plays all three
+roles~\cite[\S2.5]{lamport2001simple}. Howard and Mortier use the same
+view, with one kind of server~\cite{howard2020paxosraft}.
+
+%%blk cft.paxos.alg.safety
+Each proposal carries a proposal number, and different proposals have
+different numbers. Any two majorities of acceptors share at least one
+acceptor. Lamport derives the algorithm from an invariant that he calls
+P2c~\cite[\S2.2]{lamport2001simple}. Let a proposal with value \(v\)
+and number \(n\) be issued. Then some majority \(S\) of acceptors has
+one of two properties:
+\begin{enumerate}[label=(\alph*),leftmargin=2.2em]
+  \item No acceptor in \(S\) has accepted a proposal numbered less than
+  \(n\).
+  \item The value \(v\) is the value of the highest-numbered proposal
+  below \(n\) that the acceptors in \(S\) have accepted.
+\end{enumerate}
+
+%%blk cft.paxos.alg.phases
+Two phases keep this invariant~\cite[\S2.2]{lamport2001simple}:
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[Phase 1a (prepare).] A proposer selects a number \(n\) and sends a
+  prepare request with \(n\) to a majority of acceptors.
+  \item[Phase 1b (promise).] An acceptor receives a prepare request with
+  a number higher than that of every prepare request that it has
+  answered. It promises to accept no more proposals numbered less than
+  \(n\). It replies with the highest-numbered proposal that it has
+  accepted, if any.
+  \item[Phase 2a (accept).] When the proposer has promises from a
+  majority, it sends an accept request with \(n\) and a value \(v\). The
+  value \(v\) is the value of the highest-numbered proposal in the
+  replies. If the replies contain no proposal, the proposer can use any
+  value.
+  \item[Phase 2b (accepted).] An acceptor accepts the proposal unless it
+  has promised a higher number. The value is chosen when a majority of
+  acceptors has accepted it.
+\end{description}
+
+%%blk cft.paxos.alg.storage
+An acceptor records its response in stable storage before it sends
+it~\cite[\S2.5]{lamport2001simple}. A restarted acceptor therefore keeps
+its promises. Paxos thus assumes the synchronous-flush class of
+Section~\ref{sec:durability}.
+
+%%blk cft.paxos.alg.liveness
+Safety holds in every execution. Progress does not. Two proposers can
+issue higher and higher numbers in turn. The prepare request of each
+proposer then stops the second phase of the other, and the execution
+never terminates. The FLP result shows that no deterministic
+asynchronous protocol can exclude every such
+execution~\cite{fischer1985impossibility}. Lamport therefore elects a
+distinguished proposer. He notes that, by FLP, a reliable election must
+use randomness or real time, for example
+timeouts~\cite[\S2.4]{lamport2001simple}.
+
+%%blk cft.paxos.alg.multi
+A replicated state machine needs a sequence of values, one for each log
+slot. One Synod instance for each slot would cost two round trips for
+each command. In Multi-Paxos, one server is elected as the leader, the
+distinguished proposer. It runs Phase~1 once for all later slots, with
+one proposal number~\cite[\S3]{lamport2001simple}. In this Phase~1 the
+acceptors report the proposals that they have accepted in those slots.
+The new leader completes Phase~2 for them. It fills each remaining gap
+with a no-op command, which does not change the
+state~\cite[\S3]{lamport2001simple}. After that, the leader runs only
+Phase~2 for each new command. A write then commits after one round trip
+from the leader to a majority.
+
+%%blk cft.paxos.alg.optimal
+Lamport states that Phase~2 has the minimum possible cost of any
+algorithm that reaches agreement in the presence of faults. He calls
+Paxos ``essentially optimal'' for this
+reason~\cite[\S3]{lamport2001simple}. Flexible Paxos relaxes the quorum
+rule. Only a quorum of Phase~1 and a quorum of Phase~2 must intersect
+(Equation~\eqref{eq:flexquorum})~\cite{howard2016flexiblepaxos}. A
+stable leader runs only Phase~2, so a smaller quorum for Phase~2
+shortens the common case. A larger quorum for the election pays for it.
+None of the systems in this thesis uses Flexible Paxos.
+
+%%blk cft.paxos.gaps.head
+\subsection{Engineering gaps between Paxos and a deployable system}
+
+%%blk cft.paxos.gaps.01
+Ongaro and Ousterhout note that Lamport ``sketched possible approaches
+to multi-Paxos, but many details are
+missing''~\cite[p.~306]{ongaro2014raft}. Chandra, Griesemer and
+Redstone built a fault-tolerant database on Paxos at Google, for the
+Chubby lock service~\cite{burrows2006chubby}. They found that this was
+``non-trivial''~\cite{chandra2007paxoslive}. They report ``significant
+gaps between the description of the Paxos algorithm and the needs of a
+real-world system''~\cite{chandra2007paxoslive}. Their own solutions
+cover disk corruption, master leases, epoch numbers, group membership,
+snapshots and database transactions~\cite{chandra2007paxoslive}.
+
+%%blk cft.paxos.gaps.02
+Four gaps matter most in practice:
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
+  \item \textbf{Leader election and failure detection.} Progress needs a
+  distinguished proposer, but the papers leave the election open. They
+  only state that it needs randomness or real
+  time~\cite[\S2.4]{lamport2001simple}.
+  \item \textbf{Gaps in the log.} A leader can propose several slots
+  before the earlier ones are chosen. If it fails, gaps can remain, and
+  its successor must find them and fill them with
+  no-ops~\cite[\S3]{lamport2001simple}.
+  \item \textbf{Log compaction.} A log that grows without bound needs
+  snapshots, and a slow replica must catch up from
+  them~\cite{chandra2007paxoslive}.
+  \item \textbf{Membership changes.} Lamport proposes to keep the current
+  set of servers in the state of the state machine and to change it with
+  ordinary commands~\cite[\S3]{lamport2001simple}. Chandra et al.\ report
+  that the literature does not give the details for Multi-Paxos or prove
+  them correct. They had to fill in these gaps
+  themselves~\cite{chandra2007paxoslive}.
+\end{enumerate}
+
+%%blk cft.paxos.impl.head
+\subsection{Implementation: Multi-Paxos in Paxi}
+\label{sec:paxi}
+
+%%blk cft.paxos.impl.01
+Ailijiang, Charapko and Demirbas built Paxi, a framework in Go for
+the comparison of strongly consistent replication
+protocols~\cite{ailijiang2019dissecting}. All protocols in Paxi share
+the networking layer, the client and an in-memory multi-version
+key-value store. A difference between two protocols in Paxi is
+therefore not a difference of code base. This thesis uses the
+Multi-Paxos and the EPaxos of Paxi at commit
+6823d0b~\cite{paxi6823d0b}\grey.
+
+%%blk cft.paxos.impl.etcd
+Ailijiang et al.\ also compared the Multi-Paxos of Paxi with Raft as
+implemented in etcd. They did not use the etcd server. They used the
+sample program of the etcd project, which runs the Raft library of etcd
+behind a simple REST key-value interface. They ran 9 replicas in one
+availability zone and disabled persistent logging and snapshots. Both
+systems reached a similar maximum throughput, which the single leader
+limited. Below saturation, Paxi had the lower latency. The authors
+attribute the difference to the use of HTTP between the nodes, instead
+of TCP sockets, and to message
+serialization~\cite[p.~1704]{ailijiang2019dissecting}.
+
+%%blk cft.paxos.impl.02
+The pinned code has two properties that limit what it can show. First,
+Paxi keeps its log and its key-value store in memory and never writes
+them to disk~\cite{paxi6823d0b}\grey. It is thus in the memory-only class
+of Section~\ref{sec:durability}. Second, in its default mode Paxi has no
+failure detector. A follower forwards client requests to the last leader
+that it knows, and no timer starts a new
+election~\cite{paxi6823d0b}\grey. If the Multi-Paxos leader is killed,
+writes stop and do not resume.
+
+%%blk cft.paxos.impl.03
+Paxi has an optional mode in which each replica tries to become the
+leader for its requests instead of forwarding
+them~\cite{paxi6823d0b}\grey. That mode also changes the behavior in the
+steady state. This thesis therefore keeps the default mode and does not
+modify Paxi. Experiment E5 runs three leader-kill trials on Multi-Paxos
+only to record the stall, against 30 trials each for etcd and CometBFT.
+Paxi gives no failover time. Chapter~\ref{ch:results} reports the stall
+as a property of the prototype, not of the Paxos protocol.
+
+%%blk cft.paxos.impl.04
+By default, Paxi replies to the client after it executes a command, not
+when the command commits~\cite{paxi6823d0b}\grey. The harness sends every
+Multi-Paxos write to one replica, which becomes the leader with the
+first write (Chapter~\ref{ch:method}). The Multi-Paxos of Paxi thus
+receives every write at its leader, without a forwarding hop.
+
+%%blk cft.paxos.pred.head
+\subsection{Prediction}
+
+%%blk cft.paxos.pred.01
+The predictions in this chapter are qualitative. Their exact form is
+registered in writing before the campaign starts, and
+Chapter~\ref{ch:results} tests them. The first one concerns the
+Multi-Paxos of Paxi:
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[H-CFT-1 (RQ4, E1 and E5): a single leader in memory.] In the steady
+  state, the leader carries all replication, and no write waits for a
+  disk. The leader is therefore expected to limit the throughput, as in
+  the measurements of Ailijiang et
+  al.~\cite{ailijiang2019dissecting}. At the maximum sustainable rate,
+  the leader is expected to have the highest CPU use of the three
+  replicas. After a leader kill, writes are
+  expected to stop and not to resume for the rest of the run.
+\end{description}
+
+% ---------------------------------------------------------------------
+%%blk cft.raft.head
+\section{Raft and etcd}
+\label{sec:raft}
+
+%%blk cft.raft.hist.head
+\subsection{History and primary sources}
+
+%%blk cft.raft.hist.01
+Ongaro and Ousterhout presented Raft in 2014. Their ``primary goal was
+understandability''~\cite{ongaro2014raft}. Raft makes the replicated log
+the central abstraction, instead of a series of single-decree instances.
+Two later studies examined its claims. Howard et al.\ implemented Raft
+again and repeated its evaluation~\cite{howard2015raftrefloated}.
+Howard and Mortier compared it with Paxos~\cite{howard2020paxosraft}.
+
+%%blk cft.raft.alg.head
+\subsection{The algorithm}
+
+%%blk cft.raft.alg.01
+Raft decomposes consensus into three relatively independent
+subproblems~\cite[p.~307]{ongaro2014raft}:
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[Leader election.] Time is divided into numbered terms. A server
+  is a follower, a candidate or the leader. A follower that receives no
+  message from a leader within its election timeout starts a new term.
+  It becomes a candidate, votes for itself and requests votes from the
+  other servers. Election timeouts are random, for example 150--300~ms,
+  so split votes are rare~\cite[p.~310]{ongaro2014raft}.
+  \item[Log replication.] The leader appends each command to its log and
+  sends it to the followers with AppendEntries. Each request carries the
+  index and the term of the entry before the new entries. A follower
+  rejects the request if its log has no such entry. The leader then
+  retries with earlier entries until the logs match. Entries flow only
+  from the leader to the followers~\cite{ongaro2014raft}.
+  \item[Safety.] A candidate wins only if its log is at least as
+  up-to-date as the log of each server that votes for it. The term of the
+  last entry decides first, and the length of the log decides a tie. A
+  new leader therefore holds every committed entry~\cite{ongaro2014raft}.
+\end{description}
+
+%%blk cft.raft.alg.02
+These rules give the Log Matching Property. If two logs contain an entry
+with the same index and term, the logs are identical in all entries up
+to that index~\cite{ongaro2014raft}. Each server writes its current
+term, its vote and its log to stable storage before it responds to a
+request~\cite{ongaro2014raft}. A restarted server thus keeps its vote
+and its log.
+
+%%blk cft.raft.alg.03
+One rule needs care. Ongaro and Ousterhout show a sequence of events in
+which an entry of an earlier term is stored on a majority. A later
+leader still overwrites it~\cite{ongaro2014raft}. Raft therefore never
+commits an entry of a previous term by counting replicas. A leader counts
+replicas only for entries of its current term. When such an entry
+commits, all earlier entries commit indirectly, by the Log Matching
+Property~\cite{ongaro2014raft}. Howard et al.\ examine the same
+case~\cite{howard2015raftrefloated}.
+
+%%blk cft.raft.alg.04
+Membership changes use joint consensus. During the change, the
+majorities of the old and the new configuration
+overlap~\cite{ongaro2014raft}. The conference paper omits log compaction
+for lack of space~\cite{ongaro2014raft}. The extended version adds
+snapshots, which the leader sends to slow followers with InstallSnapshot.
+It also adds a no-op entry that each new leader commits at the start of
+its term~\cite[\S\S7--8]{ongaro2014raftextended}.
+
+%%blk cft.raft.cmp.head
+\subsection{Paxos and Raft compared}
+
+%%blk cft.raft.cmp.01
+Howard et al.\ implemented Raft again in OCaml. They modeled the nodes as
+automata in the Statecall Policy Language (SPL) and checked more than
+100,000 simulation traces against this
+model~\cite{howard2015raftrefloated}. They also repeated the
+leader-election measurements of Ongaro and Ousterhout in simulation. The
+results were very similar, except that the simulation took longer to
+elect a leader under high
+contention~\cite[p.~18]{howard2015raftrefloated}.
+
+%%blk cft.raft.cmp.02
+Ongaro and Ousterhout report that with an election timeout of 12--24~ms,
+a leader was elected in 35~ms on
+average~\cite[p.~317]{ongaro2014raft}. Shorter timeouts break the
+timing requirement of Raft, that the broadcast time is much shorter than
+the election timeout. They recommend a conservative timeout such as
+150--300~ms~\cite[p.~317]{ongaro2014raft}. Howard et al.\ found the
+high-level ideas of Raft easier to grasp than those of Paxos. They
+report that the protocol ``still has many subtleties'', especially in
+the handling of client
+requests~\cite[p.~19]{howard2015raftrefloated}.
+
+%%blk cft.raft.cmp.03
+Howard and Mortier describe a simplified Paxos in the terms of Raft. They
+find that both algorithms take a very similar approach and differ only
+in leader election~\cite[pp.~1, 5]{howard2020paxosraft}:
+\begin{enumerate}[label=(\roman*),leftmargin=2.2em]
+  \item Paxos divides the terms between the servers. In Raft any follower
+  can become a candidate in any term, and each follower votes for one
+  candidate in a term.
+  \item A Paxos follower votes for any candidate, and log entries move
+  during the election. A Raft follower votes only for a candidate whose
+  log is at least as up-to-date as its own.
+  \item A new Paxos leader replicates the uncommitted entries of a
+  previous term in its own term. Raft replicates them in their original
+  term.
+\end{enumerate}
+
+%%blk cft.raft.cmp.04
+Howard and Mortier conclude that much of the understandability of Raft
+comes from the clear presentation of the paper, not from the
+algorithm~\cite[p.~1]{howard2020paxosraft}. Flexible Paxos
+(Section~\ref{sec:paxos}) is a separate result. It generalizes Paxos and
+is not one of the three differences.
+
+%%blk cft.raft.cmp.05
+This similarity gives the evaluation a reference point. A large gap in
+steady-state latency between etcd and the Multi-Paxos of Paxi would
+then point to factors outside the consensus rounds. These factors are
+disk persistence, the client protocol (gRPC against HTTP), batching and
+client routing. In this setup, the Multi-Paxos of Paxi receives every
+write at its leader, while etcd by default spreads the writes over all
+members.
+
+%%blk cft.raft.impl.head
+\subsection{Implementation: etcd v3.4.30}
+\label{sec:etcd}
+
+%%blk cft.raft.impl.01
+etcd is a distributed key-value store and a widely used production
+implementation of Raft. This thesis measures etcd v3.4.30. A client
+sends a write over gRPC. The leader appends the entry to its
+write-ahead log (WAL) and sends it to the followers. Each member flushes
+its WAL with \texttt{fdatasync} before it
+acknowledges~\cite{etcd3430source}\grey. When a majority holds the
+entry, the leader commits it and applies it. The storage backend keeps
+the key-value data and its revisions in bbolt, version 1.3.8 in etcd
+v3.4.30~\cite{etcd3430source}\grey.
+
+%%blk cft.raft.impl.02
+The etcd performance guide names network and disk I/O as the two
+physical limits on commit latency. A typical \texttt{fdatasync} takes
+about 10~ms on a spinning disk and often less than 1~ms on an
+SSD~\cite{etcd34performance}\grey. Its benchmark ran etcd 3.2.0 on three
+cloud machines with 8 vCPUs and SSDs. It reports an average write
+latency of 1.6~ms for one client, and 44,341 to 50,104 writes per second
+for 1,000 clients~\cite{etcd34performance}\grey.
+
+%%blk cft.raft.impl.03
+The etcd tuning guide adds that long \texttt{fsync} latencies can make
+etcd miss heartbeats. Request timeouts and a temporary loss of the
+leader then follow. The defaults are a heartbeat interval of 100~ms and
+an election timeout of 1000~ms~\cite{etcd34tuning}\grey. The deployment
+of this thesis keeps both defaults (Chapter~\ref{ch:method}).
+
+%%blk cft.raft.impl.04
+Client routing adds a hop. A write that reaches a follower first goes on
+to the leader. In Experiment E1 the client of the harness spreads the
+writes over all members in turn (round-robin). With \(n\) members, about
+\((n-1)/n\) of the writes reach a follower first, which is two of three
+at \(n = 3\). The etcd documentation gives no figure for this hop. Its
+benchmark compares ``leader only'' with ``all members'' only at 1,000
+clients. There, ``all members'' had the lower average latency, 20~ms
+against 22~ms~\cite{etcd34performance}\grey. Experiment E2 measures the
+hop directly.
+
+%%blk cft.raft.impl.05
+The etcd benchmark reports linearizable and serializable reads
+separately~\cite{etcd34performance}\grey. The harness of this thesis
+issues only writes, so the choice of the read path does not affect the
+measurements.
+
+%%blk cft.raft.impl.06
+Experiments E1 and E2 separate the costs of the etcd system. All runs
+use the same virtual machines with dedicated vCPUs. E1 measures etcd in
+its default setup. The client spreads the writes over all members, and
+every member flushes its WAL before it acknowledges. E2 changes one
+factor at a time, at 75\% of the maximum sustainable rate:
+\begin{enumerate}[label=(\alph*),leftmargin=2.2em]
+  \item etcd runs with \texttt{-{}-unsafe-no-fsync}. The flag removes every
+  \texttt{fsync} call, the flush of the WAL included, but etcd still
+  writes the data to the page cache~\cite{etcd34changelog}\grey,
+  \cite{etcd3430source}\grey.
+  \item The client sends every write to the leader.
+\end{enumerate}
+Variant~(a) moves etcd from the synchronous-flush class to the
+page-cache class, not to the memory-only class of Paxi
+(Section~\ref{sec:durability}).
+
+%%blk cft.raft.pred.head
+\subsection{Predictions}
+
+%%blk cft.raft.pred.01
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[H-CFT-2 (RQ3, E1 and E2): durability and routing.] Without the WAL
+  flush (E2a), etcd is expected to have a lower median write latency than
+  in E1 at the same load. The flush is expected to explain a large part,
+  but not all, of the latency gap between etcd and the Multi-Paxos of
+  Paxi. The gap is taken with both systems at 75\% of their own maximum
+  sustainable rate. The rest is expected to come from implementation costs: the
+  client protocol, batching and the transport between nodes. With every
+  write sent to the leader (E2b), etcd is expected to have a lower median
+  write latency than with the default round-robin routing.
+  \item[H-CFT-3 (RQ4, E5): leader failure.] After a leader kill, etcd is
+  expected to stop committing for a bounded time, of the order of its
+  election timeout. Throughput is then expected to recover without help.
+  The Multi-Paxos of Paxi is expected to stall with no recovery
+  (H-CFT-1).
+  \item[H-CFT-4 (RQ5, E3): cluster size.] As \(n\) grows from 3 to 7, the
+  leader sends each entry to more followers and waits for a larger
+  majority. The maximum sustainable rate of etcd is therefore expected to
+  fall, and its latency at that rate to rise.
+\end{description}
+% S13 of review-ch3 asks for a threshold in H-CFT-2 (for example, "at
+% least half of the median gap"). The coordinator's rule for this batch
+% is qualitative predictions only; the threshold is set at the freeze
+% in docs/PREDICTIONS.md.
+
+% ---------------------------------------------------------------------
+%%blk cft.epaxos.head
+\section{EPaxos}
+\label{sec:epaxos}
+
+%%blk cft.epaxos.hist.head
+\subsection{History and primary source}
+
+%%blk cft.epaxos.hist.01
+Multi-Paxos and Raft send every write through one leader. Moraru,
+Andersen and Kaminsky name two consequences. The leader processes more
+messages than the other replicas, which limits scalability. In
+geo-replication, clients far from the leader pay additional
+latency~\cite{moraru2013epaxos}. In 2013 they proposed Egalitarian Paxos
+(EPaxos), which has no designated leader. EPaxos has three goals. The
+first is optimal commit latency in the wide area with one or two
+failures. The others are uniform load across all replicas and graceful
+degradation when replicas are slow or crash~\cite{moraru2013epaxos}.
+
+%%blk cft.epaxos.alg.head
+\subsection{The algorithm}
+
+%%blk cft.epaxos.alg.01
+Two commands interfere if some sequence of commands exists after which
+their two orders give different states or different read
+results~\cite{moraru2013epaxos}. In a key-value store, two writes to the
+same key interfere. Each replica owns a space of instances. A replica
+\(L\) that receives a command \(\gamma\) from a client becomes the
+command leader of \(\gamma\) and places it in its next instance
+\(L.i\)~\cite{moraru2013epaxos}.
+
+%%blk cft.epaxos.alg.02
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[PreAccept.] The command leader gives \(\gamma\) a set of
+  dependencies \(\mathit{deps}\), the interfering commands that it knows.
+  It also gives \(\gamma\) a sequence number \(\mathit{seq}\) higher than
+  that of every dependency. It sends both to the replicas of a fast
+  quorum.
+  \item[Fast-path commit.] Each replica in the fast quorum adds the
+  interfering commands that it knows, updates \(\mathit{deps}\) and
+  \(\mathit{seq}\), and replies PreAcceptOK. If all replies carry the same
+  \(\mathit{seq}\) and \(\mathit{deps}\), \(L\) commits \(\gamma\) after
+  one round trip. It replies to the client and sends Commit messages
+  asynchronously~\cite[Fig.~2]{moraru2013epaxos}.
+  \item[Slow-path commit.] If the replies differ, \(L\) takes the union
+  of all dependencies and the highest sequence number. It runs a Paxos
+  accept phase on a majority of \(f + 1\) replicas and then commits.
+  The slow path costs a second round trip~\cite[Fig.~2]{moraru2013epaxos}.
+\end{description}
+
+%%blk cft.epaxos.alg.03
+In the optimized protocol the fast quorum has
+\(f + \lfloor (f+1)/2 \rfloor\) replicas
+(Equation~\eqref{eq:flexquorum})~\cite{moraru2013epaxos}. At \(N = 3\)
+(\(f = 1\)) the fast quorum is two replicas, the command leader and one
+peer. A single reply cannot disagree with another reply. The protocol of
+the paper therefore always commits on the fast path at \(N = 3\), even
+when commands interfere~\cite[\S7.2]{moraru2013epaxos}. Interfering
+commands still carry dependencies, so their execution can wait for other
+commands. From \(N = 5\) upward the replies of two or more peers can
+differ, and the slow path is then needed.
+
+%%blk cft.epaxos.alg.04
+Commit fixes the dependencies of a command, but not its position in a
+total order. To execute \(\gamma\), a replica builds the graph of the
+dependencies of \(\gamma\) and waits until every command in it has
+committed. It then finds the strongly connected components and sorts
+them topologically. It executes the components in inverse topological
+order, and the commands inside a component in the order of their
+sequence numbers~\cite{moraru2013epaxos}. The paper notes that finding
+the components takes linear time~\cite{moraru2013epaxos}. If a command
+leader fails, another replica completes its instances with Explicit
+Prepare, a phase that runs only on failure
+recovery~\cite{moraru2013epaxos}.
+
+%%blk cft.epaxos.crit.head
+\subsection{Two later critiques}
+
+%%blk cft.epaxos.crit.01
+Tollman, Park and Ousterhout measured EPaxos again, up to the execution
+of each command and not only up to its
+commit~\cite{tollman2021epaxosrevisited}. They confirm that EPaxos has
+optimal median commit latency in a wide-area network. They find its tail
+latency much worse than reported. Many conflicting operations were more
+than four times slower than with Multi-Paxos. EPaxos had a better p99 than
+Multi-Paxos only when fewer than 1\% of the operations
+conflicted~\cite[pp.~613, 621]{tollman2021epaxosrevisited}. Under
+highly skewed workloads, dependency chains grew without bound. Tail
+latencies then exceeded 5~s, or the system livelocked, until the authors
+bounded the chains~\cite[p.~613]{tollman2021epaxosrevisited}. EPaxos
+kept the better mean latency for almost all
+workloads~\cite[p.~621]{tollman2021epaxosrevisited}.
+
+%%blk cft.epaxos.crit.02
+Matte, Charapko and Aghayev propose a different metric. It is the
+throughput for each unit of aggregate CPU utilization, summed over all
+nodes~\cite{matte2021wasteful}. Equation~\eqref{eq:cpueff} defines it:
+\begin{equation}
+  E_{\mathrm{CPU}} = \frac{X}{\sum_{j=1}^{N} u_j} .
+  \label{eq:cpueff}
+\end{equation}
+Here \(X\) is the throughput in operations per second, and \(u_j\) is
+the CPU utilization of node \(j\) in percent. They chose a metric for
+each unit of resource, not a cost metric, and explain why. On five AWS
+virtual machines, EPaxos had about 20\% more raw throughput than
+Multi-Paxos. By Equation~\eqref{eq:cpueff}, however, Multi-Paxos was
+nearly twice as efficient. Five Multi-Paxos instances packed onto the
+same five machines gave almost twice the aggregate throughput of five
+EPaxos instances~\cite{matte2021wasteful}.
+
+%%blk cft.epaxos.crit.03
+This thesis runs no separate experiment on CPU efficiency. It records
+the CPU use of every node in every run, and it reports CPU-normalized
+throughput as a supporting metric (Table~\ref{tab:rqmap}).
+
+%%blk cft.epaxos.impl.head
+\subsection{Implementation: EPaxos in Paxi}
+
+%%blk cft.epaxos.impl.01
+The EPaxos of Paxi is simpler than the protocol of the
+paper~\cite{paxi6823d0b}\grey. Its fast quorum is
+\(\lfloor 3N/4 \rfloor\) replicas, which gives the same values as
+Equation~\eqref{eq:flexquorum} for \(N = 3\), 5 and 7. It takes the fast
+path only when no reply changes the sequence number or the dependencies
+of the leader, and all dependencies have already committed. Even at
+\(N = 3\) it can therefore take the slow path. It executes the
+committed commands of each replica in slot order, builds no dependency
+graph and has no recovery phase. The measurements of EPaxos in this
+thesis therefore describe this implementation, not the full protocol.
+
+%%blk cft.epaxos.impl.02
+Without a dependency graph, the long dependency chains that Tollman et
+al.\ observed cannot form. A command can still wait for an earlier
+instance of the same replica that has not
+committed~\cite{paxi6823d0b}\grey. Like the Multi-Paxos of Paxi
+(Section~\ref{sec:paxi}), this EPaxos replies after execution by
+default. The harness spreads the
+EPaxos writes over all replicas in turn, so every replica acts as a
+command leader (Chapter~\ref{ch:method}).
+
+%%blk cft.epaxos.pred.head
+\subsection{Prediction}
+
+%%blk cft.epaxos.pred.01
+% review-ch3 M2: check this wording against docs/PREDICTIONS.md when it
+% exists. PROJECT_STATE D17 registers the E4 prediction as a crossover.
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[H-CFT-5 (RQ4, E4): conflict crossover.] The test runs on the
+  cluster in one datacenter, with both protocols in Paxi. At 0\% key
+  conflict, EPaxos is expected to have a median and a p99 latency at
+  least as low as those of Multi-Paxos. At 0\% conflict the harness draws every key uniformly from a
+  fixed set of keys, so two concurrent writes rarely touch the same key.
+  The replies then seldom change the dependencies, the dependencies have
+  usually committed, and Paxi takes the fast path for most commands.
+  Every replica acts as a command leader. At 50\% conflict, half of the
+  writes go to one shared key, and more EPaxos commands are expected to
+  take the slow path.
+  EPaxos is then expected to fall behind Multi-Paxos in median and p99
+  latency. As a supporting observation, EPaxos is expected to have the
+  lower CPU-normalized throughput, as Matte et al.\ found.
+\end{description}
+
+% ---------------------------------------------------------------------
+%%blk cft.zk.head
+\section{From ZooKeeper (Zab) to KRaft}
+\label{sec:zabkraft}
+
+%%blk cft.zk.hist.head
+\subsection{History and primary sources}
+
+%%blk cft.zk.hist.01
+Apache ZooKeeper is a coordination service. Junqueira, Reed and Serafini
+described its atomic broadcast protocol, Zab~\cite{junqueira2011zab}.
+Kafka stored its metadata about partitions and brokers in ZooKeeper,
+and it used ZooKeeper to elect its controller~\cite{kafka2019kip500}\grey.
+The Kafka Improvement Proposal KIP-500 of 2019 proposed to replace
+ZooKeeper with a metadata quorum inside Kafka~\cite{kafka2019kip500}\grey.
+
+%%blk cft.zk.hist.02
+Kafka 3.9, released in November 2024, was the last major release with
+ZooKeeper mode. It is the ``bridge'' through which clusters in ZooKeeper
+mode migrate to KRaft before they move to
+4.0~\cite{kafka2024release39}\grey. Kafka 4.0.0, released on 18 March
+2025, is the first major release that runs entirely without
+ZooKeeper~\cite{kafka2025release40}\grey.
+
+%%blk cft.zk.alg.head
+\subsection{The algorithms}
+
+%%blk cft.zk.alg.01
+% The facts in this block come from the ZooKeeper 3.8.4 documentation.
+% The open copy of the DSN '11 paper confirms them (see the header).
+The ZooKeeper documentation describes the broadcast layer as
+follows~\cite{zookeeper384internals}\grey. Its messages have reliable
+delivery, total order and causal order. The leader stamps every proposal
+with a transaction identifier, the zxid. It commits the proposal when a
+quorum, a majority, acknowledges it. A server acknowledges only after it
+has recorded the proposal to persistent storage. The zxid is a 64-bit
+number. Its high 32 bits hold the epoch, which changes with each new
+leader, and its low 32 bits hold a counter. After an election, the new
+leader sends each follower the proposals that it misses, or a full
+snapshot~\cite{zookeeper384internals}\grey. The paper of Junqueira,
+Reed and Serafini defines the zxid as a pair of an epoch and a counter,
+and it requires primary order~\cite[pp.~247--248]{junqueira2011zab}.
+It divides Zab into three phases: discovery, synchronization and
+broadcast. A follower sends its acknowledgment only after it writes the
+proposal to stable storage~\cite[pp.~249--250]{junqueira2011zab}.
+
+%%blk cft.zk.alg.02
+The option \texttt{forceSync} requires ZooKeeper to sync the transaction
+log to the media before it finishes an update. If an operator sets it to
+\texttt{no}, ZooKeeper does not require this
+sync~\cite{zookeeper384admin}\grey. The default is
+\texttt{yes}~\cite{zookeeper384source}\grey.
+
+%%blk cft.zk.alg.03
+KIP-500 describes three problems of the design with
+ZooKeeper~\cite{kafka2019kip500}\grey:
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
+  \item Operators must learn, deploy and configure two separate
+  distributed systems.
+  \item The controller pushes metadata changes to the brokers. A broker
+  can miss some of them and be left in a divergent state. The state in
+  ZooKeeper also often does not match the state in the memory of the
+  controller.
+  \item A newly elected controller must load the full metadata from
+  ZooKeeper, and this loading period is long.
+\end{enumerate}
+
+%%blk cft.zk.alg.04
+KRaft replaces ZooKeeper with a Raft quorum of controller nodes, which
+manages a metadata log. A quorum of three controllers survives one
+failure, and a quorum of five survives two. The followers of the active
+controller act as hot standbys. A broker usually fetches only the
+changes from the active controller, not the full
+state~\cite{kafka2019kip500}\grey.
+
+%%blk cft.zk.absence.head
+\subsection{Reason for absence: control plane and data plane}
+
+%%blk cft.zk.absence.01
+The repository contains Apache Kafka 3.9.1, in ZooKeeper mode and in
+KRaft mode, but this thesis does not measure it. KRaft runs Raft only
+over the cluster metadata. The records that a producer sends do not pass
+through the KRaft quorum. They go to the leader of a partition, and the
+followers fetch them like a consumer~\cite{kafka39design}\grey. With
+\texttt{acks=all}, the leader acknowledges a write when all current
+in-sync replicas have received it~\cite{kafka39design}\grey. By default no
+replica flushes the write to disk~\cite{kafka39flush}\grey.
+
+%%blk cft.zk.absence.02
+The Kafka design states that it does not require \texttt{fsync} on every
+write for its consistency guarantees~\cite{kafka39design}\grey. The
+producer path is therefore in the page-cache class, and it measures the
+replication of a partition, not the metadata quorum. A plot of the
+producer throughput of Kafka next to the writes of etcd would not
+compare KRaft with Raft. For this reason, this chapter covers ZooKeeper
+and KRaft from the literature only, and the evaluation excludes Kafka.
+
+%%blk cft.zk.pred.head
+\subsection{Prediction}
+
+%%blk cft.zk.pred.01
+No prediction is registered for Zab or KRaft, because this thesis
+measures neither. Chapter~\ref{ch:decision} uses the literature on them.
+
+% ---------------------------------------------------------------------
+%%blk cft.summary.head
+\section{Synthesis}
+\label{sec:cftsummary}
+
+%%blk cft.summary.01
+Table~\ref{tab:cft} compares the five crash-fault protocols of this
+chapter. For each protocol it gives the commit path in the steady
+state, the quorum and the durability class. It also gives the failover
+mechanism and the role of the protocol in the thesis.
+
+%%blk cft.summary.tab.cft
+\begin{table}[tbp]
+\centering
+\caption[The crash-fault protocols of this chapter compared.]%
+{The crash-fault protocols of this chapter compared. RTT is one round
+trip between replicas. The durability classes are those of
+Section~\ref{sec:durability}.}
+\label{tab:cft}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash\hsize=0.80\hsize}X
+    >{\raggedright\arraybackslash\hsize=1.10\hsize}X
+    >{\raggedright\arraybackslash\hsize=1.05\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.90\hsize}X
+    >{\raggedright\arraybackslash\hsize=1.15\hsize}X@{}}
+\toprule
+\textbf{Protocol (system)} & \textbf{Commit path} &
+\textbf{Quorum} & \textbf{Durability class} &
+\textbf{Failover} \\
+\midrule
+Multi-Paxos (Paxi 6823d0b) &
+Stable single leader. 1 RTT to a majority (Phase~2) &
+\(f + 1\), a majority. Flexible Paxos allows
+\(|Q_{\mathrm{I}}| + |Q_{\mathrm{II}}| > N\) &
+Memory only &
+Paper: a distinguished proposer, elected with timeouts. Paxi default:
+no failure detector, writes stall \\
+\addlinespace
+Raft (etcd v3.4.30) &
+Strong leader, elected with an up-to-date log. 1 RTT plus WAL
+\texttt{fdatasync} &
+\(f + 1\), a majority &
+Synchronous flush. E2: no-fsync variant, page cache &
+Random election timeout (etcd default 1000~ms, heartbeat 100~ms).
+Automatic \\
+\addlinespace
+EPaxos (Paxi 6823d0b) &
+No designated leader. 1 RTT fast, 2 RTT slow (paper). Paxi: no
+dependency-graph execution &
+Paper: \(f + \lfloor (f+1)/2 \rfloor\). Paxi:
+\(\lfloor 3N/4 \rfloor\), equal for \(N = 3\), 5, 7. Slow path:
+\(f + 1\) &
+Memory only &
+Paper: Explicit Prepare. Paxi: not implemented \\
+\addlinespace
+Zab (ZooKeeper) &
+Total order by zxid. Commit on acknowledgment by a majority &
+A majority, \(\lfloor n/2 \rfloor + 1\) &
+Proposal recorded to persistent storage before the acknowledgment
+(\texttt{forceSync}) &
+Leader election, then the leader brings the followers up to date \\
+\addlinespace
+KRaft (Kafka 3.9.1 in the repository. KRaft only from 4.0) &
+Raft over the metadata log only &
+A majority of the controllers &
+Metadata log: flushed by the leader and by each
+voter~\cite{kafka391raftsource}\grey. Data plane: page cache by
+default &
+Hot-standby controllers (KIP-500) \\
+\bottomrule
+\end{tabularx}
+
+\vspace{4pt}
+\begin{minipage}{0.94\linewidth}\setstretch{1.08}\small
+\textbf{Role in this thesis.} Multi-Paxos: measured in E1, E4 and E5
+(3 trials, stall only). Raft (etcd): measured in E1, E2, E3 and E5.
+EPaxos: measured in E1 and E4. Zab and KRaft: literature only, because
+the data plane of Kafka is not consensus
+(Section~\ref{sec:zabkraft}).
+\end{minipage}
+\end{table}
+
+%%blk cft.summary.02
+This chapter leads to five predictions. They will be registered in
+writing before the campaign starts. Chapter~\ref{ch:results} tests
+them:
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[H-CFT-1 (RQ4).] A single leader in memory: the leader limits the
+  Multi-Paxos of Paxi, and a leader kill stalls it
+  (Section~\ref{sec:paxos}).
+  \item[H-CFT-2 (RQ3).] Without the WAL flush, etcd has a lower median
+  write latency. The flush explains a large part, but not all, of the
+  gap to the Multi-Paxos of Paxi. Writes sent to the leader have a
+  lower median latency than round-robin writes
+  (Section~\ref{sec:etcd}).
+  \item[H-CFT-3 (RQ4).] etcd recovers from a leader kill after a bounded
+  gap, without help (Section~\ref{sec:raft}).
+  \item[H-CFT-4 (RQ5).] The maximum sustainable rate of etcd falls as the
+  cluster grows (Section~\ref{sec:raft}).
+  \item[H-CFT-5 (RQ4).] EPaxos is at least as good as Multi-Paxos at 0\%
+  conflict and falls behind it at 50\% (Section~\ref{sec:epaxos}).
+\end{description}
+
+%%blk cft.summary.03
+Chapter~\ref{ch:bft} turns to the Byzantine family. Its protocols stay
+safe when fewer than one third of the replicas behave arbitrarily, that
+is with \(n \geq 3f + 1\) replicas (Equation~\eqref{eq:bftquorum}).

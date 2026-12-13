@@ -172,12 +172,16 @@
 @inproceedings{ongaro2014raft,
   author    = {Ongaro, Diego and Ousterhout, John},
   title     = {In Search of an Understandable Consensus Algorithm},
-  booktitle = {Proc. USENIX Annual Technical Conference (ATC '14)},
+  booktitle = {Proc. 2014 USENIX Annual Technical Conference (USENIX ATC
+               '14)},
   pages     = {305--319},
   year      = {2014},
   verification = {[corpus 6] VERIFIED-PDF. Το §2 διατυπώνει την ανοχή ως
                   πλειοψηφία ("a typical cluster of five servers can tolerate
-                  the failure of any two"), όχι ως τύπο 2f+1}
+                  the failure of any two"), όχι ως τύπο 2f+1. Booktitle
+                  aligned 2026-12-13 with the cover page of the corpus PDF
+                  ("Proceedings of USENIX ATC '14: 2014 USENIX Annual
+                  Technical Conference") and with duplyakin2023ordering}
 }
 
 @article{howard2015raftrefloated,
@@ -250,9 +254,18 @@
   pages     = {245--256},
   year      = {2011},
   doi       = {10.1109/DSN.2011.5958223},
-  verification = {[corpus 40] VERIFIED-IDX μέσω OpenAlex στο δηλωμένο DOI.
-                  Εκτός corpus — το άρθρο ΔΕΝ διαβάστηκε. Κρίσιμο για το
-                  Κεφ. 5, όπου το ZAB μετριέται: απόκτησέ το}
+  verification = {[corpus 40] VERIFIED-PDF 2026-12-13 from the open copy
+                  www.cs.cornell.edu/courses/cs6452/2012sp/papers/zab-ieee.pdf
+                  (12 pages, printed pp. 245-256, "978-1-4244-9233-6/11
+                  ©2011 IEEE"): title, the three authors, pages. Read for
+                  the thesis: zxid = epoch and counter (p. 247), primary
+                  order (p. 248), the three phases discovery,
+                  synchronization and broadcast (p. 249), a follower
+                  acknowledges a proposal only after writing it to local
+                  stable storage (p. 250). The copy does not print the
+                  venue name: venue and DOI stay VERIFIED-IDX (OpenAlex,
+                  at the DOI). Not in corpus/. Zab is not measured in this
+                  thesis (Kafka is covered from the literature)}
 }
 
 @misc{kafka2019kip500,
@@ -262,11 +275,30 @@
   howpublished = {Apache Software Foundation wiki},
   year         = {2019},
   url          = {https://cwiki.apache.org/confluence/display/KAFKA/KIP-500:+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum},
-  note         = {Τεχνική τεκμηρίωση (γκρίζα βιβλιογραφία)· γενική διάθεση
-                  στο Apache Kafka 3.3 (2022)},
-  verification = {[corpus 42] GREY. Δεν είναι δημοσίευση με κρίση.
-                  url added 2026-12-13 from the Chapter 1 v3 reference
-                  list (there with the colon URL-encoded); not opened}
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {[corpus 42] GREY. Not a refereed publication.
+                  VERIFIED-WEB 2026-12-13 (page opened with the colon
+                  URL-encoded): "Created by Colin McCabe, last updated on
+                  Jul 09, 2020", status Accepted. The year 2019 is not
+                  printed on the page; VERIFIED-WEB 2026-12-13 from the
+                  Confluence REST API of the same wiki
+                  (rest/api/content/123898922?expand=history:
+                  createdDate 2019-07-29, createdBy Colin McCabe). The
+                  page breadcrumb names its parent "Kafka Improvement
+                  Proposals", the expansion of KIP. Quotes used in Chapter 3: system
+                  administrators "need to learn how to manage and deploy
+                  two separate distributed systems"; a broker can be left
+                  "in a divergent state"; "the state in ZooKeeper often
+                  doesn't match the state that is held in memory in the
+                  controller"; "The controller nodes comprise a Raft
+                  quorum which manages the metadata log"; followers
+                  "serve as hot standbys"; failover "will not require a
+                  lengthy reloading period"; brokers "fetch the deltas";
+                  "a three-node controller cluster can survive one
+                  failure". CORRECTED 13 Dec 2026: the printed note was
+                  Greek text with an unverified claim (general
+                  availability in Kafka 3.3, 2022). It is now the access
+                  date only}
 }
 
 % ------------------------------------------------------ Οικογένεια Byzantine
@@ -277,7 +309,24 @@
                Implementation (OSDI '99)},
   pages     = {173--186},
   year      = {1999},
-  verification = {[corpus 36] VERIFIED-IDX (USENIX/ACM DL) ως προς τίτλο και
+  verification = {VERIFIED-PDF 2026-12-13: the paper was read from the
+                  copy at css.csail.mit.edu/6.824/2014/papers/
+                  castro-practicalbft.pdf, whose header reads "Appears in
+                  the Proceedings of the Third Symposium on Operating
+                  Systems Design and Implementation, New Orleans, USA,
+                  February 1999". Read for Chapter 4: three phases
+                  pre-prepare, prepare, commit; primary p = v mod |R|;
+                  prepared = pre-prepare + 2f matching prepares;
+                  committed-local = prepared + 2f+1 commits; client waits
+                  for f+1 replies with the same result; checkpoints every
+                  constant (e.g. 100) requests, stable with a proof;
+                  VIEW-CHANGE / NEW-VIEW (2f valid view-change messages);
+                  timers at the backups; MACs in normal operation, public
+                  keys only on faults; no synchrony for safety, synchrony
+                  for liveness; tentative execution 5 -> 4 message delays;
+                  BFS "only 3% slower" than NFS. The copy prints no page
+                  numbers, so the pages stay VERIFIED-IDX.
+                  Earlier note: [corpus 36] VERIFIED-IDX (USENIX/ACM DL) ως προς τίτλο και
                   σελίδες. ΕΚΤΟΣ CORPUS — το άρθρο ΔΕΝ διαβάστηκε, ενώ
                   στηρίζει τη θέση του PBFT στο Σχ. 1.1, το φράγμα 3f+1 και
                   τη γραμμή PBFT του Πίν. 1.1. ΥΨΗΛΗ ΠΡΟΤΕΡΑΙΟΤΗΤΑ ΑΠΟΚΤΗΣΗΣ}
@@ -300,7 +349,7 @@
   title        = {Tendermint: Consensus without Mining},
   howpublished = {Whitepaper},
   year         = {2014},
-  note         = {Whitepaper (γκρίζα βιβλιογραφία)},
+  notegreek    = {Whitepaper (γκρίζα βιβλιογραφία)},
   verification = {[corpus 43] GREY. Χρησιμοποιείται μόνο για τη χρονολογία,
                   ποτέ ως αλγοριθμική πηγή}
 }
@@ -310,7 +359,7 @@
   title        = {The Latest Gossip on {BFT} Consensus},
   howpublished = {Preprint, arXiv:1807.04938},
   year         = {2018},
-  note         = {Δεν εντοπίστηκε δημοσίευση με κρίση},
+  notegreek    = {Δεν εντοπίστηκε δημοσίευση με κρίση},
   verification = {[corpus 14] VERIFIED-PDF. PREPRINT. Το κείμενο φέρει
                   ημερομηνία 24 Σεπ. 2018· τρέχουσα έκδοση v3 (22 Νοε. 2019)}
 }
@@ -325,8 +374,12 @@
   pages     = {23--33},
   year      = {2021},
   doi       = {10.1109/SRDS53918.2021.00012},
-  verification = {[corpus 15] VERIFIED-PDF ως προς τίτλο και συγγραφείς·
-                  σελίδες/DOI UNVERIFIED}
+  verification = {[corpus 15] VERIFIED-PDF for title and authors.
+                  VERIFIED-DOI 2026-12-13 (Crossref at
+                  10.1109/SRDS53918.2021.00012: the six authors, the title,
+                  2021 40th International Symposium on Reliable Distributed
+                  Systems (SRDS), pages 23-33). The PDF uses the term ABCI
+                  (Application BlockChain Interface)}
 }
 
 @inproceedings{yin2019hotstuff,
@@ -349,7 +402,7 @@
   title        = {{HotStuff}: {BFT} Consensus in the Lens of Blockchain},
   howpublished = {Preprint, arXiv:1803.05069v6},
   year         = {2019},
-  note         = {Εκτενής εκδοχή με τις αποδείξεις· διακριτός τίτλος},
+  notegreek    = {Εκτενής εκδοχή με τις αποδείξεις· διακριτός τίτλος},
   verification = {[corpus 18] VERIFIED-PDF. PREPRINT. ΔΕΝ παρατίθεται στο
                   Κεφ. 1: όπου χρειάστηκε, χρησιμοποιήθηκε η κριθείσα
                   εκδοχή [corpus 17]}
@@ -365,7 +418,8 @@
   pages   = {2478--2493},
   year    = {2024},
   doi     = {10.1109/TDSC.2023.3308848},
-  note    = {Αντίτυπο: preprint arXiv:2010.11454v10 (3 Νοε. 2022)},
+  note    = {Read as preprint arXiv:2010.11454v10 (Nov.~3, 2022)},
+  notegreek = {Αντίτυπο: preprint arXiv:2010.11454v10 (3 Νοε. 2022)},
   verification = {[corpus 19] Κείμενο και τίτλος: VERIFIED-PDF — ο τίτλος
                   είναι "Robust", ΟΧΙ "Resilient". Τόμος/τεύχος/σελίδες
                   στο TDSC: VERIFIED-IDX (OpenAlex, στο δηλωμένο DOI) —
@@ -380,7 +434,7 @@
                   Responsive {BFT}},
   howpublished = {IACR Cryptology ePrint Archive, Report 2023/397},
   year         = {2023},
-  note         = {Εκτεταμένη περίληψη· δεν έχει περάσει από κρίση},
+  notegreek    = {Εκτεταμένη περίληψη· δεν έχει περάσει από κρίση},
   verification = {[corpus 20] VERIFIED-PDF. PREPRINT. Ο Πίνακας 1.1 του
                   κεφαλαίου αναπαράγει τον Πίνακα 1 του άρθρου μαζί με την
                   υποσημείωσή του}
@@ -410,10 +464,16 @@
   booktitle = {Proc. IEEE International Conference on Omni-Layer Intelligent
                Systems (COINS 2021)},
   year      = {2021},
+  pages     = {1--8},
   doi       = {10.1109/COINS51742.2021.9524210},
-  note      = {Αντίτυπο: preprint arXiv:2103.04234v4},
-  verification = {[corpus 22] Κείμενο: VERIFIED-PDF από το preprint.
-                  Venue/DOI: UNVERIFIED. Μετρά PBFT, Tendermint, Streamlet,
+  note      = {Read as preprint arXiv:2103.04234v4},
+  notegreek = {Αντίτυπο: preprint arXiv:2103.04234v4},
+  verification = {[corpus 22] Text: VERIFIED-PDF from the preprint.
+                  Venue, DOI and pages: VERIFIED-DOI 2026-12-13 (Crossref
+                  at 10.1109/COINS51742.2021.9524210: both authors, the
+                  title, 2021 IEEE International Conference on Omni-Layer
+                  Intelligent Systems (COINS), pages 1-8, Aug. 23, 2021).
+                  Earlier note: Venue/DOI ήταν ανεπαλήθευτα. Μετρά PBFT, Tendermint, Streamlet,
                   HotStuff ΚΑΙ Paxos στο ίδιο πλαίσιο (PaxiBFT) — γι' αυτό
                   το §1.3 δεν ισχυρίζεται ότι οι δύο οικογένειες δεν έχουν
                   μετρηθεί ποτέ με το ίδιο όργανο}
@@ -429,7 +489,7 @@
   year      = {2023},
   publisher = {IEEE},
   doi       = {10.1109/PRDC59308.2023.00030},
-  note      = {Τα αποτελέσματα παράγονται με προσομοίωση δικτύου, όχι με
+  notegreek = {Τα αποτελέσματα παράγονται με προσομοίωση δικτύου, όχι με
                μέτρηση σε υλικό},
   verification = {[corpus 23] VERIFIED-DOI. ΠΡΟΣΟΧΗ: το αντίτυπο του corpus
                   είναι το preprint arXiv:2309.17245v1 και θα δηλωνόταν
@@ -472,8 +532,14 @@
   number  = {3},
   pages   = {202--215},
   year    = {2006},
-  verification = {UNVERIFIED — στοιχεία από τον κατάλογο αναφορών του
-                  amiri2024bedrock. Πρωτογενής πηγή του φράγματος 5f+1 (FaB)}
+  doi     = {10.1109/TDSC.2006.35},
+  verification = {VERIFIED-DOI 2026-12-13 (Crossref: J.-P. Martin and L.
+                  Alvisi, "Fast Byzantine Consensus", IEEE TDSC 3(3),
+                  202-215, July 2006, doi 10.1109/TDSC.2006.35). First
+                  taken from the reference list of amiri2024bedrock.
+                  Primary source of the 5f+1 bound (FaB). Content not read.
+                  Crossref also lists a DSN'05 version (pp. 402-411) and a
+                  one-page correction in TDSC 3(4)}
 }
 
 @inproceedings{kuznetsov2021optimal,
@@ -483,20 +549,35 @@
                (PODC '21)},
   pages     = {343--353},
   year      = {2021},
-  verification = {UNVERIFIED — στοιχεία από τον κατάλογο αναφορών του
-                  amiri2024bedrock. Πρωτογενής πηγή του κάτω φράγματος 5f-1}
+  doi       = {10.1145/3465084.3467924},
+  verification = {VERIFIED-DOI 2026-12-13 (Crossref: Kuznetsov, Tonkikh,
+                  Zhang, PODC 2021, pages 343-353, doi
+                  10.1145/3465084.3467924). First taken from the reference
+                  list of amiri2024bedrock. Primary source of the 5f-1
+                  lower bound. Content not read}
 }
 
 @inproceedings{kelkar2020orderfairness,
   author    = {Kelkar, Mahimna and Zhang, Fan and Goldfeder, Steven and
                Juels, Ari},
   title     = {Order-Fairness for {Byzantine} Consensus},
-  booktitle = {Annual International Cryptology Conference (CRYPTO 2020)},
+  booktitle = {Advances in Cryptology -- {CRYPTO} 2020, Part {III}},
+  series    = {Lecture Notes in Computer Science},
   pages     = {451--480},
   year      = {2020},
   publisher = {Springer},
-  verification = {UNVERIFIED — στοιχεία από τον κατάλογο αναφορών του
-                  amiri2024bedrock. Πρωτογενής πηγή του φράγματος 4f+1}
+  doi       = {10.1007/978-3-030-56877-1_16},
+  verification = {VERIFIED-DOI 2026-12-13 (Crossref: Kelkar, Zhang,
+                  Goldfeder, Juels, "Order-Fairness for Byzantine
+                  Consensus", in Advances in Cryptology - CRYPTO 2020,
+                  Part III, Lecture Notes in Computer Science, Springer
+                  International Publishing, pages 451-480, 2020, doi
+                  10.1007/978-3-030-56877-1_16; the volume record gives
+                  the 40th Annual International Cryptology Conference,
+                  Part III, editors Micciancio and Ristenpart; Crossref
+                  gives no LNCS volume number, so none is printed). First
+                  taken from the reference list of amiri2024bedrock.
+                  Primary source of the 4f+1 bound. Content not read}
 }
 
 % ------------------------------------------------ Μεθοδολογία μετρήσεων
@@ -507,10 +588,17 @@
                Implementation (NSDI '06)},
   pages     = {239--252},
   year      = {2006},
-  verification = {[corpus 26] UNVERIFIED. The pages were added
-                  2026-12-13 from the Chapter 1 v3 reference list, also
-                  unverified. Εκτός corpus. Η κριθείσα πηγή για
-                  τη διαφορά ανοιχτού/κλειστού βρόχου}
+  verification = {[corpus 26] VERIFIED-WEB 2026-12-13: the USENIX
+                  abstract page
+                  www.usenix.org/legacy/event/nsdi06/tech/schroeder.html
+                  gives the title, the three authors and "Pp. 239-252 of
+                  the Proceedings" (NSDI '06); the USENIX BibTeX on
+                  www.usenix.org/conference/nsdi-06/open-versus-closed-cautionary-tale
+                  gives "3rd Symposium on Networked Systems Design \&
+                  Implementation (NSDI 06)", 2006. The abstract says
+                  there is "a vast difference in behavior between open and
+                  closed models". Full paper not read. Εκτός corpus. Η
+                  κριθείσα πηγή για τη διαφορά ανοιχτού/κλειστού βρόχου}
 }
 
 @inproceedings{hoefler2015benchmarking,
@@ -519,14 +607,17 @@
                Ways to Tell the Masses When Reporting Performance Results},
   booktitle = {Proc. International Conference for High Performance Computing,
                Networking, Storage and Analysis (SC '15)},
-  pages     = {73:1--73:12},
+  pages     = {1--12},
   year      = {2015},
   doi       = {10.1145/2807591.2807644},
-  verification = {[corpus 27] UNVERIFIED. The pages (Article 73) were
-                  added 2026-12-13 from the Chapter 1 v3 reference list,
-                  also unverified. Εκτός corpus, παρά το ότι το
-                  docs/ του repo το δηλώνει ως παρόν. Δεν παρατίθεται στο
-                  Κεφ. 1· απαραίτητο για το κεφάλαιο μεθοδολογίας}
+  verification = {[corpus 27] VERIFIED-DOI 2026-12-13 (Crossref: Torsten
+                  Hoefler, Roberto Belli, title and subtitle, SC '15
+                  proceedings, pages 1-12, Nov. 2015). CORRECTED: the
+                  pages were 73:1--73:12 from the Chapter 1 v3 reference
+                  list; Crossref and the DOI BibTeX give no article number,
+                  so the pages now follow Crossref. Not in corpus/,
+                  although the repo docs/ list it as present. Content not
+                  read}
 }
 
 @inproceedings{abraham2021goodcase,
@@ -537,9 +628,14 @@
                (PODC '21)},
   pages     = {331--341},
   year      = {2021},
-  verification = {UNVERIFIED — στοιχεία από τον κατάλογο αναφορών του
-                  amiri2024bedrock [12]. Δεύτερη πηγή που το amiri2024bedrock
-                  παραθέτει για το κάτω φράγμα 5f-1, μαζί με το [161]}
+  doi       = {10.1145/3465084.3467899},
+  verification = {VERIFIED-DOI 2026-12-13 (Crossref: Abraham, Nayak, Ren,
+                  Xiang, "Good-case Latency of Byzantine Broadcast",
+                  subtitle "a Complete Categorization", PODC 2021, pages
+                  331-341, doi 10.1145/3465084.3467899). First taken from
+                  the reference list of amiri2024bedrock [12], the second
+                  source that it gives for the 5f-1 lower bound. Content
+                  not read}
 }
 
 % =====================================================================
@@ -652,50 +748,64 @@
                   (Extended Version)},
   howpublished = {Stanford University},
   year         = {2014},
-  verification = {VERIFIED-PDF (corpus/): τίτλος, συγγραφείς και ίδρυμα
-                  από τη σελίδα 1. 18 σελίδες, έναντι 16 της εκδοχής των
-                  πρακτικών ATC '14 [corpus 6].
-                  ΤΟ ΕΤΟΣ ΔΕΝ ΤΥΠΩΝΕΤΑΙ στη σελίδα 1. Το 2014 προκύπτει
-                  από την κριθείσα εκδοχή ATC '14 [corpus 6], της οποίας
-                  αυτό είναι η εκτεταμένη μορφή με ίδιο τίτλο και ίδιους
-                  συγγραφείς, και συμφωνεί με τη ModDate του αντιτύπου
-                  (Μάιος 2014). Συναγωγή, όχι ανάγνωση -- δηλώνεται.
-                  ΕΛΕΓΧΘΗΚΕ ΡΗΤΑ: τα δύο
-                  χωρία που παραθέτει η εργασία -- το §5.3 "a new entry
-                  can be replicated with a single round of RPCs to a
-                  majority of the cluster" (λεζάντα Πίν. 2.4) και το §2
-                  "a typical cluster of five servers can tolerate the
-                  failure of any two" (πεδίο verification του
-                  ongaro2014raft) -- υπάρχουν ΚΑΙ ΣΤΑ ΔΥΟ αντίτυπα, στην
-                  ίδια ενότητα. ΠΡΟΣΟΧΗ: η σελιδοποίηση ΔΙΑΦΕΡΕΙ.
-                  Χρησιμοποίησέ το μόνο για το §6 (μεταβολή σύνθεσης
-                  συστάδας) και τις αποδείξεις· αλλού κράτα το
-                  ongaro2014raft}
+  url          = {https://raft.github.io/raft.pdf},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {VERIFIED-WEB 13 Dec 2026, CORRECTED: the corpus/ file
+                  that this entry used to name is the 16-page ATC '14
+                  paper (same sha256 e6345fcba31cbc74 as
+                  atc14-paper-ongaro.pdf), not the extended version. The
+                  extended version was read at the URL above: 18 pages,
+                  title and authors on page 1, PDF ModDate May 2014. The
+                  year is not printed and is inferred from the ATC '14
+                  version and the ModDate. Section 8 (p. 13) gives the
+                  read-only path: a no-op entry at the start of each term,
+                  heartbeats with a majority before a read, or a lease
+                  that "would rely on timing for safety (it assumes
+                  bounded clock skew)". The earlier note says the 5.3 and
+                  2 passages are in both copies; that check used the
+                  corpus file and was therefore not a check of this
+                  version}
 }
 
 % --- Paxos Made Simple ----------------------------------------------
 % ΗΤΑΝ ΗΔΗ ΣΤΟ corpus/ ΚΑΙ ΔΕΝ ΗΤΑΝ ΚΑΤΑΧΩΡΗΜΕΝΟ.
-@misc{lamport2001simple,
-  author       = {Lamport, Leslie},
-  title        = {Paxos Made Simple},
-  year         = {2001},
-  verification = {VERIFIED-PDF ως προς τίτλο, συγγραφέα και ημερομηνία:
-                  η πρώτη σελίδα τυπώνει ΜΟΝΟ "Paxos Made Simple /
-                  Leslie Lamport / 01 Nov 2001". ΤΟ VENUE ΔΕΝ
-                  ΕΠΑΛΗΘΕΥΤΗΚΕ και γι' αυτό ΔΕΝ συμπληρώθηκε: το
-                  αντίτυπο δεν αναφέρει περιοδικό, τόμο, τεύχος ή
-                  σελίδες. Βρες το σε OpenAlex/DBLP και τότε κάνε το
-                  @article. Ο σκελετός το ζητά για το Κεφ. 4}
+@article{lamport2001simple,
+  author  = {Lamport, Leslie},
+  title   = {Paxos Made Simple},
+  journal = {ACM SIGACT News (Distributed Computing Column)},
+  volume  = {32},
+  number  = {4},
+  pages   = {51--58},
+  year    = {2001},
+  month   = dec,
+  verification = {VERIFIED-PDF for title, author and date: page 1 of the
+                  corpus copy prints only "Paxos Made Simple / Leslie
+                  Lamport / 01 Nov 2001". Venue VERIFIED-WEB 13 Dec 2026
+                  from the author's publication list
+                  (lamport.azurewebsites.net/pubs/pubs.html): "ACM SIGACT
+                  News (Distributed Computing Column) 32, 4 (Whole Number
+                  121, December 2001) 51-58" (review-ch2 M17)}
 }
 
 % --- Tendermint: η ΚΡΙΘΕΙΣΑ πηγή που έλειπε από το Κεφ. 10 ----------
-@misc{buchman2022revisiting,
+@inproceedings{buchman2022revisiting,
   author       = {Buchman, Ethan and Guerraoui, Rachid and Komatovic,
                   Jovan and Milosevic, Zarko and Seredinschi,
                   Dragos-Adrian and Widder, Josef},
   title        = {Revisiting {Tendermint}: Design Tradeoffs,
                   Accountability, and Practical Use},
-  verification = {VERIFIED-PDF ως προς τίτλο και ΚΑΙ ΤΟΥΣ ΕΞΙ συγγραφείς
+  booktitle    = {Proc. 52nd Annual IEEE/IFIP International Conference on
+                  Dependable Systems and Networks -- Supplemental Volume
+                  (DSN-S)},
+  pages        = {11--14},
+  year         = {2022},
+  doi          = {10.1109/DSN-S54099.2022.00014},
+  verification = {VERIFIED-DOI 2026-12-13: Crossref at
+                  10.1109/DSN-S54099.2022.00014 gives the six authors, the
+                  title, the DSN-S 2022 supplemental volume, pages 11-14,
+                  June 2022. This settles the venue question below: it is
+                  the supplemental volume, not the main conference.
+                  Earlier note: VERIFIED-PDF ως προς τίτλο και ΚΑΙ ΤΟΥΣ ΕΞΙ συγγραφείς
                   με τα ιδρύματά τους (Informal Systems, EPFL), από τη
                   σελίδα 1.
                   ΤΟ VENUE ΚΑΙ ΤΟ ΕΤΟΣ ΔΕΝ ΕΠΑΛΗΘΕΥΤΗΚΑΝ ΚΑΙ ΔΕΝ
@@ -738,7 +848,8 @@
                   Roberto and Losa, Giuliano and Ravindran, Binoy},
   title        = {Speeding up Consensus by Chasing Fast Decisions},
   year         = {2019},
-  note         = {Preprint (Extended Technical Report),
+  note         = {Preprint (extended technical report), arXiv:1704.03319v2, Dec.~23, 2019},
+  notegreek    = {Preprint (Extended Technical Report),
                   arXiv:1704.03319v2, 23 Δεκ. 2019},
   verification = {VERIFIED-PDF ως προς τίτλο, τους πέντε συγγραφείς, το
                   ίδρυμα (ECE, Virginia Tech) και τη γραμμή
@@ -823,8 +934,14 @@
   volume    = {217},
   pages     = {7:1--7:29},
   year      = {2022},
-  verification = {UNVERIFIED. Data from the Chapter 1 v3 reference list.
-                  Not in corpus/}
+  doi       = {10.4230/LIPIcs.OPODIS.2021.7},
+  verification = {VERIFIED-DOI 2026-12-13 (DataCite, which registers
+                  LIPIcs DOIs: the seven authors Bano, Sonnino, Chursin,
+                  Perelman, Li, Ching, Malkhi; title; year 2022; series
+                  information "LIPIcs, Vol. 217, 25th International
+                  Conference on Principles of Distributed Systems (OPODIS
+                  2021), pages 7:1-7:29"). First taken from the Chapter 1
+                  v3 reference list. Not in corpus/. Content not read}
 }
 
 @inproceedings{burrows2006chubby,
@@ -878,12 +995,17 @@
                '23)},
   pages     = {373--386},
   year      = {2023},
-  verification = {UNVERIFIED. Data from the Chapter 1 v3 reference list.
-                  Not in corpus/. The chapter review of 13 Dec 2026
-                  downloaded the paper from usenix.org and read the
-                  qualified 50 % and 72 % figures on p. 373 and the 2.3M
-                  measurements in the abstract; put that PDF in corpus/ to
-                  upgrade this entry}
+  verification = {VERIFIED-WEB 2026-12-13: the BibTeX on
+                  https://www.usenix.org/conference/atc23/presentation/duplyakin
+                  gives the nine authors (Dmitry Duplyakin, Nikhil Ramesh,
+                  Carina Imburgia, Hamza Fathallah Al Sheikh, Semil Jain,
+                  Prikshit Tekta, Aleksander Maricq, Gary Wong, Robert
+                  Ricci), the title, USENIX ATC 23, pages 373-386. First
+                  taken from the Chapter 1 v3 reference list. Not in
+                  corpus/. The chapter reviews of 13 Dec 2026 downloaded
+                  the paper from usenix.org and read the qualified 50 % and
+                  72 % figures on p. 373 and the 2.3M measurements in the
+                  abstract}
 }
 
 @misc{etcd34performance,
@@ -894,7 +1016,21 @@
   note         = {Accessed: Dec.~13, 2026},
   verification = {GREY. VERIFIED-WEB 2026-12-13: the page says "The
                   typical fdatasync latency for a spinning disk is about
-                  10ms. For SSDs, the latency is often lower than 1ms."}
+                  10ms. For SSDs, the latency is often lower than 1ms."
+                  Also read 13 Dec 2026 for Chapter 2: "The minimum time to
+                  finish an etcd request is the network Round Trip Time
+                  (RTT) between members, plus the time fdatasync requires
+                  to commit the data to permanent storage"; "etcd batches
+                  multiple requests together and submits them to Raft";
+                  its benchmark table has linearizable and serializable
+                  read rows. Read again 13 Dec 2026 for Chapter 3 ("Last
+                  modified April 26, 2021"): the benchmark used "etcd
+                  3.2.0, go 1.8.3" on "Google Cloud Compute Engine 3
+                  machines of 8 vCPUs + 16GB Memory + 50GB SSD"; write
+                  rows: 1 client, leader only, 583 QPS, 1.6ms; 1000
+                  clients, leader only, 44,341 QPS, 22ms; 1000 clients,
+                  all members, 50,104 QPS, 20ms; "more than 30,000
+                  requests per second under heavy load"}
 }
 
 @inproceedings{maricq2018taming,
@@ -920,11 +1056,19 @@
                   Institutional Research, Cocoa Beach, Florida},
   year         = {2006},
   month        = feb,
-  verification = {GREY. UNVERIFIED. A paper given at a meeting, not
-                  peer-reviewed proceedings (grey literature: coordinator
-                  decision, 13 Dec 2026). Data from the Chapter 1 v3
-                  reference list, which dates it 1-3 February. Not in
-                  corpus/; a web search on 13 Dec 2026 found no copy}
+  verification = {GREY. A paper given at a meeting, not peer-reviewed
+                  proceedings (grey literature: coordinator decision, 13
+                  Dec 2026). VERIFIED-PDF 2026-12-13 from the archived
+                  copy
+                  web.archive.org/web/20120916044554/http://www.florida-air.org/romano06.pdf
+                  (33 pages; the live florida-air.org URL returns 404).
+                  Its title page gives the title, the four authors
+                  (Jeanine Romano, Jeffrey D. Kromrey, Jesse Coraggio,
+                  Jeff Skowronek) and "Paper presented at the annual
+                  meeting of the Florida Association of Institutional
+                  Research, February 1-3, 2006, Cocoa Beach, Florida". Its
+                  abstract presents Cliff's Delta as "an effect size for
+                  ordinal data". Not in corpus/}
 }
 
 @misc{tene2013coordinated,
@@ -940,4 +1084,463 @@
                   day is not printed: IEEEtran has no day field), which
                   names "a common measurement technique problem I call
                   'Coordinated Omission'"}
+}
+
+% =====================================================================
+%  Chapter 2 (Word draft v2, 13 Dec 2026): sources that were missing.
+%  Bibliographic data checked in Crossref on 13 Dec 2026 at the DOI.
+%  None of these papers is in corpus/.
+% =====================================================================
+@article{chandra1996unreliable,
+  author  = {Chandra, Tushar Deepak and Toueg, Sam},
+  title   = {Unreliable Failure Detectors for Reliable Distributed Systems},
+  journal = {Journal of the ACM},
+  volume  = {43},
+  number  = {2},
+  pages   = {225--267},
+  year    = {1996},
+  month   = mar,
+  doi     = {10.1145/226643.226647},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
+                  The content (equivalence of consensus and atomic
+                  broadcast, pp. 225 and 230; the four properties, p. 239;
+                  eventually weak detector with a majority of correct
+                  processes, p. 230) was read by the Chapter 2 reviewer in
+                  a course copy, not re-read here}
+}
+
+@article{chandra1996weakest,
+  author  = {Chandra, Tushar Deepak and Hadzilacos, Vassos and Toueg, Sam},
+  title   = {The Weakest Failure Detector for Solving Consensus},
+  journal = {Journal of the ACM},
+  volume  = {43},
+  number  = {4},
+  pages   = {685--722},
+  year    = {1996},
+  month   = jul,
+  doi     = {10.1145/234533.234549},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026), pages 685-722.
+                  Not in corpus/. Cited for its title result only; Chandra
+                  and Toueg (JACM 43(2), abstract) point to it as the
+                  companion paper}
+}
+
+@inproceedings{yin2003separating,
+  author    = {Yin, Jian and Martin, Jean-Philippe and Venkataramani, Arun
+               and Alvisi, Lorenzo and Dahlin, Mike},
+  title     = {Separating Agreement from Execution for {Byzantine} Fault
+               Tolerant Services},
+  booktitle = {Proc. 19th ACM Symposium on Operating Systems Principles
+               (SOSP '03)},
+  pages     = {253--267},
+  year      = {2003},
+  doi       = {10.1145/945445.945470},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
+                  The 3f+1 / 2f+1 split is stated in the abstract, and
+                  Buchman (buchman2016masc, Sec. 5.3, p. 43) repeats it,
+                  citing this paper}
+}
+
+@article{defago2004total,
+  author  = {D{\'e}fago, Xavier and Schiper, Andr{\'e} and Urb{\'a}n,
+             P{\'e}ter},
+  title   = {Total Order Broadcast and Multicast Algorithms: Taxonomy and
+             Survey},
+  journal = {ACM Computing Surveys},
+  volume  = {36},
+  number  = {4},
+  pages   = {372--421},
+  year    = {2004},
+  month   = dec,
+  doi     = {10.1145/1041680.1041682},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026): title and
+                  subtitle, authors, volume, issue, pages. Not in corpus/.
+                  Cited only for the name "total order broadcast"}
+}
+
+% =====================================================================
+%  Chapter 2, second half (13 Dec 2026). Bibliographic data checked in
+%  Crossref at the DOI on 13 Dec 2026. None of these is in corpus/.
+% =====================================================================
+@article{alpern1985defining,
+  author  = {Alpern, Bowen and Schneider, Fred B.},
+  title   = {Defining Liveness},
+  journal = {Information Processing Letters},
+  volume  = {21},
+  number  = {4},
+  pages   = {181--185},
+  year    = {1985},
+  month   = oct,
+  doi     = {10.1016/0020-0190(85)90056-0},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
+                  Cited for the standard division into safety and
+                  liveness; the paper itself was not read}
+}
+
+@article{lamport1979multiprocessor,
+  author  = {Lamport, Leslie},
+  title   = {How to Make a Multiprocessor Computer That Correctly
+             Executes Multiprocess Programs},
+  journal = {IEEE Transactions on Computers},
+  volume  = {C-28},
+  number  = {9},
+  pages   = {690--691},
+  year    = {1979},
+  month   = sep,
+  doi     = {10.1109/TC.1979.1675439},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
+                  Cited for the definition of sequential consistency; the
+                  paper itself was not read}
+}
+
+@article{gilbert2002brewer,
+  author  = {Gilbert, Seth and Lynch, Nancy},
+  title   = {Brewer's Conjecture and the Feasibility of Consistent,
+             Available, Partition-Tolerant Web Services},
+  journal = {ACM SIGACT News},
+  volume  = {33},
+  number  = {2},
+  pages   = {51--59},
+  year    = {2002},
+  month   = jun,
+  doi     = {10.1145/564585.564601},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
+                  Cited for the CAP theorem; the paper itself was not
+                  read}
+}
+
+@article{abadi2012consistency,
+  author  = {Abadi, Daniel},
+  title   = {Consistency Tradeoffs in Modern Distributed Database System
+             Design: {CAP} is Only Part of the Story},
+  journal = {Computer},
+  volume  = {45},
+  number  = {2},
+  pages   = {37--42},
+  year    = {2012},
+  month   = feb,
+  doi     = {10.1109/MC.2012.33},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
+                  Cited for the PACELC formulation; the paper itself was
+                  not read}
+}
+
+@misc{cometbft0381config,
+  author       = {{CometBFT}},
+  title        = {config.go, {CometBFT} v0.38.17 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/cometbft/cometbft/blob/v0.38.17/config/config.go},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13:
+                  DefaultConsensusConfig sets TimeoutCommit to
+                  1000 * time.Millisecond; the field comment says "How long
+                  we wait after committing a block, before starting on the
+                  new height (this gives us a chance to receive some more
+                  precommits, even though we already have +2/3)". The
+                  harness golden tendermint-size4-start-stop.txt edits
+                  only three other config.toml keys. Also read on
+                  2026-12-13 in DefaultConsensusConfig: TimeoutPropose
+                  3000 ms, TimeoutProposeDelta 500 ms, TimeoutPrevote and
+                  TimeoutPrecommit 1000 ms, each delta 500 ms,
+                  SkipTimeoutCommit false, CreateEmptyBlocks true; in
+                  DefaultRPCConfig: TimeoutBroadcastTxCommit 10 s.
+                  WaitForTxs() returns !CreateEmptyBlocks ||
+                  CreateEmptyBlocksInterval > 0, and consensus/state.go
+                  (enterNewRound) enters propose at once when WaitForTxs
+                  is false, so the defaults make blocks with no
+                  transaction waiting}
+}
+
+@misc{cometbft0381store,
+  author       = {{CometBFT}},
+  title        = {store.go and wal.go, {CometBFT} v0.38.17 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/cometbft/cometbft/tree/v0.38.17},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13: in
+                  store/store.go, SaveBlock ends in saveStateAndWriteDB,
+                  which calls batch.WriteSync(); in consensus/wal.go,
+                  WriteSync "is called when we receive a msg from
+                  ourselves so that we write to disk before sending signed
+                  messages" and "calls fsync()"}
+}
+
+@misc{cometbft0381spec,
+  author       = {{CometBFT}},
+  title        = {{README}.md and spec/consensus/proposer-selection.md,
+                  {CometBFT} v0.38.17 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/cometbft/cometbft/tree/v0.38.17},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code and specification). VERIFIED-WEB
+                  2026-12-13 from raw.githubusercontent.com at tag
+                  v0.38.17. README.md: CometBFT "is a fork of Tendermint
+                  Core and implements the Tendermint consensus algorithm".
+                  proposer-selection.md: R1 Determinism (all honest
+                  validators compute the same proposer for each height
+                  and round); R2 Fairness (frequency VP(v)/P); "At its
+                  core, the proposer selection procedure uses a weighted
+                  round-robin algorithm": add VP(i) to each priority,
+                  elect the highest, subtract P from the proposer}
+}
+
+@misc{gelashvili2021jolteon,
+  author       = {Gelashvili, Rati and Kokoris-Kogias, Lefteris and
+                  Sonnino, Alberto and Spiegelman, Alexander and Xiang,
+                  Zhuolun},
+  title        = {{Jolteon} and {Ditto}: Network-Adaptive Efficient Consensus
+                  with Asynchronous Fallback},
+  howpublished = {Preprint, arXiv:2106.10362v4},
+  year         = {2021},
+  verification = {PREPRINT. VERIFIED-WEB 2026-12-13 through the arXiv API
+                  (export.arxiv.org, id_list=2106.10362): the title, the
+                  five authors, first version June 18, 2021, current
+                  version v4 of July 9, 2024. The content was NOT read.
+                  Cited only as the paper to which the README of
+                  hotstuffdc01ac8 links its "2-chain variant of the
+                  HotStuff consensus protocol". A later refereed version
+                  was not looked up}
+}
+
+@misc{hotstuffdc01ac8,
+  author       = {Sonnino, Alberto},
+  title        = {{HotStuff}, Commit dc01ac8, Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/asonnino/hotstuff/tree/dc01ac8},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13 from
+                  raw.githubusercontent.com at the full commit hash (commit
+                  date Feb. 8, 2024, per the GitHub API; the owner's
+                  profile name is Alberto Sonnino). README.md: "a minimal
+                  implementation of the 2-chain variant of the HotStuff
+                  consensus protocol used at the core of Diem", "It has
+                  not been designed to run in production", real
+                  cryptography (dalek), networking (tokio) and storage
+                  (rocksdb); the benchmark prints a SUMMARY.
+                  consensus/src/leader.rs: RRLeaderElector, keys sorted,
+                  leader = keys[round mod committee size].
+                  consensus/src/core.rs: commit b0 when b0.round + 1 ==
+                  b1.round ("Check if we can commit the head of the
+                  2-chain"); a vote goes to the leader of the next round;
+                  on a local timeout the node broadcasts a timeout message
+                  to all nodes. consensus/src/messages.rs: QC and TC hold a
+                  vector of individual signatures, verified with
+                  Signature::verify_batch. crypto/src/lib.rs uses
+                  ed25519_dalek. consensus/src/config.rs: default
+                  timeout_delay 5000, sync_retry_delay 10000}
+}
+
+@misc{etcd34changelog,
+  author       = {{etcd}},
+  title        = {{CHANGELOG-3.4}},
+  howpublished = {GitHub, etcd-io/etcd},
+  url          = {https://github.com/etcd-io/etcd/blob/main/CHANGELOG/CHANGELOG-3.4.md},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: v3.4.10 (2020-07-16)
+                  "Add --unsafe-no-fsync flag"; v3.4.16 (2021-05-11) "Fix
+                  --unsafe-no-fsync to still write-out data avoiding
+                  corruption (most of the time)". Whether the pinned
+                  v3.4.30 image accepts the flag is plan task 1.8, not
+                  this entry}
+}
+
+@misc{zookeeper384programmers,
+  author       = {{Apache ZooKeeper}},
+  title        = {{ZooKeeper} Programmer's Guide ({ZooKeeper} 3.8.4
+                  Documentation)},
+  howpublished = {Apache ZooKeeper documentation},
+  url          = {https://zookeeper.apache.org/doc/r3.8.4/zookeeperProgrammers.html},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13, section "Consistency
+                  Guarantees": "in the case of reads, ZooKeeper can serve
+                  older data"; client B "may read the old value of 0,
+                  depending on which server it is connected to" and
+                  "should call the sync() method ... before it performs its
+                  read". 3.8.4 is the ZooKeeper version in Kafka 3.9.1's
+                  gradle/dependencies.gradle}
+}
+
+% =====================================================================
+%  ADDITIONS FOR CHAPTER 3 (13 Dec 2026). Every entry below was checked
+%  on the date given in its verification field. None is in corpus/.
+% =====================================================================
+
+@inproceedings{chandra2007paxoslive,
+  author    = {Chandra, Tushar D. and Griesemer, Robert and Redstone,
+               Joshua},
+  title     = {Paxos Made Live: An Engineering Perspective},
+  booktitle = {Proc. 26th Annual ACM Symposium on Principles of
+               Distributed Computing (PODC '07)},
+  pages     = {398--407},
+  year      = {2007},
+  doi       = {10.1145/1281100.1281103},
+  verification = {VERIFIED-DOI 2026-12-13 (Crossref: title "Paxos made
+                  live", subtitle "an engineering perspective", authors
+                  Tushar D. Chandra, Robert Griesemer, Joshua Redstone,
+                  PODC 2007, pages 398-407). Content read 13 Dec 2026 in
+                  the 16-page authors' copy dated June 26, 2007, at
+                  https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf
+                  (not in corpus/). Abstract: "building such a database
+                  proved to be non-trivial". Section 5 subsections: 5.1
+                  Handling disk corruption, 5.2 Master leases, 5.3 Epoch
+                  numbers, 5.4 Group membership, 5.5 Snapshots, 5.6
+                  Database transactions. Page 14 of that copy: "There are
+                  significant gaps between the description of the Paxos
+                  algorithm and the needs of a real-world system". The
+                  copy has its own page numbers}
+}
+
+@misc{lamportwritings,
+  author       = {Lamport, Leslie},
+  title        = {My Writings},
+  howpublished = {Author's web page},
+  url          = {https://lamport.azurewebsites.net/pubs/pubs.html},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: the entry for The
+                  Part-Time Parliament says "This paper was first
+                  submitted in 1990" and "Also appeared as SRC Research
+                  Report 49"}
+}
+
+@misc{etcd34tuning,
+  author       = {{etcd}},
+  title        = {Tuning (etcd v3.4 Documentation)},
+  howpublished = {etcd documentation},
+  url          = {https://etcd.io/docs/v3.4/tuning/},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: "By default, etcd uses
+                  a 100ms heartbeat interval"; "By default, etcd uses a
+                  1000ms election timeout"; "etcd may miss heartbeats,
+                  causing request timeouts and temporary leader loss".
+                  The page says "Last modified August 6, 2021"}
+}
+
+@misc{etcd3430source,
+  author       = {{etcd}},
+  title        = {go.mod, wal/wal.go and mvcc/backend/backend.go, etcd
+                  v3.4.30 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/etcd-io/etcd/tree/v3.4.30},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13 from
+                  raw.githubusercontent.com at tag v3.4.30: go.mod line
+                  35 requires go.etcd.io/bbolt v1.3.8; wal/wal.go,
+                  func sync(), flushes the encoder and then calls
+                  fileutil.Fdatasync on the tail file unless unsafeNoSync
+                  is set (field comment "if set, do not fsync");
+                  mvcc/backend/backend.go imports go.etcd.io/bbolt and
+                  opens the backend file with bolt.Open. Read again on
+                  2026-12-13 (review-T3 A-S1): backend.go:138-139, field
+                  UnsafeNoFsync, "UnsafeNoFsync disables all uses of
+                  fsync"; :167-168 set bopts.NoSync and bopts.NoGrowSync
+                  from it. So the flag removes the bbolt fsync as well as
+                  the WAL fdatasync}
+}
+
+@misc{kafka391raftsource,
+  author       = {{Apache Kafka}},
+  title        = {{KafkaRaftClient}.java, {Apache Kafka} 3.9.1 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/apache/kafka/tree/3.9.1},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13 from
+                  raw.githubusercontent.com at tag 3.9.1, file
+                  raft/src/main/java/org/apache/kafka/raft/KafkaRaftClient.java:
+                  KafkaRaftClient.java:656-660, flushLeaderLog calls
+                  log.flush(false); :1725-1730, "the leader only requires
+                  that voters have flushed their log before sending a
+                  Fetch request", then log.flush(false) if the node is a
+                  voter}
+}
+
+@misc{zookeeper384source,
+  author       = {{Apache ZooKeeper}},
+  title        = {{FileTxnLog}.java, {Apache ZooKeeper} 3.8.4 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/apache/zookeeper/tree/release-3.8.4},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13 from
+                  raw.githubusercontent.com at tag release-3.8.4, file
+                  zookeeper-server/src/main/java/org/apache/zookeeper/server/persistence/FileTxnLog.java:
+                  FileTxnLog.java:155, forceSync =
+                  !System.getProperty("zookeeper.forceSync",
+                  "yes").equals("no"), so the default is yes; :382 syncs
+                  the log only if forceSync}
+}
+
+@misc{paxi6823d0b,
+  author       = {Ailijiang, Ailidani},
+  title        = {Paxi, Commit 6823d0b, Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/ailidani/paxi/tree/6823d0b},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13 from the
+                  codeload tarball of commit 6823d0b. quorum.go:
+                  FastQuorum() is q.size >= config.n*3/4 ("FastQuorum from
+                  fast paxos"). epaxos/replica.go: flag ReplyWhenCommit,
+                  default false (paxos/paxos.go also defaults
+                  ReplyWhenCommit to false, so both protocols reply after
+                  execution); handlePreAcceptReply takes the fast path
+                  only if !i.changed and committed (no dependency of the
+                  reply is uncommitted), else it sends Accept; execute()
+                  runs the committed instances of each replica in slot
+                  order and builds no dependency graph. epaxos/msg.go
+                  defines PreAccept, PreAcceptReply, Accept, AcceptReply
+                  and Commit only (no recovery messages).
+                  paxos/replica.go: flag ephemeral_leader, default false;
+                  a replica that is not the leader and has a ballot
+                  forwards the request to the known leader; the paxos/
+                  directory has no timer, heartbeat or timeout. db.go:
+                  the key-value store is a Go map in memory. The author
+                  name is the GitHub account owner (ailidani)}
+}
+
+@misc{zookeeper384internals,
+  author       = {{Apache ZooKeeper}},
+  title        = {{ZooKeeper} Internals ({ZooKeeper} 3.8.4
+                  Documentation)},
+  howpublished = {Apache ZooKeeper documentation},
+  url          = {https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: guarantees "Reliable
+                  delivery", "Total order" and "Causal order"; proposals
+                  are "committed when a quorum of them acknowledge the
+                  proposal"; "Acknowledgement means the server has
+                  recorded the proposal to persistent storage"; quorums of
+                  size n/2+1; "the zxid is a 64-bit number" with the
+                  epoch in the high 32 bits and a counter in the low 32
+                  bits; after leader election the leader syncs followers
+                  by "sending any proposals they are missing" or a full
+                  snapshot}
+}
+
+@misc{zookeeper384admin,
+  author       = {{Apache ZooKeeper}},
+  title        = {{ZooKeeper} Administrator's Guide ({ZooKeeper} 3.8.4
+                  Documentation)},
+  howpublished = {Apache ZooKeeper documentation},
+  url          = {https://zookeeper.apache.org/doc/r3.8.4/zookeeperAdmin.html},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13, section "Unsafe
+                  Options": forceSync "Requires updates to be synced to
+                  media of the transaction log before finishing
+                  processing the update. If this option is set to no,
+                  ZooKeeper will not require updates to be synced to the
+                  media." The extract shows no default value}
+}
+
+@misc{kafka2024release39,
+  author       = {{Apache Kafka}},
+  title        = {{Apache Kafka} 3.9.0 Release Announcement},
+  howpublished = {Apache Kafka blog},
+  year         = {2024},
+  month        = nov,
+  url          = {https://kafka.apache.org/blog/2024/11/06/apache-kafka-3.9.0-release-announcement/},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: byline Colin P.
+                  McCabe, Wednesday, November 06, 2024; "This will also
+                  be the final major release to feature the deprecated
+                  Apache ZooKeeper mode"; "Kafka 3.9 serves as the
+                  bridge to 4.0" (quotation marks around bridge in the
+                  original)}
 }
