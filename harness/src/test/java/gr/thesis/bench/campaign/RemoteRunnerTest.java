@@ -610,4 +610,54 @@ class RemoteRunnerTest {
         assertEquals("no-fsync", m.path("durability").asText(), m.toString());
         assertEquals("single-entry", m.path("client_routing").asText(), m.toString());
     }
+
+    // ---- 1.9: every run fingerprints its nodes, and gate 12 judges them ----
+
+    @Test
+    void aRunRecordsItsNodesFingerprintsAndGate12JudgesThem(@TempDir Path out)
+            throws Exception {
+        // node_facts.sh wrote its record beside the inventory at apply time.
+        Path invFile = out.resolve("inventory.env");
+        java.nio.file.Files.writeString(invFile, """
+                CONSENSUS_NODE_COUNT=1
+                PRIVATE_NODE1=10.0.0.11
+                PRIVATE_LOADGEN=10.0.0.20
+                SSH_KEY=/tmp/k
+                ENVIRONMENT=hetzner
+                """);
+        java.nio.file.Files.writeString(out.resolve("node_facts.tsv"), HwFingerprintTest.HEADER
+                + "1\t10.0.0.11\tccx13\tAMD EPYC Processor\t2\t7937\t6.8.0-51-generic"
+                + "\tfd11a3b150df\t812\t2034\t1=-\n");
+        var logs = cannedLogs();
+        var ssh = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
+                return command.equals(HwFingerprint.FACTS_COMMAND)
+                        ? new ExecResult(0, HwFingerprintTest.FACTS + "\n", "")
+                        : logs.exec(host, port, command);
+            }
+            @Override public void close() { }
+        };
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"));
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 1,
+                100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out.resolve("results"), "r012", invFile,
+                "root");
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+
+        RemoteRunner.finishRun(ssh, nodes, java.util.List.<String[]>of(), spec,
+                Inventory.parse(invFile), spec.identity(), steadyResult(), cfg,
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        Path dir = spec.identity().dir(spec.out());
+        var m = json.readTree(dir.resolve("manifest.json").toFile());
+        assertEquals("fd11a3b150df", m.path("hw_fingerprint").path("1").asText(), m.toString());
+        assertEquals("fd11a3b150df", m.path("hw_fingerprint_record").path("1").asText());
+        var gate12 = java.util.stream.StreamSupport.stream(
+                json.readTree(dir.resolve("validity.json").toFile()).path("gates").spliterator(),
+                false).filter(g -> g.path("gate").asText().equals("hw_fingerprint"))
+                .findFirst().orElseThrow();
+        assertEquals("PASS", gate12.path("state").asText(), gate12.toString());
+    }
 }

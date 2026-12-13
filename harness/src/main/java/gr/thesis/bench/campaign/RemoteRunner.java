@@ -257,6 +257,9 @@ public final class RemoteRunner {
         new CsvResultsWriter().write(spec.out(), id, result, cfg, inv.environment(),
                 imageFor(spec.system()), started, ended);
         ManifestFields.add(runDir.resolve("manifest.json"), campaignFields(spec));
+        // 1.9: the run's hardware beside the apply-time record, for gate 12.
+        ManifestFields.add(runDir.resolve("manifest.json"), HwFingerprint.manifestFields(ssh,
+                nodes, spec.inventoryFile().resolveSibling(HwFingerprint.RECORD_FILE)));
         // Forensics (P4.5) for EVERY run, baseline included (1.6): the
         // provider removes the containers afterwards, so logs not taken now
         // are gone, and a baseline is where an unexpected error would hide.
