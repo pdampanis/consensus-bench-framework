@@ -19,7 +19,8 @@ A run enters the tables only if all of these hold (plan task 3.1):
 `"valid": true`, `plan.tsv` lists its `run_id`, the run has `latency.csv`,
 `throughput.csv` and `latency.hlog`, and `SHA256SUMS` lists every file the
 analysis reads from the run (manifest, validity, latency, throughput and
-both .hlog files) with a matching sha256. A `plan.tsv` without a `run_id`
+both .hlog files, `metrics/node_cpu.csv` and the names in `events/`) with a
+matching sha256. A `plan.tsv` without a `run_id`
 column is an error.
 `plan.tsv` and `SHA256SUMS` are read from the results root, else from its
 parent (the archive directory). `--include-env ENV` (repeatable) also admits
@@ -34,7 +35,14 @@ Outputs in `--out` (statistics per D28):
   `timed_out_after_warmup`, `p99_success`, `p99_all`, `non_committed_rate`,
   `first_cause_*`, `failover_censored`; blank = not measured), failover_ms,
   and for fault runs the longest zero-commit gap and the gap count in
-  [warmup, duration).
+  [warmup, duration). `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
+  metric): the aggregate CPU % of the cluster's consensus nodes in
+  [start + warmup, start + duration] from `metrics/node_cpu.csv`, and the
+  mean throughput per CPU %. The cluster's nodes are the hosts named by
+  `events/<host>.txt` (the harness writes one per SUT node; the host is the
+  node's private IP, Prometheus's `instance <ip>:9100`). Blank (unknown,
+  never a partial sum) when there is no CSV, `events/` does not name
+  `cluster_size` hosts, or a node has no sample in the window.
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
   conflict, rate, rate_pct, durability, client_routing, warmup, duration,
   environment): a variant, a different run length or another environment
@@ -46,7 +54,7 @@ Outputs in `--out` (statistics per D28):
   `lat_*` from the merged `latency.hlog` files (percentiles are never
   averaged), then `lat_all_*` (merged with `latency_timedout.hlog`;
   timed-out values are lower bounds), `timedout_n` and `timedout_share`;
-  failover
+  `tpcpu_*` (median, CI, points) when every run has it; failover
   counts (`failover_reported_n`, `failover_censored_n`,
   `failover_unreported_n`), median and p95 (the ⌈q·n⌉-th smallest over
   all trials, so the median of an even n is the lower middle one; `inf`
@@ -89,7 +97,8 @@ register as `\declaremeasurement{k}{v}` in place (a rerun rewrites the
 value), keeping the rest of the line. It never adds or removes a line, so
 no key is declared twice. Values have 3 significant figures; latency keys
 are the pooled all-outcomes percentiles in ms; `.tput` keys the median of
-the per-run mean throughput in the r_max cell; `delta` keys Cliff's delta
+the per-run mean throughput in the r_max cell; `.tpcpu` keys the median
+of the per-run `tpcpu` in the r_max cell; `delta` keys Cliff's delta
 over the per-run percentiles; `pholm` the Holm-corrected E4 p-value. E1
 keys read only the runs that plan.tsv labels E1 (a cell E4's extra runs
 join keeps its 6 base runs); E4 keys read the whole cell. A key stays

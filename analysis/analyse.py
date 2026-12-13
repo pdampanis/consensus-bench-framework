@@ -38,6 +38,10 @@ HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
    client_routing, warmup, duration, environment): a variant, a different
    run length or another environment is a different cell, never pooled.
 
+CPU-normalized throughput (plan 3.4, a supporting metric): ops/s per
+aggregate CPU % of the cluster's consensus nodes, from metrics/node_cpu.csv
+and the node names in events/; unknown, never partial, when either is short.
+
 Thesis outputs (plan 3.3): PDF figures in <out>/figures (needs matplotlib),
 and --write-meas FILE fills the keys of thesis/data/measurements.tex in
 place (refuses --include-env; needs hdrhistogram; reasons in meas.csv).
@@ -60,6 +64,7 @@ import re
 import statistics
 import sys
 from collections import Counter
+from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
 
@@ -97,8 +102,10 @@ OUTCOME_FIELDS = ("committed", "rejected", "indeterminate", "omitted_by_schedule
 # A run's evidence: without any of these it cannot enter a table.
 RUN_FILES = ("latency.csv", "throughput.csv", "latency.hlog")
 # Every file the analysis reads from a run directory: each must be listed in
-# SHA256SUMS with a matching hash (latency_timedout.hlog when present).
-SEALED_FILES = ("manifest.json", "validity.json", *RUN_FILES, "latency_timedout.hlog")
+# SHA256SUMS with a matching hash (latency_timedout.hlog and node_cpu.csv
+# when present; seal_problem adds the events/*.txt whose names it reads).
+SEALED_FILES = ("manifest.json", "validity.json", *RUN_FILES, "latency_timedout.hlog",
+                "metrics/node_cpu.csv")
 # The manifest's all-outcomes per-run percentile, per comparison metric. There
 # is no p50_all, so p50 comparisons use latency.csv (success only).
 ALL_OUTCOMES = {"p99": "p99_all"}
@@ -132,6 +139,7 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             # in older manifests.
             "rate_pct": m.get("rate_pct"),
             "run_id": m.get("run_id"),
+            "started_at": m.get("started_at"),
             "environment": m.get("environment"),
             "status": m.get("status"),
             "error_rate": m.get("error_rate"),
@@ -223,6 +231,10 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         if not run["throughput"]:
             yield run, "throughput.csv has no second in [warmup, duration)"
             continue
+        # 3.4, a supporting metric: ops/s per aggregate CPU % (None = unknown).
+        run["cpu_agg_pct"] = read_cpu(d, run)
+        run["tpcpu"] = (run["throughput"]["mean_ops_s"] / run["cpu_agg_pct"]
+                        if run["cpu_agg_pct"] else None)
         run["hlog"] = d / "latency.hlog"
         run["hlog_timedout"] = (d / "latency_timedout.hlog"
                                 if (d / "latency_timedout.hlog").exists() else None)
@@ -275,7 +287,8 @@ def read_sealed(root: Path):
 def seal_problem(run_dir: Path, sealed):
     """None when SHA256SUMS lists every file the analysis reads from run_dir
     with a matching sha256; otherwise the exclusion reason."""
-    for name in SEALED_FILES:
+    events = (f"events/{f.name}" for f in sorted((run_dir / "events").glob("*.txt")))
+    for name in (*SEALED_FILES, *events):
         f = run_dir / name
         if not f.exists():
             continue
@@ -334,6 +347,38 @@ def read_throughput(run_dir: Path, run):
     longest, count = zero_gaps(vals)
     return {"mean_ops_s": mean, "cov": cov, "seconds": len(vals),
             "zero_gap_longest_s": longest, "zero_gap_count": count}
+
+
+def read_cpu(run_dir: Path, run):
+    """3.4: the aggregate CPU % (sum over nodes, 100 per busy node) of the
+    cluster's consensus nodes in [start + warmup, start + duration], from
+    metrics/node_cpu.csv (busy fraction per node_exporter instance, as
+    observability/export_queries.txt asks for it). The cluster's nodes are
+    the hosts of events/<host>.txt: RemoteRunner writes one per SUT node,
+    and the host is the node's private IP, which is Prometheus's instance
+    <ip>:9100. None, never a guess, when there is no CSV, events/ does not
+    name cluster_size hosts, or a node has no sample in the window."""
+    f = run_dir / "metrics" / "node_cpu.csv"
+    hosts = {p.stem for p in (run_dir / "events").glob("*.txt")}
+    stamp = run.get("started_at") or ""      # java.time.Instant, always UTC
+    if (not f.exists() or len(hosts) != run["cluster_size"]
+            or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", stamp)):
+        return None
+    # Whole seconds, as the harness counts its measured window.
+    start = int(datetime.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S")
+                .replace(tzinfo=timezone.utc).timestamp())
+    lo, hi = start + run["warmup_secs"], start + run["duration_secs"]
+    busy = {h: [] for h in hosts}
+    with f.open(newline="") as fh:
+        for row in csv.DictReader(fh):
+            labels = dict(kv.split("=", 1) for kv in row["series"].split() if "=" in kv)
+            host = labels.get("instance", "").rsplit(":", 1)[0]
+            if host in busy and lo <= int(row["t_unix"]) <= hi:
+                busy[host].append(float(row["value"]))
+    if not all(busy.values()):
+        return None
+    total = 100 * sum(statistics.fmean(v) for v in busy.values())
+    return total if math.isfinite(total) else None
 
 
 def zero_gaps(series):
@@ -529,6 +574,9 @@ def summarize_cell(runs):
     p99_all = [r.get("p99_all") for r in runs]
     if all(v is not None for v in p99_all):
         row.update(median_summary("p99_all", p99_all, int, "_us"))
+    tpcpu = [r.get("tpcpu") for r in runs]
+    if all(v is not None for v in tpcpu):
+        row.update(median_summary("tpcpu", tpcpu, sig))
     row.update(pooled_latency(runs))
     row["timedout_n"], row["timedout_share"] = timed_out(runs)
     if failovers:
@@ -778,6 +826,14 @@ def resolve(key, cells, comps):
         return delta(e4("epaxos", m[2]), e4("paxos", m[2]), m[1])  # EPaxos against Paxos
     if m := re.fullmatch(r"e4\.pholm\.(p50|p99)\.c(\d+)", key):
         return holm_p(comps, m[1], int(m[2]) / 100)
+    if m := re.fullmatch(r"([a-z_]+)\.tpcpu\.n(\d+)\.rmax", key):
+        runs, src = at_rmax(m[1], int(m[2]))
+        unknown = sum(r.get("tpcpu") is None for r in runs)
+        if unknown:
+            raise Pending(f"{unknown} of {len(runs)} runs have no CPU-normalized throughput "
+                          "(no metrics/node_cpu.csv, or events/ does not name the "
+                          "cluster's nodes)")
+        return tex_num(statistics.median(r["tpcpu"] for r in runs)), src
     if m := re.fullmatch(r"([a-z_]+)\.failover\.(p50|p95|gap)", key):
         if m[2] == "gap":
             raise Pending("the aggregation over trials is not defined (median or max of "
@@ -1032,6 +1088,8 @@ def flat_run(r):
         if r.get("latency_us", {}).get(m) is not None:
             row[f"lat_{m}_us"] = r["latency_us"][m]
     row["timedout_n"], row["timedout_share"] = r.get("timedout_n"), r.get("timedout_share")
+    if r.get("cpu_agg_pct") is not None:
+        row["cpu_agg_pct"], row["tpcpu"] = round(r["cpu_agg_pct"], 1), sig(r["tpcpu"])
     return row
 
 
@@ -1059,7 +1117,8 @@ def selftest() -> int:
     print("selftest OK — one fixture per exclusion reason, --include-env, the "
           "variant/warmup/duration cell key, the hand-computed median, the "
           "order-statistic CI, Cliff's delta, Mann-Whitney + Holm, the R<6 "
-          "warning, the failover ECDF, the zero-commit gaps and --write-meas hold"
+          "warning, the failover ECDF, the zero-commit gaps, the CPU-normalized "
+          "throughput and --write-meas hold"
           + ("; pooled .hlog percentiles and the timed-out share hold"
              if HdrHistogram else "")
           + ("; the PDF figures build" if plt else ""))
@@ -1110,6 +1169,9 @@ def selftest_filter(td: Path):
         "no latency.hlog": run("x17"),
         "throughput.csv sha256 mismatch": run("x18"),
         "latency.csv not in SHA256SUMS": run("x19"),
+        # 3.4 reads metrics/node_cpu.csv and the names in events/.
+        "events/10.0.0.11.txt not in SHA256SUMS": run("x20", events=["10.0.0.11"]),
+        "metrics/node_cpu.csv sha256 mismatch": run("x21", cpu={"10.0.0.11": 0.5}),
     }
     for name, d in (("latency.csv", excluded["no latency.csv"]),
                     ("throughput.csv", excluded["no throughput.csv"]),
@@ -1124,12 +1186,16 @@ def selftest_filter(td: Path):
     # The seal covers every file the analysis reads, not only manifest.json.
     with (excluded["throughput.csv sha256 mismatch"] / "throughput.csv").open("a") as fh:
         fh.write("3,999\n")
+    with (excluded["metrics/node_cpu.csv sha256 mismatch"] / "metrics/node_cpu.csv").open(
+            "a") as fh:
+        fh.write("0,-,instance=10.0.0.11:9100,0.0\n")
     sums = (td / "SHA256SUMS").read_text().splitlines(keepends=True)
     (td / "SHA256SUMS").write_text("".join(
-        ln for ln in sums if not ln.rstrip().endswith("x19/latency.csv")))
+        ln for ln in sums if not ln.rstrip().endswith(("x19/latency.csv",
+                                                       "x20/events/10.0.0.11.txt"))))
 
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 21, 5), stats
+    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 23, 5), stats
     reasons = {r["dir"]: r["reason"] for r in csv.DictReader((out / "excluded.csv").open())}
     for expected, d in excluded.items():
         assert expected in reasons.get(str(d), ""), (expected, reasons.get(str(d)))
@@ -1382,6 +1448,8 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 \pendingmeasurement{etcd.failover.p95}
 \pendingmeasurement{etcd.failover.gap}
 \pendingmeasurement{paxos.tput.n3}
+\pendingmeasurement{etcd.tpcpu.n3.rmax}
+\pendingmeasurement{etcd.tpcpu.n7.rmax}
 \declaremeasurement{env.vm.spec}{\textbf{2} vCPU}
 """
 
@@ -1396,21 +1464,37 @@ def selftest_outputs(td: Path):
 
     def cell(name, n, system="etcd", lat=1000, rate=300, rate_pct=75, exp="E1",
              size=3, conflict=0.0, durability=None, routing=None, scenario="baseline",
-             failovers=None):
+             failovers=None, cpu=None):
         for i in range(n):
             d = root / f"{name}-{i}"
+            node_cpu, hosts = cpu(i) if cpu else (None, None)
             mk_run(d, system=system, scenario=scenario, tps=[rate] * 3,
                    lat_values=[lat + 10 * i] * 100, timedout_values=[5_000_000],
                    durability=durability, client_routing=routing,
-                   failover=failovers[i] if failovers else None,
+                   failover=failovers[i] if failovers else None, cpu=node_cpu, events=hosts,
                    extra={"rate_ops_s": rate, "rate_pct": rate_pct, "cluster_size": size,
                           "conflict_ratio": conflict})
             every.append(d)
             plan[d.name] = exp
 
     etcd = {"durability": "fsync", "routing": "round_robin"}
-    cell("etcd-rmax", 6, rate=1000, rate_pct=100, **etcd)          # E1 r_max cell
-    cell("etcd-n7-rmax", 6, lat=1200, rate=800, rate_pct=100, size=7, exp="E3", **etcd)
+    # 3.4: the three cluster nodes (events/ names them) are busy 0.5, 0.3 and
+    # 0.2 + 0.05 i: aggregate CPU 100 + 5 i %, so 1000 ops/s gives 1000 /
+    # (100 + 5 i) ops/s per CPU %. The loadgen (.20), an idle 4th consensus
+    # node (.14) and the sample after the run must not count.
+    nodes = ["10.0.0.11", "10.0.0.12", "10.0.0.13"]
+
+    def cpu3(i):
+        return ({"10.0.0.11": 0.5, "10.0.0.12": 0.3, "10.0.0.13": 0.2 + 0.05 * i,
+                 "10.0.0.14": 0.02, "10.0.0.20": 0.9}, nodes)
+    cell("etcd-rmax", 6, rate=1000, rate_pct=100, cpu=cpu3, **etcd)  # E1 r_max cell
+    # Unknown, never a guess: run 0 names 2 of its 7 nodes in events/, run 1
+    # names 7 but one has no samples; the other runs have no metrics/.
+    seven = [f"10.0.1.{k}" for k in range(1, 8)]
+    cell("etcd-n7-rmax", 6, lat=1200, rate=800, rate_pct=100, size=7, exp="E3",
+         cpu=lambda i: (({h: 0.5 for h in seven}, seven[:2]) if i == 0 else
+                        ({h: 0.5 for h in seven[1:]}, seven) if i == 1 else (None, None)),
+         **etcd)
     cell("etcd-75", 6, lat=2000, rate=750, **etcd)
     cell("etcd-nofsync", 6, lat=1500, rate=750, exp="E2", durability="no-fsync",
          routing="round_robin")
@@ -1453,6 +1537,16 @@ def selftest_outputs(td: Path):
     else:
         figs |= {"fig-tput-latency.pdf", "fig-latency-percentiles.pdf"}
         selftest_write_meas(root, td, meas)
+    # 3.4 per run: 1000 ops/s over 100 % and 125 % aggregate CPU; unknown
+    # (blank) for every run of the 7-node cell.
+    runs = {Path(r["dir"]).name: r for r in csv.DictReader((td / "out" / "runs.csv").open())}
+    assert [(runs[f"etcd-rmax-{i}"]["cpu_agg_pct"], runs[f"etcd-rmax-{i}"]["tpcpu"])
+            for i in (0, 5)] == [("100.0", "10.0"), ("125.0", "8.0")], runs
+    assert {runs[f"etcd-n7-rmax-{i}"]["tpcpu"] for i in range(6)} == {""}, runs
+    cells = {(c["system"], c["size"], c["rate_pct"]): c
+             for c in csv.DictReader((td / "out" / "cells.csv").open())}
+    assert (cells["etcd", "3", "100"]["tpcpu_points"].split("|")[0],
+            cells["etcd", "7", "100"].get("tpcpu_points")) == ("8.0", ""), cells
     if plt is None:
         print("NOTE: matplotlib not installed — the figure checks were skipped")
         return
@@ -1495,6 +1589,8 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     assert (filled["e4.delta.p50.c50"], filled["e4.pholm.p50.c50"]) == (
         "1.00", "0.00433"), filled
     assert filled["etcd.failover.p50"] == "1\\,000", filled          # 3rd of 6
+    # 3.4: the median of 1000/100 .. 1000/125 = (1000/110 + 1000/115) / 2.
+    assert filled["etcd.tpcpu.n3.rmax"] == "8.89", filled
     assert lines["env.vm.spec"] == "\\declaremeasurement{env.vm.spec}{\\textbf{2} vCPU}"
     status = {r["key"]: r for r in csv.DictReader((td / "out" / "meas.csv").open())}
     assert status["env.vm.spec"]["status"] == "untouched", status
@@ -1504,7 +1600,8 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     for key, reason in (("epaxos.p50.c0", "R=5"), ("e4.delta.p50.c0", "R=5 < 6 in"),
                         ("tendermint.p50.n4", "ambiguous"),
                         ("etcd.failover.p95", "never recovered"),
-                        ("etcd.failover.gap", "not defined"), ("paxos.tput.n3", "no cell")):
+                        ("etcd.failover.gap", "not defined"), ("paxos.tput.n3", "no cell"),
+                        ("etcd.tpcpu.n7.rmax", "6 of 6 runs have no CPU")):
         assert lines[key] == f"\\pendingmeasurement{{{key}}}", lines[key]
         assert status[key]["status"] == "pending", status[key]
         assert reason in status[key]["reason"], (key, status[key])
@@ -1528,7 +1625,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     assert len(copy.read_text().split("\n")) == len(real.read_text().split("\n"))
     status = {r["key"]: r for r in csv.DictReader((td / "out-real" / "meas.csv").open())}
     untouched = sorted(k for k, r in status.items() if r["status"] == "untouched")
-    assert untouched == sorted(k for k in keys if ".tpcpu." in k), untouched   # 3.4
+    assert untouched == [], untouched
     assert (status["etcd.tput.n3"]["value"], status["etcd.p50.n3"]["value"]) == (
         "1\\,000", "2.03"), status
 
@@ -1557,7 +1654,7 @@ def seal(root: Path, sums_dir: Path, plan, sums, exp=None):
     (root / "plan.tsv").write_text("run_id\tblock\tsystem\texp\n" + rows)
     lines = []
     for d in sums:
-        for f in sorted(d.iterdir()):
+        for f in sorted(f for f in d.rglob("*") if f.is_file()):
             digest = hashlib.sha256(f.read_bytes()).hexdigest()
             lines.append(f"{digest}  ./{f.relative_to(sums_dir)}\n")
     (sums_dir / "SHA256SUMS").write_text("".join(lines))
@@ -1566,8 +1663,24 @@ def seal(root: Path, sums_dir: Path, plan, sums, exp=None):
 def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
            p50=1, avg=1, duration=None, validity="valid", scenario="baseline",
            failover=None, warmup=0, durability=None, client_routing=None,
-           manifest_text=None, lat_values=None, timedout_values=None, extra=None):
+           manifest_text=None, lat_values=None, timedout_values=None, extra=None,
+           cpu=None, events=None):
+    """cpu: {host: busy fraction} -> metrics/node_cpu.csv, one sample per
+    second of [start, duration] plus a busy 1.0 sample after it, the
+    exporter's format; events: hosts -> events/<host>.txt."""
     d.mkdir(parents=True)
+    if cpu is not None:
+        (d / "metrics").mkdir()
+        start = 1_798_279_200     # FIXTURE_START
+        end = start + (len(tps) if duration in (None, "MISSING") else duration)
+        rows = [f"{t},-,instance={host}:9100,{busy}" for host, busy in cpu.items()
+                for t in range(start, end + 1)]
+        rows += [f"{end + 5},-,instance={host}:9100,1.0" for host in cpu]
+        (d / "metrics" / "node_cpu.csv").write_text(
+            "t_unix,t_iso,series,value\n" + "".join(r + "\n" for r in rows))
+    for host in events or ():
+        (d / "events").mkdir(exist_ok=True)
+        (d / "events" / f"{host}.txt").write_text("2026-12-26T10:00:01Z container start\n")
     if validity == "corrupt":
         (d / "validity.json").write_text("{broken")
     elif validity is not None:
@@ -1581,6 +1694,7 @@ def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
         "system": system, "scenario": scenario, "cluster_size": 3,
         "conflict_ratio": 0.0, "rate_ops_s": 300, "run_id": d.name,
         "environment": env, "status": status, "error_rate": 0.0,
+        "started_at": "2026-12-26T10:00:00.123456789Z",   # FIXTURE_START, as Instant prints it
         "failover_ms": failover, "ops_after_warmup": sum(tps),
         **({} if duration == "MISSING"
            else {"duration_secs": len(tps) if duration is None else duration}),
