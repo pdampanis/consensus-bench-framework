@@ -14,13 +14,15 @@ Rules:
 - Blocks (D20): a cell with reps = blocks appears once in every block; any
   other count is spread over the blocks so that per-block counts differ by
   at most 1. Cells with the same identity (system, size, scenario, absolute
-  rate, conflict, durability, routing) are merged first, so E4's extra runs
-  join E1's cell when the rate is the same; each row still names the one
-  experiment that asked for it. The order inside a block is shuffled by
+  rate, conflict, durability, routing) are merged first, so they share one
+  schedule (E4's Paxos c = 0 runs and E1's Paxos 75 % runs when the rate is
+  the same); each row still names the one experiment that asked for it, and
+  each entry keeps its own reps. The order inside a block is shuffled by
   (seed, block).
-- Rates: rate = rate_pct % of r_max(system, size). An entry with
+- Rates: rate_ops_s = rate_pct % of r_max(system, size). An entry with
   `shared_rate: [a, b]` uses the smallest r_max of those systems, so E4's
-  Paxos and EPaxos rows run at one absolute rate.
+  Paxos and EPaxos rows run at one absolute rate; their rate_pct column is
+  the true share of the system's own r_max (e.g. 56.3), not the entry's.
 - Run length (D22): steady = warmup 60 s + measure max(120 s, 15000/rate);
   leader_kill = warmup 60, fault at 120, duration 240 (measure 180, fault a
   third of the way in). --warmup/--measure override both, for smoke runs.
@@ -82,7 +84,7 @@ ENTRY_KEYS = {"exp", "system", "size", "scenario", "rate_pct", "conflict",
               "durability", "routing", "reps", "shared_rate"}
 REQUIRED_KEYS = {"exp", "system", "size", "scenario", "rate_pct", "reps"}
 COLUMNS = ("run_id", "seed", "block", "position", "exp", "system", "size",
-           "scenario", "rate_pct", "rate", "conflict", "durability", "routing",
+           "scenario", "rate_pct", "rate_ops_s", "conflict", "durability", "routing",
            "window", "warmup", "duration", "fault_at", "target")
 RUN_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
@@ -96,6 +98,13 @@ def r_max(rates, system, size):
         return rates[system][str(size)]["r_max"]
     except KeyError:
         raise Refused(f"rates.json has no r_max for {system} size {size}")
+
+
+def true_pct(rate, own_r_max):
+    """rate as a percentage of the system's own r_max, to 0.1 (a whole
+    number prints without a decimal point)."""
+    pct = round(100 * rate / own_r_max, 1)
+    return int(pct) if pct == int(pct) else pct
 
 
 def cells_from(matrix, rates):
@@ -136,6 +145,8 @@ def cells_from(matrix, rates):
         rate = round(pct / 100 * min(r_max(rates, s, size) for s in basis))
         if rate < 1:
             raise Refused(f"{where}: rate rounds to 0 (open loop needs a rate, D22)")
+        if basis != [system]:
+            pct = true_pct(rate, r_max(rates, system, size))
         key = (system, size, scenario, rate, conflict, durability, routing)
         if key in cells:
             c = cells[key]
@@ -147,7 +158,7 @@ def cells_from(matrix, rates):
         else:
             cells[key] = dict(parts=[(e["exp"], reps)], system=system, size=size,
                               scenario=scenario,
-                              rate_pct=pct, rate=rate, conflict=conflict,
+                              rate_pct=pct, rate_ops_s=rate, conflict=conflict,
                               durability=durability, routing=routing, reps=reps)
     return list(cells.values())
 
@@ -176,7 +187,7 @@ def spread(cell, blocks, seed):
 
 
 def cell_key(c):
-    return "|".join(str(c[k]) for k in ("system", "size", "scenario", "rate", "conflict",
+    return "|".join(str(c[k]) for k in ("system", "size", "scenario", "rate_ops_s", "conflict",
                                          "durability", "routing"))
 
 
@@ -185,7 +196,7 @@ def run_id(c, block, k, numbered):
     parts = [c["system"].replace("_", ""), f"n{c['size']}"]
     if c["scenario"] == "leader_kill":
         parts.append("lk")
-    parts.append(f"r{c['rate_pct']}")
+    parts.append(f"r{round(c['rate_pct'])}")
     if c["conflict"] > 0:
         parts.append(f"c{round(c['conflict'] * 100)}")
     if c["durability"] != defaults[0]:
@@ -212,7 +223,7 @@ def generate(matrix, rates, seed, environment, warmup=None, measure=None):
             numbered = max(per_block[id(c)].values()) > 1
             row = dict(run_id=run_id(c, b, k, numbered), seed=seed, block=b, position=pos,
                        exp=exps[id(c)][(b, k)], system=c["system"], size=c["size"],
-                       scenario=c["scenario"], rate_pct=c["rate_pct"], rate=c["rate"],
+                       scenario=c["scenario"], rate_pct=c["rate_pct"], rate_ops_s=c["rate_ops_s"],
                        conflict=c["conflict"], durability=c["durability"],
                        routing=c["routing"])
             shape(row, rates, warmup, measure, rotation)
@@ -233,17 +244,17 @@ def shape(row, rates, warmup, measure, rotation):
     entry = rates[row["system"]][str(row["size"])]
     if row["scenario"] == "baseline":
         m = measure if measure is not None else max(
-            STEADY_MIN_MEASURE, math.ceil(N_FLOOR / row["rate"]))
+            STEADY_MIN_MEASURE, math.ceil(N_FLOOR / row["rate_ops_s"]))
         row.update(window=entry["window"], warmup=w, duration=w + m, fault_at="-",
                    target="-", measure=m)
         return
     m = FAILOVER_MEASURE if measure is None else measure
-    window = entry.get("failover_window", math.ceil(row["rate"] * (BOUND_S + 1)))
+    window = entry.get("failover_window", math.ceil(row["rate_ops_s"] * (BOUND_S + 1)))
     system = row["system"]
     if system in FIXED_TARGET:
         target = FIXED_TARGET[system]
     elif system in ROTATING_TARGET:
-        key = (system, row["size"], row["rate"], row["durability"], row["routing"])
+        key = (system, row["size"], row["rate_ops_s"], row["durability"], row["routing"])
         n = rotation.get(key, 0)
         rotation[key] = n + 1
         target = str(n % row["size"] + 1)
@@ -258,12 +269,12 @@ def check_row(row, environment):
     rid = row["run_id"]
     if not RUN_ID.fullmatch(rid):
         out.append(f"{rid}: run_id is not lowercase letters, digits and inner '-'")
-    if row["scenario"] == "baseline" and row["rate"] * row["measure"] < N_FLOOR \
+    if row["scenario"] == "baseline" and row["rate_ops_s"] * row["measure"] < N_FLOOR \
             and environment != "compose":
-        out.append(f"{rid}: rate {row['rate']} x measure {row['measure']} s"
+        out.append(f"{rid}: rate {row['rate_ops_s']} x measure {row['measure']} s"
                    f" < {N_FLOOR} ops (D22 floor; allowed only on compose)")
-    if row["scenario"] == "leader_kill" and row["window"] < row["rate"] * (BOUND_S + 1):
-        out.append(f"{rid}: window {row['window']} < rate {row['rate']} x"
+    if row["scenario"] == "leader_kill" and row["window"] < row["rate_ops_s"] * (BOUND_S + 1):
+        out.append(f"{rid}: window {row['window']} < rate {row['rate_ops_s']} x"
                    f" (bound {BOUND_S} s + 1 s) (F7)")
     if row["system"] == "tendermint" \
             and math.ceil(row["window"] / row["size"]) >= COMETBFT_MAX_PER_NODE:
@@ -332,13 +343,13 @@ def selftest():
         "tendermint": {"4": {"r_max": 1000, "window": 200},
                        "7": {"r_max": 800, "window": 300}},
         "paxos": {"3": {"r_max": 4000, "window": 200}},
-        "epaxos": {"3": {"r_max": 6000, "window": 200}},
+        "epaxos": {"3": {"r_max": 5333, "window": 200}},
     }
     matrix = load_matrix(Path(__file__).resolve().parent.parent / "campaign" / "matrix.yaml")
 
     # 1. The committed matrix generates, with the PLAN.md run count.
     rows = generate(matrix, rates, 7, "hetzner")
-    assert len(rows) == 72 + 12 + 18 + 68 + 63, len(rows)
+    assert len(rows) == 72 + 12 + 18 + 80 + 63, len(rows)
 
     # 2. Same seed -> same bytes; another seed -> another order, also
     #    inside a block of base cells only; blocks are not shuffled alike.
@@ -354,7 +365,7 @@ def selftest():
     #    cells differ by at most 1 per block.
     counts = {}
     for r in rows:
-        key = (r["system"], r["size"], r["scenario"], r["rate"], r["conflict"],
+        key = (r["system"], r["size"], r["scenario"], r["rate_ops_s"], r["conflict"],
                r["durability"], r["routing"])
         counts.setdefault(key, {b: 0 for b in range(1, 7)})[r["block"]] += 1
     for key, per in counts.items():
@@ -364,19 +375,27 @@ def selftest():
     assert e1 and all(set(counts[k].values()) == {1} for k in e1), e1
 
     # 4. E4: Paxos and EPaxos share ONE absolute rate (75 % of the smaller
-    #    r_max), rate_pct 75 on both.
+    #    r_max), and rate_pct is the true share of each system's OWN r_max
+    #    (EPaxos: 100 x 3000 / 5333 = 56.3). Every E4 cell (2 systems x
+    #    c = 0, 50 %) has 20 E4 runs of its own.
     e4 = [r for r in rows if r["exp"] == "E4"]
     assert {r["system"] for r in e4} == {"paxos", "epaxos"}
-    assert {r["rate"] for r in e4} == {3000} and {r["rate_pct"] for r in e4} == {75}
+    assert {r["rate_ops_s"] for r in e4} == {3000}
+    assert {r["rate_pct"] for r in e4 if r["system"] == "paxos"} == {75}
+    assert {r["rate_pct"] for r in e4 if r["system"] == "epaxos"} == {56.3}
+    assert all(sum(r["system"] == s and r["conflict"] == c for r in e4) == 20
+               for s in ("paxos", "epaxos") for c in (0, 0.5))
+    #    E1 keeps its nominal rate_pct.
+    assert {r["rate_pct"] for r in rows if r["exp"] == "E1"} == {25, 75, 100}
     #    Every row names ONE experiment (analyse.py pairs E4 cells on
-    #    exp == "E4"). Paxos c = 0 at 3000 IS E1's 75 % cell: its 6 E1 runs
-    #    stay one per block, its 14 extra runs are E4's.
+    #    exp == "E4"). Paxos c = 0 at 3000 is the same run as E1's 75 %
+    #    cell, so the two share one schedule: its 6 E1 runs stay one per
+    #    block, and its 20 E4 runs are spread over the blocks.
     assert {r["exp"] for r in rows} == {"E1", "E2", "E3", "E4", "E5"}
-    merged = [r for r in rows if r["system"] == "paxos" and r["rate"] == 3000
+    merged = [r for r in rows if r["system"] == "paxos" and r["rate_ops_s"] == 3000
               and r["conflict"] == 0 and r["scenario"] == "baseline"]
-    assert len(merged) == 20, len(merged)
+    assert len(merged) == 26, len(merged)
     assert sorted(r["block"] for r in merged if r["exp"] == "E1") == [1, 2, 3, 4, 5, 6]
-    assert sum(r["exp"] == "E4" for r in merged) == 14
 
     # 5. Targets: Paxos leader_kill = node 1, the leader (the client enters
     #    via node 2, F9b); CometBFT rotates over all 4 nodes; etcd kills
@@ -389,7 +408,7 @@ def selftest():
 
     # 6. D22 shapes, and run_ids the harness accepts.
     assert all((r["warmup"], r["fault_at"], r["duration"]) == (60, 120, 240) for r in lk)
-    assert all(r["rate"] * (r["duration"] - r["warmup"]) >= N_FLOOR
+    assert all(r["rate_ops_s"] * (r["duration"] - r["warmup"]) >= N_FLOOR
                for r in rows if r["scenario"] == "baseline")
     assert all(RUN_ID.fullmatch(r["run_id"]) for r in rows)
     assert any(r["run_id"] == "etcd-n3-r75-nofsync-b3" for r in rows), \
@@ -434,6 +453,7 @@ def selftest():
         back = list(csv.DictReader(f.open(), delimiter="\t"))
         assert [b["run_id"] for b in back] == [r["run_id"] for r in rows]
         assert list(back[0]) == list(COLUMNS)
+        assert "rate_ops_s" in COLUMNS and "rate" not in COLUMNS   # absolute, by name
     print(f"selftest OK: {len(rows)} runs, {len(counts)} cells")
     return 0
 

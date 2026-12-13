@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PlanTest {
 
     static final String HEADER = "run_id\tseed\tblock\tposition\texp\tsystem\tsize\tscenario"
-            + "\trate_pct\trate\tconflict\tdurability\trouting\twindow\twarmup\tduration"
+            + "\trate_pct\trate_ops_s\tconflict\tdurability\trouting\twindow\twarmup\tduration"
             + "\tfault_at\ttarget\n";
     /** Rows copied from a real gen_plan.py output (seed 42). */
     static final String ROWS = ""
@@ -64,6 +64,26 @@ class PlanTest {
         RemoteRunner.Spec paxosKill = spec(rows.get(3), dir);
         assertEquals(1, paxosKill.plan().faultTargetIndex(), "node 2 is index 1");
         assertEquals(new RunOptions("in-memory", "single-entry"), paxosKill.options());
+    }
+
+    @Test
+    void anE4RowCarriesItsTrueRatePct(@TempDir Path dir) throws Exception {
+        // E4: EPaxos runs at the shared 3000 ops/s, 56.3 % of its own r_max.
+        String e4 = HEADER + "epaxos-n3-r56-b1-1\t42\t1\t1\tE4\tepaxos\t3\tbaseline\t56.3\t3000"
+                + "\t0.0\tin-memory\tround_robin\t200\t60\t180\t-\t-\n";
+        RemoteRunner.Spec spec = spec(Plan.parse(write(dir, e4)).get(0), dir);
+        assertEquals(3000, spec.ratePerSec());
+        assertEquals(56.3, spec.plan().ratePct());
+
+        // Fail closed at load time, not at the manifest after the run.
+        for (String bad : List.of("NaN", "0", "100.1")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> Plan.parse(write(dir, e4.replace("\t56.3\t", "\t" + bad + "\t"))), bad);
+        }
+        // A plan from before the rename names its absolute rate "rate": refused.
+        var e = assertThrows(IllegalArgumentException.class,
+                () -> Plan.parse(write(dir, e4.replace("\trate_ops_s\t", "\trate\t"))));
+        assertTrue(e.getMessage().contains("rate_ops_s"), e.getMessage());
     }
 
     @Test

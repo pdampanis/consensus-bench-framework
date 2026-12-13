@@ -395,7 +395,8 @@ public final class RemoteRunner {
         f.put("seed", t == null ? "null" : String.valueOf(t.seed()));
         f.put("block", t == null ? "null" : String.valueOf(t.block()));
         f.put("position", t == null ? "null" : String.valueOf(t.position()));
-        f.put("rate_pct", t == null ? "null" : String.valueOf(t.ratePct()));
+        f.put("rate_pct", t == null ? "null"
+                : java.math.BigDecimal.valueOf(t.ratePct()).stripTrailingZeros().toPlainString());
         return f;
     }
 

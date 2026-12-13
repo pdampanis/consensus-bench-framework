@@ -507,7 +507,31 @@ class RemoteRunnerTest {
         assertEquals(3, m.get("block").asInt());
         assertEquals(7, m.get("position").asInt());
         assertEquals(75, m.get("rate_pct").asInt());
+        assertTrue(m.get("rate_pct").isIntegralNumber(), "75, not 75.0: " + text);
         assertTrue(text.contains("\"status\": \"complete\""), "resume still reads it: " + text);
+    }
+
+    @Test
+    void anE4ManifestCarriesTheTrueRatePct(@TempDir Path out) throws Exception {
+        // E4 runs EPaxos at the shared rate, 56.3 % of its own r_max: the
+        // manifest says 56.3, beside the absolute rate_ops_s.
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-epaxos1", "10.0.0.11", "10.0.0.11"));
+        var spec = planSpec(SystemUnderTest.EPAXOS, Scenario.BASELINE, out, "epaxos-n3-r56-b1-1",
+                RunOptions.defaultsFor(SystemUnderTest.EPAXOS), new Plan.Tag(42, 1, 1, 56.3, null));
+        var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
+                Optional.empty(), Path.of("key"), "hetzner");
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+
+        RemoteRunner.finishRun(cannedLogs(), nodes, java.util.List.<String[]>of(), spec, inv,
+                spec.identity(), steadyResult(), cfg,
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+
+        String text = java.nio.file.Files.readString(spec.identity().dir(out).resolve("manifest.json"));
+        assertTrue(text.contains("\"rate_pct\": 56.3\n") || text.contains("\"rate_pct\": 56.3,"),
+                text);
+        var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(text);
+        assertEquals(100, m.get("rate_ops_s").asLong(), "the absolute rate, every run: " + text);
     }
 
     @Test
