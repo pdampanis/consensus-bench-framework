@@ -58,14 +58,16 @@ variable "consensus_node_count" {
   }
 }
 
-# Dead-man deadline (D25): whole epoch seconds, in the future at plan time.
+# Dead-man deadline (D25): whole epoch seconds, in the future at plan time and
+# at most 72 h ahead, so a typo ('+12 days') cannot keep the VMs billing.
 variable "expires_at" {
   type = number
   validation {
     condition = (floor(var.expires_at) == var.expires_at && var.expires_at < 10000000000
-      ? timecmp(timeadd("1970-01-01T00:00:00Z", "${var.expires_at}s"), plantimestamp()) > 0
+      ? (timecmp(timeadd("1970-01-01T00:00:00Z", "${var.expires_at}s"), plantimestamp()) > 0
+      && timecmp(timeadd("1970-01-01T00:00:00Z", "${var.expires_at}s"), timeadd(plantimestamp(), "72h")) <= 0)
     : false)
-    error_message = "expires_at must be whole epoch SECONDS in the future, e.g. $(date -d '+12 hours' +%s)."
+    error_message = "expires_at must be whole epoch SECONDS, in the future and at most 72 h ahead, e.g. $(date -d '+12 hours' +%s)."
   }
 }
 
