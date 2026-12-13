@@ -68,6 +68,14 @@
 \pendingmeasurement{tendermint.p99.n4}
 \pendingmeasurement{tendermint.p999.n4}
 
+% -- Timed-out share beside those percentiles: % of the operations in the
+%  pooled latency histograms (committed + timed out) that timed out. A
+%  percentile that lands on them is printed as a lower bound (>= X).
+\pendingmeasurement{etcd.timedout.n3}
+\pendingmeasurement{paxos.timedout.n3}
+\pendingmeasurement{epaxos.timedout.n3}
+\pendingmeasurement{tendermint.timedout.n4}
+
 % -- CPU-normalized throughput in the r_max cell, a supporting metric ---
 %  operations/s per aggregate CPU % of the consensus nodes.
 \pendingmeasurement{etcd.tpcpu.n3.rmax}
@@ -109,6 +117,11 @@
 \pendingmeasurement{epaxos.p99.c0}
 \pendingmeasurement{epaxos.p50.c50}
 \pendingmeasurement{epaxos.p99.c50}
+%  Timed-out share of each E4 cell, % of the post-warmup operations.
+\pendingmeasurement{paxos.timedout.c0}
+\pendingmeasurement{paxos.timedout.c50}
+\pendingmeasurement{epaxos.timedout.c0}
+\pendingmeasurement{epaxos.timedout.c50}
 %  EPaxos against Paxos at each conflict rate, for latency percentile
 %  p50 and p99: Cliff's delta, and the Mann-Whitney U p-value after the
 %  Holm correction.
@@ -157,6 +170,12 @@
 \pendingmeasurement{tendermint.p99.n4.rmax}
 \pendingmeasurement{tendermint.p50.n7.rmax}
 \pendingmeasurement{tendermint.p99.n7.rmax}
+%  Timed-out share of each r_max cell, % of the post-warmup operations.
+\pendingmeasurement{etcd.timedout.n3.rmax}
+\pendingmeasurement{etcd.timedout.n5.rmax}
+\pendingmeasurement{etcd.timedout.n7.rmax}
+\pendingmeasurement{tendermint.timedout.n4.rmax}
+\pendingmeasurement{tendermint.timedout.n7.rmax}
 \pendingmeasurement{scaling.etcd.dropn3n7pct}       % % throughput lost, 3 -> 7
 \pendingmeasurement{scaling.tendermint.dropn4n7pct} % % throughput lost, 4 -> 7
 %  Cliff's delta of each larger size against the smallest size of the
@@ -180,6 +199,9 @@
 \pendingmeasurement{etcd.p50.pinned}      % every write sent to the leader
 \pendingmeasurement{etcd.p99.pinned}
 \pendingmeasurement{etcd.p999.pinned}
+%  Timed-out share of each variant cell, % of the post-warmup operations.
+\pendingmeasurement{etcd.timedout.nofsync}
+\pendingmeasurement{etcd.timedout.pinned}
 %  Cliff's delta of each variant against the baseline, for latency
 %  percentile p50 and p99.
 \pendingmeasurement{e2.delta.p50.nofsync}

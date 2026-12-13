@@ -6,10 +6,11 @@ aggregates per-run rows into per-cell summaries, and writes analysis CSVs.
 Statistics per D28: per cell the median with a distribution-free
 order-statistic 95 % CI (R = 6 gives [min, max]) and the raw points, a
 warning when R < 6, Cliff's delta for every pair of cells that differs in
-one factor (two systems pair on rate_pct, else on the absolute rate,
-whatever their routing and durability), and Mann-Whitney U with Holm
-correction ONLY for the E4 cells (plan exp) of Paxos vs EPaxos (D17), one
-Holm family per cell pair; a missing E4 pair is a warning. Failover: an ECDF over all trials (an
+one factor (two systems pair within E1 on rate_pct and within E4 on the
+absolute rate, whatever their routing and durability; E2's variants pair
+with E1's cell), and Mann-Whitney U with Holm correction ONLY for the E4
+cells of Paxos vs EPaxos (D17), one Holm family per cell pair; a missing
+E4 pair is a warning. Failover: an ECDF over all trials (an
 unrecovered or censored trial counts as +inf) with its median and p95. Fault runs: the longest
 zero-commit gap and the gap count in the measured window.
 
@@ -35,11 +36,21 @@ HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
  * every exclusion is listed with its reason in excluded.csv, never silent
    (the no-silent-outlier-removal rule).
  * a cell is (system, scenario, size, conflict, rate, rate_pct, durability,
-   client_routing, warmup, duration, environment): a variant, a different
-   run length or another environment is a different cell, never pooled.
+   client_routing, warmup, duration, environment, exp): a variant, a
+   different run length, another environment or another experiment is a
+   different cell, never pooled.
+
+CPU-normalized throughput (plan 3.4, a supporting metric): ops/s per
+aggregate CPU % of the cluster's consensus nodes, from metrics/node_cpu.csv
+and the node names in events/; unknown, never partial, when either is short.
+
+Thesis outputs (plan 3.3): PDF figures in <out>/figures (needs matplotlib),
+and --write-meas FILE fills the keys of thesis/data/measurements.tex in
+place (refuses --include-env; needs hdrhistogram; reasons in meas.csv).
 
 Usage:
   python3 analyse.py <results_root> [--out DIR] [--include-env ENV ...]
+                     [--write-meas thesis/data/measurements.tex]
   python3 analyse.py --selftest        # synthetic tree end-to-end check
 """
 from __future__ import annotations
@@ -51,9 +62,11 @@ import hashlib
 import itertools
 import json
 import math
+import re
 import statistics
 import sys
 from collections import Counter
+from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
 
@@ -61,6 +74,12 @@ try:   # optional: without it, pooled percentiles are refused, never faked
     from hdrh.histogram import HdrHistogram
 except ImportError:
     HdrHistogram = None
+try:   # optional: without it, the PDF figures are skipped with a note
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+except ImportError:
+    plt = None
 
 ADMITTED_ENV = "hetzner"       # the only thesis environment (plan rule)
 MIN_R = 6                      # D20: every base cell runs once in each of 6 blocks
@@ -68,28 +87,32 @@ MAX_LATENCY_US = 3_600_000_000 # pooled-histogram range: one hour
 PERCENTILES = (("p50", 50.0), ("p95", 95.0), ("p99", 99.0), ("p99_9", 99.9),
                ("max", 100.0))
 # environment is identity too: a --include-env run never pools with hetzner.
+# So is the experiment (plan.tsv's exp): E4's runs at Paxos's E1 rate share
+# E1's configuration, but the two experiments are never pooled.
 CELL_KEY = ("system", "scenario", "cluster_size", "conflict_ratio", "rate_ops_s",
             "rate_pct", "durability", "client_routing", "warmup_secs", "duration_secs",
-            "environment")
+            "environment", "exp")
 CELL_COLUMNS = ("system", "scenario", "size", "conflict", "rate", "rate_pct",
-                "durability", "client_routing", "warmup", "duration", "environment")
+                "durability", "client_routing", "warmup", "duration", "environment", "exp")
 # Manifest fields from the outcome classes (03-error-semantics R4/R6), lane
 # O's names, passed through to runs.csv; absent = not measured (older
 # manifests, HotStuff). Whole run: committed .. omitted_by_schedule (= UNSENT).
-# Post-warmup: timed_out_after_warmup, p99_success, p99_all (us; p99_all from
-# the merged success + timed-out histogram, a lower bound).
+# Post-warmup: timed_out_after_warmup, p99_success, p50_all, p99_all (us; the
+# _all values from the merged success + timed-out histogram, lower bounds).
 OUTCOME_FIELDS = ("committed", "rejected", "indeterminate", "omitted_by_schedule",
-                  "timed_out_after_warmup", "p99_success", "p99_all",
+                  "timed_out_after_warmup", "p99_success", "p50_all", "p99_all",
                   "non_committed_rate", "first_cause_rejected",
                   "first_cause_indeterminate", "failover_censored")
 # A run's evidence: without any of these it cannot enter a table.
 RUN_FILES = ("latency.csv", "throughput.csv", "latency.hlog")
 # Every file the analysis reads from a run directory: each must be listed in
-# SHA256SUMS with a matching hash (latency_timedout.hlog when present).
-SEALED_FILES = ("manifest.json", "validity.json", *RUN_FILES, "latency_timedout.hlog")
-# The manifest's all-outcomes per-run percentile, per comparison metric. There
-# is no p50_all, so p50 comparisons use latency.csv (success only).
-ALL_OUTCOMES = {"p99": "p99_all"}
+# SHA256SUMS with a matching hash (latency_timedout.hlog and node_cpu.csv
+# when present; seal_problem adds the events/*.txt whose names it reads).
+SEALED_FILES = ("manifest.json", "validity.json", *RUN_FILES, "latency_timedout.hlog",
+                "metrics/node_cpu.csv")
+# The manifest's all-outcomes per-run percentile, per comparison metric; a
+# manifest without it falls back to the run's two merged .hlog files.
+ALL_OUTCOMES = {"p50": "p50_all", "p99": "p99_all"}
 
 
 # ---------------------------------------------------------------- loading
@@ -120,6 +143,7 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             # in older manifests.
             "rate_pct": m.get("rate_pct"),
             "run_id": m.get("run_id"),
+            "started_at": m.get("started_at"),
             "environment": m.get("environment"),
             "status": m.get("status"),
             "error_rate": m.get("error_rate"),
@@ -185,8 +209,10 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         if run["run_id"] not in plan_ids:
             yield run, f"run_id {run['run_id']} not in plan.tsv"
             continue
-        # The experiment that scheduled the run (E1..E5); E4 cells get the
-        # significance test. None when plan.tsv has no exp column.
+        # The experiment that scheduled the run (E1..E5). A cell that two
+        # experiments share holds runs of both (gen_plan.py labels each run
+        # with the one experiment that asked for it). None when plan.tsv has
+        # no exp column.
         run["exp"] = plan_ids[run["run_id"]].get("exp")
         missing = [name for name in RUN_FILES if not (d / name).exists()]
         if missing:
@@ -209,13 +235,25 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         if not run["throughput"]:
             yield run, "throughput.csv has no second in [warmup, duration)"
             continue
+        # 3.4, a supporting metric: ops/s per aggregate CPU % (None = unknown).
+        run["cpu_agg_pct"] = read_cpu(d, run)
+        run["tpcpu"] = (run["throughput"]["mean_ops_s"] / run["cpu_agg_pct"]
+                        if run["cpu_agg_pct"] else None)
         run["hlog"] = d / "latency.hlog"
         run["hlog_timedout"] = (d / "latency_timedout.hlog"
                                 if (d / "latency_timedout.hlog").exists() else None)
         run["committed_n"] = run["timedout_n"] = None
-        if HdrHistogram is not None and run["hlog"] and run["hlog_timedout"]:
-            run["committed_n"] = merged_hlogs([run["hlog"]]).get_total_count()
-            run["timedout_n"] = merged_hlogs([run["hlog_timedout"]]).get_total_count()
+        run["lat_all_us"] = {}     # the run's all-outcomes percentiles, from its hlogs
+        if HdrHistogram is not None and run["hlog_timedout"]:
+            merged, timed = merged_hlogs([run["hlog"]]), merged_hlogs([run["hlog_timedout"]])
+            run["committed_n"], run["timedout_n"] = (merged.get_total_count(),
+                                                     timed.get_total_count())
+            if run["timedout_n"]:
+                run["timedout_min_us"] = timed.get_min_value()
+            merged.add(timed)
+            if merged.get_total_count():
+                run["lat_all_us"] = {m: percentile(merged, q) for m, q in PERCENTILES
+                                     if m in ALL_OUTCOMES}
         run["timedout_share"] = timed_out([run])[1]
         yield run, None
 
@@ -261,7 +299,8 @@ def read_sealed(root: Path):
 def seal_problem(run_dir: Path, sealed):
     """None when SHA256SUMS lists every file the analysis reads from run_dir
     with a matching sha256; otherwise the exclusion reason."""
-    for name in SEALED_FILES:
+    events = (f"events/{f.name}" for f in sorted((run_dir / "events").glob("*.txt")))
+    for name in (*SEALED_FILES, *events):
         f = run_dir / name
         if not f.exists():
             continue
@@ -317,19 +356,96 @@ def read_throughput(run_dir: Path, run):
         return {}
     mean = statistics.fmean(vals)
     cov = (statistics.pstdev(vals) / mean) if mean > 0 else float("inf")
-    longest, count = zero_gaps(vals)
+    longest, count, censored = zero_gaps(vals)
     return {"mean_ops_s": mean, "cov": cov, "seconds": len(vals),
-            "zero_gap_longest_s": longest, "zero_gap_count": count}
+            "zero_gap_longest_s": longest, "zero_gap_count": count,
+            "zero_gap_censored": censored}
+
+
+# metrics/node_cpu.csv: a busy fraction per node every CPU_STEP s, each a
+# rate over the CPU_RATE_WINDOW s before it (observability/export_queries.txt).
+CPU_STEP, CPU_RATE_WINDOW, CPU_COVERAGE = 5, 30, 0.8
+
+
+def read_cpu(run_dir: Path, run):
+    """3.4: the aggregate CPU % of the cluster's consensus nodes, from
+    metrics/node_cpu.csv: per node the mean busy fraction (averaged over
+    the node's own vCPUs, so 100 % = one whole node), summed over nodes.
+    Only samples whose 30 s rate window lies wholly in the measured window
+    count: t in [start + warmup + 30, start + duration]. The cluster's nodes
+    are the hosts of events/<host>.txt: RemoteRunner writes one per SUT
+    node, and the host is the node's private IP, which is Prometheus's
+    instance <ip>:9100. None, never a guess, when there is no CSV, events/
+    does not name cluster_size hosts, or a node has under 80 % of the
+    window's expected samples (one per 5 s step)."""
+    f = run_dir / "metrics" / "node_cpu.csv"
+    hosts = {p.stem for p in (run_dir / "events").glob("*.txt")}
+    stamp = run.get("started_at") or ""      # java.time.Instant, always UTC
+    if (not f.exists() or len(hosts) != run["cluster_size"]
+            or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", stamp)):
+        return None
+    # Whole seconds, as the harness counts its measured window.
+    start = int(datetime.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S")
+                .replace(tzinfo=timezone.utc).timestamp())
+    lo, hi = start + run["warmup_secs"] + CPU_RATE_WINDOW, start + run["duration_secs"]
+    if hi < lo:
+        return None
+    expected = (hi - lo) // CPU_STEP + 1
+    busy = {h: [] for h in hosts}
+    with f.open(newline="") as fh:
+        for row in csv.DictReader(fh):
+            labels = dict(kv.split("=", 1) for kv in row["series"].split() if "=" in kv)
+            host = labels.get("instance", "").rsplit(":", 1)[0]
+            if host in busy and lo <= int(row["t_unix"]) <= hi:
+                busy[host].append(float(row["value"]))
+    if any(len(v) < CPU_COVERAGE * expected for v in busy.values()):
+        return None
+    total = 100 * sum(statistics.fmean(v) for v in busy.values())
+    return total if math.isfinite(total) else None
 
 
 def zero_gaps(series):
-    """(longest run of consecutive zero seconds, number of such runs)."""
+    """(longest run of consecutive zero seconds, number of such runs,
+    censored). Censored: the window ends inside a zero run, so the true
+    longest gap is unknown and the observed one only a lower bound."""
     longest = count = current = 0
     for v in series:
         current = current + 1 if v == 0 else 0
         count += current == 1
         longest = max(longest, current)
-    return longest, count
+    return longest, count, current > 0
+
+
+def censored_order_stat(obs, k):
+    """(value, exact) of the k-th smallest of [(observed, censored)]. A
+    censored trial's true value is >= its observed one, so the k-th smallest
+    observed value is a lower bound, and exact only when k trials that are
+    not censored lie at or below it."""
+    v = sorted(o for o, _ in obs)[k - 1]
+    return v, sum(1 for o, c in obs if not c and o <= v) >= k
+
+
+def gap_summary(fault_runs):
+    """The longest zero-commit gap over trials: the lower median (the
+    ceil(n/2)-th, failover's ECDF rule), its order-statistic 95 % CI when R
+    allows one, the raw points and the censored count. A value that is only
+    a lower bound is marked '>='."""
+    obs = [(r["throughput"]["zero_gap_longest_s"], r["throughput"]["zero_gap_censored"])
+           for r in fault_runs if r.get("throughput")]
+    if not obs:
+        return {}
+
+    def show(k):
+        v, exact = censored_order_stat(obs, k)
+        return str(v) if exact else f">={v}"
+    n = len(obs)
+    j, coverage = _order_stat(n)
+    ok = coverage >= 0.95
+    return {"zero_gap_median_s": show(math.ceil(n / 2)),
+            "zero_gap_ci_lo_s": show(j) if ok else "",
+            "zero_gap_ci_hi_s": show(n - j + 1) if ok else "",
+            "zero_gap_points_s": "|".join(f">={o}" if c else str(o) for o, c in sorted(obs)),
+            "zero_gap_censored_n": sum(c for _, c in obs)}
 
 
 def merged_hlogs(paths):
@@ -454,9 +570,9 @@ def ecdf_quantile(reported, n_total, q):
     return reported[k - 1] if k <= len(reported) else None
 
 
-def median_summary(name, values, fmt, unit=""):
+def median_summary(name, values, fmt, unit="", median_fmt=lambda v: round(v, 1)):
     lo, hi, _ = median_ci(values)
-    return {f"{name}_median{unit}": round(statistics.median(values), 1),
+    return {f"{name}_median{unit}": median_fmt(statistics.median(values)),
             f"{name}_ci_lo{unit}": fmt(lo), f"{name}_ci_hi{unit}": fmt(hi),
             f"{name}_points{unit}": "|".join(str(fmt(v)) for v in sorted(values))}
 
@@ -465,8 +581,10 @@ def pooled_latency(runs):
     """Percentiles of the MERGED per-run histograms — never averaged.
 
     lat_*: committed ops (latency.hlog). lat_all_* only when every run has
-    latency_timedout.hlog; otherwise unknown (blank). {} without
-    hdrhistogram.
+    latency_timedout.hlog; otherwise unknown (blank). timedout_min_us: the
+    smallest timed-out value (its bucket's lowest equivalent); a lat_all_*
+    at or above it lands on timed-out ops, so it is a lower bound. {}
+    without hdrhistogram.
     """
     if HdrHistogram is None:
         return {}
@@ -474,7 +592,10 @@ def pooled_latency(runs):
     committed = merged.get_total_count()
     row = {f"lat_{m}_us": percentile(merged, q) for m, q in PERCENTILES}
     if all(r["hlog_timedout"] for r in runs):
-        merged.add(merged_hlogs([r["hlog_timedout"] for r in runs]))
+        timed = merged_hlogs([r["hlog_timedout"] for r in runs])
+        if timed.get_total_count():
+            row["timedout_min_us"] = timed.get_min_value()
+        merged.add(timed)
         row.update({f"lat_all_{m}_us": percentile(merged, q)
                     for m, q in PERCENTILES})
     row["pooled_n"] = committed
@@ -502,8 +623,9 @@ def summarize_cell(runs):
     failovers = recovered(fault_runs)
     censored = sum(1 for r in fault_runs if r.get("failover_censored"))
     # The R < 6 warning and the CI coverage count the values, not the runs.
+    # A fault cell has its own planned trial count (E5 Paxos: 3): no warning.
     k = min(len(tp), len(p50s))
-    row = {"n": n, "warning": f"R={k} < {MIN_R}" if k < MIN_R else "",
+    row = {"n": n, "warning": f"R={k} < {MIN_R}" if k < MIN_R and not fault_runs else "",
            "ci_coverage": _order_stat(k)[1]}
     if tp:
         row.update(median_summary("tp", tp, lambda v: round(v, 1)))
@@ -511,10 +633,14 @@ def summarize_cell(runs):
         # Per-run percentiles are RAW POINTS, never averaged (methodology §3).
         row.update(median_summary("p50", p50s, int, "_us"))
         row.update(median_summary("p99_success", p99s, int, "_us"))
-    # R4's headline tail: the manifest's all-outcomes p99, when every run has it.
-    p99_all = [r.get("p99_all") for r in runs]
-    if all(v is not None for v in p99_all):
-        row.update(median_summary("p99_all", p99_all, int, "_us"))
+    # R4's headline: each run's all-outcomes p50 and p99, when every run has it.
+    for metric in ALL_OUTCOMES:
+        values = [all_outcomes(r, metric) for r in runs]
+        if None not in values:
+            row.update(median_summary(f"{metric}_all", values, int, "_us"))
+    tpcpu = [r.get("tpcpu") for r in runs]
+    if all(v is not None for v in tpcpu):
+        row.update(median_summary("tpcpu", tpcpu, sig, median_fmt=sig))
     row.update(pooled_latency(runs))
     row["timedout_n"], row["timedout_share"] = timed_out(runs)
     if failovers:
@@ -531,59 +657,86 @@ def summarize_cell(runs):
                    failover_unreported_n=len(fault_runs) - len(failovers) - censored,
                    failover_median_ms="inf" if q50 is None else q50,
                    failover_p95_ms="inf" if q95 is None else q95)
+        row.update(gap_summary(fault_runs))
     return row
 
 
 FACTORS = ("system", "conflict_ratio", "durability", "client_routing")
 MWU_PAIR = {"paxos", "epaxos"}   # D28: the only significance test (E4, D17)
-SYSTEM, RATE, RATE_PCT = (CELL_KEY.index(f) for f in ("system", "rate_ops_s", "rate_pct"))
+SYSTEM, RATE, RATE_PCT, EXP = (CELL_KEY.index(f)
+                               for f in ("system", "rate_ops_s", "rate_pct", "exp"))
 # Fields in which two systems differ BY DESIGN (Paxos enters through one
-# node, EPaxos round-robin; each runs at a % of its own r_max): a system
-# comparison ignores them.
-SYSTEM_SKIP = {CELL_KEY.index(f) for f in ("system", "durability", "client_routing",
-                                           "rate_ops_s")}
+# node, EPaxos round-robin): a system comparison ignores them.
+SYSTEM_SKIP = {CELL_KEY.index(f) for f in ("system", "durability", "client_routing")}
+# A variant pairs with its baseline of another experiment (E2 with E1).
+CROSS_EXP = {frozenset({"E1", "E2"})}
 
 
-def pair_samples(ra, rb, metric):
+def pairing(ka, kb):
+    """(index of the factor that differs, basis) when cells a and b form a
+    comparison, else None. Two systems pair within E1, each at a % of its
+    own r_max (basis rate_pct; the absolute rate when a cell has no
+    rate_pct), or within E4, at one absolute rate (basis rate; E4 is the
+    test). Other factors pair when exactly one of them differs, within one
+    experiment or across CROSS_EXP."""
+    by_pct = ka[RATE_PCT] is not None and kb[RATE_PCT] is not None
+    if ka[SYSTEM] != kb[SYSTEM]:
+        if ka[EXP] != kb[EXP] or ka[EXP] not in ("E1", "E4"):
+            return None
+        by_pct = by_pct and ka[EXP] == "E1"
+        skip = SYSTEM_SKIP | {RATE if by_pct else RATE_PCT}
+        if any(x != y for j, (x, y) in enumerate(zip(ka, kb)) if j not in skip):
+            return None
+        return SYSTEM, "rate_pct" if by_pct else "rate"
+    if ka[EXP] != kb[EXP] and frozenset({ka[EXP], kb[EXP]}) not in CROSS_EXP:
+        return None
+    diff = [j for j, (x, y) in enumerate(zip(ka, kb)) if x != y and j != EXP]
+    if len(diff) != 1 or CELL_KEY[diff[0]] not in FACTORS:
+        return None
+    return diff[0], "rate_pct" if by_pct else "rate"
+
+
+def all_outcomes(run, metric):
+    """The run's all-outcomes percentile in us (R4): the manifest's p50_all /
+    p99_all, else from its merged latency.hlog + latency_timedout.hlog;
+    None when it has neither."""
+    v = run.get(ALL_OUTCOMES[metric])
+    return v if v is not None else run.get("lat_all_us", {}).get(metric)
+
+
+def pair_samples(ra, rb, metric, strict=False):
     """Per-run samples of both cells -> (xa, xb, source).
 
-    source "all": the manifest's all-outcomes percentile (ALL_OUTCOMES, R4),
-    used only when every run of BOTH cells has it; otherwise "success":
-    latency.csv. One comparison never mixes the two.
+    source "all": each run's all-outcomes percentile (all_outcomes), used
+    only when every run of BOTH cells has it; otherwise "success":
+    latency.csv. One comparison never mixes the two. strict (the E4 test):
+    no fallback to committed-only values, ([], [], "none") instead.
     """
-    field = ALL_OUTCOMES.get(metric)
-    if field and all(r.get(field) is not None for r in ra + rb):
-        return [r[field] for r in ra], [r[field] for r in rb], "all"
+    xa, xb = ([all_outcomes(r, metric) for r in runs] for runs in (ra, rb))
+    if None not in xa + xb:
+        return xa, xb, "all"
+    if strict:
+        return [], [], "none"
     xa = [r["latency_us"][metric] for r in ra if metric in r.get("latency_us", {})]
     xb = [r["latency_us"][metric] for r in rb if metric in r.get("latency_us", {})]
     return xa, xb, "success"
 
 
 def compare_cells(cells):
-    """Cliff's delta and raw points for every pair of cells that differs in
-    exactly one factor. Two systems pair when the rest of the cell key
-    matches, with the load matched on rate_pct when both cells carry it
-    (else on the absolute rate; `basis` names which); routing, durability
-    and the absolute rate may differ and are shown as <field>_a/_b. Other
-    factors pair only when every other field is equal. Mann-Whitney U +
-    Holm only for Paxos vs EPaxos when both cells hold E4 runs (plan exp);
-    the Holm family is that pair's 2 tests. An E4 cell with no partner gets
-    a warning row."""
+    """Cliff's delta and raw points for every pair of cells that `pairing`
+    accepts (`basis` names how the load was matched); fields that differ by
+    design are shown as <field>_a/_b. Mann-Whitney U + Holm only for Paxos
+    vs EPaxos in E4; the Holm family is that pair's 2 tests. An E4 cell
+    with no partner gets a warning row."""
     rows = []
     items = sorted(cells.items(), key=lambda kv: str(kv[0]))
-    e4 = {k for k, runs in items if any(r.get("exp") == "E4" for r in runs)}
+    e4 = {k for k, _ in items if k[EXP] == "E4"}
     paired = set()
     for (ka, ra), (kb, rb) in itertools.combinations(items, 2):
-        by_pct = ka[RATE_PCT] is not None and kb[RATE_PCT] is not None
-        if ka[SYSTEM] != kb[SYSTEM]:
-            i, skip = SYSTEM, SYSTEM_SKIP if by_pct else SYSTEM_SKIP - {RATE}
-            if any(x != y for j, (x, y) in enumerate(zip(ka, kb)) if j not in skip):
-                continue
-        else:
-            diff = [j for j, (x, y) in enumerate(zip(ka, kb)) if x != y]
-            if len(diff) != 1 or CELL_KEY[diff[0]] not in FACTORS:
-                continue
-            i = diff[0]
+        found = pairing(ka, kb)
+        if found is None:
+            continue
+        i, basis = found
         ident = {}
         for j, col in enumerate(CELL_COLUMNS):
             if j in (i, RATE):
@@ -592,16 +745,21 @@ def compare_cells(cells):
                 ident[col] = ka[j]
             else:
                 ident[f"{col}_a"], ident[f"{col}_b"] = ka[j], kb[j]
-        test = i == SYSTEM and {ka[i], kb[i]} == MWU_PAIR and ka in e4 and kb in e4
+        test = i == SYSTEM and {ka[i], kb[i]} == MWU_PAIR and ka in e4
         if test:
             paired |= {ka, kb}
         tested = []
         for metric in ("p50", "p99"):
-            xa, xb, source = pair_samples(ra, rb, metric)
+            xa, xb, source = pair_samples(ra, rb, metric, strict=test)
+            if test and source == "none":
+                rows.append({"factor": "system", "a": ka[i], "b": kb[i], "basis": basis,
+                             **ident, "warning": f"E4 test refused for {metric}_us: a run "
+                             "has no all-outcomes value (manifest or latency_timedout.hlog), "
+                             "and the test never uses committed-only values"})
+                continue
             if not xa or not xb:
                 continue
-            row = {"factor": CELL_COLUMNS[i], "a": ka[i], "b": kb[i],
-                   "basis": "rate_pct" if by_pct else "rate",
+            row = {"factor": CELL_COLUMNS[i], "a": ka[i], "b": kb[i], "basis": basis,
                    "rate_a": ka[RATE], "rate_b": kb[RATE], **ident,
                    "metric": f"{metric}_us", "source": source,
                    "n_a": len(xa), "n_b": len(xb),
@@ -629,10 +787,482 @@ def compare_cells(cells):
     return rows
 
 
+# ---------------------------------------------------------------- thesis outputs (3.3)
+
+RMAX_PCT, BASE_PCT = 100, 75   # D22: the r_max cell; the load E1 and E2 share
+LAT_KEY = {"p50": "p50", "p99": "p99", "p999": "p99_9"}
+# E2 variant -> (cell field, its value); the baseline is the E1 etcd cell
+VARIANT_KEY = {"nofsync": ("durability", "no-fsync"), "pinned": ("client_routing", "leader")}
+MINUS, LESS, GEQ = r"\ensuremath{-}", r"\ensuremath{<}", r"\ensuremath{\geq}"
+MEAS_LINE = re.compile(r"\\(pendingmeasurement|declaremeasurement)\{([^}]+)\}")
+COLORS = {"etcd": "#257de0", "paxos": "#f47230", "epaxos": "#00b894",
+          "tendermint": "#f2a600"}
+MARKERS = {"etcd": "o", "paxos": "s", "epaxos": "^", "tendermint": "D"}
+
+
+class Pending(Exception):
+    """A key that stays \\pendingmeasurement; the message is the reason."""
+
+
+def cells_where(cells, exp, **want):
+    """[(cell fields, runs)] of the cells of an experiment in `exp` whose
+    fields equal `want`."""
+    found = []
+    for key, runs in sorted(cells.items(), key=lambda kv: str(kv[0])):
+        c = dict(zip(CELL_KEY, key))
+        if c["exp"] in exp and all(c[f] == v for f, v in want.items()):
+            found.append((c, runs))
+    return found
+
+
+def one_cell(cells, exp, min_r=MIN_R, **want):
+    """(runs, source label) of the ONE cell that matches. Never a guess: no
+    cell, several cells or R < min_r leave the key pending."""
+    found = cells_where(cells, exp, **want)
+    what = "+".join(sorted(exp)) + " " + " ".join(f"{f}={v}" for f, v in want.items())
+    if len(found) != 1:
+        raise Pending(f"ambiguous: {len(found)} cells match {what}" if found
+                      else f"no cell matches {what}")
+    c, runs = found[0]
+    if len(runs) < min_r:
+        raise Pending(f"R={len(runs)} < {min_r} in {what}")
+    return runs, "/".join(str(c[f]) for f in CELL_KEY) + f" ({len(runs)} runs)"
+
+
+def tput(cells, system, size):
+    """Median of the per-run mean throughput in the r_max cell (E1, E3)."""
+    runs, src = one_cell(cells, {"E1", "E3"}, system=system, cluster_size=size,
+                         scenario="baseline", conflict_ratio=0.0, rate_pct=RMAX_PCT)
+    return statistics.median(r["throughput"]["mean_ops_s"] for r in runs), src
+
+
+def latency_tex(runs, metric):
+    """The pooled all-outcomes percentile (R4's headline) in ms, LaTeX-ready,
+    and a source note. When it lands on timed-out ops it is only a lower
+    bound (the true latency is unknown): printed as >= X."""
+    pooled = pooled_latency(runs)
+    v = pooled.get(f"lat_all_{LAT_KEY[metric]}_us")
+    if v is None:
+        raise Pending("a run has no latency_timedout.hlog: the all-outcomes percentile "
+                      "is unknown")
+    if v >= pooled.get("timedout_min_us", math.inf):
+        return GEQ + tex_num(v / 1000), "; lower bound: lands on timed-out operations"
+    return tex_num(v / 1000), ""
+
+
+def share_pct(runs):
+    """The timed-out share of the pooled latency histograms (committed +
+    timed out) in %, or None when a run lacks the counts (unknown)."""
+    to, _ = timed_out(runs)
+    return None if to is None else 100 * to / (to + sum(r["committed_n"] for r in runs))
+
+
+def timedout_pct(runs):
+    """share_pct, LaTeX-ready."""
+    pct = share_pct(runs)
+    if pct is None:
+        raise Pending("a run has no latency_timedout.hlog (or hdrhistogram is not "
+                      "installed): the timed-out share is unknown")
+    return tex_num(pct)
+
+
+def run_lower_bound(run, value):
+    """Whether a per-run all-outcomes value lands on the run's timed-out ops
+    (at or above their smallest value); None when that is unknown."""
+    if run.get("timedout_n") == 0 or run.get("timed_out_after_warmup") == 0:
+        return False
+    tmin = run.get("timedout_min_us")
+    return None if tmin is None else value >= tmin
+
+
+def delta(cell_a, cell_b, metric, strict=False):
+    """Cliff's delta of cell a against cell b over the per-run values of the
+    latency percentile (pair_samples: the same samples as comparisons.csv;
+    strict for E4)."""
+    (ra, src_a), (rb, src_b) = cell_a, cell_b
+    xa, xb, source = pair_samples(ra, rb, metric, strict)
+    if not xa or not xb:
+        raise Pending(f"a run has no all-outcomes {metric}: E4 never uses committed-only "
+                      "values")
+    return tex_num(cliffs_delta(xa, xb)), f"{src_a} vs {src_b} ({metric}, {source})"
+
+
+def gap_tex(runs, src):
+    """failover.gap: the lower median of each trial's longest zero-commit gap
+    in whole seconds, with its unit; a lower bound reads
+    \ensuremath{\geq}X\,s (c of n censored). CI and points go to the source."""
+    g = gap_summary(runs)
+    if not g:
+        raise Pending("no throughput.csv in the fault runs")
+    n = len(g["zero_gap_points_s"].split("|"))
+    v = g["zero_gap_median_s"]
+    secs = f"{int(v.removeprefix('>=')):,}".replace(",", "\\,") + "\\,s"
+    text = (f"{GEQ}{secs} ({g['zero_gap_censored_n']} of {n} censored)"
+            if v.startswith(">=") else secs)
+    ci = (f"; 95 % CI [{g['zero_gap_ci_lo_s']}, {g['zero_gap_ci_hi_s']}]"
+          if g["zero_gap_ci_lo_s"] else "; no 95 % CI at this R")
+    return text, f"{src}; points {g['zero_gap_points_s']}{ci}"
+
+
+def holm_p(comps, metric, conflict):
+    """E4: the Holm-corrected Mann-Whitney p of the ONE tested Paxos vs
+    EPaxos row at this conflict rate."""
+    rows = [r for r in comps if r.get("factor") == "system" and "holm_p" in r
+            and r.get("metric") == f"{metric}_us" and r.get("conflict") == conflict]
+    if len(rows) != 1:
+        raise Pending(f"{len(rows)} tested Paxos/EPaxos rows match {metric} at "
+                      f"conflict {conflict}")
+    r = rows[0]
+    if min(r["n_a"], r["n_b"]) < MIN_R:
+        raise Pending(f"R={min(r['n_a'], r['n_b'])} < {MIN_R} in the E4 pair")
+    p = r["holm_p"]
+    return (LESS + "0.001" if p < 0.001 else tex_num(p)), (
+        f"comparisons: {r['a']} vs {r['b']}, {metric}, n={r['n_a']}/{r['n_b']}")
+
+
+def resolve(key, cells, comps):
+    """(value, source) for one measurements.tex key (names: the header of
+    thesis/data/measurements.tex). Raises Pending with the reason; None
+    when no rule covers the key."""
+    base = {"scenario": "baseline", "conflict_ratio": 0.0}
+
+    def e1(system, **size):        # E1 at 75 % of r_max: E1's own cell
+        return one_cell(cells, {"E1"}, system=system, rate_pct=BASE_PCT, **size, **base)
+
+    def at_rmax(system, size):     # the r_max cell of E1 (n = 3, 4) or E3 (n = 5, 7)
+        return one_cell(cells, {"E1", "E3"}, system=system, cluster_size=size,
+                        rate_pct=RMAX_PCT, **base)
+
+    def e2(system, variant):
+        field, value = VARIANT_KEY[variant]
+        return one_cell(cells, {"E2"}, system=system, scenario="baseline", **{field: value})
+
+    def e4(system, conflict):      # E4's own runs, at the shared rate
+        return one_cell(cells, {"E4"}, system=system, scenario="baseline",
+                        conflict_ratio=int(conflict) / 100)
+
+    if m := re.fullmatch(r"([a-z_]+)\.tput\.n(\d+)", key):
+        v, src = tput(cells, m[1], int(m[2]))
+        return tex_num(v), src
+    if m := re.fullmatch(r"([a-z_]+)\.(p50|p99|p999|timedout)\."
+                         r"(?:n(\d+)(\.rmax)?|c(\d+)|(nofsync|pinned))", key):
+        if m[4]:
+            runs, src = at_rmax(m[1], int(m[3]))
+        elif m[3]:
+            runs, src = e1(m[1], cluster_size=int(m[3]))
+        elif m[5]:
+            runs, src = e4(m[1], m[5])
+        else:
+            runs, src = e2(m[1], m[6])
+        if m[2] == "timedout":
+            return timedout_pct(runs), src
+        value, note = latency_tex(runs, m[2])
+        return value, src + note
+    if m := re.fullmatch(r"e1\.delta\.(p50|p99)\.([a-z_]+)\.([a-z_]+)", key):
+        return delta(e1(m[2]), e1(m[3]), m[1])                 # a against b
+    if m := re.fullmatch(r"e2\.delta\.(p50|p99)\.(nofsync|pinned)", key):
+        return delta(e2("etcd", m[2]), e1("etcd"), m[1])        # the variant against E1
+    if m := re.fullmatch(r"e3\.delta\.(p50|p99)\.([a-z_]+)\.n(\d+)n(\d+)", key):
+        return delta(at_rmax(m[2], int(m[4])), at_rmax(m[2], int(m[3])), m[1])  # large vs small
+    if m := re.fullmatch(r"e4\.delta\.(p50|p99)\.c(\d+)", key):
+        return delta(e4("epaxos", m[2]), e4("paxos", m[2]), m[1], strict=True)  # EPaxos vs Paxos
+    if m := re.fullmatch(r"e4\.pholm\.(p50|p99)\.c(\d+)", key):
+        return holm_p(comps, m[1], int(m[2]) / 100)
+    if m := re.fullmatch(r"([a-z_]+)\.tpcpu\.n(\d+)\.rmax", key):
+        runs, src = at_rmax(m[1], int(m[2]))
+        unknown = sum(r.get("tpcpu") is None for r in runs)
+        if unknown:
+            raise Pending(f"{unknown} of {len(runs)} runs have no CPU-normalized throughput "
+                          "(no metrics/node_cpu.csv, or events/ does not name the "
+                          "cluster's nodes)")
+        return tex_num(statistics.median(r["tpcpu"] for r in runs)), src
+    if m := re.fullmatch(r"([a-z_]+)\.failover\.(p50|p95|gap)", key):
+        if m[2] == "gap":      # E5's planned trial counts (Paxos: 3): no R >= 6 rule
+            runs, src = one_cell(cells, {"E5"}, min_r=1, system=m[1], scenario="leader_kill")
+            return gap_tex(runs, src)
+        runs, src = one_cell(cells, {"E5"}, system=m[1], scenario="leader_kill")
+        v = ecdf_quantile(recovered(runs), len(runs), 0.5 if m[2] == "p50" else 0.95)
+        if v is None:
+            raise Pending(f"the {m[2]} lands on a trial that never recovered (inf)")
+        return tex_num(v), src
+    if m := re.fullmatch(r"scaling\.([a-z_]+)\.dropn(\d+)n(\d+)pct", key):
+        (a, src_a), (b, src_b) = tput(cells, m[1], int(m[2])), tput(cells, m[1], int(m[3]))
+        return tex_num((a - b) / a * 100), f"{src_a} vs {src_b}"
+    return None
+
+
+def tex_num(x):
+    r"""3 significant figures, LaTeX-ready: 12\,400, 2.03, 1.00 (0.9996),
+    \ensuremath{-}0.500. Signs use \ensuremath, so a value works in text and
+    in math mode."""
+    r = float(f"{x:.3g}")       # round first: 0.9996 -> 1.00, not 1.000
+    if r == 0:
+        return "0"
+    places = max(0, 2 - math.floor(math.log10(abs(r))))
+    text = f"{abs(r):,.{places}f}".replace(",", "\\,")
+    return (MINUS if r < 0 else "") + text
+
+
+def decl_end(line, m):
+    """Index just past a declaration's {key} and, if declared, its {value}
+    (which may hold braces)."""
+    i = m.end()
+    if m[1] == "declaremeasurement" and line[i:i + 1] == "{":
+        depth = 0
+        for i in range(m.end(), len(line)):
+            depth += {"{": 1, "}": -1}.get(line[i], 0)
+            if depth == 0:
+                break
+        i += 1
+    return i
+
+
+def strip_comment(line):
+    """The line up to its LaTeX comment, honouring \\% (thesis data-check)."""
+    esc = False
+    for i, ch in enumerate(line):
+        if esc:
+            esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == "%":
+            return line[:i]
+    return line
+
+
+def parse_register(text):
+    """[(line index, key, regex match)] of the declarations of a register,
+    read as thesis/tools/data-check.py reads them: every match in every
+    line, comments stripped. Fails closed (SystemExit) on anything the
+    line-by-line rewrite could get wrong: a declaration not at column 0,
+    two on one line, a value whose braces do not close on its line, a key
+    declared twice."""
+    found, seen = [], {}
+    for i, line in enumerate(text.split("\n")):
+        code = strip_comment(line)
+        ms = list(MEAS_LINE.finditer(code))
+        where = f"line {i + 1}: {line.strip()[:60]}"
+        if not ms:
+            continue
+        if len(ms) > 1:
+            raise SystemExit(f"error: register: two declarations on one {where}")
+        m = ms[0]
+        if m.start() != 0:
+            raise SystemExit(f"error: register: a declaration not at column 0 on {where}")
+        body = code[m.end():decl_end(code, m)]
+        if m[1] == "declaremeasurement" and (not body or body.count("{") != body.count("}")):
+            raise SystemExit(f"error: register: a value with unbalanced braces (split "
+                             f"over lines?) on {where}")
+        if m[2] in seen:
+            raise SystemExit(f"error: register: {m[2]} declared twice (lines "
+                             f"{seen[m[2]] + 1} and {i + 1})")
+        seen[m[2]] = i
+        found.append((i, m[2], m))
+    return found
+
+
+def write_meas_file(path: Path, cells, comps, out: Path):
+    """3.3: rewrite the measurement lines of `path` in place, one per line.
+    A key this analysis resolves becomes \\declaremeasurement{k}{v}; a key it
+    cannot resolve becomes (or stays) \\pendingmeasurement{k}, the reason in
+    meas.csv; a key no rule covers is left as it is. Never adds or removes
+    a line, so no key is ever declared twice."""
+    text, rows = path.read_text(), []
+    lines = text.split("\n")
+    for i, key, m in parse_register(text):
+        rest = lines[i][decl_end(lines[i], m):]
+        try:
+            got = resolve(key, cells, comps)
+        except Pending as e:
+            lines[i] = f"\\pendingmeasurement{{{key}}}{rest}"
+            rows.append({"key": key, "status": "pending", "value": "", "reason": str(e)})
+            continue
+        if got is None:
+            rows.append({"key": key, "status": "untouched", "value": "",
+                         "reason": "no analysis rule for this key"})
+            continue
+        lines[i] = f"\\declaremeasurement{{{key}}}{{{got[0]}}}{rest}"
+        rows.append({"key": key, "status": "filled", "value": got[0], "reason": "",
+                     "source": got[1]})
+    tmp = path.with_name(path.name + ".tmp")     # never a half-written thesis file
+    tmp.write_text("\n".join(lines))
+    tmp.replace(path)
+    write_csv(out / "meas.csv", rows)
+    n = Counter(r["status"] for r in rows)
+    print(f"--write-meas {path}: {n['filled']} filled, {n['pending']} pending, "
+          f"{n['untouched']} untouched (reasons in meas.csv)")
+
+
+LOWER_BOUND = "open marker: lower bound (on timed-out ops)"
+
+
+def write_figures(fig_dir: Path, cells, include_env=()):
+    """The thesis figures as PDF, from the same cells as the keys. Without
+    hdrhistogram the two pooled-latency figures are skipped. A latency that
+    lands on timed-out ops is an open marker (LOWER_BOUND in the legend),
+    a non-zero timed-out share is in the label, and --include-env stamps
+    every figure NOT THESIS DATA. Returns {figure: every text drawn in it}."""
+    import matplotlib.text
+    fig_dir.mkdir(exist_ok=True)
+    drawn = {}
+
+    def save(fig, ax, name, xlabel, ylabel, legend=True):
+        ax.set_xlabel(xlabel)
+        ax.set_ylabel(ylabel)
+        ax.grid(alpha=0.3, linewidth=0.5)
+        if legend:
+            ax.legend(frameon=False, fontsize=8)
+        if include_env:
+            fig.text(0.5, 0.5, f"NOT THESIS DATA ({', '.join(include_env)})", ha="center",
+                     va="center", rotation=20, fontsize=20, color="#c00000", alpha=0.4)
+        fig.tight_layout()
+        drawn[name] = [t.get_text() for t in fig.findobj(matplotlib.text.Text)
+                       if t.get_text()]
+        fig.savefig(fig_dir / name, metadata={"CreationDate": None})
+        plt.close(fig)
+
+    def style(system):
+        return {"color": COLORS.get(system, "#666666"), "marker": MARKERS.get(system, "x")}
+
+    def label(text, pcts):
+        """text, plus the timed-out share when one is non-zero."""
+        nz = [p for p in pcts if p]
+        if not nz:
+            return text
+        return f"{text}, timed out {'up to ' if len(pcts) > 1 else ''}{max(nz):.3g} %"
+
+    def points(ax, xs, ys, lower, system):
+        """Filled markers, open where the value is only a lower bound."""
+        s = style(system)
+        for want, face in ((False, s["color"]), (True, "white")):   # white: the line stays out
+            sel = [(x, y) for x, y, b in zip(xs, ys, lower) if b == want]
+            if sel:
+                ax.scatter(*zip(*sel), s=14, marker=s["marker"], facecolors=face,
+                           edgecolors=s["color"], zorder=3)
+        return any(lower)
+
+    def lower_bound_legend(ax, any_lower):
+        if any_lower:
+            ax.scatter([], [], s=14, marker="o", facecolors="white", edgecolors="#666666",
+                       label=LOWER_BOUND)
+
+    sat = sorted(cells_where(cells, {"E1", "E3"}, scenario="baseline", rate_pct=RMAX_PCT),
+                 key=lambda cr: (cr[0]["system"], cr[0]["cluster_size"]))
+    if sat:     # E1 + E3: throughput in the r_max cells, median, CI, raw points
+        fig, ax = plt.subplots(figsize=(max(6, 0.8 * len(sat)), 3.5))   # room per label
+        for x, (c, runs) in enumerate(sat):
+            tp = [r["throughput"]["mean_ops_s"] for r in runs]
+            med, (lo, hi, _) = statistics.median(tp), median_ci(tp)
+            s = style(c["system"])
+            ax.errorbar([x], [med], yerr=[[med - lo], [hi - med]], fmt=s["marker"],
+                        color=s["color"], capsize=3)
+            ax.scatter([x] * len(tp), tp, s=8, color=s["color"], alpha=0.4)
+        ax.set_xticks(range(len(sat)), [f"{c['system']}\nn={c['cluster_size']}"
+                                        for c, _ in sat], fontsize=8)
+        save(fig, ax, "fig-saturation.pdf", "", "throughput at r_max (ops/s)", legend=False)
+
+    kills = cells_where(cells, {"E5"}, scenario="leader_kill")
+    if kills:   # E5: ECDF over all trials; an unrecovered trial never reaches the curve
+        fig, ax = plt.subplots(figsize=(6, 3.5))
+        for c, runs in kills:
+            times = recovered(runs)
+            ax.step([0, *times], [k / len(runs) for k in range(len(times) + 1)],
+                    where="post", color=style(c["system"])["color"],
+                    label=f"{c['system']} n={c['cluster_size']} "
+                          f"({len(times)} of {len(runs)} recovered)")
+        ax.set_ylim(0, 1)
+        save(fig, ax, "fig-failover-ecdf.pdf", "time from kill to first commit (ms)",
+             "share of trials")
+
+    # E4: per-run all-outcomes p50 against the conflict rate, the median
+    # joined; a cell with a run that has no all-outcomes p50 is left out.
+    e4_all = cells_where(cells, {"E4"}, scenario="baseline")
+    e4 = [(c, runs) for c, runs in e4_all
+          if all(all_outcomes(r, "p50") is not None
+                 and run_lower_bound(r, all_outcomes(r, "p50")) is not None for r in runs)]
+    if len(e4) < len(e4_all):
+        print(f"NOTE: fig-e4-conflict leaves out {len(e4_all) - len(e4)} E4 cell(s) with a "
+              "run that has no all-outcomes p50 or whose lower-bound status is unknown "
+              "(no p50_all, no latency_timedout.hlog)")
+    if e4:
+        fig, ax = plt.subplots(figsize=(6, 3.5))
+        any_lower = False
+        for i, system in enumerate(sorted({c["system"] for c, _ in e4})):
+            mine = sorted(((c, runs) for c, runs in e4 if c["system"] == system),
+                          key=lambda cr: cr[0]["conflict_ratio"])
+            dx, meds = (i - 0.5) * 1.5, []
+            for c, runs in mine:
+                x, ys = c["conflict_ratio"] * 100 + dx, [all_outcomes(r, "p50") for r in runs]
+                any_lower |= points(ax, [x] * len(ys), [y / 1000 for y in ys],
+                                    [run_lower_bound(r, y) for r, y in zip(runs, ys)], system)
+                meds.append((x, statistics.median(ys) / 1000))
+            ax.plot(*zip(*meds), color=style(system)["color"],
+                    label=label(system, [share_pct(runs) for _, runs in mine]))
+        lower_bound_legend(ax, any_lower)
+        save(fig, ax, "fig-e4-conflict.pdf", "conflicting commands (%)",
+             "per-run p50, all outcomes (ms)")
+
+    if HdrHistogram is None:
+        return drawn
+    e1 = [(c, runs) for c, runs in
+          cells_where(cells, {"E1"}, scenario="baseline", conflict_ratio=0.0)
+          if all(r["hlog_timedout"] for r in runs)]
+    if e1:      # E1: throughput against the pooled all-outcomes p99, per system
+        fig, ax = plt.subplots(figsize=(6, 3.5))
+        any_lower = False
+        for system in sorted({c["system"] for c, _ in e1}):
+            mine = [runs for c, runs in e1 if c["system"] == system]
+            pts = []
+            for runs in mine:
+                pooled = pooled_latency(runs)
+                p99 = pooled["lat_all_p99_us"]
+                pts.append((statistics.median(r["throughput"]["mean_ops_s"] for r in runs),
+                            p99 / 1000, p99 >= pooled.get("timedout_min_us", math.inf)))
+            pts.sort()
+            xs, ys, lower = zip(*pts)
+            ax.plot(xs, ys, color=style(system)["color"],
+                    label=label(system, [share_pct(runs) for runs in mine]))
+            any_lower |= points(ax, xs, ys, lower, system)
+        lower_bound_legend(ax, any_lower)
+        save(fig, ax, "fig-tput-latency.pdf", "throughput (ops/s, median of runs)",
+             "p99, all outcomes (ms)")
+        fig, ax = plt.subplots(figsize=(6, 3.5))
+        qs = (50, 75, 90, 95, 99, 99.5, 99.9, 99.95, 99.99)
+        any_lower = False
+        for c, runs in e1:      # E1 at 75 % of r_max: the pooled distribution
+            if c["rate_pct"] != BASE_PCT:
+                continue
+            tmin = pooled_latency(runs).get("timedout_min_us", math.inf)
+            h = merged_hlogs([r["hlog"] for r in runs] + [r["hlog_timedout"] for r in runs])
+            xs, ys = [100 / (100 - q) for q in qs], [percentile(h, q) for q in qs]
+            ax.plot(xs, [y / 1000 for y in ys], color=style(c["system"])["color"],
+                    label=label(f"{c['system']} n={c['cluster_size']}", [share_pct(runs)]))
+            any_lower |= points(ax, xs, [y / 1000 for y in ys], [y >= tmin for y in ys],
+                                c["system"])
+        lower_bound_legend(ax, any_lower)
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xticks([2, 10, 100, 1000, 10000], ["50", "90", "99", "99.9", "99.99"])
+        save(fig, ax, "fig-latency-percentiles.pdf", "percentile",
+             "latency, all outcomes (ms)")
+    return drawn
+
+
 # ---------------------------------------------------------------- main
 
 
-def analyse(root: Path, out: Path, include_env) -> dict:
+def analyse(root: Path, out: Path, include_env, write_meas=None) -> dict:
+    if write_meas is not None:
+        # Only hetzner runs are thesis data, and a thesis latency is pooled.
+        if include_env:
+            raise SystemExit("error: --write-meas refuses --include-env: only "
+                             f"{ADMITTED_ENV} runs are thesis data")
+        if not write_meas.is_file():
+            raise SystemExit(f"error: {write_meas} does not exist")
+        parse_register(write_meas.read_text())    # a misreadable register: refused
+        if HdrHistogram is None:
+            raise SystemExit("error: --write-meas needs hdrhistogram for the pooled "
+                             "percentiles: pip install -r analysis/requirements.txt")
     out.mkdir(parents=True, exist_ok=True)
     included, excluded = [], []
     for run, reason in load_runs(root, include_env, read_plan(root), read_sealed(root)):
@@ -687,8 +1317,15 @@ def analyse(root: Path, out: Path, include_env) -> dict:
         if blank:
             print(f"NOTE: {blank} cell(s) have no pooled timed-out share — a run has no "
                   "latency.hlog or latency_timedout.hlog, so their tail is unknown")
+    if plt is None:
+        print("NOTE: the PDF figures need `pip install matplotlib` (skipped)")
+    else:
+        figures = write_figures(out / "figures", cells, include_env)
+    if write_meas is not None:
+        write_meas_file(write_meas, cells, comps, out)
     return {"included": len(included), "excluded": len(excluded),
-            "cells": len(cell_rows), "warnings": warnings}
+            "cells": len(cell_rows), "warnings": warnings,
+            "figures": figures if plt is not None else {}}
 
 
 def flat_run(r):
@@ -703,10 +1340,13 @@ def flat_run(r):
         if r["scenario"] != "baseline":
             row["zero_gap_longest_s"] = r["throughput"]["zero_gap_longest_s"]
             row["zero_gap_count"] = r["throughput"]["zero_gap_count"]
+            row["zero_gap_censored"] = r["throughput"]["zero_gap_censored"]
     for m in ("avg", "p50", "p95", "p99", "max"):
         if r.get("latency_us", {}).get(m) is not None:
             row[f"lat_{m}_us"] = r["latency_us"][m]
     row["timedout_n"], row["timedout_share"] = r.get("timedout_n"), r.get("timedout_share")
+    if r.get("cpu_agg_pct") is not None:
+        row["cpu_agg_pct"], row["tpcpu"] = round(r["cpu_agg_pct"], 1), sig(r["tpcpu"])
     return row
 
 
@@ -730,13 +1370,62 @@ def selftest() -> int:
     with tempfile.TemporaryDirectory() as td:
         selftest_filter(Path(td) / "filter")
         selftest_stats(Path(td) / "stats")
-    print("selftest OK — one fixture per exclusion reason, --include-env, the "
-          "variant/warmup/duration cell key, the hand-computed median, the "
-          "order-statistic CI, Cliff's delta, Mann-Whitney + Holm, the R<6 "
-          "warning, the failover ECDF and the zero-commit gaps hold"
-          + ("; pooled .hlog percentiles and the timed-out share hold"
-             if HdrHistogram else ""))
+        selftest_outputs(Path(td) / "outputs")
+    pinned = selftest_requirements()
+    # The message names only what ran: without hdrhistogram only the
+    # --write-meas refusals run, without matplotlib no figure.
+    bare, full = selftest_summary(False, False), selftest_summary(True, True)
+    assert "the --write-meas refusals" in bare and "figures" not in bare, bare
+    assert "--write-meas values" in full and "figures" in full, full
+    print(selftest_summary(HdrHistogram is not None, plt is not None)
+          + ("; requirements.txt pins the whole dependency closure" if pinned else ""))
     return 0
+
+
+def selftest_requirements():
+    """requirements.txt pins every package the optional imports pull in
+    (closed under their dependencies, markers evaluated). Checked only
+    where the installed versions are the pinned ones; True when it ran."""
+    from importlib import metadata
+    pins = {}
+    for line in Path(__file__).with_name("requirements.txt").read_text().splitlines():
+        line = line.split("#")[0].strip()
+        if line:
+            name, _, version = line.partition("==")
+            assert version, f"requirements.txt: {line} is not pinned"
+            pins[name.lower().replace("_", "-")] = version
+    try:
+        if any(metadata.version(n) != v for n, v in pins.items()):
+            return False
+        from packaging.requirements import Requirement
+    except (metadata.PackageNotFoundError, ImportError):
+        return False
+    todo, seen = ["hdrhistogram", "matplotlib"], set()
+    while todo:
+        name = todo.pop().lower().replace("_", "-")
+        if name not in seen:
+            seen.add(name)
+            for r in map(Requirement, metadata.requires(name) or []):
+                if r.marker is None or r.marker.evaluate({"extra": ""}):
+                    todo.append(r.name)
+    assert seen <= set(pins), f"requirements.txt does not pin {sorted(seen - set(pins))}"
+    return True
+
+
+def selftest_summary(hdrh, mpl):
+    """What the selftest checked, and only that."""
+    return ("selftest OK — one fixture per exclusion reason, --include-env, the "
+            "variant/warmup/duration cell key, the hand-computed median, the "
+            "order-statistic CI, Cliff's delta, Mann-Whitney + Holm, the R<6 "
+            "warning, the failover ECDF, the zero-commit gaps, the CPU-normalized "
+            "throughput, the register parse and "
+            + ("the --write-meas values (pooled .hlog percentiles, lower bounds, "
+               "timed-out shares, gaps) hold" if hdrh else
+               "the --write-meas refusals hold (hdrhistogram not installed: no pooled "
+               "percentile, no --write-meas value checked)")
+            + ("" if not mpl else "; the PDF figures build with their lower-bound, share "
+               "and NOT THESIS DATA marks" if hdrh else "; the PDF figures build with the "
+               "NOT THESIS DATA mark"))
 
 
 def selftest_filter(td: Path):
@@ -783,6 +1472,9 @@ def selftest_filter(td: Path):
         "no latency.hlog": run("x17"),
         "throughput.csv sha256 mismatch": run("x18"),
         "latency.csv not in SHA256SUMS": run("x19"),
+        # 3.4 reads metrics/node_cpu.csv and the names in events/.
+        "events/10.0.0.11.txt not in SHA256SUMS": run("x20", events=["10.0.0.11"]),
+        "metrics/node_cpu.csv sha256 mismatch": run("x21", cpu={"10.0.0.11": 0.5}),
     }
     for name, d in (("latency.csv", excluded["no latency.csv"]),
                     ("throughput.csv", excluded["no throughput.csv"]),
@@ -797,12 +1489,16 @@ def selftest_filter(td: Path):
     # The seal covers every file the analysis reads, not only manifest.json.
     with (excluded["throughput.csv sha256 mismatch"] / "throughput.csv").open("a") as fh:
         fh.write("3,999\n")
+    with (excluded["metrics/node_cpu.csv sha256 mismatch"] / "metrics/node_cpu.csv").open(
+            "a") as fh:
+        fh.write("0,-,instance=10.0.0.11:9100,0.0\n")
     sums = (td / "SHA256SUMS").read_text().splitlines(keepends=True)
     (td / "SHA256SUMS").write_text("".join(
-        ln for ln in sums if not ln.rstrip().endswith("x19/latency.csv")))
+        ln for ln in sums if not ln.rstrip().endswith(("x19/latency.csv",
+                                                       "x20/events/10.0.0.11.txt"))))
 
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 21, 5), stats
+    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 23, 5), stats
     reasons = {r["dir"]: r["reason"] for r in csv.DictReader((out / "excluded.csv").open())}
     for expected, d in excluded.items():
         assert expected in reasons.get(str(d), ""), (expected, reasons.get(str(d)))
@@ -859,29 +1555,44 @@ def selftest_stats(td: Path):
     assert median_ci([1, 2, 3, 4, 5, 6]) == (1, 6, 0.969)       # 1 - 2/64
     assert median_ci(list(range(1, 21))) == (6, 15, 0.959)       # 1 - 2*21700/2^20
     assert median_ci([1, 2, 3, 4, 5]) == (1, 5, 0.938)           # no 95 % CI at R=5
+    # Register values: 3 significant figures after rounding, and signs that
+    # work in text and in math mode (\meas may stand in either).
+    assert [tex_num(x) for x in (0.9996, 12_400, 1234.5, 0.00433, -0.5, 0)] == [
+        "1.00", "12\\,400", "1\\,230", "0.00433", "\\ensuremath{-}0.500", "0"]
     assert cliffs_delta([4, 5, 6], [1, 2, 3]) == 1.0
     assert cliffs_delta([1, 5], [3]) == 0.0
     u, p, method = mann_whitney([7, 8, 9, 10, 11], [1, 2, 3, 4, 5, 6])
     assert (u, round(p, 6), method) == (30, round(2 / 462, 6), "exact"), (u, p, method)
     assert mann_whitney([1, 1, 2], [2, 3, 3])[2] == "normal"     # ties
     assert [round(x, 9) for x in holm([0.01, 0.04, 0.03])] == [0.03, 0.06, 0.06]
-    # MWU samples: the all-outcomes per-run percentiles when EVERY run of both
-    # cells has them in its manifest, else latency.csv (success only).
-    full = [{"latency_us": {"p99": 10.0}, "p99_all": 50}]
-    old = [{"latency_us": {"p99": 20.0}, "p99_all": None}]
+    # Comparison samples: each run's all-outcomes percentile (the manifest's
+    # p50_all / p99_all, else from its two merged .hlog files) when EVERY run
+    # of both cells has one, else latency.csv (success only). The E4 test
+    # (strict) never falls back to committed-only values.
+    full = [{"latency_us": {"p50": 5.0, "p99": 10.0}, "p50_all": 7, "p99_all": 50}]
+    hlogs = [{"latency_us": {"p50": 5.0}, "lat_all_us": {"p50": 8}}]
+    old = [{"latency_us": {"p50": 6.0, "p99": 20.0}}]
     assert pair_samples(full, full, "p99") == ([50], [50], "all")
+    assert pair_samples(full, hlogs, "p50") == ([7], [8], "all")
     assert pair_samples(full, old, "p99") == ([10.0], [20.0], "success")
-    # The manifest has no p50_all (lane O writes p99_all only): p50 is success.
-    full[0]["latency_us"]["p50"] = 5.0
-    assert pair_samples(full, full, "p50") == ([5.0], [5.0], "success")
+    assert pair_samples(full, old, "p50", strict=True) == ([], [], "none")
+    # Zero-commit gaps: a gap that reaches the end of the window is censored
+    # (only a lower bound). The k-th smallest is exact only when k trials
+    # are known to be at or below it.
+    assert censored_order_stat([(2, False), (3, False), (10, True)], 2) == (3, True)
+    assert censored_order_stat([(2, False), (1, True), (5, False)], 2) == (2, False)
+    assert censored_order_stat([(10, True), (12, True), (11, True)], 2) == (11, False)
+    assert zero_gaps([5, 0, 0, 5, 0]) == (2, 2, True)
+    assert zero_gaps([5, 0, 0, 5]) == (2, 1, False)
 
     root, out = td / "results", td / "out"
     every, e4_runs = [], []
-    # E4 (plan exp=E4): Paxos enters through one node, EPaxos round-robin,
-    # each at 75 % of its own r_max, so routing and the absolute rate differ
-    # by design. The pair still forms, on rate_pct.
+    # E4 (plan exp=E4): Paxos enters through one node, EPaxos round-robin, so
+    # routing differs by design. Both run at ONE absolute rate (75 % of the
+    # smaller r_max), so rate_pct differs (75 against 56.3): the E4 pair forms
+    # on the absolute rate. E1 pairs systems on rate_pct.
     px_load = {"rate_ops_s": 300, "rate_pct": 75}
-    ep_load = {"rate_ops_s": 360, "rate_pct": 75}
+    ep_load = {"rate_ops_s": 300, "rate_pct": 56.3}
     # Paxos, R=6, skewed: five runs near 1 ms, one with 3 % at 100 ms. Its
     # per-run p99 is 100 ms, so the MEAN of the six p99s is ~17.5 ms, but
     # only 30 of the 6000 pooled samples are slow (0.5 %): the pooled p99 is
@@ -898,24 +1609,34 @@ def selftest_stats(td: Path):
     # timed-out histogram, so its timed-out share is unknown, not zero.
     for i in range(5):
         d = root / f"epaxos/baseline/size3/e{i}"
-        mk_run(d, system="epaxos", tps=[360, 360, 360], lat_values=[2000 + 10 * i] * 1000,
+        mk_run(d, system="epaxos", tps=[300, 300, 300], lat_values=[2000 + 10 * i] * 1000,
                client_routing="round_robin", extra=ep_load)
         every.append(d)
         e4_runs.append(d)
-    # An E1-only EPaxos cell (plan exp=E1) at the same rate_pct: it pairs with
-    # Paxos for Cliff's delta, but gets no Mann-Whitney (not an E4 cell).
+    # E1 cells at 75 % of each system's own r_max: Paxos at the E4 rate (same
+    # identity as its E4 cell but another experiment, so never pooled with
+    # it) and EPaxos at 400. They pair for Cliff's delta, but get no
+    # Mann-Whitney (not E4).
     for i in range(6):
-        d = root / f"epaxos/baseline/size3/r400-{i}"
-        mk_run(d, system="epaxos", tps=[400, 400, 400], lat_values=[2500 + 10 * i] * 100,
-               client_routing="round_robin", extra={"rate_ops_s": 400, "rate_pct": 75})
-        every.append(d)
+        for system, rate, base, routing in (("paxos", 300, 1100, "single-entry"),
+                                            ("epaxos", 400, 2500, "round_robin")):
+            d = root / f"{system}/baseline/size3/e1-{system}-{i}"
+            mk_run(d, system=system, tps=[rate] * 3, lat_values=[base + 10 * i] * 100,
+                   client_routing=routing, extra={"rate_ops_s": rate, "rate_pct": 75})
+            every.append(d)
     # E4 at conflict 50 %: a second Paxos/EPaxos pair, so a second Holm family.
+    # The manifests carry the all-outcomes p50/p99 (lane O). Paxos's
+    # timed-out ops move its p50 from 1.5 ms (committed) to 4 ms (all), so
+    # EPaxos is faster on all outcomes and slower on committed ops only.
     for i in range(6):
-        for system, base, load, routing in (("paxos", 1500, px_load, "single-entry"),
-                                            ("epaxos", 3000, ep_load, "round_robin")):
+        for system, base, p50_all, load, routing in (
+                ("paxos", 1500, 4000, px_load, "single-entry"),
+                ("epaxos", 3000, 3000, ep_load, "round_robin")):
             d = root / f"{system}/baseline/size3/c50/{system}-c50-{i}"
             mk_run(d, system=system, tps=[load["rate_ops_s"]] * 3, client_routing=routing,
-                   lat_values=[base + 10 * i] * 100, extra={**load, "conflict_ratio": 0.5})
+                   lat_values=[base + 10 * i] * 100,
+                   extra={**load, "conflict_ratio": 0.5, "p50_all": p50_all + 10 * i,
+                          "p99_all": p50_all + 10 * i + 5})
             every.append(d)
             e4_runs.append(d)
     # An E4 Paxos cell whose EPaxos partner is missing (conflict 10 %): a loud
@@ -934,14 +1655,15 @@ def selftest_stats(td: Path):
         mk_run(d, scenario="leader_kill", tps=[5, 5, 0, 0, 5, 0, 5], failover=fo,
                extra={"failover_censored": fo == 5000})
         every.append(d)
-    seal(root, root, plan=every, sums=every, exp={d.name: "E4" for d in e4_runs})
+    seal(root, root, plan=every, sums=every,
+         exp={**{d.name: "E4" for d in e4_runs}, **{f"k{i}": "E5" for i in range(6)}})
 
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["cells"]) == (41, 7), stats
-    cells = {(c["system"], c["conflict"], c["rate"]): c
+    assert (stats["included"], stats["cells"]) == (47, 8), stats
+    cells = {(c["system"], c["conflict"], c["rate"], c["exp"]): c
              for c in csv.DictReader((out / "cells.csv").open())}
-    px, ep = cells["paxos", "0.0", "300"], cells["epaxos", "0.0", "360"]
-    kill = cells["etcd", "0.0", "300"]
+    px, ep = cells["paxos", "0.0", "300", "E4"], cells["epaxos", "0.0", "300", "E4"]
+    kill = cells["etcd", "0.0", "300", "E5"]
 
     # R4 headline tails: the per-run p99 both ways, success-only from
     # latency.csv and all-outcomes from the manifest's p99_all.
@@ -957,31 +1679,42 @@ def selftest_stats(td: Path):
     assert px["p50_points_us"] == "1000|1010|1020|1030|1040|1050", px
     assert px["ci_coverage"] == "0.969" and float(px["tp_median"]) == 300.0, px
 
-    # Cliff's delta for every one-factor pair. Systems pair on rate_pct,
-    # whatever their routing, durability and absolute rate; Mann-Whitney +
-    # Holm only for the E4 cells of Paxos vs EPaxos. Holm family = the 2
-    # tests (p50, p99) of one pair.
+    # Cliff's delta for every one-factor pair, within one experiment (or a
+    # variant against its baseline, E2 against E1). Systems pair within E1 on
+    # rate_pct and within E4 on the absolute rate, whatever their routing;
+    # Mann-Whitney + Holm only for the E4 cells of Paxos vs EPaxos. Holm
+    # family = the 2 tests (p50, p99) of one pair.
     comps = list(csv.DictReader((out / "comparisons.csv").open()))
     tests = [c for c in comps if c["metric"]]
-    sys_p50 = {(c["conflict"], c["rate_a"], c["rate_b"]): c for c in tests
+    sys_p50 = {(c["exp"], c["conflict"], c["rate_a"], c["rate_b"]): c for c in tests
                if c["metric"] == "p50_us" and c["factor"] == "system"}
-    assert set(sys_p50) == {("0.0", "360", "300"), ("0.0", "400", "300"),
-                            ("0.5", "360", "300")}, comps
-    assert {c["basis"] for c in tests} == {"rate_pct"}, comps
-    c0 = sys_p50["0.0", "360", "300"]
-    assert (c0["a"], c0["b"], c0["source"]) == ("epaxos", "paxos", "success"), c0
-    assert (c0["client_routing_a"], c0["client_routing_b"]) == (
-        "round_robin", "single-entry"), c0
-    assert float(c0["cliffs_delta"]) == 1.0, c0
-    # p-values and shares carry 3 significant figures, never rounded to 0.
-    assert (c0["mwu_p"], c0["holm_p"]) == ("0.00433", "0.00866"), c0
+    assert set(sys_p50) == {("E1", "0.0", "400", "300"), ("E4", "0.5", "300", "300")}, comps
+    assert {(c["factor"], c["exp"], c["basis"]) for c in tests if c["factor"] == "system"} == {
+        ("system", "E1", "rate_pct"), ("system", "E4", "rate")}, comps
+    assert {c["basis"] for c in tests if c["factor"] == "conflict"} == {"rate_pct"}, comps
+    # E4 at c = 0: the old-style EPaxos runs have no all-outcomes values, so
+    # there is no test and no delta, never the committed-only values.
+    refused = [c for c in comps if c["warning"] and c["conflict"] == "0.0"]
+    assert sorted(c["warning"].split(":")[0] for c in refused) == [
+        "E4 test refused for p50_us", "E4 test refused for p99_us"], refused
+    c50 = sys_p50["E4", "0.5", "300", "300"]
+    assert (c50["a"], c50["b"], c50["source"]) == ("epaxos", "paxos", "all"), c50
+    assert (c50["client_routing_a"], c50["client_routing_b"], c50["rate_pct_a"],
+            c50["rate_pct_b"]) == ("round_robin", "single-entry", "56.3", "75"), c50
+    # All outcomes: EPaxos is faster (on committed ops only it would be +1).
+    assert (c50["n_a"], c50["n_b"], float(c50["cliffs_delta"])) == ("6", "6", -1.0), c50
+    # Both p = 2/924; Holm over the pair's own 2 tests gives 4/924 (a global
+    # family would be larger). 3 significant figures, never rounded to 0.
+    assert (c50["mwu_p"], c50["holm_p"]) == ("0.00216", "0.00433"), c50
     assert sig(2 / math.comb(40, 20)) == 1.45e-11
-    assert sys_p50["0.0", "400", "300"]["mwu_p"] == "", comps     # not an E4 cell
-    # c50: both p = 2/924; Holm over its own 2 tests gives 4/924 (a global
-    # family of 4 would give 8/924).
-    assert sys_p50["0.5", "360", "300"]["holm_p"] == "0.00433", comps
+    # E4's cells hold E4's runs only: Paxos's E1 cell at the same rate is
+    # its own cell.
+    assert (px["n"], cells["paxos", "0.0", "300", "E1"]["n"]) == ("6", "6"), cells
+    e1 = sys_p50["E1", "0.0", "400", "300"]                     # not E4: no test
+    assert (e1["mwu_p"], e1["n_a"], e1["n_b"], e1["source"], e1["points_b"]) == (
+        "", "6", "6", "success", "1100|1110|1120|1130|1140|1150"), e1
     # The E4 Paxos cell with no EPaxos partner: a warning row and a warning.
-    missing = [c for c in comps if c["warning"]]
+    missing = [c for c in comps if "E4 pair missing" in c["warning"]]
     assert [(c["a"], c["conflict"]) for c in missing] == [("paxos", "0.1")], missing
     assert any("E4 pair missing" in w for w in stats["warnings"]), stats
 
@@ -998,13 +1731,20 @@ def selftest_stats(td: Path):
     # Zero-commit gaps, for every fault run and only for fault runs.
     runs = list(csv.DictReader((out / "runs.csv").open()))
     for r in runs:
-        gaps = (r["zero_gap_longest_s"], r["zero_gap_count"])
-        assert gaps == (("2", "2") if r["scenario"] == "leader_kill" else ("", "")), r
+        gaps = (r["zero_gap_longest_s"], r["zero_gap_count"], r["zero_gap_censored"])
+        assert gaps == (("2", "2", "False") if r["scenario"] == "leader_kill"
+                        else ("", "", "")), r
+    # Per cell: the lower median (failover's ECDF rule), its order-statistic
+    # CI, the raw points (a censored one marked >=) and the censored count.
+    assert (kill["zero_gap_median_s"], kill["zero_gap_ci_lo_s"], kill["zero_gap_ci_hi_s"],
+            kill["zero_gap_points_s"], kill["zero_gap_censored_n"]) == (
+        "2", "2", "2", "2|2|2|2|2|2", "0"), kill
     # The manifest's outcome fields (lane O's names) pass through when
     # present; absent ones stay blank ("not measured").
     assert {r["p99_success"] for r in runs if r["system"] == "paxos"} >= {"1000", "100000"}
-    assert {"timed_out_after_warmup", "non_committed_rate", "failover_censored"} <= set(runs[0])
-    assert "unsent" not in runs[0] and "p50_all" not in runs[0], list(runs[0])
+    assert {"timed_out_after_warmup", "non_committed_rate", "failover_censored",
+            "p50_all"} <= set(runs[0])
+    assert "unsent" not in runs[0], list(runs[0])
     assert {r["validity_skipped"] for r in runs} == {"0"}, runs   # SKIP gates, per run
     assert {r["failover_censored"] for r in runs if r["scenario"] == "leader_kill"} == {
         "True", "False"}, runs
@@ -1025,11 +1765,302 @@ def selftest_stats(td: Path):
     assert float(px["lat_all_p99_us"]) > 99_000, px     # the merged tail moves
     assert ep["timedout_share"] == "" and ep["lat_p50_us"] != "", ep
     shares = {(r["timedout_n"], r["timedout_share"]) for r in runs
-              if r["system"] == "paxos" and r["conflict_ratio"] == "0.0"}
+              if r["system"] == "paxos" and r["conflict_ratio"] == "0.0" and r["exp"] == "E4"}
     assert shares == {("10", "0.0099")}, shares
     # The timed-out count, and the share beside the comparison percentiles.
     assert (px["timedout_n"], ep["timedout_n"]) == ("60", ""), (px, ep)
-    assert (c0["timedout_share_a"], c0["timedout_share_b"]) == ("", "0.0099"), c0
+    assert (c50["timedout_share_a"], c50["timedout_share_b"]) == ("", ""), c50
+
+
+MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
+%    \pendingmeasurement{raft.throughput.n3}          <- before
+%    \declaremeasurement{raft.throughput.n3}{12\,400} <- after
+\pendingmeasurement{etcd.tput.n3}         % etcd (Raft), 3 nodes
+\pendingmeasurement{scaling.etcd.dropn3n7pct}
+\pendingmeasurement{etcd.p50.n3}
+\declaremeasurement{etcd.p99.n3}{99}      % stale value: a rerun rewrites it
+\pendingmeasurement{etcd.p999.n3}
+\pendingmeasurement{etcd.timedout.n3}
+\pendingmeasurement{paxos.p50.c50}
+\pendingmeasurement{paxos.timedout.c50}
+\pendingmeasurement{etcd.p50.n3.rmax}
+\pendingmeasurement{paxos.p50.n3}
+\pendingmeasurement{paxos.p50.c0}
+\pendingmeasurement{epaxos.p50.c0}
+\pendingmeasurement{tendermint.p50.n4}
+\pendingmeasurement{etcd.p50.nofsync}
+\pendingmeasurement{e2.delta.p50.nofsync}
+\pendingmeasurement{e1.delta.p50.etcd.paxos}
+\pendingmeasurement{e3.delta.p50.etcd.n3n7}
+\pendingmeasurement{e4.delta.p50.c50}
+\pendingmeasurement{e4.pholm.p50.c50}
+\pendingmeasurement{e4.delta.p50.c0}
+\pendingmeasurement{etcd.failover.p50}
+\pendingmeasurement{etcd.failover.p95}
+\pendingmeasurement{etcd.failover.gap}
+\pendingmeasurement{paxos.failover.gap}
+\pendingmeasurement{paxos.tput.n3}
+\pendingmeasurement{etcd.tpcpu.n3.rmax}
+\pendingmeasurement{etcd.tpcpu.n7.rmax}
+\declaremeasurement{env.vm.spec}{\textbf{2} vCPU}
+"""
+
+
+def selftest_outputs(td: Path):
+    """3.3: --write-meas rewrites measurement lines in place (never adds or
+    removes a key) from the right cells, and the PDF figures build. Works on
+    a fixture copy of measurements.tex, never on the thesis's file. The plan
+    is gen_plan.py's: each run names the one experiment that asked for it,
+    so a cell that two experiments share holds runs of both."""
+    root, every, plan = td / "results", [], {}
+
+    def cell(name, n, system="etcd", lat=1000, rate=300, rate_pct=75, exp="E1",
+             size=3, conflict=0.0, durability=None, routing=None, scenario="baseline",
+             failovers=None, cpu=None, timeouts=None, ops=100, tps=None):
+        for i in range(n):
+            d = root / f"{name}-{i}"
+            node_cpu, hosts = cpu(i) if cpu else (None, None)
+            mk_run(d, system=system, scenario=scenario, tps=tps(i) if tps else [rate] * 3,
+                   lat_values=[lat + 10 * i] * ops,
+                   timedout_values=timeouts(i) if timeouts else [5_000_000],
+                   durability=durability, client_routing=routing,
+                   failover=failovers[i] if failovers else None, cpu=node_cpu, events=hosts,
+                   extra={"rate_ops_s": rate, "rate_pct": rate_pct, "cluster_size": size,
+                          "conflict_ratio": conflict})
+            every.append(d)
+            plan[d.name] = exp
+
+    etcd = {"durability": "fsync", "routing": "round_robin"}
+    # 3.4: the three cluster nodes (events/ names them) are busy 0.5, 0.3 and
+    # 0.2 + 0.05 i: aggregate CPU 100 + 5 i %, so 1000 ops/s gives 1000 /
+    # (100 + 5 i) ops/s per CPU %. The loadgen (.20), an idle 4th consensus
+    # node (.14) and the sample after the run must not count.
+    nodes = ["10.0.0.11", "10.0.0.12", "10.0.0.13"]
+
+    def cpu3(i):
+        return ({"10.0.0.11": 0.5, "10.0.0.12": 0.3, "10.0.0.13": 0.2 + 0.05 * i,
+                 "10.0.0.14": 0.02, "10.0.0.20": 0.9}, nodes)
+    # 60 s runs: the samples whose 30 s rate window lies wholly in the
+    # measured window are t = start + 30 .. start + 60, 7 at the 5 s step.
+    cell("etcd-rmax", 6, rate=1000, rate_pct=100, cpu=cpu3, tps=lambda i: [1000] * 60,
+         **etcd)                                                      # E1 r_max cell
+    # Unknown, never a guess: run 0 names 2 of its 7 nodes in events/, run 1
+    # names 7 but one has no samples, run 2 has a node with 5 of its 7
+    # samples (71 % < 80 %); runs 4 and 5 have no metrics/. Run 3 has a node
+    # with 6 of 7 (86 %): it counts, 7 x 50 % = 350 %.
+    seven = [f"10.0.1.{k}" for k in range(1, 8)]
+    cell("etcd-n7-rmax", 6, lat=1200, rate=800, rate_pct=100, size=7, exp="E3",
+         cpu=lambda i: (({h: 0.5 for h in seven}, seven[:2]) if i == 0 else
+                        ({h: 0.5 for h in seven[1:]}, seven) if i == 1 else
+                        ({h: 0.5 for h in seven}, seven) if i in (2, 3) else (None, None)),
+         tps=lambda i: [800] * 60, **etcd)
+    for i, drop in ((2, (40, 45)), (3, (40,))):
+        f = root / f"etcd-n7-rmax-{i}" / "metrics" / "node_cpu.csv"
+        gone = {f"{1_798_279_200 + t},-,instance=10.0.1.7:9100,0.5" for t in drop}
+        f.write_text("".join(ln + "\n" for ln in f.read_text().splitlines() if ln not in gone))
+    # The review's case (M1): 999 committed ops near 2 ms and 2 timed out at
+    # 5.21 s per run (0.2 %, under the 1 % gate). p99.9 lands on a timed-out
+    # op: a lower bound, never a latency.
+    cell("etcd-75", 6, lat=2000, rate=750, ops=999, timeouts=lambda i: [5_210_000] * 2,
+         **etcd)
+    cell("etcd-nofsync", 6, lat=1500, rate=750, exp="E2", durability="no-fsync",
+         routing="round_robin")
+    # E4 runs Paxos and EPaxos at one absolute rate (gen_plan shared_rate):
+    # 75 % of Paxos's r_max, 56.3 % of EPaxos's. Paxos's E4 c = 0 runs have
+    # the configuration of its E1 75 % cell, but another experiment: E1 keys
+    # read the 6 E1 runs, E4 keys the E4 runs.
+    cell("paxos-75", 6, system="paxos", routing="single-entry")
+    cell("paxos-c0", 6, system="paxos", lat=9000, routing="single-entry", exp="E4")
+    cell("epaxos-c0", 5, system="epaxos", lat=2000, rate_pct=56.3, routing="round_robin",
+         exp="E4")                                                             # R=5
+    # Paxos at c = 50 %: 150 of 250 ops timed out (at 5 s + 0.1 i s), so each
+    # run's all-outcomes p50 (from its two .hlog files; no p50_all in these
+    # manifests) is a timed-out value: EPaxos is faster on all outcomes.
+    cell("paxos-c50", 6, system="paxos", lat=1500, conflict=0.5, routing="single-entry",
+         exp="E4", timeouts=lambda i: [5_000_000 + 100_000 * i] * 150)
+    cell("epaxos-c50", 6, system="epaxos", lat=3000, rate_pct=56.3, conflict=0.5,
+         routing="round_robin", exp="E4")
+    # Two E1 CometBFT cells at 75 % (a plan error): ambiguous, never a guess.
+    cell("tm-a", 6, system="tendermint", rate=100, size=4)
+    cell("tm-b", 6, system="tendermint", rate=120, size=4)
+    # E5: etcd's longest zero-commit gaps are 1 .. 6 s (the lower median of 6
+    # is the 3rd); Paxos (3 trials, Paxi has no failure detector) never
+    # commits again: 10, 11 and 12 s to the end of the window, all censored.
+    cell("etcd-kill", 6, scenario="leader_kill", rate=500, rate_pct=50, exp="E5",
+         failovers=[800, 900, 1000, 1100, None, None],
+         tps=lambda i: [500] + [0] * (i + 1) + [500] * (6 - i), **etcd)
+    cell("paxos-kill", 3, system="paxos", scenario="leader_kill", rate=300, rate_pct=50,
+         exp="E5", routing="single-entry", tps=lambda i: [300] * (4 - i) + [0] * (10 + i))
+    seal(root, root, plan=every, sums=every, exp=plan)
+
+    meas = td / "measurements.tex"
+    meas.write_text(MEAS_FIXTURE)
+    # --write-meas never runs with another environment admitted, nor
+    # without the pooled percentiles.
+    refusals = [({"include_env": ["compose"]}, "--include-env")]
+    if HdrHistogram is None:
+        refusals.append(({"include_env": []}, "hdrhistogram"))
+    for kw, why in refusals:
+        try:
+            analyse(root, td / "out-refused", write_meas=meas, **kw)
+            raise AssertionError(f"--write-meas ran ({why})")
+        except SystemExit as e:
+            assert why in str(e), e
+    assert meas.read_text() == MEAS_FIXTURE and not (td / "out-refused").exists()
+    # A register this parser might misread is refused, untouched (thesis
+    # data-check's rule: every declaration, comments stripped, honouring \%).
+    good = "% e.g. \\pendingmeasurement{x} in a comment, 50\\% sure\n"
+    for text, why in (
+            ("  \\pendingmeasurement{etcd.p50.n3}\n", "column 0"),
+            ("\\pendingmeasurement{etcd.p50.n3} \\pendingmeasurement{etcd.p99.n3}\n",
+             "two declarations"),
+            ("\\declaremeasurement{etcd.p99.n3}{9\n9}\n", "unbalanced"),
+            ("\\pendingmeasurement{etcd.p50.n3}\n\\declaremeasurement{etcd.p50.n3}{1}\n",
+             "declared twice")):
+        bad = td / "bad.tex"
+        bad.write_text(good + text)
+        try:
+            analyse(root, td / "out-bad", include_env=[], write_meas=bad)
+            raise AssertionError(f"--write-meas ran ({why})")
+        except SystemExit as e:
+            assert why in str(e), (why, e)
+        assert bad.read_text() == good + text and not (td / "out-bad").exists()
+
+    # The E4 figure needs every E4 run's all-outcomes p50: these manifests
+    # have no p50_all, so without hdrhistogram it is skipped, never drawn
+    # from committed-only values.
+    figs = {"fig-saturation.pdf", "fig-failover-ecdf.pdf"}
+    if HdrHistogram is None:
+        stats = analyse(root, td / "out", include_env=[])
+    else:
+        figs |= {"fig-e4-conflict.pdf", "fig-tput-latency.pdf", "fig-latency-percentiles.pdf"}
+        stats = selftest_write_meas(root, td, meas)
+    # 3.4 per run: 1000 ops/s over 100 % and 125 % aggregate CPU; unknown
+    # (blank) for every run of the 7-node cell.
+    runs = {Path(r["dir"]).name: r for r in csv.DictReader((td / "out" / "runs.csv").open())}
+    assert [(runs[f"etcd-rmax-{i}"]["cpu_agg_pct"], runs[f"etcd-rmax-{i}"]["tpcpu"])
+            for i in (0, 5)] == [("100.0", "10.0"), ("125.0", "8.0")], runs
+    assert [runs[f"etcd-n7-rmax-{i}"]["tpcpu"] for i in range(6)] == [
+        "", "", "", "2.29", "", ""], runs
+    cells = {(c["system"], c["size"], c["rate_pct"]): c
+             for c in csv.DictReader((td / "out" / "cells.csv").open())}
+    assert (cells["etcd", "3", "100"]["tpcpu_points"].split("|")[0],
+            cells["etcd", "7", "100"].get("tpcpu_points")) == ("8.0", ""), cells
+    # The median carries 3 significant figures, as the key does (not 8.9).
+    assert cells["etcd", "3", "100"]["tpcpu_median"] == "8.89", cells["etcd", "3", "100"]["tpcpu_median"]
+    if plt is None:
+        print("NOTE: matplotlib not installed — the figure checks were skipped")
+        return
+    built = {f.name for f in (td / "out" / "figures").glob("*.pdf")
+             if f.read_bytes().startswith(b"%PDF")}
+    assert built == figs, built
+    # S4: what each figure shows (write_figures returns its drawn texts).
+    texts = stats["figures"]
+    assert set(texts) == figs and not any(
+        "NOT THESIS DATA" in t for ts in texts.values() for t in ts), texts
+    if HdrHistogram is not None:
+        lb = "open marker: lower bound (on timed-out ops)"
+        # etcd's pooled p99.9 at 75 % and Paxos's per-run p50 at c = 50 % land
+        # on timed-out ops; no E1 p99 does. Non-zero shares are in the labels.
+        assert lb in texts["fig-latency-percentiles.pdf"], texts
+        assert lb in texts["fig-e4-conflict.pdf"], texts
+        assert lb not in texts["fig-tput-latency.pdf"], texts
+        assert {"etcd n=3, timed out 0.2 %", "paxos n=3, timed out 0.99 %"} <= set(
+            texts["fig-latency-percentiles.pdf"]), texts
+        assert "paxos, timed out up to 60 %" in texts["fig-e4-conflict.pdf"], texts
+    # --include-env: every figure says it is not thesis data.
+    env = analyse(root, td / "out-env", include_env=["compose"])["figures"]
+    assert set(env) == figs and all(
+        "NOT THESIS DATA (compose)" in ts for ts in env.values()), env
+
+
+def selftest_write_meas(root: Path, td: Path, meas: Path):
+    stats = analyse(root, td / "out", include_env=[], write_meas=meas)
+    before, after = MEAS_FIXTURE.split("\n"), meas.read_text().split("\n")
+    assert len(before) == len(after) and before[:3] == after[:3], after
+    lines = {ln.split("{")[1].split("}")[0]: ln for ln in after if ln.startswith("\\")}
+    assert list(lines) == [ln.split("{")[1].split("}")[0]
+                           for ln in before if ln.startswith("\\")], after
+    filled = {k: ln[MEAS_LINE.match(ln).end() + 1:decl_end(ln, MEAS_LINE.match(ln)) - 1]
+              for k, ln in lines.items() if ln.startswith("\\declaremeasurement")}
+    # The rest of the line (spacing, comment) is kept.
+    assert lines["etcd.tput.n3"] == (
+        "\\declaremeasurement{etcd.tput.n3}{1\\,000}         % etcd (Raft), 3 nodes"), after
+    assert lines["etcd.p99.n3"].endswith("}      % stale value: a rerun rewrites it"), after
+    # Pooled all-outcomes percentiles in ms, 3 significant figures. Each run:
+    # 100 committed ops + 1 timed out at 5 s (etcd 75 %: 999 + 2 at 5.21 s:
+    # p50 rank 3003 of 6006 = 2030 us, p99 rank 5946 = 2050 us). Paxos E1 key: the 6 E1 runs (rank
+    # 303 of 606 = 1030 us); E4 key: the 6 E4 runs (9030 us; HDR's 9031).
+    assert {k: filled[k] for k in ("etcd.p50.n3", "etcd.p99.n3", "etcd.p50.n3.rmax",
+                                   "paxos.p50.n3", "paxos.p50.c0",
+                                   "etcd.p50.nofsync")} == {
+        "etcd.p50.n3": "2.03", "etcd.p99.n3": "2.05", "etcd.p50.n3.rmax": "1.03",
+        "paxos.p50.n3": "1.03", "paxos.p50.c0": "9.03", "etcd.p50.nofsync": "1.53"}, filled
+    # Throughput in the r_max cell, and the drop from 3 to 7 nodes.
+    assert (filled["etcd.tput.n3"], filled["scaling.etcd.dropn3n7pct"]) == (
+        "1\\,000", "20.0"), filled
+    # Cliff's delta over the per-run p50s: the variant against the baseline
+    # (no-fsync is faster), 7 nodes against 3, etcd against Paxos's E1 runs
+    # (with Paxos's 9 ms E4 runs pooled in it would be 0), and EPaxos
+    # against Paxos with the Holm-corrected p-value.
+    assert (filled["e2.delta.p50.nofsync"], filled["e3.delta.p50.etcd.n3n7"],
+            filled["e1.delta.p50.etcd.paxos"]) == ("\\ensuremath{-}1.00", "1.00", "1.00"), filled
+    assert (filled["e4.delta.p50.c50"], filled["e4.pholm.p50.c50"]) == (
+        "\\ensuremath{-}1.00", "0.00433"), filled
+    assert filled["etcd.failover.p50"] == "1\\,000", filled          # 3rd of 6
+    # The gap carries its unit; R = 3 is enough for E5 Paxos (no R >= 6 rule).
+    assert (filled["etcd.failover.gap"], filled["paxos.failover.gap"]) == (
+        "3\\,s", "\\ensuremath{\\geq}11\\,s (3 of 3 censored)"), filled
+    # M1: a pooled percentile in the timed-out mass is a lower bound, and the
+    # timed-out share stands beside it: etcd p99.9 (rank 6000 of 6006; the
+    # 12 timed-out ops are ranks 5995-6006), 12 / 6006 = 0.200 %; Paxos at
+    # c = 50 %: 900 of 1500 ops timed out, so even the p50 is a lower bound.
+    assert (filled["etcd.p999.n3"], filled["etcd.timedout.n3"], filled["paxos.p50.c50"],
+            filled["paxos.timedout.c50"]) == ("\\ensuremath{\\geq}5\\,210", "0.200",
+                                              "\\ensuremath{\\geq}5\\,000", "60.0"), filled
+    # 3.4: the median of 1000/100 .. 1000/125 = (1000/110 + 1000/115) / 2.
+    assert filled["etcd.tpcpu.n3.rmax"] == "8.89", filled
+    assert lines["env.vm.spec"] == "\\declaremeasurement{env.vm.spec}{\\textbf{2} vCPU}"
+    status = {r["key"]: r for r in csv.DictReader((td / "out" / "meas.csv").open())}
+    assert status["env.vm.spec"]["status"] == "untouched", status
+    assert status["paxos.p50.n3"]["source"].endswith("(6 runs)"), status   # traceable
+    assert "points >=10|>=11|>=12" in status["paxos.failover.gap"]["source"], status
+    assert "lower bound" in status["etcd.p999.n3"]["source"], status
+    assert "lower bound" not in status["etcd.p99.n3"]["source"], status
+    # Paxos's E4 c = 0 cell has its EPaxos partner: the key waits only for
+    # EPaxos's R=5.
+    for key, reason in (("epaxos.p50.c0", "R=5"), ("e4.delta.p50.c0", "R=5 < 6 in"),
+                        ("tendermint.p50.n4", "ambiguous"),
+                        ("etcd.failover.p95", "never recovered"),
+                        ("paxos.tput.n3", "no cell"),
+                        ("etcd.tpcpu.n7.rmax", "5 of 6 runs have no CPU")):
+        assert lines[key] == f"\\pendingmeasurement{{{key}}}", lines[key]
+        assert status[key]["status"] == "pending", status[key]
+        assert reason in status[key]["reason"], (key, status[key])
+    # Idempotent: a second run changes nothing.
+    text = meas.read_text()
+    analyse(root, td / "out2", include_env=[], write_meas=meas)
+    assert meas.read_text() == text
+
+    # The thesis's own register, on a COPY: every key has a rule (Done means
+    # 2: one command fills every value), keys and lines stay as they are.
+    real = Path(__file__).resolve().parent.parent / "thesis/data/measurements.tex"
+    if not real.is_file():
+        print(f"NOTE: {real} not found — the register check was skipped")
+        return
+    copy = td / "measurements-real.tex"
+    copy.write_text(real.read_text())
+    analyse(root, td / "out-real", include_env=[], write_meas=copy)
+    keys = [MEAS_LINE.match(ln)[2] for ln in copy.read_text().split("\n") if MEAS_LINE.match(ln)]
+    assert keys == [MEAS_LINE.match(ln)[2] for ln in real.read_text().split("\n")
+                    if MEAS_LINE.match(ln)] and len(keys) == len(set(keys)), keys
+    assert len(copy.read_text().split("\n")) == len(real.read_text().split("\n"))
+    status = {r["key"]: r for r in csv.DictReader((td / "out-real" / "meas.csv").open())}
+    untouched = sorted(k for k, r in status.items() if r["status"] == "untouched")
+    assert untouched == [], untouched
+    assert (status["etcd.tput.n3"]["value"], status["etcd.p50.n3"]["value"]) == (
+        "1\\,000", "2.03"), status
+    return stats
 
 
 def pct(values, q):
@@ -1056,7 +2087,7 @@ def seal(root: Path, sums_dir: Path, plan, sums, exp=None):
     (root / "plan.tsv").write_text("run_id\tblock\tsystem\texp\n" + rows)
     lines = []
     for d in sums:
-        for f in sorted(d.iterdir()):
+        for f in sorted(f for f in d.rglob("*") if f.is_file()):
             digest = hashlib.sha256(f.read_bytes()).hexdigest()
             lines.append(f"{digest}  ./{f.relative_to(sums_dir)}\n")
     (sums_dir / "SHA256SUMS").write_text("".join(lines))
@@ -1065,8 +2096,26 @@ def seal(root: Path, sums_dir: Path, plan, sums, exp=None):
 def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
            p50=1, avg=1, duration=None, validity="valid", scenario="baseline",
            failover=None, warmup=0, durability=None, client_routing=None,
-           manifest_text=None, lat_values=None, timedout_values=None, extra=None):
+           manifest_text=None, lat_values=None, timedout_values=None, extra=None,
+           cpu=None, events=None):
+    """cpu: {host: busy fraction} -> metrics/node_cpu.csv, one sample every
+    5 s (the export step) over [start, duration], the exporter's format.
+    Samples whose 30 s rate window reaches before start + warmup are busy
+    1.0, as is one sample after the run: none of them may count. events:
+    hosts -> events/<host>.txt."""
     d.mkdir(parents=True)
+    if cpu is not None:
+        (d / "metrics").mkdir()
+        start = 1_798_279_200     # FIXTURE_START
+        end = start + (len(tps) if duration in (None, "MISSING") else duration)
+        rows = [f"{t},-,instance={host}:9100,{busy if t >= start + warmup + 30 else 1.0}"
+                for host, busy in cpu.items() for t in range(start, end + 1, 5)]
+        rows += [f"{end + 5},-,instance={host}:9100,1.0" for host in cpu]
+        (d / "metrics" / "node_cpu.csv").write_text(
+            "t_unix,t_iso,series,value\n" + "".join(r + "\n" for r in rows))
+    for host in events or ():
+        (d / "events").mkdir(exist_ok=True)
+        (d / "events" / f"{host}.txt").write_text("2026-12-26T10:00:01Z container start\n")
     if validity == "corrupt":
         (d / "validity.json").write_text("{broken")
     elif validity is not None:
@@ -1080,6 +2129,7 @@ def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
         "system": system, "scenario": scenario, "cluster_size": 3,
         "conflict_ratio": 0.0, "rate_ops_s": 300, "run_id": d.name,
         "environment": env, "status": status, "error_rate": 0.0,
+        "started_at": "2026-12-26T10:00:00.123456789Z",   # FIXTURE_START, as Instant prints it
         "failover_ms": failover, "ops_after_warmup": sum(tps),
         **({} if duration == "MISSING"
            else {"duration_secs": len(tps) if duration is None else duration}),
@@ -1115,13 +2165,16 @@ def main():
     ap.add_argument("--include-env", action="append", default=[], metavar="ENV",
                     help="also admit runs of this environment, e.g. compose or local "
                          "(NEVER for thesis figures; repeatable)")
+    ap.add_argument("--write-meas", type=Path, metavar="FILE",
+                    help="fill the \\pendingmeasurement lines of thesis/data/measurements.tex "
+                         "in place (refuses --include-env; needs hdrhistogram)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         sys.exit(selftest())
     if not a.root:
         ap.error("results_root is required (or use --selftest)")
-    analyse(Path(a.root), Path(a.out), a.include_env)
+    analyse(Path(a.root), Path(a.out), a.include_env, a.write_meas)
 
 
 if __name__ == "__main__":
