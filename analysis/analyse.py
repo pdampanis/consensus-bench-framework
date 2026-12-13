@@ -182,11 +182,11 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         run["hlog"] = d / "latency.hlog" if (d / "latency.hlog").exists() else None
         run["hlog_timedout"] = (d / "latency_timedout.hlog"
                                 if (d / "latency_timedout.hlog").exists() else None)
-        run["timedout_share"] = None
+        run["committed_n"] = run["timedout_n"] = None
         if HdrHistogram is not None and run["hlog"] and run["hlog_timedout"]:
-            ok = merged_hlogs([run["hlog"]]).get_total_count()
-            to = merged_hlogs([run["hlog_timedout"]]).get_total_count()
-            run["timedout_share"] = round(to / (ok + to), 4)
+            run["committed_n"] = merged_hlogs([run["hlog"]]).get_total_count()
+            run["timedout_n"] = merged_hlogs([run["hlog_timedout"]]).get_total_count()
+        run["timedout_share"] = timed_out([run])[1]
         yield run, None
 
 
@@ -372,6 +372,22 @@ def mann_whitney(a, b):
     return u, math.erfc(z / math.sqrt(2)), "normal"
 
 
+def sig(x):
+    """3 significant figures: p-values and shares are never rounded to 0."""
+    return float(f"{x:.3g}")
+
+
+def timed_out(runs):
+    """(timed-out count, its share of the post-warmup outcomes) over runs,
+    from the hlog counts. (None, None) when a run lacks them: unknown,
+    never 0."""
+    if any(r.get("timedout_n") is None for r in runs):
+        return None, None
+    to = sum(r["timedout_n"] for r in runs)
+    total = to + sum(r["committed_n"] for r in runs)
+    return to, (sig(to / total) if total else None)
+
+
 def holm(ps):
     """Holm-Bonferroni adjusted p-values, in the input order."""
     adjusted, running = [0.0] * len(ps), 0.0
@@ -398,21 +414,17 @@ def median_summary(name, values, fmt, unit=""):
 def pooled_latency(runs):
     """Percentiles of the MERGED per-run histograms — never averaged.
 
-    lat_*: committed ops (latency.hlog). timedout_share and lat_all_* only
-    when every run has latency_timedout.hlog; otherwise unknown (blank).
-    {} without hdrhistogram or when a run has no latency.hlog.
+    lat_*: committed ops (latency.hlog). lat_all_* only when every run has
+    latency_timedout.hlog; otherwise unknown (blank). {} without
+    hdrhistogram or when a run has no latency.hlog.
     """
     if HdrHistogram is None or any(r["hlog"] is None for r in runs):
         return {}
     merged = merged_hlogs([r["hlog"] for r in runs])
     committed = merged.get_total_count()
     row = {f"lat_{m}_us": percentile(merged, q) for m, q in PERCENTILES}
-    row["timedout_share"] = None
     if all(r["hlog_timedout"] for r in runs):
-        timed_out = merged_hlogs([r["hlog_timedout"] for r in runs])
-        row["timedout_share"] = round(
-            timed_out.get_total_count() / (committed + timed_out.get_total_count()), 4)
-        merged.add(timed_out)
+        merged.add(merged_hlogs([r["hlog_timedout"] for r in runs]))
         row.update({f"lat_all_{m}_us": percentile(merged, q)
                     for m, q in PERCENTILES})
     row["pooled_n"] = committed
@@ -446,8 +458,13 @@ def summarize_cell(runs):
     if p50s:
         # Per-run percentiles are RAW POINTS, never averaged (methodology §3).
         row.update(median_summary("p50", p50s, int, "_us"))
-        row.update(median_summary("p99", p99s, int, "_us"))
+        row.update(median_summary("p99_success", p99s, int, "_us"))
+    # R4's headline tail: the manifest's all-outcomes p99, when every run has it.
+    p99_all = [r.get("p99_all") for r in runs]
+    if all(v is not None for v in p99_all):
+        row.update(median_summary("p99_all", p99_all, int, "_us"))
     row.update(pooled_latency(runs))
+    row["timedout_n"], row["timedout_share"] = timed_out(runs)
     if failovers:
         row["failover_ms_all"] = "|".join(str(int(v)) for v in failovers)
     if fault_runs:
@@ -534,6 +551,8 @@ def compare_cells(cells):
                    "metric": f"{metric}_us", "source": source,
                    "n_a": len(xa), "n_b": len(xb),
                    "median_a": statistics.median(xa), "median_b": statistics.median(xb),
+                   "timedout_share_a": timed_out(ra)[1],
+                   "timedout_share_b": timed_out(rb)[1],
                    "cliffs_delta": round(cliffs_delta(xa, xb), 4),
                    "points_a": "|".join(str(int(v)) for v in sorted(xa)),
                    "points_b": "|".join(str(int(v)) for v in sorted(xb))}
@@ -543,7 +562,7 @@ def compare_cells(cells):
                 tested.append(row)
             rows.append(row)
         for r, adjusted in zip(tested, holm([r["mwu_p"] for r in tested])):
-            r["mwu_p"], r["holm_p"] = round(r["mwu_p"], 6), round(adjusted, 6)
+            r["mwu_p"], r["holm_p"] = sig(r["mwu_p"]), sig(adjusted)
     for k in sorted(e4 - paired, key=str):
         if k[SYSTEM] in MWU_PAIR:
             other = (MWU_PAIR - {k[SYSTEM]}).pop()
@@ -632,7 +651,7 @@ def flat_run(r):
     for m in ("avg", "p50", "p95", "p99", "max"):
         if r.get("latency_us", {}).get(m) is not None:
             row[f"lat_{m}_us"] = r["latency_us"][m]
-    row["timedout_share"] = r.get("timedout_share")
+    row["timedout_n"], row["timedout_share"] = r.get("timedout_n"), r.get("timedout_share")
     return row
 
 
@@ -841,6 +860,12 @@ def selftest_stats(td: Path):
     px, ep = cells["paxos", "0.0", "300"], cells["epaxos", "0.0", "360"]
     kill = cells["etcd", "0.0", "300"]
 
+    # R4 headline tails: the per-run p99 both ways, success-only from
+    # latency.csv and all-outcomes from the manifest's p99_all.
+    assert px["p99_success_points_us"] == "1000|1010|1020|1030|1040|100000", px
+    assert (px["p99_all_median_us"], px["p99_all_points_us"]) == (
+        "5000000.0", "|".join(["5000000"] * 6)), px
+    assert ep["p99_all_median_us"] == "" and ep["p99_success_median_us"] != "", ep
     # R < 6 warns, in the table and on the console.
     assert "R=5 < 6" in ep["warning"] and px["warning"] == "", (ep, px)
     assert any("R=5 < 6" in w for w in stats["warnings"]), stats
@@ -865,12 +890,13 @@ def selftest_stats(td: Path):
     assert (c0["client_routing_a"], c0["client_routing_b"]) == (
         "round_robin", "single-entry"), c0
     assert float(c0["cliffs_delta"]) == 1.0, c0
-    assert round(float(c0["mwu_p"]), 6) == round(2 / 462, 6), c0
-    assert round(float(c0["holm_p"]), 6) == round(4 / 462, 6), c0
+    # p-values and shares carry 3 significant figures, never rounded to 0.
+    assert (c0["mwu_p"], c0["holm_p"]) == ("0.00433", "0.00866"), c0
+    assert sig(2 / math.comb(40, 20)) == 1.45e-11
     assert sys_p50["0.0", "400", "300"]["mwu_p"] == "", comps     # not an E4 cell
     # c50: both p = 2/924; Holm over its own 2 tests gives 4/924 (a global
     # family of 4 would give 8/924).
-    assert round(float(sys_p50["0.5", "360", "300"]["holm_p"]), 6) == round(4 / 924, 6)
+    assert sys_p50["0.5", "360", "300"]["holm_p"] == "0.00433", comps
     # The E4 Paxos cell with no EPaxos partner: a warning row and a warning.
     missing = [c for c in comps if c["warning"]]
     assert [(c["a"], c["conflict"]) for c in missing] == [("paxos", "0.1")], missing
@@ -909,14 +935,17 @@ def selftest_stats(td: Path):
     write_hlog(td / "boundary.hlog", [1000] * 1049 + [100_000] * 11)
     h = merged_hlogs([td / "boundary.hlog"])
     assert [percentile(h, q) for q in (95, 99, 100)] == [1000, 100031, 100031]
-    mean_p99 = statistics.fmean(float(v) for v in px["p99_points_us"].split("|"))
+    mean_p99 = statistics.fmean(float(v) for v in px["p99_success_points_us"].split("|"))
     assert float(px["lat_p99_us"]) == 1050.0 and mean_p99 > 17_000, (px, mean_p99)
     assert px["timedout_share"] == str(round(60 / 6060, 4)), px
     assert float(px["lat_all_p99_us"]) > 99_000, px     # the merged tail moves
     assert ep["timedout_share"] == "" and ep["lat_p50_us"] != "", ep
-    shares = {r["timedout_share"] for r in runs
+    shares = {(r["timedout_n"], r["timedout_share"]) for r in runs
               if r["system"] == "paxos" and r["conflict_ratio"] == "0.0"}
-    assert shares == {str(round(10 / 1010, 4))}, shares
+    assert shares == {("10", "0.0099")}, shares
+    # The timed-out count, and the share beside the comparison percentiles.
+    assert (px["timedout_n"], ep["timedout_n"]) == ("60", ""), (px, ep)
+    assert (c0["timedout_share_a"], c0["timedout_share_b"]) == ("", "0.0099"), c0
 
 
 def pct(values, q):
