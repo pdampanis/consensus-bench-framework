@@ -37,13 +37,17 @@ Outputs in `--out` (statistics per D28):
   and for fault runs the longest zero-commit gap, the gap count in
   [warmup, duration) and `zero_gap_censored` (the window ends inside a
   zero run, so the longest gap is only a lower bound). `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
-  metric): the aggregate CPU % of the cluster's consensus nodes in
-  [start + warmup, start + duration] from `metrics/node_cpu.csv`, and the
-  mean throughput per CPU %. The cluster's nodes are the hosts named by
+  metric): the aggregate CPU % of the cluster's consensus nodes from
+  `metrics/node_cpu.csv` (per node the busy fraction averaged over its own
+  vCPUs, so 100 % = one whole node; summed over nodes), using only the
+  samples whose 30 s rate window lies wholly in the measured window
+  (t in [start + warmup + 30, start + duration]), and the mean throughput
+  per CPU %. The cluster's nodes are the hosts named by
   `events/<host>.txt` (the harness writes one per SUT node; the host is the
   node's private IP, Prometheus's `instance <ip>:9100`). Blank (unknown,
   never a partial sum) when there is no CSV, `events/` does not name
-  `cluster_size` hosts, or a node has no sample in the window.
+  `cluster_size` hosts, or a node has under 80 % of the window's expected
+  samples (one per 5 s export step).
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
   conflict, rate, rate_pct, durability, client_routing, warmup, duration,
   environment, exp): a variant, a different run length, another
