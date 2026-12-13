@@ -1,3 +1,4 @@
 inventory.compose.env
 *.known_hosts
 *.prometheus.yml
+*.preflight.txt

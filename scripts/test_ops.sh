@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# test_ops.sh — offline checks of the campaign guard scripts (plan 2.4):
+# deadman.sh (dry run on infra/tests/fixtures/servers.json), verify.sh (on a
+# throwaway archive) and zero.sh (against a stub hcloud). No network, no
+# Docker, no token.
+# Usage: scripts/test_ops.sh
+set -uo pipefail
+S=$(cd "$(dirname "$0")" && pwd)
+FIX=$S/../infra/tests/fixtures/servers.json
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+fails=0
+check() {  # check <name> <command...>: the command must succeed
+  local name=$1; shift
+  if "$@" >/dev/null 2>&1; then echo "ok    $name"; else echo "FAIL  $name"; fails=$((fails + 1)); fi
+}
+refuses() {  # refuses <text> <command...>: exits non-zero AND prints <text>
+  local text=$1 out; shift; out=$("$@" 2>&1) && return 1; grep -q "$text" <<<"$out"; }
+deletes() { "$S/deadman.sh" --dry-run --servers "$FIX" --now "$1" 2>&1 | sed -n 's/^dry-run: DELETE \/v1\/servers\/\([0-9]*\) .*/\1/p' | sort | tr '\n' ' '; }
+
+# --- deadman.sh ------------------------------------------------------------
+check "deadman: before expires, deletes nothing" test -z "$(deletes 1799999999)"
+check "deadman: past expires, deletes every thesis server but the loadgen" \
+  test "$(deletes 1800000001)" = "101 102 103 104 105 106 107 121 "
+check "deadman: past expires + 86400, deletes the loadgen too" \
+  test "$(deletes 1800086401)" = "101 102 103 104 105 106 107 120 121 "
+check "deadman: a thesis server without expires is reported, not deleted" \
+  sh -c "'$S/deadman.sh' --dry-run --servers '$FIX' --now 1800086401 2>&1 | grep -q 'WARNING: thesis-manual'"
+check "deadman: --servers without --dry-run is refused" \
+  refuses 'for --dry-run only' "$S/deadman.sh" --servers "$FIX" --now 1800086401
+
+# --- verify.sh -------------------------------------------------------------
+A=$T/archive
+run() {  # run <run_id>: a complete run directory
+  local d=$A/results/etcd/baseline/size3/$1
+  mkdir -p "$d/metrics" "$d/logs"
+  echo '{"status": "complete"}' > "$d/manifest.json"
+  echo hlog > "$d/latency.hlog"; echo '{}' > "$d/validity.json"
+  echo cpu > "$d/metrics/node_cpu.csv"; echo log > "$d/logs/node1.log"
+}
+run etcd-r75-b1; run etcd-r75-b2
+# Lane C: campaign-run copies the plan to <out>/plan.tsv = results/plan.tsv.
+printf 'run_id\tseed\tblock\tsystem\netcd-r75-b1\t7\t1\tetcd\netcd-r75-b2\t7\t2\tetcd\netcd-r75-b3\t7\t3\tetcd\n' > "$A/results/plan.tsv"
+printf 'etcd-r75-b3 node 2 lost its disk; rerun did not fit the window\n' > "$A/accepted-missing.txt"
+mkdir -p "$A/prometheus-snapshot/01ABC" && echo chunk > "$A/prometheus-snapshot/01ABC/index"
+(cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+safe() { "$S/verify.sh" "$A" 2>&1 | tail -1 | grep -qx 'SAFE TO DESTROY'; }
+refused() { refuses "$1" "$S/verify.sh" "$A"; }
+
+check "verify: a complete archive is SAFE" safe
+mv "$A/results/etcd/baseline/size3/etcd-r75-b2/validity.json" "$T/v.json"
+check "verify: a deleted validity.json is refused" refused 'FAIL  etcd-r75-b2: no complete run directory'
+mv "$T/v.json" "$A/results/etcd/baseline/size3/etcd-r75-b2/validity.json"
+check "verify: restored, SAFE again" safe
+printf 'x' >> "$A/results/etcd/baseline/size3/etcd-r75-b1/latency.hlog"
+check "verify: a changed byte fails sha256sum -c" refused 'FAIL  checksums differ'
+(cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+echo 'etcd-r75-b3' > "$A/accepted-missing.txt"
+check "verify: an accepted-missing line without a reason is refused" refused 'etcd-r75-b3 has no reason'
+printf 'etcd-r75-b3 lost\n' > "$A/accepted-missing.txt"
+rm -rf "$A/prometheus-snapshot/01ABC"
+check "verify: an empty TSDB snapshot is refused" refused 'snapshot is empty'
+
+# --- zero.sh (stub hcloud on PATH) -----------------------------------------
+mkdir -p "$T/bin"
+printf '#!/bin/sh\ncat "%s/$1.list" 2>/dev/null\n' "$T" > "$T/bin/hcloud"; chmod +x "$T/bin/hcloud"
+: > "$T/server.list"; : > "$T/primary-ip.list"
+check "zero: empty lists pass" env PATH="$T/bin:$PATH" "$S/zero.sh"
+echo "42  thesis-loadgen  running" > "$T/server.list"
+check "zero: a server left is refused" refuses 'servers left' env PATH="$T/bin:$PATH" "$S/zero.sh"
+: > "$T/server.list"; echo "7  primary_ip-7  ipv4" > "$T/primary-ip.list"
+check "zero: a primary IP left is refused" refuses 'primary IPs left' env PATH="$T/bin:$PATH" "$S/zero.sh"
+
+[ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }

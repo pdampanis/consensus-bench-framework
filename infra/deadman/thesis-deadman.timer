@@ -1,0 +1,11 @@
+# Every 10 minutes on every VM, so one hung VM does not matter.
+[Unit]
+Description=Run the thesis dead-man switch every 10 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

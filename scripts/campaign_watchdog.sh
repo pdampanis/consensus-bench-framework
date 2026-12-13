@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# campaign_watchdog.sh — runs on the LAPTOP for the whole campaign. Every
+# INTERVAL seconds it reads the loadgen's <results>/heartbeat.json (written by
+# MatrixRunner after every cell) and alerts when:
+#   - the loadgen does not answer SSH;
+#   - the heartbeat is missing for longer than STALE, is not strict JSON, or
+#     its "t" is older than STALE (the runner is wedged or dead);
+#   - "abort_reason" is set (the circuit breaker stopped the block; the
+#     cluster is STILL BILLING);
+#   - disk_guard.sh fails.
+# When the heartbeat names a new block (block, system, cluster_size), or a block
+# reaches cells_done == cells_total, and COLLECT_DEST is set, it runs
+# collect.sh into COLLECT_DEST. It never deletes anything: the dead-man switch
+# (deadman.sh) and the author do that. From the handoff pack, adapted.
+#
+# Usage: scripts/campaign_watchdog.sh <inventory.env> [interval_s] [stale_s]
+#   defaults 300 and 1800 (a cell plus its cluster recycle stays under 30 min)
+# Env: NTFY_TOPIC  push alerts to https://ntfy.sh/<topic> too (keep the topic
+#                  secret; IPv4 addresses are redacted from pushes)
+#      REMOTE_RESULTS (results), MIN_FREE_GIB (20), COLLECT_DEST (unset: no collection)
+set -uo pipefail
+. "$(dirname "$0")/inv.sh" "$1"
+INTERVAL=${2:-300}
+STALE=${3:-1800}
+RESULTS=${REMOTE_RESULTS:-results}
+LG=$PUBLIC_LOADGEN
+
+notify() {  # notify <priority> <title> <body>
+  echo "[$(date -u +%H:%M:%SZ)] $1 $2 — $3"
+  if [ -n "${NTFY_TOPIC:-}" ]; then
+    curl -fsS -m 15 -H "Title: $2" -H "Priority: $1" \
+      -d "$(sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/ip-redacted/g' <<<"$3")" \
+      "https://ntfy.sh/$NTFY_TOPIC" >/dev/null || echo "    (ntfy push failed)" >&2
+  fi
+}
+# One alert per condition until it clears; a cleared condition re-arms.
+alerted=" "
+alert() { case $alerted in *" $1 "*) ;; *) alerted="$alerted$1 "; notify "$2" "$3" "$4" ;; esac; }
+rearm() { case $alerted in *" $1 "*) alerted=${alerted/ $1 / }; notify default "recovered: $1" "armed again" ;; esac; }
+
+collected=" "
+collect() {  # collect <block key>: once per block, if COLLECT_DEST is set
+  [ -n "${COLLECT_DEST:-}" ] || return 0
+  case $collected in *" $1 "*) return 0 ;; esac
+  collected="$collected$1 "
+  notify default "collecting" "block $1 -> $COLLECT_DEST"
+  scripts/collect.sh "$INV" "$COLLECT_DEST" || alert "collect-$1" high "COLLECTION FAILED" "block $1: rerun scripts/collect.sh"
+}
+
+start=$(date +%s) last_block=""
+notify default "watch started" "every ${INTERVAL}s, stale after ${STALE}s"
+while :; do
+  now=$(date +%s)
+  if ! on "$LG" true >/dev/null 2>&1; then
+    alert unreachable urgent "LOADGEN UNREACHABLE" "no SSH to the loadgen"
+    sleep "$INTERVAL"; continue
+  fi
+  rearm unreachable
+
+  hb=$(on "$LG" "cat $RESULTS/heartbeat.json 2>/dev/null" 2>/dev/null || true)
+  if [ -z "$hb" ]; then
+    [ $((now - start)) -gt "$STALE" ] && alert noheartbeat high "NO HEARTBEAT" "no $RESULTS/heartbeat.json after $(( (now - start) / 60 )) min"
+  elif ! jq -e 'type == "object" and (.t | type == "string")' >/dev/null 2>&1 <<<"$hb" \
+       || ! date -d "$(jq -r .t <<<"$hb")" +%s >/dev/null 2>&1; then
+    alert badjson high "BAD HEARTBEAT" "heartbeat.json is not strict JSON with a time in \"t\""
+  else
+    rearm noheartbeat; rearm badjson
+    read -r t sys size blk total done_n failed < <(jq -r '[.t, .system, .cluster_size, (.block // "-"), .cells_total, .cells_done, .failed] | @tsv' <<<"$hb")
+    abort=$(jq -r '.abort_reason // empty' <<<"$hb")
+    age=$(( now - $(date -d "$t" +%s) ))
+    echo "[$(date -u +%H:%M:%SZ)] ok $sys n=$size $done_n/$total cells, $failed failed, heartbeat ${age}s old"
+    if [ "$age" -gt "$STALE" ]; then
+      alert stale urgent "HEARTBEAT STALE" "$sys n=$size: last heartbeat ${age}s ago at $done_n/$total cells"
+    else
+      rearm stale
+    fi
+    [ -n "$abort" ] && alert "abort-$sys-$size" urgent "BLOCK ABORTED" "$sys n=$size after $done_n/$total cells: $abort — the cluster is STILL BILLING"
+    block="b$blk-$sys-n$size"
+    [ -n "$last_block" ] && [ "$block" != "$last_block" ] && collect "$last_block"
+    [ "$done_n" = "$total" ] && collect "$block"
+    last_block=$block
+  fi
+
+  if disk=$(scripts/disk_guard.sh "$INV" "${MIN_FREE_GIB:-20}" 2>&1); then
+    rearm disk
+  else
+    alert disk urgent "DISK CHECK FAILED" "$(grep -E 'LOW DISK|UNREACHABLE' <<<"$disk" | head -3 | tr '\n' ';')"
+  fi
+  sleep "$INTERVAL"
+done
