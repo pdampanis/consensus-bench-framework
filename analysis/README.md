@@ -1,28 +1,77 @@
 # analysis/ — the offline analysis pipeline (M6.4 foundation)
 
-`analyse.py` (Python 3.9+, stdlib only) turns a collected results tree into
-per-run and per-cell CSV tables. It is the in-repo successor the F15 finding
-asked for; the Holm-corrected pairwise tests, ECDFs, and the eight figures
-build ON these tables in later increments.
+`analyse.py` (Python 3.9+, stdlib only; `pip install hdrhistogram` adds the
+pooled percentiles) turns a collected results tree into per-run and per-cell
+CSV tables. It is the in-repo successor the F15 finding asked for; the
+figures build ON these tables in a later increment.
 
 ```bash
 python3 analyse.py --selftest                 # end-to-end check, no inputs needed
-python3 analyse.py ~/thesis-data/2026-08-03-blockA --out analysis-out
+python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out
 ```
 
-Outputs in `--out`:
-- `runs.csv` — one row per included run (identity, throughput mean + CoV,
-  point latency stats, failover_ms when present).
-- `cells.csv` — one row per (system, scenario, size, conflict, rate) cell:
-  n, throughput median/mean + 95% bootstrap CI (10k resamples, seed 42),
-  mean-latency mean + CI, and **per-run p50/p99 SPREADS** — deliberately
-  not averages (methodology §3: percentiles are pooled via histogram
-  merge, never averaged; pooling needs `pip install hdrhistogram` and
-  lands with the figures increment).
-- `excluded.csv` — every excluded run WITH its reason (status != complete,
-  environment=local). Nothing is dropped silently, ever.
+A run enters the tables only if all of these hold (plan task 3.1):
+`environment=hetzner`, `status=complete`, the manifest declares
+`duration_secs`, `warmup_secs` and `run_id`, `validity.json` says
+`"valid": true`, `plan.tsv` lists its `run_id`, the run has `latency.csv`,
+`throughput.csv` and `latency.hlog`, and `SHA256SUMS` lists every file the
+analysis reads from the run (manifest, validity, latency, throughput and
+both .hlog files) with a matching sha256. A `plan.tsv` without a `run_id`
+column is an error.
+`plan.tsv` and `SHA256SUMS` are read from the results root, else from its
+parent (the archive directory). `--include-env ENV` (repeatable) also admits
+runs of another environment, e.g. `compose` for the dress rehearsal. Never
+use it for thesis figures.
 
-Try it on the committed sample: `python3 analyse.py ../docs/examples/sample-results
---include-local` (the sample is a laptop run, so it needs the flag — and that
-is exactly the point: laptop data never enters a figure without you saying so
-twice).
+Outputs in `--out` (statistics per D28):
+- `runs.csv` — one row per included run: identity, throughput mean + CoV,
+  latency.csv percentiles, `timedout_n` and `timedout_share` (from the two
+  .hlog files; 3 significant figures), the manifest's outcome fields
+  (`committed`, `rejected`, `indeterminate`, `omitted_by_schedule`,
+  `timed_out_after_warmup`, `p99_success`, `p99_all`, `non_committed_rate`,
+  `first_cause_*`, `failover_censored`; blank = not measured), failover_ms,
+  and for fault runs the longest zero-commit gap and the gap count in
+  [warmup, duration).
+- `cells.csv` — one row per cell. A cell is (system, scenario, size,
+  conflict, rate, rate_pct, durability, client_routing, warmup, duration,
+  environment): a variant, a different run length or another environment
+  is never pooled with the default. Columns: n
+  and a `warning` when R < 6; for throughput, per-run p50, per-run
+  `p99_success` (latency.csv) and, when every manifest has it, per-run
+  `p99_all` (R4's headline tail) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
+  gives [min, max] at 96.9%) and the raw points; the **pooled** percentiles
+  `lat_*` from the merged `latency.hlog` files (percentiles are never
+  averaged), then `lat_all_*` (merged with `latency_timedout.hlog`;
+  timed-out values are lower bounds), `timedout_n` and `timedout_share`;
+  failover
+  counts (`failover_reported_n`, `failover_censored_n`,
+  `failover_unreported_n`), median and p95 (the ⌈q·n⌉-th smallest over
+  all trials, so the median of an even n is the lower middle one; `inf`
+  when that trial never recovered). A censored failover
+  (`failover_censored`: no commit within the bound) is never shown as a
+  recovery time.
+- `comparisons.csv` — every pair of cells that differs in exactly one of
+  system, conflict, durability, client_routing: Cliff's delta and the raw
+  points of per-run p50 and p99. Two systems pair when the rest of the
+  cell key matches, with the load matched on `rate_pct` (% of each
+  system's own r_max) when both cells carry it, else on the absolute rate
+  (`basis`); routing, durability and the absolute rate differ by design
+  and show as `<field>_a` / `<field>_b`. Other factors pair only when every
+  other field is equal. `source` is `all` when
+  every run of both cells has the manifest's all-outcomes percentile
+  (`p99_all`; the manifest has no p50 equivalent, so p50 is always
+  `success`), else `success` (latency.csv). Mann–Whitney U with
+  Holm correction only for Paxos vs EPaxos when both cells hold E4 runs
+  (the `exp` column of plan.tsv); the Holm family is that pair's two tests
+  (p50, p99); p-values carry 3 significant figures. `timedout_share_a/_b`
+  stand beside the percentiles. An E4 cell with no partner gets a
+  `warning` row, also printed to stderr.
+- `failover_ecdf.csv` — the failover ECDF per fault cell; an unrecovered
+  or censored trial counts as +inf, so the curve stops below 1.
+- `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
+  silently, ever. Two directories that claim the same `run_id` are both
+  excluded ("duplicate run_id").
+
+The committed sample (`../docs/examples/sample-results`) is a laptop run
+with no `validity.json`, `plan.tsv` or `SHA256SUMS`, so the rules above
+exclude it — that is the point: laptop data never enters a figure.
