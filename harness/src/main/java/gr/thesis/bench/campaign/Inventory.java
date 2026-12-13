@@ -26,9 +26,22 @@ import java.util.Map;
  *        which the ValidityChecker already reports as a loud SKIP ("M5.4 not
  *        run") rather than a pass — so a metrics-less run degrades honestly
  *        instead of failing on infrastructure it was never given.
+ * @param environment where the cluster runs, copied into every manifest:
+ *        {@code hetzner} (main.tf writes it; the only thesis data) or
+ *        {@code compose} (the local fake cloud). REQUIRED: a default would
+ *        let a rehearsal pass as data. Closed to these two values because
+ *        it goes unescaped into the hand-built manifest JSON.
  */
 public record Inventory(List<String> nodePrivateIps, String loadgenPrivateIp,
-                        java.util.Optional<String> obsPrivateIp, Path sshKey) {
+                        java.util.Optional<String> obsPrivateIp, Path sshKey,
+                        String environment) {
+
+    public Inventory {
+        if (!List.of("hetzner", "compose").contains(environment)) {
+            throw new IllegalArgumentException(
+                    "inventory ENVIRONMENT must be hetzner or compose, got: " + environment);
+        }
+    }
 
     public static Inventory parse(Path file) throws IOException {
         Map<String, String> kv = new HashMap<>();
@@ -49,7 +62,8 @@ public record Inventory(List<String> nodePrivateIps, String loadgenPrivateIp,
         }
         String obs = kv.get("PRIVATE_OBS");
         return new Inventory(List.copyOf(ips), require(kv, "PRIVATE_LOADGEN", file),
-                java.util.Optional.ofNullable(obs).filter(v -> !v.isBlank()), Path.of(key));
+                java.util.Optional.ofNullable(obs).filter(v -> !v.isBlank()), Path.of(key),
+                require(kv, "ENVIRONMENT", file));
     }
 
     private static String require(Map<String, String> kv, String key, Path file) {

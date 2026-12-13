@@ -320,7 +320,7 @@ class RemoteRunnerTest {
                 100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r004",
                 Path.of("deploy/inventory.env"), "root");
         var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
-                Optional.empty(), Path.of("key"));
+                Optional.empty(), Path.of("key"), "hetzner");
         var id = new gr.thesis.bench.results.CsvResultsWriter.RunIdentity(
                 SystemUnderTest.ETCD, Scenario.LEADER_KILL, 1, 0.0, "r004");
         var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
@@ -355,7 +355,7 @@ class RemoteRunnerTest {
                 100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r003",
                 Path.of("deploy/inventory.env"), "root");
         var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
-                Optional.empty(), Path.of("key"));   // no obs -> metrics export is a no-op
+                Optional.empty(), Path.of("key"), "hetzner");   // no obs -> metrics export is a no-op
         var id = new gr.thesis.bench.results.CsvResultsWriter.RunIdentity(
                 SystemUnderTest.ETCD, Scenario.LEADER_KILL, 1, 0.0, "r003");
         var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
@@ -374,5 +374,105 @@ class RemoteRunnerTest {
                         + " want of it:\n" + verdict);
         assertTrue(verdict.contains("container event(s), expected for this scenario"),
                 "and it must READ the die event the audit recorded:\n" + verdict);
+    }
+
+    // ---- 1.6: the environment label comes from the inventory, and every run keeps its logs ----
+
+    /** The log every container serves through {@link #cannedLogs()}. */
+    private static final String NODE_LOG = "node started\n";
+
+    /** Canned executor that also serves `docker logs`, read back through
+     *  RemoteLogs' chunked path (stat, then one dd|base64 chunk). */
+    private static gr.thesis.bench.topology.SshExecutor cannedLogs() {
+        return new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command) {
+                if (command.startsWith("stat -c %s ")) {
+                    return new ExecResult(0, String.valueOf(NODE_LOG.length()), "");
+                }
+                if (command.startsWith("dd if=")) {
+                    return new ExecResult(0, java.util.Base64.getEncoder().encodeToString(
+                            NODE_LOG.getBytes(java.nio.charset.StandardCharsets.UTF_8)), "");
+                }
+                return new ExecResult(0, "", "");
+            }
+            @Override public void close() { }
+        };
+    }
+
+    private static gr.thesis.bench.core.WorkloadEngine.Result steadyResult() {
+        var rec = new gr.thesis.bench.core.LatencyRecorder();
+        for (int i = 0; i < 400; i++) rec.record(1_000, true);
+        return new gr.thesis.bench.core.WorkloadEngine.Result(
+                new long[]{100, 100, 100, 100, 100, 100}, rec, 0);
+    }
+
+    @Test
+    void aBaselineRunKeepsItsSutAndAuxLogs(@TempDir Path out) throws Exception {
+        // The provider removes the containers after the run, so logs not
+        // collected here are gone. Baseline runs used to skip collection,
+        // and a baseline is where an unexpected restart or error would hide.
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-kafka1", "10.0.0.11", "10.0.0.11"));
+        var aux = java.util.List.<String[]>of(new String[]{"10.0.0.11", "thesis-zk1"});
+        var spec = new RemoteRunner.Spec(SystemUnderTest.KAFKA_ZK, Scenario.BASELINE, 1,
+                100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r005",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
+                Optional.empty(), Path.of("key"), "hetzner");
+        var id = new gr.thesis.bench.results.CsvResultsWriter.RunIdentity(
+                SystemUnderTest.KAFKA_ZK, Scenario.BASELINE, 1, 0.0, "r005");
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+
+        RemoteRunner.finishRun(cannedLogs(), nodes, aux, spec, inv, id, steadyResult(), cfg,
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+
+        Path logs = id.dir(out).resolve("logs");
+        assertEquals(NODE_LOG, java.nio.file.Files.readString(logs.resolve("thesis-kafka1.log")));
+        assertEquals(NODE_LOG, java.nio.file.Files.readString(logs.resolve("thesis-zk1.log")));
+    }
+
+    @Test
+    void aComposeInventoryLabelsTheManifestCompose(@TempDir Path out) throws Exception {
+        // A Compose rehearsal labelled "hetzner" would pass as thesis data.
+        Path invFile = out.resolve("inventory.compose.env");
+        java.nio.file.Files.writeString(invFile, """
+                CONSENSUS_NODE_COUNT=1
+                PRIVATE_NODE1=10.0.0.11
+                PRIVATE_LOADGEN=10.0.0.20
+                SSH_KEY=/tmp/k
+                ENVIRONMENT=compose
+                """);
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"));
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 1,
+                100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r006", invFile, "root");
+        var id = new gr.thesis.bench.results.CsvResultsWriter.RunIdentity(
+                SystemUnderTest.ETCD, Scenario.BASELINE, 1, 0.0, "r006");
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+
+        RemoteRunner.finishRun(cannedLogs(), nodes, java.util.List.<String[]>of(), spec,
+                Inventory.parse(invFile), id, steadyResult(), cfg,
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+
+        String manifest = java.nio.file.Files.readString(id.dir(out).resolve("manifest.json"));
+        assertTrue(manifest.contains("\"environment\": \"compose\""), manifest);
+    }
+
+    @Test
+    void theHotStuffManifestCarriesTheInventoryEnvironment(@TempDir Path out) throws Exception {
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-hs1", "10.0.0.11", "10.0.0.11"));
+        var spec = new RemoteRunner.Spec(SystemUnderTest.HOTSTUFF, Scenario.BASELINE, 4,
+                350, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r007",
+                Path.of("deploy/inventory.env"), "root");
+
+        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", "client log", List.of(NODE_LOG),
+                nodes, java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6),
+                "compose");
+
+        var id = new gr.thesis.bench.results.CsvResultsWriter.RunIdentity(
+                SystemUnderTest.HOTSTUFF, Scenario.BASELINE, 4, 0.0, "r007");
+        String manifest = java.nio.file.Files.readString(id.dir(out).resolve("manifest.json"));
+        assertTrue(manifest.contains("\"environment\": \"compose\""), manifest);
     }
 }
