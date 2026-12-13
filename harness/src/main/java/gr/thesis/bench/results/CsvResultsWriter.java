@@ -193,7 +193,7 @@ public final class CsvResultsWriter {
 
         // Fault instrumentation (P1.4): explicit nulls for baseline runs —
         // an absent measurement is null, never zero.
-        String faultAt = "null", failover = "null";
+        String faultAt = "null", failover = "null", censored = "null";
         boolean faultFired = r.events() != null && r.events().faultMarkMillis().isPresent();
         boolean failoverResolved = false;
         if (faultFired) {
@@ -201,6 +201,9 @@ public final class CsvResultsWriter {
             failoverResolved = r.events().failoverMillis().isPresent();
             failover = failoverResolved
                     ? Long.toString(r.events().failoverMillis().getAsLong()) : "null";
+            // R8: true when the client's full window, not the system, held
+            // the first commit after the mark back (F7).
+            censored = r.events().failoverCensored().map(String::valueOf).orElse("null");
         }
         // F70: the EventLog drops silently past capacity and only COUNTS the
         // drops — a number that, until now, no production code read. It is
@@ -278,6 +281,7 @@ public final class CsvResultsWriter {
                   "loss_percent": %s,
                   "fault_injected_at_ms": %s,
                   "failover_ms": %s,
+                  "failover_censored": %s,
                   "events_dropped": %s,
                   "status": "%s",
                   "harness": "consensus-bench-java"
@@ -313,7 +317,7 @@ public final class CsvResultsWriter {
                                               o.firstIndeterminate()),
                               // Absent, not zero, where severity has no meaning.
                               id.lossPercent() > 0 ? Integer.toString(id.lossPercent()) : "null",
-                              faultAt, failover, eventsDropped,
+                              faultAt, failover, censored, eventsDropped,
                               status);
         Files.writeString(dir.resolve("manifest.json"), manifest);
     }

@@ -160,7 +160,13 @@ public final class WorkloadEngine {
                         java.util.concurrent.locks.LockSupport.parkNanos(nextIntendedNanos - now);
                     }
                 }
-                inFlight.acquire();                       // bounded window
+                if (!inFlight.tryAcquire()) {             // bounded window
+                    // Full: the schedule waits on the client, not the SUT.
+                    // A wait after a fault mark censors the failover (F7, R8).
+                    final long waitFrom = System.nanoTime();
+                    inFlight.acquire();
+                    if (events != null) events.windowWait(waitFrom, System.nanoTime());
+                }
                 if (System.nanoTime() >= endNanos) {
                     // The run ended while we waited for a permit: this op is
                     // part of the backlog (M4), counted below, never sent late.
