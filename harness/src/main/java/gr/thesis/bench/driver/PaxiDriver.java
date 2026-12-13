@@ -35,13 +35,17 @@ import java.util.concurrent.atomic.AtomicLong;
  *    {@code Ballot} response header every executed paxos command returns
  *    ("n.zone.node"; the ID part IS the leader — paxi's own client parses
  *    leadership exactly this way).
- *  - Endpoint strategy (F24): the endpoint list is NODE-ORDERED for both
- *    systems (index identity for fault targeting). PAXOS pins every write
- *    to endpoint 0 — one client entry; a non-leader entry forwards
- *    internally (documented hop), though in practice the provider's
- *    probe-write gate makes node 0 the elected leader. EPAXOS round-robins
- *    all endpoints: leaderless, and single-endpoint traffic could never
- *    exercise it (the retired probe's exact mistake).
+ *  - Endpoint strategy (F24): PAXOS pins every write to endpoint 0, one
+ *    client entry; a non-leader entry forwards internally (documented
+ *    hop). The list is node-ordered, so endpoint 0 is node 1, which in
+ *    practice the provider's probe-write gate makes the leader — EXCEPT in a
+ *    PAXOS leader_kill run: RemoteRunner.driverEndpoints rotates the list
+ *    so endpoint 0 is node 2 (F9b). That entry survives the kill of
+ *    node 1 and forwards to it, and the run records the F26 wedge.
+ *    Leader detection does not depend on the order: the Ballot header
+ *    names the node, and currentLeaderIndex() returns that NODE's index.
+ *    EPAXOS round-robins all endpoints: leaderless, and single-endpoint
+ *    traffic could never exercise it (the retired probe's exact mistake).
  */
 public final class PaxiDriver implements ConsensusDriver {
 
