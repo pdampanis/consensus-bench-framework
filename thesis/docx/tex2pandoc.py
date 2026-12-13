@@ -56,7 +56,7 @@ PREAMBLE = r"""\documentclass[11pt,a4paper]{report}
 DROP_NOARG = ['centering', 'noindent', 'small', 'footnotesize', 'scriptsize',
               'normalsize', 'large', 'Large', 'toprule', 'midrule',
               'bottomrule', 'raggedright', 'raggedleft', 'clearpage',
-              'newpage', 'par', 'phantomsection']
+              'newpage', 'par', 'endgraf', 'phantomsection']
 DROP_ONEARG = ['vspace', 'hspace', 'label', 'setstretch', 'addlinespace',
                'index', 'markboth']
 
