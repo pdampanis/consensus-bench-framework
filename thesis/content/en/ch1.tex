@@ -31,63 +31,62 @@ contributions and the structure of the thesis.
 %%blk intro.context.01
 Computers crash, corrupt data and slow down, and the networks that
 connect them can be more unpredictable than the computers
-themselves~\cite{buchman2016masc}. Building a dependable distributed
-service---whether a cluster metadata store, a distributed lock manager, a
-replicated relational database, or a decentralized financial
-ledger---requires turning a collection of unreliable machines into a
+themselves~\cite{buchman2016masc}. A dependable distributed service can
+be a cluster metadata store, a distributed lock manager, a replicated
+relational database or a decentralized financial ledger. Building such a
+service requires turning a collection of unreliable machines into a
 single logically reliable service. The foundational architectural pattern
-for achieving this is State Machine Replication
+for achieving this is state machine replication
 (SMR)~\cite{lamport1978time,schneider1990implementing}. In SMR, every
 replica starts from an identical initial state and executes the exact
-same sequence of deterministic commands; provided the command ordering is
+same sequence of deterministic commands. Provided the command ordering is
 identical across all non-faulty replicas, every replica transitions
 through identical states and serves strongly consistent results to
 clients~\cite{ongaro2014raft,howard2015raftrefloated}.
 
 %%blk intro.context.02
 Agreeing on one value despite failures and network uncertainty is the
-\emph{consensus problem}; agreeing on one total order of commands is
+\emph{consensus problem}. Agreeing on one total order of commands is
 \emph{atomic broadcast}, and Chapter~\ref{ch:background} separates the
-two. Consensus is limited by a classic result: Fischer, Lynch and
-Paterson~\cite{fischer1985impossibility} proved that in a fully
-asynchronous network---where no upper bound exists on message delay---no
-deterministic protocol can guarantee termination if even one process can
-crash. Practical distributed systems do not violate this theorem;
-instead, they adopt the \emph{partially synchronous model} formalized by
-Dwork, Lynch and Stockmeyer~\cite{dwork1988consensus}. Under partial
-synchrony, a consensus protocol guarantees \emph{safety} (no two correct
-replicas ever commit conflicting values at the same log position) during
-arbitrary network delays, and guarantees \emph{liveness} (submitted
-commands eventually commit) once the network stabilizes after an unknown
-Global Stabilization Time (GST), after which messages arrive within a
-bound~\(\Delta\).
+two. Consensus is limited by a classic result. Fischer, Lynch and
+Paterson (FLP)~\cite{fischer1985impossibility} proved that no
+deterministic protocol can guarantee termination in a fully asynchronous
+network if even one process can crash. In such a network, no upper bound
+exists on message delay. Practical distributed systems do not violate
+this theorem. Instead, they adopt the \emph{partially synchronous model}
+formalized by Dwork, Lynch and Stockmeyer~\cite{dwork1988consensus}. Under
+partial synchrony, a consensus protocol guarantees \emph{safety} (no two
+correct replicas ever commit conflicting values at the same log position)
+during arbitrary network delays. The protocol guarantees \emph{liveness}
+(submitted commands eventually commit) once the network stabilizes after
+an unknown Global Stabilization Time (GST). After the GST, messages
+arrive within a bound~\(\Delta\).
 
 %%blk intro.context.03
 Within this framework, consensus protocols branched along two major fault
 models. Under \emph{crash-fault tolerance} (CFT), faulty machines stop
-responding or restart from disk but never send conflicting messages,
-which requires \(N = 2f + 1\) replicas to tolerate \(f\) crashes.
+responding or restart from disk but never send conflicting messages.
+This model requires \(N = 2f + 1\) replicas to tolerate \(f\) crashes.
 Lamport's Paxos~\cite{lamport1998parttime,lamport2001simple} established
 the canonical two-phase quorum framework and is used in Google's Chubby
 lock service~\cite{burrows2006chubby} and Spanner
 database~\cite{corbett2012spanner}. Its specification for
 multi-command logs left systems details such as leader election, log
-compaction and membership changes open, and this under-specification has
+compaction and membership changes open. This under-specification has
 led to divergent interpretations and
 implementations~\cite{howard2015raftrefloated,howard2020paxosraft}.
 Raft~\cite{ongaro2014raft} addressed this gap by designing explicitly for
 understandability, decomposing consensus into leader election,
-strong-leader log replication, safety invariants, and joint-consensus
+strong-leader log replication, safety invariants and joint-consensus
 reconfiguration. Raft is implemented in widely used systems such as
 etcd. Apache Kafka replaced its ZooKeeper
 dependency~\cite{junqueira2011zab} with KRaft, an embedded Raft-based
 metadata quorum~\cite{kafka2019kip500}\grey, and Apache Kafka 4.0 removed
-ZooKeeper completely~\cite{kafka2025release40}\grey. In parallel, to
-avoid routing every client write through a single leader in wide-area
-deployments, Egalitarian Paxos (EPaxos)~\cite{moraru2013epaxos}
-introduced leaderless consensus that commits non-interfering commands
-from any replica in one wide-area round trip, using command dependency
-graphs.
+ZooKeeper completely~\cite{kafka2025release40}\grey. In parallel,
+Egalitarian Paxos (EPaxos)~\cite{moraru2013epaxos} introduced leaderless
+consensus to avoid routing every client write through a single leader in
+wide-area deployments. EPaxos commits non-interfering commands from any
+replica in one wide-area round trip, using command dependency graphs.
 
 %%blk intro.context.04
 Under \emph{Byzantine-fault tolerance} (BFT), up to \(f\) replicas may
@@ -95,10 +94,10 @@ behave arbitrarily, for example by sending conflicting votes to different
 peers. Without message authentication, agreement then needs at least
 \(N = 3f + 1\) replicas~\cite{pease1980reaching,lamport1982byzantine}.
 The partially synchronous protocols in this thesis need \(N = 3f + 1\)
-even with signatures~\cite{dwork1988consensus};
-Chapter~\ref{ch:background} gives the argument.
-PBFT~\cite{castro1999pbft} showed that BFT SMR is practical in partial
-synchrony. Its authenticator complexity is \(O(n^2)\) per decision with a
+even with signatures~\cite{dwork1988consensus}.
+Chapter~\ref{ch:background} gives the argument. Practical Byzantine Fault
+Tolerance (PBFT)~\cite{castro1999pbft} showed that BFT SMR is practical
+in partial synchrony. Its authenticator complexity is \(O(n^2)\) per decision with a
 correct leader and \(O(n^3)\) for a view change~\cite{yin2019hotstuff}.
 Permissioned and proof-of-stake blockchains later revived BFT engineering
 for larger, wide-area validator sets. Tendermint (now maintained as
@@ -108,10 +107,11 @@ validators be punished, and a modular Application Blockchain Interface
 (ABCI, originally the Tendermint Socket Protocol, TMSP) that separates
 ordering from deterministic state-machine execution~\cite{buchman2016masc},
 \cite{buchman2018gossip}\prep, \cite{cason2021tendermint}.
-HotStuff~\cite{yin2019hotstuff} removed PBFT's view-change bottleneck:
-the leader collects votes into threshold-signed quorum certificates in a
-star topology, which gives linear (\(O(n)\)) authenticator complexity and
-optimistic responsiveness through a chained three-phase pipeline.
+HotStuff~\cite{yin2019hotstuff} removed PBFT's view-change bottleneck.
+In HotStuff, the leader collects votes into threshold-signed quorum
+certificates in a star topology. This gives linear (\(O(n)\))
+authenticator complexity and optimistic responsiveness through a chained
+three-phase pipeline.
 Fast-HotStuff~\cite{jalalzai2023fasthotstuff} and
 HotStuff-2~\cite{malkhi2023hotstuff2}\prep\ later reduced the pipeline to
 two phases.
@@ -122,7 +122,7 @@ two phases.
 
 %%blk intro.confounds.01
 Consensus papers usually compare protocols by asymptotic message
-complexity and idealized round-trip counts, and it is tempting to assume
+complexity and idealized round-trip counts. It is tempting to assume
 that these advantages carry over to production latency and throughput.
 In real deployments, however, performance depends heavily on storage
 engineering, client routing, workload interference and benchmarking
@@ -130,15 +130,16 @@ methodology. Four confounds recur in the literature:
 
 %%blk intro.confounds.durability
 \begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
-  \item \textbf{Durability and Implementation Asymmetry.} Production
+  \item \textbf{Durability and implementation asymmetry.} Production
   coordination stores such as etcd force their write-ahead log (WAL) to stable
   storage (\texttt{fdatasync}) before they acknowledge a write. The etcd
   documentation gives a typical \texttt{fdatasync} latency of about
-  10~ms for a spinning disk and often less than 1~ms for an
-  SSD~\cite{etcd34performance}\grey. Research prototypes such as Paxi
-  keep their state in memory~\cite{ailijiang2019dissecting}, and the
-  built-in \texttt{kvstore} application of CometBFT keeps its
-  application state in memory~\cite{cometbft0381kvstore}\grey. A
+  10~ms for a spinning disk. For a solid-state drive (SSD), the latency
+  is often less than 1~ms~\cite{etcd34performance}\grey. Research
+  prototypes such as Paxi keep their state in
+  memory~\cite{ailijiang2019dissecting}. The built-in \texttt{kvstore}
+  application of CometBFT also keeps its application state in
+  memory~\cite{cometbft0381kvstore}\grey. A
   comparison of a disk-durable production system with an in-memory
   prototype therefore measures storage as well as the protocol. Client
   routing is a second asymmetry: a write sent to a follower must be
@@ -146,17 +147,17 @@ methodology. Four confounds recur in the literature:
   experiment E2 instead of quoting a number for it.
 
 %%blk intro.confounds.hidden
-  \item \textbf{Hidden Execution, Conflict, and Cloud Resource Costs.}
+  \item \textbf{Hidden execution, conflict and cloud resource costs.}
   Commit latency at one load level hides costs. Tollman, Park and
-  Ousterhout~\cite{tollman2021epaxosrevisited} revisited EPaxos and
+  Ousterhout~\cite{tollman2021epaxosrevisited} revisited EPaxos. They
   showed that under highly skewed workloads the original protocol's
   dependency chains can grow without bound, which delays execution well
-  beyond commit; measuring commit latency alone therefore overstates
+  beyond commit. Measuring commit latency alone therefore overstates
   EPaxos's advantage over Multi-Paxos. Matte, Charapko and
   Aghayev~\cite{matte2021wasteful} found that leaderless protocols avoid
-  saturating a single leader's CPU but use CPU on every replica; with a
-  fixed resource budget, Multi-Paxos achieved almost twice the throughput
-  of EPaxos. Finally, Berger, Ben Toumia and
+  saturating a single leader's central processing unit (CPU) but use CPU
+  on every replica. With a fixed resource budget, Multi-Paxos achieved
+  almost twice the throughput of EPaxos. Finally, Berger, Ben Toumia and
   Reiser~\cite{berger2023simulation} ran unmodified BFT implementations
   inside the Phantom network simulator with up to 256 wide-area
   replicas. They found that at large scale the network becomes the
@@ -165,11 +166,11 @@ methodology. Four confounds recur in the literature:
   measured on hardware, and the simulation does not model disk writes.
 
 %%blk intro.confounds.category
-  \item \textbf{Fault-Model and Control-Plane Category Errors.} A fair
+  \item \textbf{Fault-model and control-plane category errors.} A fair
   comparison of CFT and BFT holds the number of tolerated faults \(f\)
-  constant, not the node count \(N\): tolerating \(f = 1\) fault
-  requires \(N = 3\) CFT nodes (quorum 2) versus \(N = 4\) BFT nodes
-  (quorum 3), and \(f = 2\) requires \(N = 5\) versus \(N = 7\). A
+  constant, not the node count \(N\). Tolerating \(f = 1\) fault
+  requires \(N = 3\) CFT nodes (quorum~2) versus \(N = 4\) BFT nodes
+  (quorum~3), and \(f = 2\) requires \(N = 5\) versus \(N = 7\). A
   second error is to mix a system's control plane with its data plane.
   In Apache Kafka, KRaft (and formerly ZooKeeper) runs consensus only
   over cluster metadata, such as controller election, topic
@@ -182,33 +183,35 @@ methodology. Four confounds recur in the literature:
   consistency and durability paths.
 
 %%blk intro.confounds.bias
-  \item \textbf{Measurement Bias, Run-Order Carry-Over, and Statistical
-  Misuse.} Closed-loop load generators wait for each response before
+  \item \textbf{Measurement bias, run-order carry-over and statistical
+  misuse.} Closed-loop load generators wait for each response before
   they send the next request. Schroeder, Wierman and
-  Harchol-Balter~\cite{schroeder2006openclosed}\unver\ show that closed
+  Harchol-Balter~\cite{schroeder2006openclosed} show that closed
   and open system models can give very different response times for the
   same system. When the system under test stalls, for example during a
   garbage-collection pause, a disk flush or a leader election, a
-  closed-loop client also stops sending, so the stall leaves few samples;
-  Tene~\cite{tene2013coordinated}\grey\ named this effect
+  closed-loop client also stops sending. The stall therefore leaves few
+  samples. Tene~\cite{tene2013coordinated}\grey\ named this effect
   \emph{coordinated omission}. Hardware also varies: Maricq et
   al.~\cite{maricq2018taming} documented substantial performance
   variability across nominally identical servers of a research testbed.
   Duplyakin et al.~\cite{duplyakin2023ordering} collected nearly
   2.3 million measurements of CPU and memory benchmarks on bare-metal testbed
   servers. For the benchmarks they selected, the order in which trials
-  ran could bias performance by 50\% or more, and in 72\% of the
-  configurations the order could change the conclusion. This thesis
+  ran could bias performance by 50\% or more. For the same benchmarks,
+  the order could change the conclusion in 72\% of the
+  configurations. This thesis
   therefore runs every system in each block, in a randomized order.
   Finally, latency distributions need not be normal, so this thesis does
   not assume normality and uses nonparametric confidence intervals
   (CIs)~\cite{hoefler2015benchmarking}. Percentiles from
-  different runs are not averaged; the per-run histograms are merged.
+  different runs are not averaged. Instead, the per-run histograms are
+  merged.
 \end{enumerate}
 
 %%blk intro.confounds.figref
-Figure~\ref{fig:rqmap} shows how the five research questions map to the
-experiments and to the systems that are measured or covered from the
+Figure~\ref{fig:rqmap} shows how the five research questions (RQ1--RQ5)
+map to the experiments and to the systems that are measured or covered from the
 literature.
 
 %%blk intro.confounds.fig.rqmap
@@ -225,7 +228,7 @@ that are measured or covered from the literature.}%
 
 %%blk intro.rq.01
 The thesis answers five research questions. Table~\ref{tab:rqmap} maps
-each one to its experiments, metrics and literature anchors;
+each one to its experiments, metrics and literature anchors.
 Chapter~\ref{ch:method} specifies the experiments E1--E5.
 
 %%blk intro.rq.tab.rqmap
@@ -286,7 +289,7 @@ Cliff's~\(\delta\), in E1 for every pair of systems at the same load
 level; CPU-normalized throughput (operations per second per aggregate
 CPU~\%) as a supporting metric. E4: Mann--Whitney U with Holm
 correction. E5: time from the kill to the first commit (empirical
-distribution, median, p95) and the longest gap with no commit &
+distribution, median, p95) and the longest gap with no commit. &
 Moraru, Andersen and Kaminsky~\cite{moraru2013epaxos}; Tollman, Park and
 Ousterhout~\cite{tollman2021epaxosrevisited}; Matte, Charapko and
 Aghayev~\cite{matte2021wasteful}; Ongaro and
@@ -315,14 +318,14 @@ Reiser~\cite{berger2023simulation} \\
   share, so that one single scheme can describe them instead of a list of
   independent algorithms?
   \item[RQ3 --- Comparability.] Under which conditions is a direct
-  comparison of two implementations legitimate, and when does the
+  comparison of two implementations legitimate? When does the
   measurement capture engineering of the implementation instead of a
   property of the protocol?
   \item[RQ4 --- Empirical behavior.] How do the selected implementations
   behave in a controlled environment of a small cluster, in latency,
   throughput and fault tolerance?
   \item[RQ5 --- Scaling.] How does the behavior change as the quorum
-  grows? The experiments cover small cluster sizes only; the literature
+  grows? The experiments cover small cluster sizes only. The literature
   covers the large sizes, where the asymptotic behavior appears.
 \end{description}
 
@@ -404,21 +407,21 @@ Four boundaries apply throughout the evaluation chapters:
 
 %%blk intro.scope.planes
   \item \textbf{Control plane and data plane are kept apart.} Apache
-  Kafka's move from ZooKeeper to KRaft under
-  KIP-500~\cite{kafka2019kip500}\grey, completed in Kafka
-  4.0~\cite{kafka2025release40}\grey, is treated in
-  Chapter~\ref{ch:cft} as an industrial consensus migration. Kafka topic
+  Kafka moved from ZooKeeper to KRaft under Kafka Improvement Proposal
+  500 (KIP-500)~\cite{kafka2019kip500}\grey, and the move was completed
+  in Kafka 4.0~\cite{kafka2025release40}\grey. Chapter~\ref{ch:cft}
+  treats this move as an industrial consensus migration. Kafka topic
   writes are not plotted next to key-value consensus latencies.
 
 %%blk intro.scope.prototype
   \item \textbf{A prototype limit.} In its default configuration, Paxi at
-  commit 6823d0b has no failure detector: after the leader is killed,
+  commit 6823d0b has no failure detector. After the leader is killed,
   followers keep forwarding requests to it and no new leader is elected.
   Paxi is therefore measured in steady state (E1) and under command
   conflicts (E4). Three leader-kill runs (E5) record the stall instead of
   a recovery time. This is a property of the implementation, not of
-  Multi-Paxos. Paxi's EPaxos is also simpler than the published protocol:
-  it executes committed commands in slot order for each command leader,
+  Multi-Paxos. Paxi's EPaxos is also simpler than the published protocol.
+  It executes committed commands in slot order for each command leader,
   without the dependency graph, and it has no recovery phase. The
   execution delay described by Tollman, Park and
   Ousterhout~\cite{tollman2021epaxosrevisited} therefore cannot appear in
@@ -427,8 +430,8 @@ Four boundaries apply throughout the evaluation chapters:
 %%blk intro.scope.bft
   \item \textbf{Crash faults only for BFT.} BFT clusters are evaluated for
   their normal-case and crash-fault cost (larger quorums, signatures, and
-  view or round timeouts), not under active Byzantine attacks, which need
-  dedicated adversarial test frameworks such as
+  view or round timeouts), not under active Byzantine attacks. Such
+  attacks need dedicated adversarial test frameworks such as
   Twins~\cite{bano2022twins}.
 \end{enumerate}
 
@@ -447,37 +450,38 @@ contributions:
   follows the protocols from FLP and partial synchrony through Paxos,
   Raft, EPaxos and Kafka's KRaft to PBFT, Tendermint/CometBFT and the
   HotStuff family. It explains each design step by the trade-off behind
-  it, describes both fault models with one reading scheme, and turns
-  protocol properties into predictions that the experiments test.
+  it and describes both fault models with one reading scheme. It also
+  turns protocol properties into predictions that the experiments test.
 
 %%blk intro.contrib.harness
   \item \textbf{A benchmark harness (Chapter~\ref{ch:method}).} A Java 21
   harness drives every measured system with the same open-loop load model
-  and key stream, and charges latency from the intended send time, so
+  and key stream. It charges latency from the intended send time, so
   that a stall shows up in the tail instead of being hidden. The system
-  drivers, cluster provisioning, fault injection and the SSH transport
-  sit behind separate interfaces. Workload generation and latency
+  drivers, cluster provisioning, fault injection and the Secure Shell
+  (SSH) transport sit behind separate interfaces. Workload generation and latency
   recording (HdrHistogram) are classes that all drivers share. A unit test
   with a simulated one-second stall checks the intended-time accounting.
 
 %%blk intro.contrib.comparison
   \item \textbf{A controlled comparison of four implementations
-  (Chapters~\ref{ch:method}--\ref{ch:decision}).} Six runs per
-  configuration in randomized blocks across
-  systems~\cite{duplyakin2023ordering}, a fresh cluster for every
-  run, a hardware fingerprint of every node, medians with order-statistic
-  confidence intervals~\cite{hoefler2015benchmarking}, Cliff's
-  delta~\cite{romano2006ordinal}\grey\unver, and predictions registered
-  before the campaign. Chapter~\ref{ch:decision} turns the results into a
-  decision framework that maps requirements to protocol families.
+  (Chapters~\ref{ch:method}--\ref{ch:decision}).} The comparison uses
+  six runs per configuration in randomized blocks across
+  systems~\cite{duplyakin2023ordering}, a fresh cluster for every run and
+  a hardware fingerprint of every node. It reports medians with
+  order-statistic confidence intervals~\cite{hoefler2015benchmarking} and
+  Cliff's delta~\cite{romano2006ordinal}\grey. Its predictions are
+  registered before the campaign. Chapter~\ref{ch:decision} turns the
+  results into a decision framework that maps requirements to protocol
+  families.
 
 %%blk intro.contrib.artifact
-  \item \textbf{A reproducible artifact.} Terraform infrastructure,
-  container images pinned by digest, or by source commit for the two
-  images built locally (Paxi, HotStuff), Prometheus and Grafana configuration
-  with offline replay, and an analysis script that is planned to rebuild
-  every figure and every measured value in the thesis from the archived
-  raw runs.
+  \item \textbf{A reproducible artifact.} The artifact includes Terraform
+  infrastructure and container images pinned by digest, or by source
+  commit for the two images built locally (Paxi, HotStuff). It also
+  includes Prometheus and Grafana configuration with offline replay. Its
+  analysis script is planned to rebuild every figure and every measured
+  value in the thesis from the archived raw runs.
 \end{enumerate}
 
 %%blk intro.structure.head
@@ -493,19 +497,19 @@ thesis then follows two paths, one per fault model, instead of one
 chronological order. Chapter~\ref{ch:cft} covers the crash-fault family:
 Paxos and Multi-Paxos, Raft and etcd, EPaxos, and ZooKeeper (Zab) to
 KRaft. Chapter~\ref{ch:bft} covers the Byzantine family: PBFT, Tendermint
-and CometBFT, and HotStuff with its successors. For each protocol these
-two chapters give the historical context and the primary source, the
-algorithm, and the implementation that is evaluated or the reason for
-its absence, and they state the predictions that the experiments test.
-Chapter~\ref{ch:method} describes the methodology and its validity: the
-harness, the test bed, the experiments E1--E5, the run order, the
-statistics and the threats to validity. Chapter~\ref{ch:results} presents
-the measurements and reads them against the predictions registered
-before the campaign. Chapter~\ref{ch:decision} gives a decision framework
-that maps requirements to protocol families, and
-Chapter~\ref{ch:conclusions} the conclusions, the limitations and future
-work. Two choices in this structure are proposed to the supervisor
-explicitly: two paths by fault model instead of one chronological order,
-and one results chapter instead of a measurements section for each
-protocol, because most experiments compare several systems with each
-other.
+and CometBFT, and HotStuff with its successors. For each protocol, these
+two chapters give the historical context, the primary source and the
+algorithm. They also give the implementation that is evaluated or the
+reason for its absence, and they state the predictions that the
+experiments test. Chapter~\ref{ch:method} describes the methodology and
+its validity: the harness, the testbed, the experiments E1--E5, the run
+order, the statistics and the threats to validity.
+Chapter~\ref{ch:results} presents the measurements and reads them
+against the predictions registered before the campaign.
+Chapter~\ref{ch:decision} gives a decision framework that maps
+requirements to protocol families. Chapter~\ref{ch:conclusions} gives
+the conclusions, the limitations and future work. Two choices in this
+structure are proposed to the supervisor explicitly. The first is two
+paths by fault model instead of one chronological order. The second is
+one results chapter instead of a measurements section for each protocol,
+because most experiments compare several systems with each other.
