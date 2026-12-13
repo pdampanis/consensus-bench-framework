@@ -1367,7 +1367,43 @@
                   fileutil.Fdatasync on the tail file unless unsafeNoSync
                   is set (field comment "if set, do not fsync");
                   mvcc/backend/backend.go imports go.etcd.io/bbolt and
-                  opens the backend file with bolt.Open}
+                  opens the backend file with bolt.Open. Read again on
+                  2026-12-13 (review-T3 A-S1): backend.go:138-139, field
+                  UnsafeNoFsync, "UnsafeNoFsync disables all uses of
+                  fsync"; :167-168 set bopts.NoSync and bopts.NoGrowSync
+                  from it. So the flag removes the bbolt fsync as well as
+                  the WAL fdatasync}
+}
+
+@misc{kafka391raftsource,
+  author       = {{Apache Kafka}},
+  title        = {{KafkaRaftClient}.java, {Apache Kafka} 3.9.1 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/apache/kafka/tree/3.9.1},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13 from
+                  raw.githubusercontent.com at tag 3.9.1, file
+                  raft/src/main/java/org/apache/kafka/raft/KafkaRaftClient.java:
+                  KafkaRaftClient.java:656-660, flushLeaderLog calls
+                  log.flush(false); :1725-1730, "the leader only requires
+                  that voters have flushed their log before sending a
+                  Fetch request", then log.flush(false) if the node is a
+                  voter}
+}
+
+@misc{zookeeper384source,
+  author       = {{Apache ZooKeeper}},
+  title        = {{FileTxnLog}.java, {Apache ZooKeeper} 3.8.4 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/apache/zookeeper/tree/release-3.8.4},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13 from
+                  raw.githubusercontent.com at tag release-3.8.4, file
+                  zookeeper-server/src/main/java/org/apache/zookeeper/server/persistence/FileTxnLog.java:
+                  FileTxnLog.java:155, forceSync =
+                  !System.getProperty("zookeeper.forceSync",
+                  "yes").equals("no"), so the default is yes; :382 syncs
+                  the log only if forceSync}
 }
 
 @misc{paxi6823d0b,
