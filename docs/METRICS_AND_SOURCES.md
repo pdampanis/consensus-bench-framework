@@ -25,7 +25,7 @@ Throughput is real per-second committed buckets for every system — no
 synthetic series anywhere. Failover time comes from `EventLog`: every
 completion is timestamped on one clock, the fault mark is stamped by the
 injector, and failover = first successful commit at-or-after the mark
-(sub-second resolution, ≥30 trials, reported as ECDFs). Workload: K = 1000
+(sub-second resolution, 30 trials for etcd and CometBFT and 3 for Paxos, reported as ECDFs). Workload: K = 1000
 reused keys (Paxi Table 3), 1024 B values, conflict-ratio knob for the Paxi
 pair (D7). Each run writes a v2 manifest (params, environment, image digest,
 harness version, config hash, fault/failover ms) and is gated by the six
@@ -187,7 +187,7 @@ load it measures. Every completion is timestamped into `EventLog`
 (lock-free, preallocated); the injector stamps the fault mark on the same
 `System.nanoTime` clock; failover = first successful commit at-or-after the
 mark. Resolution is per-completion (sub-millisecond clock, bounded by the
-op rate), repeated over ≥30 trials and reported as a full ECDF. A run with
+op rate), repeated over 30 trials (etcd, CometBFT; Paxos 3) and reported as a full ECDF. A run with
 no post-fault commit reports **no number**, never a fabricated one.
 (Retired method: a separate `le_probe.py` container writing at 50 Hz —
 a second traffic class with 20 ms resolution.)

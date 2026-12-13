@@ -51,7 +51,7 @@ end of the warmup agrees with the start of the measurement.
 | E1 | Steady state | 4 systems × {25, 75, 100} % of `r_max` (CFT n = 3, CometBFT n = 4) = 12 | — |
 | E2 | Durability and client routing | etcd @ 75 %: no-fsync; leader-pinned = 2 | — |
 | E3 | Scaling | @ `r_max` of that size: etcd n = 5, 7; CometBFT n = 7 = 3 | — |
-| E4 | Conflicts (D17, D28) | Paxos, EPaxos @ 75 %, c = 50 % = 2 | +14 per cell for c = 0 % (E1's cells) and c = 50 % |
+| E4 | Conflicts (D17, D28) | — | Paxos, EPaxos × c ∈ {0, 50 %} at one absolute rate = 4 cells × 20 runs, all labelled E4 |
 | E5 | Failover | — | `leader_kill` @ 50 %: etcd 30, CometBFT 30, Paxos 3 |
 
 **Repetitions and order** (D20): R = 6. Every base cell runs once in each
@@ -63,14 +63,18 @@ time-correlated drift in a shared cloud lands on one system and looks like
 a protocol effect. Extra runs (E4's 20 runs per cell, the failover trials)
 are spread over the blocks, at most one apart per block. The plan generator
 (`scripts/gen_plan.py`, plan 1.7) writes the order into `plan.tsv`, and
-each row names the one experiment that asked for it. When E4's c = 0 %
-extra runs join E1's 75 % cell (same identity), the E1 numbers use only the
-six E1 runs, and the E4 numbers use the whole cell.
+each row names the one experiment that asked for it. The experiment is
+part of a cell's identity, so E4 is never pooled with E1: where Paxos's E4
+rate equals its E1 75 % rate, its 6 E1 runs and its 20 E4 runs are two
+cells.
 
 **Command conflicts** (E4, D28): conflict ratio c ∈ {0 %, 50 %}, applied to
 the Paxi pair Paxos/EPaxos (the knob EPaxos's fast path depends on), to
 test the predicted crossover. Both systems run at ONE absolute rate, 75 % of
-the smaller `r_max` of the two. Implementation detail that matters for
+the smaller `r_max` of the two. Each E4 run records that absolute rate
+(`rate_ops_s`) and `rate_pct`, the true percentage of its own system's
+`r_max` (e.g. 56.3 % for the faster system); the E4 pair is matched on the
+absolute rate. Implementation detail that matters for
 interpretation: fraction *c* of operations is routed to one designated
 conflict key that is *excluded* from the uniform range (uniform traffic
 draws over the remaining 999 keys), so the realized conflict fraction equals
@@ -98,8 +102,10 @@ users observe. **Committed throughput** is completed-with-commit operations
 per one-second bucket (real per-second series for every system). **Commit
 latency** is intended-send to commit-acknowledgment, held in HdrHistogram;
 reported as p50/p95/p99/p99.9 plus mean and max. **Failover time** is the
-gap from injected kill to first subsequent successful commit, over ≥ 30
-trials. **Recovery profile** is the throughput time series in a ±60 s window
+gap from injected kill to first subsequent successful commit, over 30
+trials for etcd and CometBFT. Paxos has 3 trials: Paxi has no failure
+detector, so its trials record the stall, reported as the zero-commit gap
+(§3). **Recovery profile** is the throughput time series in a ±60 s window
 around the fault, aligned on the injection timestamp.
 
 Secondary metrics come from Prometheus and exist to explain and to verify,
@@ -234,8 +240,11 @@ label, dead target), which is exactly when a gate must not pass by default.
    ceiling; and for a `baseline` run, fewer than 1 % of the operations
    failed (`baseline_error_rate`, F52; PROVISIONAL until the pilot). A
    baseline run with no `error_rate` in its manifest fails the gate (an
-   unmeasured error rate is not zero); a fault run skips it, because
-   errors are the observation there.
+   unmeasured error rate is not zero). A fault run is judged on the part
+   before the fault instead: fewer than 1 % of the operations that ended in
+   [warmup, fault mark) failed (`pre_mark_non_committed_rate`, R7), and a
+   fault run without that field fails the gate. Failures after the mark are
+   the observation and are never judged.
 2. **Durability**: the per-system correctness probe passes (Kafka end
    offsets vs sent count; etcd key-scan; CometBFT height/tx audit) — a
    consensus benchmark that lost acknowledged data is void, not slow.
@@ -264,16 +273,21 @@ label, dead target), which is exactly when a gate must not pass by default.
 
 ## 5. Presentation plan — each figure answers one question
 
-| # | Figure | Question it answers | Source |
+The figures are the ones `analysis/analyse.py` builds (`figures/`):
+
+| # | Figure (file) | Question it answers | Source |
 |---|--------|--------------------|--------|
-| F1 | Throughput–latency curves per system (E1: 25, 75, 100 % of `r_max`) | How does each protocol trade latency for load? | harness |
-| F2 | Throughput at `r_max`: median, order-statistic CI, raw points | Who commits most, at what confidence? | harness |
-| F3 | Latency CDFs at a common sub-saturation rate | Fair tail-latency comparison | pooled histograms |
-| F4 | Failover ECDF (≥30 trials) | How fast does each recover from leader loss? | harness |
-| F5 | Throughput timeline ±60 s around fault, leader-change markers overlaid | What does failure *look like*? | harness + Prometheus |
+| F1 | Throughput against the pooled all-outcomes p99, per system (E1: 25, 75, 100 % of `r_max`; `fig-tput-latency`) | How does each protocol trade latency for load? | pooled histograms |
+| F2, F7 | Throughput in the `r_max` cells: median, order-statistic CI, raw points (E1 at n = 3/4 and E3 at n = 5, 7; `fig-saturation`) | Who commits most, at what confidence, and what does quorum size cost? | harness |
+| F3 | HDR percentile plot of the pooled all-outcomes latency at 75 % of each system's own `r_max` (E1; `fig-latency-percentiles`) | Tail latency at a comparable relative load | pooled histograms |
+| F4 | Failover ECDF over all trials (etcd and CometBFT 30, Paxos 3; `fig-failover-ecdf`) | How fast does each recover from leader loss? | harness |
+| F5 | (dropped: not built; the fault runs' zero-commit gaps are in `runs.csv` and `cells.csv`) | — | — |
 | F6 | (dropped, D19: KRaft vs Kafka+ZK is covered from the literature in ch3) | — | — |
-| F7 | Scalability (E3: etcd n = 3, 5, 7; CometBFT n = 4, 7, each at its own `r_max`) | Quorum-size cost | harness |
-| F8 | Resource utilization at saturation, per node | *Why* the numbers are what they are | Prometheus |
+| F8 | (dropped: not built; node CPU appears in CPU-normalized throughput, §2, and in the validity gates, §4) | — | — |
+| F9 | Per-run all-outcomes p50 of Paxos and EPaxos against the conflict rate (E4; `fig-e4-conflict`) | How do Paxos and EPaxos latencies change with conflicts? | harness |
+
+A latency that lands on timed-out operations is drawn as an open marker
+(a lower bound), and a non-zero timed-out share is in the series label.
 
 Grafana serves live monitoring during the campaign and appendix
 screenshots/defense demo; every numbered thesis figure renders from exported
@@ -282,19 +296,23 @@ CSVs so it is versioned and regenerable.
 ## 6. Drawing conclusions — the claim framework
 
 A comparative claim enters the conclusions chapter only if it clears four
-gates. It must be **estimated**, not just significant: the effect size CI
-excludes the null (ratio CI excludes 1.0). It must be **mechanistically
-consistent**: explainable by protocol structure — message complexity
-(HotStuff's O(n) vs Tendermint's O(n²) authenticators), critical-path length
-(PaxiBFT Table I), quorum sizes, batching design — and corroborated by the
-Prometheus explanation layer (e.g., a leader-CPU ceiling for single-leader
-protocols, which the Paxi paper predicts and F8 can show). It must be
-**directionally consistent with published results** where any exist
-(Paxi/PaxiBFT/HotStuff figures serve as sanity anchors for direction and
-order of magnitude, never absolute comparison — environments differ). And it
-must **survive its caveats**: any claim touching CometBFT latency, Paxi
-durability, or HotStuff instrumentation carries its caveat in the same
-sentence, not in a footnote.
+gates. It must be **estimated**, not just significant (pending the author's
+confirmation at the predictions freeze, 23–24 Dec): a directional claim ("A
+is faster than B") only when the 95 % order-statistic CIs of the two
+medians do not overlap, with Cliff's δ beside it; otherwise the text says
+"no clear difference at R = 6". For E4 the gate is the Holm-adjusted
+Mann–Whitney p < 0.05, again with δ. It must be **mechanistically
+consistent**: explainable by protocol structure — message pattern
+(CometBFT's all-to-all voting rounds against the single leader's appends in
+Raft and Multi-Paxos), critical-path length (PaxiBFT Table I), quorum
+sizes, batching design — and corroborated by the Prometheus explanation
+layer where it can be (e.g., a leader-CPU ceiling for single-leader
+protocols, which the Paxi paper predicts). It must be **directionally
+consistent with published results** where any exist (Paxi/PaxiBFT figures
+serve as sanity anchors for direction and order of magnitude, never
+absolute comparison — environments differ). And it must **survive its
+caveats**: any claim touching CometBFT latency or Paxi durability carries
+its caveat in the same sentence, not in a footnote.
 
 Claims that clear fewer gates are reported as observations, not conclusions.
 
@@ -319,7 +337,8 @@ mitigation; what is left stays in the thesis's validity section.
   in the failover ECDF, never as a time.
 - `r_max` is a pilot estimate (D22). The 100 % cells run at the edge of
   sustainable load, so their spread is larger; the 75 % cells are the
-  comparison point (E1, E2, E4 share that load).
+  comparison point (E1 and E2 share that load; E4 runs both Paxi systems at
+  one absolute rate, 75 % of the smaller `r_max`).
 - The CometBFT `leader_kill` target rotates over the validators (D15.5), so
   the killed validator is the current proposer in some trials only. The
   CometBFT failover distribution mixes the two cases; the longest
@@ -353,8 +372,8 @@ implementation property of this research framework, not a property of the
 Paxos protocol — the contrast with etcd's Raft re-election (election timeout
 1 s, randomized over [1, 2) s) is itself a result. Consequence for reporting: Paxi
 contributes no point to the failover ECDF (F4) — a documented absence,
-never a fabricated recovery time — and its recovery-profile timeline (F5)
-shows the wedge. (Rejected alternatives, recorded: `-ephemeral_leader`
+never a fabricated recovery time — and its zero-commit gap, censored at
+the end of the window, shows the wedge. (Rejected alternatives, recorded: `-ephemeral_leader`
 would give a comparable failover but changes the *baseline* semantics too,
 so every Paxi cell would run non-default; Paxi's own `/crash?t=` primitive
 is a socket pause, not process death, a different fault class from the
@@ -413,8 +432,8 @@ from the fault mark to the first commit after it, so its resolution is the
 open-loop inter-arrival time 1/rate (there is no separate probe lane), and
 when hung writes fill the in-flight window it is set by our own 5 s client
 bound, not by the system (plan R8 records this as `failover_censored`) — the
-two roles must not be conflated when writing; and F8's
-explanatory story is correlational — the thesis may say "consistent with a
+two roles must not be conflated when writing; and the Prometheus
+explanation layer's story is correlational — the thesis may say "consistent with a
 leader CPU bottleneck," not "caused by," unless a targeted follow-up run
 (e.g., leader pinned to a smaller instance) is added. Finally, this document
 inherits the plan's honest dependency: none of it produces reliable data
