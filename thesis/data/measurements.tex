@@ -97,9 +97,10 @@
 
 % ---------------------------------------------------------------------
 %  RQ4 — empirical behavior, E4 command conflicts
-%  Paxos vs EPaxos, n = 3, 75 % of r_max, conflict 0 % and 50 %, 20 runs
-%  per cell (the 6 base runs plus 14 extra runs). The E1 keys above use
-%  the 6 base runs only.
+%  Paxos vs EPaxos, n = 3, conflict 0 % and 50 %, at one shared absolute
+%  rate (75 % of the smaller r_max of the two). Every E4 cell has 20 runs
+%  of its own, labeled E4, with no pooling with E1 (PLAN.md E4, changed
+%  13 Dec after review B3). The E1 keys above use the E1 runs only.
 % ---------------------------------------------------------------------
 \pendingmeasurement{paxos.p50.c0}
 \pendingmeasurement{paxos.p99.c0}
