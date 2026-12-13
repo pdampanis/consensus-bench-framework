@@ -56,6 +56,7 @@ public final class PaxiDriver implements ConsensusDriver {
     private final SystemUnderTest system;
     private final List<URI> endpoints;
     private final AtomicLong rr = new AtomicLong();
+    private final Ejections ejections;
     private HttpClient client;
     private URI[][] putUris; // [endpoint][keyId], precomputed at connect()
 
@@ -65,6 +66,7 @@ public final class PaxiDriver implements ConsensusDriver {
         if (baseUrls.isEmpty()) throw new IllegalArgumentException("no endpoints");
         this.system = system;
         this.endpoints = baseUrls.stream().map(URI::create).toList();
+        this.ejections = new Ejections(endpoints.size());
     }
 
     /** Paxi's native encoding of a workload keyId: an INTEGER in the URL
@@ -132,14 +134,19 @@ public final class PaxiDriver implements ConsensusDriver {
     }
 
     @Override public CompletionStage<Void> write(int keyId, byte[] value) {
-        int e = endpointIndexFor(system, rr.getAndIncrement(), endpoints.size());
+        // F8: skip an endpoint for 1 s after it refused a connection. Only
+        // EPAXOS has a choice; PAXOS keeps its one entry.
+        int e = ejections.pick(() -> endpointIndexFor(system, rr.getAndIncrement(), endpoints.size()));
         HttpRequest req = HttpRequest.newBuilder(putUris[e][keyId])
                 .timeout(Duration.ofSeconds(5))
                 .PUT(HttpRequest.BodyPublishers.ofByteArray(value))
                 .build();
         return client.sendAsync(req, HttpResponse.BodyHandlers.ofString())
                 .handle((resp, err) -> {
-                    if (err != null) throw classify(err);
+                    if (err != null) {
+                        if (Failures.neverSent(err)) ejections.eject(e);
+                        throw classify(err);
+                    }
                     if (resp.statusCode() != 200) throw classify(resp.statusCode(), resp.body());
                     return null;
                 });
