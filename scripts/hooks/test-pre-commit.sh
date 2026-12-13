@@ -41,6 +41,9 @@ echo s > infra/terraform.tfstate.backup; git add -f infra; commit refuse "a .tfs
 echo s > deploy/.env;          git add -f deploy;   commit refuse "a .env file"
 echo s > id.pem;               git add id.pem;      commit refuse "a .pem file"
 printf '!' >> "$G/a.txt";      git add "$G";        commit refuse "a one-byte golden change"
+grep -q 'update .goldens.sha256 in the same commit.*ALLOW_GOLDEN_UPDATE=1' "$ERR" \
+  && echo "ok    the refusal says how to change a golden" \
+  || { echo "FAIL  the refusal does not say how to change a golden"; fails=$((fails + 1)); }
 printf '!' >> "$G/a.txt";      git add "$G";        commit refuse "golden change, ALLOW set, lock not updated" ALLOW_GOLDEN_UPDATE=1
 printf '!' >> "$G/a.txt";      sha256sum "$G"/*.txt > .goldens.sha256; git add -A
                                                     commit refuse "golden change, lock updated, ALLOW not set"
