@@ -49,6 +49,12 @@ public final class RemoteSshProvider implements ClusterProvider {
     private static final int SSH_PORT = 22;
     static final String HEALTH_CMD = "curl -sf --max-time 2 http://127.0.0.1:2379/health";
     static final String PAXI_CONFIG_PATH = "/root/thesis-paxi-config.json";
+    /** N-20: an 8 GiB backend quota (default 2 GiB) and revision compaction
+     *  keeping the last 1000 revisions, so a long high-rate cell cannot trip
+     *  NOSPACE mid-run. The canary (B2.16) may revise both values before G2.
+     *  EtcdFlagsFormationTest runs exactly this text on the pinned digest. */
+    static final String ETCD_N20_FLAGS = " --quota-backend-bytes 8589934592"
+            + " --auto-compaction-mode revision --auto-compaction-retention 1000";
     static final String PRECLEAN_CMD =
             "docker ps -aq --filter name=thesis- | xargs -r docker rm -f";
     /** Resolve the iface toward a peer inline, so the sweep needs no extra
@@ -238,7 +244,8 @@ public final class RemoteSshProvider implements ClusterProvider {
                             + " --initial-advertise-peer-urls http://" + ip + ":2380"
                             + " --initial-cluster " + initialCluster
                             + " --initial-cluster-state new"
-                            + " --initial-cluster-token thesis-bench");
+                            + " --initial-cluster-token thesis-bench"
+                            + ETCD_N20_FLAGS);
         }
 
         // All containers are up before the gate polls: /health answers only
