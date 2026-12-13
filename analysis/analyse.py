@@ -6,8 +6,9 @@ aggregates per-run rows into per-cell summaries, and writes analysis CSVs.
 Statistics per D28: per cell the median with a distribution-free
 order-statistic 95 % CI (R = 6 gives [min, max]) and the raw points, a
 warning when R < 6, Cliff's delta for every pair of cells that differs in
-one factor, and Mann-Whitney U with Holm correction ONLY for Paxos vs
-EPaxos (E4 / D17). Failover: an ECDF over all trials (an unrecovered trial
+one factor (load matched on rate_pct when present, else on the absolute
+rate), and Mann-Whitney U with Holm correction ONLY for Paxos vs EPaxos at
+one shared absolute rate (E4 / D17), one Holm family per cell pair. Failover: an ECDF over all trials (an unrecovered trial
 counts as +inf) with its median and p95. Fault runs: the longest
 zero-commit gap and the gap count in the measured window.
 
@@ -30,7 +31,7 @@ HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
    (collect_block.sh puts the tree in <archive>/results/).
  * every exclusion is listed with its reason in excluded.csv, never silent
    (the no-silent-outlier-removal rule).
- * a cell is (system, scenario, size, conflict, rate, durability,
+ * a cell is (system, scenario, size, conflict, rate, rate_pct, durability,
    client_routing, warmup, duration): a variant or a different run length
    is a different cell, never pooled with the default.
 
@@ -62,9 +63,13 @@ MIN_R = 6                      # D20: every base cell runs once in each of 6 blo
 MAX_LATENCY_US = 3_600_000_000 # pooled-histogram range: one hour
 PERCENTILES = (("p50", 50.0), ("p95", 95.0), ("p99", 99.0), ("p99_9", 99.9),
                ("max", 100.0))
+CELL_KEY = ("system", "scenario", "cluster_size", "conflict_ratio", "rate_ops_s",
+            "rate_pct", "durability", "client_routing", "warmup_secs", "duration_secs")
+CELL_COLUMNS = ("system", "scenario", "size", "conflict", "rate", "rate_pct",
+                "durability", "client_routing", "warmup", "duration")
 # Manifest fields from the outcome classes (03-error-semantics R4/R6), passed
 # through to runs.csv when present; older manifests lack them.
-OUTCOME_FIELDS = ("p99_success", "p99_all", "committed", "rejected",
+OUTCOME_FIELDS = ("p99_success", "p50_all", "p99_all", "committed", "rejected",
                   "indeterminate", "unsent", "omitted_by_schedule")
 
 
@@ -92,6 +97,9 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             "cluster_size": m.get("cluster_size"),
             "conflict_ratio": m.get("conflict_ratio", 0.0),
             "rate_ops_s": m.get("rate_ops_s"),
+            # The offered load as a % of the system's own r_max (D22); absent
+            # in older manifests.
+            "rate_pct": m.get("rate_pct"),
             "run_id": m.get("run_id"),
             "environment": m.get("environment"),
             "status": m.get("status"),
@@ -418,47 +426,67 @@ def summarize_cell(runs):
 
 FACTORS = ("system", "conflict_ratio", "durability", "client_routing")
 MWU_PAIR = {"paxos", "epaxos"}   # D28: the only significance test (E4, D17)
+RATE, RATE_PCT = CELL_KEY.index("rate_ops_s"), CELL_KEY.index("rate_pct")
+
+
+def pair_samples(ra, rb, metric):
+    """Per-run samples of both cells -> (xa, xb, source).
+
+    source "all": the manifest's all-outcomes percentile (<metric>_all, R4),
+    used only when every run of BOTH cells has it; otherwise "success":
+    latency.csv. One comparison never mixes the two.
+    """
+    field = f"{metric}_all"
+    if all(r.get(field) is not None for r in ra + rb):
+        return [r[field] for r in ra], [r[field] for r in rb], "all"
+    xa = [r["latency_us"][metric] for r in ra if metric in r.get("latency_us", {})]
+    xb = [r["latency_us"][metric] for r in rb if metric in r.get("latency_us", {})]
+    return xa, xb, "success"
 
 
 def compare_cells(cells):
     """Cliff's delta and raw points for every pair of cells that differ in
-    exactly one factor; Mann-Whitney U + Holm (one family) only for Paxos
-    vs EPaxos. Per-run p50/p99 are the samples."""
+    exactly one factor. The load is matched on rate_pct when both cells carry
+    it (each system runs at a % of its own r_max), else on the absolute rate;
+    `basis` names which. Mann-Whitney U + Holm only for Paxos vs EPaxos at
+    the same absolute rate (E4); the Holm family is that pair's 2 tests."""
     rows = []
     for (ka, ra), (kb, rb) in itertools.combinations(
             sorted(cells.items(), key=lambda kv: str(kv[0])), 2):
-        diff = [i for i, (x, y) in enumerate(zip(ka, kb)) if x != y]
+        by_pct = ka[RATE_PCT] is not None and kb[RATE_PCT] is not None
+        ignore = {RATE} if by_pct else {RATE_PCT}
+        diff = [i for i, (x, y) in enumerate(zip(ka, kb)) if x != y and i not in ignore]
         if len(diff) != 1 or CELL_KEY[diff[0]] not in FACTORS:
             continue
         i = diff[0]
-        shared = {c: v for j, (c, v) in enumerate(zip(CELL_COLUMNS, ka)) if j != i}
+        shared = {c: v for j, (c, v) in enumerate(zip(CELL_COLUMNS, ka))
+                  if j not in (i, RATE)}
+        tested = []
         for metric in ("p50", "p99"):
-            xa = [r["latency_us"][metric] for r in ra if metric in r.get("latency_us", {})]
-            xb = [r["latency_us"][metric] for r in rb if metric in r.get("latency_us", {})]
+            xa, xb, source = pair_samples(ra, rb, metric)
             if not xa or not xb:
                 continue
-            row = {"factor": CELL_COLUMNS[i], "a": ka[i], "b": kb[i], **shared,
-                   "metric": f"{metric}_us", "n_a": len(xa), "n_b": len(xb),
+            row = {"factor": CELL_COLUMNS[i], "a": ka[i], "b": kb[i],
+                   "basis": "rate_pct" if by_pct else "rate",
+                   "rate_a": ka[RATE], "rate_b": kb[RATE], **shared,
+                   "metric": f"{metric}_us", "source": source,
+                   "n_a": len(xa), "n_b": len(xb),
                    "median_a": statistics.median(xa), "median_b": statistics.median(xb),
                    "cliffs_delta": round(cliffs_delta(xa, xb), 4),
                    "points_a": "|".join(str(int(v)) for v in sorted(xa)),
                    "points_b": "|".join(str(int(v)) for v in sorted(xb))}
-            if CELL_KEY[i] == "system" and {ka[i], kb[i]} == MWU_PAIR:
+            if (CELL_KEY[i] == "system" and {ka[i], kb[i]} == MWU_PAIR
+                    and ka[RATE] == kb[RATE]):
                 u, p, method = mann_whitney(xa, xb)
                 row.update(mwu_u=u, mwu_p=p, mwu_method=method)
+                tested.append(row)
             rows.append(row)
-    tested = [r for r in rows if "mwu_p" in r]
-    for r, adjusted in zip(tested, holm([r["mwu_p"] for r in tested])):
-        r["mwu_p"], r["holm_p"] = round(r["mwu_p"], 6), round(adjusted, 6)
+        for r, adjusted in zip(tested, holm([r["mwu_p"] for r in tested])):
+            r["mwu_p"], r["holm_p"] = round(r["mwu_p"], 6), round(adjusted, 6)
     return rows
 
 
 # ---------------------------------------------------------------- main
-
-CELL_KEY = ("system", "scenario", "cluster_size", "conflict_ratio", "rate_ops_s",
-            "durability", "client_routing", "warmup_secs", "duration_secs")
-CELL_COLUMNS = ("system", "scenario", "size", "conflict", "rate",
-                "durability", "client_routing", "warmup", "duration")
 
 
 def analyse(root: Path, out: Path, include_env) -> dict:
@@ -510,7 +538,7 @@ def analyse(root: Path, out: Path, include_env) -> dict:
 
 def flat_run(r):
     keep = ["dir", "system", "scenario", "cluster_size", "conflict_ratio",
-            "rate_ops_s", "durability", "client_routing", "warmup_secs",
+            "rate_ops_s", "rate_pct", "durability", "client_routing", "warmup_secs",
             "duration_secs", "run_id", "environment", "error_rate", "failover_ms",
             "ops_after_warmup", *OUTCOME_FIELDS]
     row = {k: r.get(k) for k in keep}
@@ -608,6 +636,10 @@ def selftest_filter(td: Path):
             for c in cells} == {("", "", "0", "3"), ("no-fsync", "", "0", "3"),
                                 ("", "leader", "0", "3"), ("", "", "1", "3"),
                                 ("", "", "0", "4")}, cells
+    # Old manifests carry no rate_pct: those cells pair on the absolute rate.
+    comps = list(csv.DictReader((out / "comparisons.csv").open()))
+    assert {(c["factor"], c["basis"]) for c in comps} == {
+        ("durability", "rate"), ("client_routing", "rate")}, comps
 
     # --include-env admits another environment, and only that one.
     stats = analyse(root, td / "out-compose", include_env=["compose"])
@@ -641,9 +673,16 @@ def selftest_stats(td: Path):
     assert (u, round(p, 6), method) == (30, round(2 / 462, 6), "exact"), (u, p, method)
     assert mann_whitney([1, 1, 2], [2, 3, 3])[2] == "normal"     # ties
     assert [round(x, 9) for x in holm([0.01, 0.04, 0.03])] == [0.03, 0.06, 0.06]
+    # MWU samples: the all-outcomes per-run percentiles when EVERY run of both
+    # cells has them in its manifest, else latency.csv (success only).
+    full = [{"latency_us": {"p99": 10.0}, "p99_all": 50}]
+    old = [{"latency_us": {"p99": 20.0}, "p99_all": None}]
+    assert pair_samples(full, full, "p99") == ([50], [50], "all")
+    assert pair_samples(full, old, "p99") == ([10.0], [20.0], "success")
 
     root, out = td / "results", td / "out"
     every = []
+    e4 = {"rate_ops_s": 300, "rate_pct": 75}     # E4: one shared absolute rate
     # Paxos, R=6, skewed: five runs near 1 ms, one with 3 % at 100 ms. Its
     # per-run p99 is 100 ms, so the MEAN of the six p99s is ~17.5 ms, but
     # only 30 of the 6000 pooled samples are slow (0.5 %): the pooled p99 is
@@ -653,14 +692,30 @@ def selftest_stats(td: Path):
         d = root / f"paxos/baseline/size3/p{i}"
         mk_run(d, system="paxos", tps=[300, 300, 300], lat_values=lat,
                timedout_values=[5_000_000] * 10,
-               extra={"p99_success": pct(lat, 99), "p99_all": 5_000_000})
+               extra={**e4, "p99_success": pct(lat, 99), "p99_all": 5_000_000})
         every.append(d)
     # EPaxos, R=5 (must warn), slower at p50; an old-style run with no
     # timed-out histogram, so its timed-out share is unknown, not zero.
     for i in range(5):
         d = root / f"epaxos/baseline/size3/e{i}"
-        mk_run(d, system="epaxos", tps=[300, 300, 300], lat_values=[2000 + 10 * i] * 1000)
+        mk_run(d, system="epaxos", tps=[300, 300, 300], lat_values=[2000 + 10 * i] * 1000,
+               extra=e4)
         every.append(d)
+    # E1-style EPaxos cell: the same rate_pct at its OWN r_max (another
+    # absolute rate). It pairs with Paxos on rate_pct for Cliff's delta, but
+    # gets no Mann-Whitney: E4's test is at one shared absolute rate.
+    for i in range(6):
+        d = root / f"epaxos/baseline/size3/r400-{i}"
+        mk_run(d, system="epaxos", tps=[400, 400, 400], lat_values=[2500 + 10 * i] * 100,
+               extra={"rate_ops_s": 400, "rate_pct": 75})
+        every.append(d)
+    # E4 at conflict 50 %: a second Paxos/EPaxos pair, so a second Holm family.
+    for i in range(6):
+        for system, base in (("paxos", 1500), ("epaxos", 3000)):
+            d = root / f"{system}/baseline/size3/c50/{system}{i}"
+            mk_run(d, system=system, tps=[300, 300, 300],
+                   lat_values=[base + 10 * i] * 100, extra={**e4, "conflict_ratio": 0.5})
+            every.append(d)
     # etcd leader_kill, 6 trials, one never recovered; two zero-commit gaps
     # (2 s and 1 s) in the measured window.
     for i, fo in enumerate([800, 900, 1000, 1100, 1200, None]):
@@ -670,9 +725,11 @@ def selftest_stats(td: Path):
     seal(root, root, plan=every, sums=every)
 
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["cells"]) == (17, 3), stats
-    cells = {c["system"]: c for c in csv.DictReader((out / "cells.csv").open())}
-    px, ep, kill = cells["paxos"], cells["epaxos"], cells["etcd"]
+    assert (stats["included"], stats["cells"]) == (35, 6), stats
+    cells = {(c["system"], c["conflict"], c["rate"]): c
+             for c in csv.DictReader((out / "cells.csv").open())}
+    px, ep = cells["paxos", "0.0", "300"], cells["epaxos", "0.0", "300"]
+    kill = cells["etcd", "0.0", "300"]
 
     # R < 6 warns, in the table and on the console.
     assert "R=5 < 6" in ep["warning"] and px["warning"] == "", (ep, px)
@@ -682,14 +739,24 @@ def selftest_stats(td: Path):
     assert px["p50_points_us"] == "1000|1010|1020|1030|1040|1050", px
     assert px["ci_coverage"] == "0.969" and float(px["tp_median"]) == 300.0, px
 
-    # Cliff's delta for every one-factor pair; Mann-Whitney + Holm only for
-    # Paxos vs EPaxos. Family = 2 tests (p50, p99): Holm doubles the smallest p.
+    # Cliff's delta for every one-factor pair, paired on rate_pct when the
+    # manifests carry it; Mann-Whitney + Holm only for Paxos vs EPaxos at the
+    # same absolute rate. Holm family = the 2 tests (p50, p99) of one pair.
     comps = list(csv.DictReader((out / "comparisons.csv").open()))
-    p50 = [c for c in comps if c["metric"] == "p50_us"]
-    assert len(p50) == 1 and (p50[0]["a"], p50[0]["b"]) == ("epaxos", "paxos"), comps
-    assert float(p50[0]["cliffs_delta"]) == 1.0, p50
-    assert round(float(p50[0]["mwu_p"]), 6) == round(2 / 462, 6), p50
-    assert round(float(p50[0]["holm_p"]), 6) == round(4 / 462, 6), p50
+    sys_p50 = {(c["conflict"], c["rate_a"], c["rate_b"]): c for c in comps
+               if c["metric"] == "p50_us" and c["factor"] == "system"}
+    assert set(sys_p50) == {("0.0", "300", "300"), ("0.0", "400", "300"),
+                            ("0.5", "300", "300")}, comps
+    assert {c["basis"] for c in comps} == {"rate_pct"}, comps
+    c0 = sys_p50["0.0", "300", "300"]
+    assert (c0["a"], c0["b"], c0["source"]) == ("epaxos", "paxos", "success"), c0
+    assert float(c0["cliffs_delta"]) == 1.0, c0
+    assert round(float(c0["mwu_p"]), 6) == round(2 / 462, 6), c0
+    assert round(float(c0["holm_p"]), 6) == round(4 / 462, 6), c0
+    assert sys_p50["0.0", "400", "300"]["mwu_p"] == "", comps     # rates differ
+    # c50: both p = 2/924; Holm over its own 2 tests gives 4/924 (a global
+    # family of 4 would give 8/924).
+    assert round(float(sys_p50["0.5", "300", "300"]["holm_p"]), 6) == round(4 / 924, 6)
 
     # Failover: ECDF over all trials, the unrecovered one counted at +inf.
     assert (kill["failover_reported_n"], kill["failover_unreported_n"]) == ("5", "1"), kill
@@ -716,8 +783,9 @@ def selftest_stats(td: Path):
     assert px["timedout_share"] == str(round(60 / 6060, 4)), px
     assert float(px["lat_all_p99_us"]) > 99_000, px     # the merged tail moves
     assert ep["timedout_share"] == "" and ep["lat_p50_us"] != "", ep
-    assert {r["timedout_share"] for r in runs if r["system"] == "paxos"} == {
-        str(round(10 / 1010, 4))}, runs
+    shares = {r["timedout_share"] for r in runs
+              if r["system"] == "paxos" and r["conflict_ratio"] == "0.0"}
+    assert shares == {str(round(10 / 1010, 4))}, shares
 
 
 def pct(values, q):
