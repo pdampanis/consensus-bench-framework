@@ -26,6 +26,10 @@ import java.time.Instant;
  */
 public final class CsvResultsWriter {
 
+    /** R7: a run whose non-committed fraction reaches this is failed. The
+     *  same 1 % as ValidityChecker.BASELINE_ERROR_RATE_MAX (PROVISIONAL). */
+    private static final double NON_COMMITTED_MAX = 0.01;
+
     /**
      * @param lossPercent packet-loss SEVERITY, which D14 makes a swept
      *        workload factor (5% and 30%) rather than a hidden constant. It
@@ -133,6 +137,20 @@ public final class CsvResultsWriter {
         }
         Files.writeString(dir.resolve("throughput.csv"), tp.toString());
 
+        // R6: the same second buckets, split by outcome class. A file of its
+        // own, so throughput.csv keeps the two columns its readers parse.
+        var o = r.outcomes();
+        StringBuilder oc = new StringBuilder("t_off,committed,rejected,indeterminate\n");
+        for (int t = 0; t < ps.length; t++) {
+            long rej = t < o.rejectedPerSecond().length ? o.rejectedPerSecond()[t] : 0;
+            long ind = t < o.indeterminatePerSecond().length ? o.indeterminatePerSecond()[t] : 0;
+            if (t < durationSecs || ps[t] + rej + ind > 0) {
+                oc.append(t).append(',').append(ps[t]).append(',').append(rej)
+                  .append(',').append(ind).append('\n');
+            }
+        }
+        Files.writeString(dir.resolve("outcomes.csv"), oc.toString());
+
         var lat = r.latencies();
         String latencyCsv = "metric,value_us\n"
                 + "avg,"   + Math.round(lat.meanMicros()) + "\n" // TRUE mean (P1.3)
@@ -148,33 +166,42 @@ public final class CsvResultsWriter {
         // methodology's pooled-distribution analysis (§3: merge histograms,
         // never average percentiles) possible — latency.csv above is a
         // human-readable summary, latency.hlog is the analysis input.
-        try (var hlogStream = new java.io.PrintStream(
-                Files.newOutputStream(dir.resolve("latency.hlog")))) {
-            var w = new org.HdrHistogram.HistogramLogWriter(hlogStream);
-            w.outputComment("consensus-bench post-warmup latency, unit=microseconds");
-            w.outputLogFormatVersion();
-            w.outputStartTime(started.toEpochMilli());
-            w.outputLegend();
-            w.outputIntervalHistogram(
-                    started.getEpochSecond() + warmupSecs,   // measurement start
-                    ended.getEpochSecond(),                  // run end
-                    lat.warmSnapshot());
-        }
+        writeHlog(dir.resolve("latency.hlog"),
+                "consensus-bench post-warmup latency, unit=microseconds",
+                lat.warmSnapshot(), started, ended, warmupSecs);
+        // R4: the ops the engine's bound ended, intended -> give-up time.
+        // Each value is a lower bound (right-censored at the bound). Pooled
+        // with latency.hlog it gives the headline tail (p99_all below).
+        writeHlog(dir.resolve("latency_timedout.hlog"),
+                "consensus-bench post-warmup timed-out ops, intended to give-up time"
+                        + " (lower bounds), unit=microseconds",
+                lat.timedOutSnapshot(), started, ended, warmupSecs);
 
         long opsAfterWarmup = lat.countAfterWarmup();
-        // error_rate is the whole-run failure fraction (committed + failed
-        // attempts). A majority-failed run may not call itself "complete" —
-        // finer validity judgment (client bottleneck, fault ground truth…)
-        // belongs to the ValidityChecker (M5.5), but the manifest must not
-        // overstate on its own.
-        long committedTotal = 0;
-        for (long c : r.committedPerSecond()) committedTotal += c;
-        long attempts = committedTotal + r.errors();
+        // error_rate is the whole-run failure fraction of the ISSUED ops
+        // (committed + failed); kept as a field, it no longer decides status.
+        // The outcome count, not the bucket sum: a commit outside the bucket
+        // array is still a commit (one committed total per manifest).
+        long attempts = r.outcomes().committed() + r.errors();
         double errorRate = attempts == 0 ? 0.0 : r.errors() / (double) attempts;
+        // R7 (F6): the non-committed fraction of the scheduled ops in the
+        // measurement window [warmup, end): every op except those that ended
+        // in a warmup second. An op never sent did not commit either
+        // (review-O-M1 finding 7), so a stall at the end cannot hide in the
+        // backlog; an op with no completion second stays in the window.
+        long warmOk = 0, warmFailed = 0;
+        for (int t = 0; t < warmupSecs; t++) {
+            warmOk += at(ps, t);
+            warmFailed += at(o.rejectedPerSecond(), t) + at(o.indeterminatePerSecond(), t);
+        }
+        long failedInWindow = o.rejected() + o.indeterminate() + o.unsent() - warmFailed;
+        long scheduledInWindow = o.committed() - warmOk + failedInWindow;
+        Double nonCommitted = scheduledInWindow <= 0 ? null
+                : round6(failedInWindow / (double) scheduledInWindow);
 
         // Fault instrumentation (P1.4): explicit nulls for baseline runs —
         // an absent measurement is null, never zero.
-        String faultAt = "null", failover = "null";
+        String faultAt = "null", failover = "null", censored = "null";
         boolean faultFired = r.events() != null && r.events().faultMarkMillis().isPresent();
         boolean failoverResolved = false;
         if (faultFired) {
@@ -182,6 +209,9 @@ public final class CsvResultsWriter {
             failoverResolved = r.events().failoverMillis().isPresent();
             failover = failoverResolved
                     ? Long.toString(r.events().failoverMillis().getAsLong()) : "null";
+            // R8: true when the client's full window, not the system, held
+            // the first commit after the mark back (F7).
+            censored = r.events().failoverCensored().map(String::valueOf).orElse("null");
         }
         // F70: the EventLog drops silently past capacity and only COUNTS the
         // drops — a number that, until now, no production code read. It is
@@ -214,7 +244,17 @@ public final class CsvResultsWriter {
         boolean faultEvidenceLost = id.scenario() != Scenario.BASELINE
                 && faultFired && !failoverResolved
                 && r.events().dropped() > 0;
-        String status = (opsAfterWarmup > 0 && errorRate <= 0.5
+        // R7: a fault run is judged before its fault only; failures after
+        // the mark are the fault's own evidence, never a failure criterion
+        // (the Paxos wedge fails half its ops by design, N1).
+        Double preMark = id.scenario() != Scenario.BASELINE && faultFired
+                ? preMarkNonCommitted(ps, o, warmupSecs, r.events().faultMarkMillis().getAsLong())
+                : null;
+        // No op in the judged window is no evidence, not clean data
+        // (coordinator decision 2): e.g. a kill at or before the warmup end.
+        Double judged = id.scenario() == Scenario.BASELINE ? nonCommitted : preMark;
+        String status = (opsAfterWarmup > 0
+                && judged != null && judged < NON_COMMITTED_MAX
                 && !faultNeverFired && !faultEvidenceLost)
                 ? "complete" : "failed";
 
@@ -239,9 +279,20 @@ public final class CsvResultsWriter {
                   "ops_after_warmup": %d,
                   "errors": %d,
                   "error_rate": %s,
+                  "non_committed_rate": %s,
+                  "pre_mark_non_committed_rate": %s,
+                  "committed": %d,
+                  "rejected": %d,
+                  "indeterminate": %d,
+                  "omitted_by_schedule": %d,
+                  "timed_out_after_warmup": %d,
+                  "p99_success": %s,
+                  "p50_all": %s,
+                  "p99_all": %s,%s
                   "loss_percent": %s,
                   "fault_injected_at_ms": %s,
                   "failover_ms": %s,
+                  "failover_censored": %s,
                   "events_dropped": %s,
                   "status": "%s",
                   "harness": "consensus-bench-java"
@@ -259,11 +310,113 @@ public final class CsvResultsWriter {
                               cfg.targetRatePerSec(), cfg.maxInFlight(), cfg.valueSizeBytes(),
                               opsAfterWarmup, r.errors(),
                               String.format(java.util.Locale.ROOT, "%.4f", errorRate),
+                              rate6(nonCommitted), rate6(preMark),
+                              // R6: whole-run count per outcome class;
+                              // omitted_by_schedule is the UNSENT class (M4).
+                              // R4: p99 in us, success-only; p50 and p99 merged.
+                              r.outcomes().committed(), r.outcomes().rejected(),
+                              r.outcomes().indeterminate(), r.outcomes().unsent(),
+                              lat.timedOutCountAfterWarmup(),
+                              // Absent, not zero, when the histogram is empty.
+                              lat.countAfterWarmup() == 0 ? "null"
+                                      : Long.toString(lat.percentileMicros(99.0)),
+                              allPercentile(lat, 50.0), allPercentile(lat, 99.0),
+                              // R6: absent, not null, while a class is empty.
+                              firstCause("first_cause_rejected", o.firstRejected())
+                                      + firstCause("first_cause_indeterminate",
+                                              o.firstIndeterminate()),
                               // Absent, not zero, where severity has no meaning.
                               id.lossPercent() > 0 ? Integer.toString(id.lossPercent()) : "null",
-                              faultAt, failover, eventsDropped,
+                              faultAt, failover, censored, eventsDropped,
                               status);
         Files.writeString(dir.resolve("manifest.json"), manifest);
+    }
+
+    /**
+     * R7: the non-committed fraction of the ops that ended in completion
+     * seconds [warmup, mark second), from the per-second outcome buckets.
+     * Null when that window holds no op (a mark at or before the warmup end).
+     */
+    private static Double preMarkNonCommitted(long[] committedPerSecond,
+                                              WorkloadEngine.Outcomes o,
+                                              int warmupSecs, long markMillis) {
+        long ok = 0, failed = 0;
+        for (int t = warmupSecs; t < markMillis / 1_000; t++) {
+            ok += at(committedPerSecond, t);
+            failed += at(o.rejectedPerSecond(), t) + at(o.indeterminatePerSecond(), t);
+        }
+        return ok + failed == 0 ? null : round6(failed / (double) (ok + failed));
+    }
+
+    private static long at(long[] perSecond, int t) {
+        return t < perSecond.length ? perSecond[t] : 0;
+    }
+
+    /** A percentile of the all-outcomes histogram (committed + timed out,
+     *  R4) in us; null when both are empty (absent, not zero). */
+    private static String allPercentile(gr.thesis.bench.core.LatencyRecorder lat, double p) {
+        return lat.countAfterWarmup() + lat.timedOutCountAfterWarmup() == 0 ? "null"
+                : Long.toString(lat.percentileAllMicros(p));
+    }
+
+    /** A fraction rounded to the 6 decimals the manifest writes. Status
+     *  judges this value, so it and the validity gate, which reads the
+     *  manifest, judge the same number (review-B1 S3). */
+    private static double round6(double v) {
+        return Math.round(v * 1e6) / 1e6;
+    }
+
+    /** A fraction as the manifest writes it; null stays null (absent, not zero). */
+    private static String rate6(Double v) {
+        return v == null ? "null" : String.format(java.util.Locale.ROOT, "%.6f", v);
+    }
+
+    /** The manifest line of a class's first cause, or "" while it is empty.
+     *  The innermost cause is written (class + message): the completion and
+     *  OpFailure wrappers would spend the 200 chars (review-B1 S1). */
+    private static String firstCause(String key, Throwable cause) {
+        if (cause == null) return "";
+        Throwable inner = cause;
+        while ((inner instanceof java.util.concurrent.CompletionException
+                || inner instanceof java.util.concurrent.ExecutionException
+                || inner instanceof gr.thesis.bench.driver.OpFailure)
+                && inner.getCause() != null) {
+            inner = inner.getCause();
+        }
+        return "\n  \"" + key + "\": " + jsonString(String.valueOf(inner)) + ",";
+    }
+
+    /** A JSON string literal of at most 200 chars of {@code s}: quote and
+     *  backslash escaped, every control char as \\u00XX, so no driver
+     *  message can break the hand-assembled manifest (F21's class). */
+    private static String jsonString(String s) {
+        int end = Math.min(s.length(), 200);
+        if (end < s.length() && Character.isHighSurrogate(s.charAt(end - 1))) end--;
+        StringBuilder b = new StringBuilder(end + 2).append('"');
+        for (int i = 0; i < end; i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') b.append('\\').append(c);
+            else if (Character.isISOControl(c)) b.append(String.format("\\u%04x", (int) c));
+            else b.append(c);
+        }
+        return b.append('"').toString();
+    }
+
+    /** One post-warmup histogram in standard .hlog format. */
+    private static void writeHlog(Path file, String comment, org.HdrHistogram.Histogram h,
+                                  Instant started, Instant ended, int warmupSecs)
+            throws IOException {
+        try (var hlogStream = new java.io.PrintStream(Files.newOutputStream(file))) {
+            var w = new org.HdrHistogram.HistogramLogWriter(hlogStream);
+            w.outputComment(comment);
+            w.outputLogFormatVersion();
+            w.outputStartTime(started.toEpochMilli());
+            w.outputLegend();
+            w.outputIntervalHistogram(
+                    started.getEpochSecond() + warmupSecs,   // measurement start
+                    ended.getEpochSecond(),                  // run end
+                    h);
+        }
     }
 
     /** Implementation-Version from the shaded jar's manifest; "dev" when

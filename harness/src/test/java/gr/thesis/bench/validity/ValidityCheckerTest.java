@@ -49,6 +49,7 @@ class ValidityCheckerTest {
                 + "  \"warmup_secs\": " + warmup + ",\n"
                 + "  \"duration_secs\": " + duration + ",\n"
                 + "  \"error_rate\": " + errorRate + ",\n"
+                + "  \"non_committed_rate\": " + errorRate + ",\n"
                 + "  \"fault_injected_at_ms\": " + (faultAtMs == null ? "null" : faultAtMs) + "\n"
                 + "}\n";
     }
@@ -85,7 +86,8 @@ class ValidityCheckerTest {
         assertEquals(State.PASS, stateOf(r, "rate_adherence"));
         assertEquals(State.PASS, stateOf(r, "convergence"));
         assertEquals(State.SKIP, stateOf(r, "loadgen_cpu"));
-        assertEquals(State.SKIP, stateOf(r, "durability"));
+        assertEquals(State.NA, stateOf(r, "durability"),
+                "durability is a manifest label (1.8), not a probe of this run");
         assertTrue(Files.exists(dir.resolve("validity.json")));
     }
 
@@ -108,10 +110,12 @@ class ValidityCheckerTest {
     }
 
     @Test
-    void saturationRunSkipsRateAdherence(@TempDir Path dir) throws IOException {
+    void saturationRunHasNoRateToAdhereTo(@TempDir Path dir) throws IOException {
+        // Coordinator decision 4: no target rate, so the gate does not apply
+        // (NA, no grade cost); it was not left unevaluated (SKIP).
         baseline(dir, 0, new int[]{500, 510, 505, 500, 500, 500});
         Report r = ValidityChecker.check(dir);
-        assertEquals(State.SKIP, stateOf(r, "rate_adherence"), "no target rate in saturation mode");
+        assertEquals(State.NA, stateOf(r, "rate_adherence"), "no target rate in saturation mode");
     }
 
     @Test
@@ -151,11 +155,53 @@ class ValidityCheckerTest {
     }
 
     @Test
-    void baselineRunSkipsFaultGroundTruth(@TempDir Path dir) throws IOException {
+    void baselineRunHasNoFaultToCorroborate(@TempDir Path dir) throws IOException {
         baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
         metric(dir, "node_up", "1000,10.0.0.11,1\n");
         Report r = ValidityChecker.check(dir);
-        assertEquals(State.SKIP, stateOf(r, "fault_ground_truth"), "no fault injected — N/A");
+        assertEquals(State.NA, stateOf(r, "fault_ground_truth"),
+                "no fault injected: the gate does not apply, it was not left unevaluated");
+    }
+
+    // ---- 1.4 (M5): events_dropped was written and read by no gate ----
+
+    private static Report faultRunWithEventLog(Path dir, String eventsDropped, String failoverMs)
+            throws IOException {
+        faultRun(dir, "etcd");
+        String m = Files.readString(dir.resolve("manifest.json"));
+        Files.writeString(dir.resolve("manifest.json"), m.replace(
+                "\"fault_injected_at_ms\": 3000\n",
+                "\"fault_injected_at_ms\": 3000,\n  \"events_dropped\": " + eventsDropped
+                        + ",\n  \"failover_ms\": " + failoverMs + "\n"));
+        return ValidityChecker.check(dir);
+    }
+
+    @Test
+    void aFaultRunMustAccountForItsEventLog(@TempDir Path dir) throws IOException {
+        assertEquals(State.PASS, stateOf(faultRunWithEventLog(dir.resolve("a"), "0", "null"),
+                "event_log"), "no event lost: even 'never recovered' is a real result");
+        assertEquals(State.PASS, stateOf(faultRunWithEventLog(dir.resolve("b"), "12", "850"),
+                "event_log"), "drops after a captured recovery leave the failover number real");
+        assertEquals(State.FAIL, stateOf(faultRunWithEventLog(dir.resolve("c"), "12", "null"),
+                "event_log"), "drops and no failover: 'never recovered' or 'evidence lost'");
+        assertEquals(State.FAIL, stateOf(faultRunWithEventLog(dir.resolve("d"), "null", "850"),
+                "event_log"), "a fault run with no drop count did not measure it");
+    }
+
+    @Test
+    void aBaselineHasNoEventLogToJudge(@TempDir Path dir) throws IOException {
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        assertEquals(State.NA, stateOf(ValidityChecker.check(dir), "event_log"));
+    }
+
+    @Test
+    void theReportCountsGatesThatDoNotApplyApartFromSkips(@TempDir Path dir) throws IOException {
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        ValidityChecker.check(dir);
+        var v = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(Files.readString(dir.resolve("validity.json")));
+        assertEquals(3, v.path("not_applicable").asInt(-1),
+                "fault_ground_truth, event_log and durability do not apply: " + v);
     }
 
     @Test
@@ -344,6 +390,33 @@ class ValidityCheckerTest {
     }
 
     @Test
+    void cometBftRoundsAreAGaugeSoARecoveredChainStillCorroborates(@TempDir Path dir)
+            throws IOException {
+        // 1.1 (M2): cmt_rounds is the CURRENT round, a gauge. A height that
+        // needed extra rounds after the kill reads 0 -> 2 -> 0 once the chain
+        // recovers; read as a counter (last > first) that is "no movement".
+        faultRun(dir, "tendermint");
+        long faultEpoch = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "cmt_rounds", (faultEpoch - 5) + ",10.0.0.12,0\n"
+                + (faultEpoch + 5) + ",10.0.0.12,2\n" + (faultEpoch + 15) + ",10.0.0.12,0\n");
+        metric(dir, "node_up", faultEpoch + ",10.0.0.12,1\n");
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "an extra round inside the window corroborates the fault");
+    }
+
+    @Test
+    void cometBftAtRoundZeroThroughoutFailsForReclassification(@TempDir Path dir)
+            throws IOException {
+        faultRun(dir, "tendermint");
+        long faultEpoch = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "cmt_rounds", (faultEpoch - 5) + ",10.0.0.12,0\n"
+                + (faultEpoch + 5) + ",10.0.0.12,0\n");
+        metric(dir, "node_up", faultEpoch + ",10.0.0.12,1\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "a chain that never left round 0 shows no trace of the fault");
+    }
+
+    @Test
     void paxiWithNoEventsAuditStillSkipsRatherThanGuessing(@TempDir Path dir) throws IOException {
         // Paxi exposes NO server-side metrics (documented §2/§7 limitation)
         // and the preregistered F26 wedge has no leader change BY DESIGN — an
@@ -411,7 +484,8 @@ class ValidityCheckerTest {
     // reported valid: true. The gate is BASELINE-ONLY by decision (D15/F52):
     // fault runs are SUPPOSED to error, and gating them would exclude exactly
     // the preregistered failure evidence — the F26 paxi wedge and the
-    // DOUBLE_KILL liveness demo (ledger note N1).
+    // DOUBLE_KILL liveness demo (ledger note N1). F6 (R7) keeps that, and
+    // gates a fault run on its pre-fault window [warmup, mark) only.
 
     @Test
     void baselineThatFailedHalfItsOperationsIsNotValid(@TempDir Path dir) throws IOException {
@@ -420,6 +494,27 @@ class ValidityCheckerTest {
         assertEquals(State.FAIL, stateOf(r, "baseline_error_rate"),
                 "a baseline losing 49% of its ops is not a steady-state measurement");
         assertFalse(r.valid(), "a FAILed gate makes the run invalid");
+    }
+
+    @Test
+    void theBaselineGateReadsTheSameFractionAsStatusUnsentIncluded(@TempDir Path dir)
+            throws IOException {
+        // review-B1: status judges non_committed_rate (UNSENT included, over
+        // the measurement window); the gate read error_rate (no UNSENT). One
+        // number for both: 0 errors but 2 % never sent FAILs the gate.
+        Path unsent = dir.resolve("unsent");
+        runWithErrorRate(unsent, "baseline", 0.0, null);
+        Path f = unsent.resolve("manifest.json");
+        Files.writeString(f, Files.readString(f).replace(
+                "\"non_committed_rate\": 0.0", "\"non_committed_rate\": 0.02"));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(unsent), "baseline_error_rate"));
+
+        Path unmeasured = dir.resolve("unmeasured");
+        runWithErrorRate(unmeasured, "baseline", 0.0, null);
+        f = unmeasured.resolve("manifest.json");
+        Files.writeString(f, Files.readString(f).replace("  \"non_committed_rate\": 0.0,\n", ""));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(unmeasured), "baseline_error_rate"),
+                "no non-committed fraction recorded: absent is not zero");
     }
 
     @Test
@@ -439,13 +534,59 @@ class ValidityCheckerTest {
         assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "baseline_error_rate"));
     }
 
+    /** Adds one field to a fixture manifest (F6). */
+    private static void addField(Path dir, String key, String value) throws IOException {
+        Path f = dir.resolve("manifest.json");
+        Files.writeString(f, Files.readString(f)
+                .replaceFirst("\n}\n$", ",\n  \"" + key + "\": " + value + "\n}\n"));
+    }
+
     @Test
-    void faultRunsSkipTheErrorGateBecauseTheyAreMeantToError(@TempDir Path dir) throws IOException {
-        runWithErrorRate(dir, "leader_kill", 0.49, "3000");
-        Report r = ValidityChecker.check(dir);
-        assertEquals(State.SKIP, stateOf(r, "baseline_error_rate"),
-                "gating fault runs on error rate would exclude the preregistered"
-                        + " paxi wedge and the double_kill liveness demo (N1)");
+    void faultRunsAreJudgedOnThePreFaultWindowOnly(@TempDir Path dir) throws IOException {
+        // F6 (R7): errors after the mark are data, never a failure criterion
+        // (the paxi wedge, the double_kill liveness demo, N1). Errors BEFORE
+        // the mark mean the run was not at steady state when the fault hit.
+        Path clean = dir.resolve("clean");
+        runWithErrorRate(clean, "leader_kill", 0.49, "3000");
+        addField(clean, "pre_mark_non_committed_rate", "0.0");
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(clean), "baseline_error_rate"),
+                "49 % errors, all after the mark, is the fault's own evidence");
+
+        Path dirty = dir.resolve("dirty");
+        runWithErrorRate(dirty, "leader_kill", 0.49, "3000");
+        addField(dirty, "pre_mark_non_committed_rate", "0.02");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dirty), "baseline_error_rate"));
+
+        Path unmeasured = dir.resolve("unmeasured");
+        runWithErrorRate(unmeasured, "leader_kill", 0.0, "3000");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(unmeasured), "baseline_error_rate"),
+                "no pre-fault fraction recorded: absent is not zero");
+    }
+
+    @Test
+    void rateAdherenceUsesOnlyThePreFaultWindowOnFaultRuns(@TempDir Path dir) throws IOException {
+        // F6 (R8): the rate before the kill at 4 s, 0 after it. The fault
+        // run kept its rate until the mark: PASS. The same series on a
+        // baseline is a client or system that stopped: FAIL.
+        int[] series = {100, 100, 100, 100, 0, 0};
+        Path fault = dir.resolve("fault");
+        Files.createDirectories(fault);
+        Files.writeString(fault.resolve("manifest.json"), manifest(100, 2, 6, "leader_kill", "4000"));
+        StringBuilder tp = new StringBuilder();
+        for (int t = 0; t < series.length; t++) tp.append(t).append(',').append(series[t]).append('\n');
+        Files.writeString(fault.resolve("throughput.csv"), tp.toString());
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(fault), "rate_adherence"));
+
+        Path base = dir.resolve("base");
+        baseline(base, 100, series);
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(base), "rate_adherence"));
+
+        // A fault run with no mark has no pre-fault window to judge.
+        Path unmarked = dir.resolve("unmarked");
+        Files.createDirectories(unmarked);
+        Files.writeString(unmarked.resolve("manifest.json"), manifest(100, 2, 6, "leader_kill", null));
+        Files.writeString(unmarked.resolve("throughput.csv"), tp.toString());
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(unmarked), "rate_adherence"));
     }
 
     @Test
@@ -548,7 +689,7 @@ class ValidityCheckerTest {
     }
 
     @Test
-    void aRunWithHeadroomPassesAndSaturationSkips(@TempDir Path dir) throws IOException {
+    void aRunWithHeadroomPassesAndSaturationDoesNotApply(@TempDir Path dir) throws IOException {
         Files.createDirectories(dir);
         Files.writeString(dir.resolve("manifest.json"), "{\n"
                 + "  \"system\": \"etcd\",\n  \"scenario\": \"baseline\",\n"
@@ -562,10 +703,46 @@ class ValidityCheckerTest {
         assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "window_headroom"));
 
         // Saturation PINS the window BY METHOD (Paxi's procedure) — gating it
-        // there would fail every run that did what it was told.
+        // there would fail every run that did what it was told. The gate does
+        // not apply (NA, no grade cost), as rate_adherence there (decision 4).
         baseline(dir, 0, new int[]{500, 500, 500, 500, 500, 500});
         metric(dir, "harness_inflight", "1000,loadgen,64\n");
-        assertEquals(State.SKIP, stateOf(ValidityChecker.check(dir), "window_headroom"));
+        assertEquals(State.NA, stateOf(ValidityChecker.check(dir), "window_headroom"));
+    }
+
+    @Test
+    void aFaultRunsWindowIsJudgedBeforeTheKillOnly(@TempDir Path dir) throws IOException {
+        // Coordinator decision 3 (F7): after the kill, hung ops pin the window
+        // by design; that is the fault's effect, censored in failover_censored.
+        // Headroom is judged on [warmup, mark): started 14:00:00, warmup 2 s,
+        // kill at +3 s. 12/64 before the kill, 64/64 after it.
+        long start = Instant.parse("2026-08-03T14:00:00Z").getEpochSecond();
+        String inflight = (start + 1) + ",loadgen,64\n" + (start + 2) + ",loadgen,12\n"
+                + (start + 4) + ",loadgen,64\n";
+        Path fault = dir.resolve("fault");
+        faultRun(fault, "etcd");
+        Path f = fault.resolve("manifest.json");
+        Files.writeString(f, Files.readString(f).replace("\"rate_ops_s\": 100,",
+                "\"rate_ops_s\": 100,\n  \"window\": 64,"));
+        metric(fault, "harness_inflight", inflight);
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(fault), "window_headroom"));
+
+        // The same series on a baseline: pinned, FAIL.
+        Path base = dir.resolve("base");
+        Files.createDirectories(base);
+        Files.writeString(base.resolve("manifest.json"), Files.readString(f)
+                .replace("\"leader_kill\"", "\"baseline\"")
+                .replace("\"fault_injected_at_ms\": 3000", "\"fault_injected_at_ms\": null"));
+        Files.copy(fault.resolve("throughput.csv"), base.resolve("throughput.csv"));
+        metric(base, "harness_inflight", inflight);
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(base), "window_headroom"));
+
+        // A fault run with no sample before the kill has no evidence: FAIL.
+        Path late = dir.resolve("late");
+        faultRun(late, "etcd");
+        Files.copy(f, late.resolve("manifest.json"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        metric(late, "harness_inflight", (start + 4) + ",loadgen,12\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(late), "window_headroom"));
     }
 
     // ---- S3.4/P4.5: the docker-events audit closes two gates ----

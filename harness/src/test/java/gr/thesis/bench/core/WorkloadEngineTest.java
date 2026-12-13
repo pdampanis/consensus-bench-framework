@@ -1,8 +1,16 @@
 package gr.thesis.bench.core;
 
+import gr.thesis.bench.driver.ConsensusDriver;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.util.Arrays;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,23 +58,50 @@ class WorkloadEngineTest {
     }
 
     @Test
-    void lateCompletionsUpToTheDriverBoundStayInTheBuckets() throws Exception {
-        // The ConsensusDriver contract bounds completion at 5 s. An op issued
-        // in the run's last scheduling instant can therefore complete up to
-        // ~duration+5 s later — and timeout-callback slop can tip it into
-        // second duration+5. The bucket array needs headroom for that second,
-        // or the commit silently vanishes from throughput.csv while the
-        // histogram keeps it (2026-07-16 review finding F23: the array was
-        // sized duration+5, making the boundary second exactly out of range).
-        var driver = FakeDriver.responding(5_300); // 5 s bound + realistic slop
-        var cfg = new WorkloadEngine.Config(1, 0, 10, 64, 8, 0.0);
-        var rec = new LatencyRecorder();
-        var r = new WorkloadEngine(driver, cfg, rec).run();
+    @Timeout(30)
+    void commitInSecondDurationPlusBoundStaysInTheBuckets() throws Exception {
+        // F23 under R3. The engine's 5 s bound starts when write() RETURNS, so
+        // a commit can still land in second duration+5: here the last op
+        // (intended at 0.9 s) returns 400 ms late and commits 4.75 s after
+        // that, at >= 6.05 s, inside the bound. The bucket array needs that
+        // second (duration + bound + 1), or the commit vanishes from
+        // throughput.csv while the histogram keeps it (review-O-M1 finding 3).
+        var exec = Executors.newSingleThreadScheduledExecutor();
+        ConsensusDriver driver = new ConsensusDriver() {
+            private long connectNanos;
+            @Override public SystemUnderTest system() { return SystemUnderTest.ETCD; }
+            @Override public void connect() { connectNanos = System.nanoTime(); }
+            @Override public CompletionStage<Void> write(int keyId, byte[] value) {
+                var f = new CompletableFuture<Void>();
+                if (System.nanoTime() - connectNanos < 850_000_000L) {
+                    exec.schedule(() -> f.complete(null), 1, TimeUnit.MILLISECONDS);
+                    return f;
+                }
+                try {
+                    Thread.sleep(400); // the last op: write() returns late
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                exec.schedule(() -> f.complete(null), 4_750, TimeUnit.MILLISECONDS);
+                return f;
+            }
+            @Override public Optional<Integer> currentLeaderIndex() { return Optional.of(0); }
+            @Override public void close() { exec.shutdownNow(); }
+        };
+        try {
+            var cfg = new WorkloadEngine.Config(1, 0, 10, 64, 8, 0.0); // ops at 0.0 .. 0.9 s
+            var rec = new LatencyRecorder();
+            var r = new WorkloadEngine(driver, cfg, rec).run();
 
-        assertEquals(0, r.errors());
-        assertEquals(driver.issued(), rec.countAfterWarmup(), "drain waits for every op");
-        assertEquals(rec.countAfterWarmup(), Arrays.stream(r.committedPerSecond()).sum(),
-                "a commit the drain barrier waited for must never vanish from the buckets");
+            assertEquals(0, r.errors(), "4.75 s after write() returns is inside the bound");
+            long[] ps = r.committedPerSecond();
+            assertTrue(ps.length > 6 && ps[6] > 0,
+                    "the late commit lands in second duration+5: " + Arrays.toString(ps));
+            assertEquals(rec.countAfterWarmup(), Arrays.stream(ps).sum(),
+                    "a commit the drain barrier waited for must never vanish from the buckets");
+        } finally {
+            driver.close();
+        }
     }
 
     @Test
@@ -235,6 +270,48 @@ class WorkloadEngineTest {
         }
     }
 
+    /** F7: 3 s at 200 ops/s with a 1 s bound; the kill is marked at 1.0 s
+     *  after connect. Writes sent in [0.99, 1.3) s hang (the dead leader's
+     *  lost proposals, X5e); the system serves again from 1.3 s. */
+    private static EventLog failoverRunWithHungOps(int window) throws Exception {
+        var driver = FakeDriver.responding(1).blackholing(990, 1_300);
+        var cfg = new WorkloadEngine.Config(3, 0, 200, window, 8, 0.0);
+        var events = new EventLog(10_000);
+        var engine = new WorkloadEngine(driver, cfg, new LatencyRecorder(), events, 1_000);
+        var exec = Executors.newSingleThreadExecutor();
+        try {
+            var running = exec.submit(engine::run);
+            while (!events.isStarted()) Thread.sleep(1);
+            long kill = driver.connectNanos() + 1_000_000_000L;
+            while (System.nanoTime() < kill) Thread.sleep(1);
+            events.faultInjectedAt(kill);
+            running.get(30, TimeUnit.SECONDS);
+            return events;
+        } finally {
+            driver.close();
+            exec.shutdownNow();
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    void failoverIsCensoredWhenHungOpsPinTheWindow() throws Exception {
+        // F7 (R8). Window 20: the hung ops fill it ~0.1 s after the kill, and
+        // nothing is sent until the bound frees a slot at ~1.99 s. The first
+        // commit comes then: failover is our bound, not the system's 0.3 s.
+        var pinned = failoverRunWithHungOps(20);
+        long f = pinned.failoverMillis().orElseThrow();
+        assertTrue(f >= 900, "the window held the first commit back to the bound: " + f + " ms");
+        assertEquals(Optional.of(true), pinned.failoverCensored(), "failover " + f + " ms");
+
+        // Window 400: the ~62 hung ops never fill it, so the first op sent
+        // after the recovery commits: failover ~0.3 s, the system's own.
+        var free = failoverRunWithHungOps(400);
+        f = free.failoverMillis().orElseThrow();
+        assertTrue(f < 600, "the system recovered at +0.3 s: " + f + " ms");
+        assertEquals(Optional.of(false), free.failoverCensored(), "failover " + f + " ms");
+    }
+
     @Test
     void deadClusterProducesErrorEventsAndNoFailoverNumber() throws Exception {
         var driver = FakeDriver.failing();
@@ -291,6 +368,10 @@ class WorkloadEngineTest {
         assertEquals(driver.issued(), r.errors(), "every issued op fails");
         assertEquals(0, rec.countAfterWarmup(), "no fabricated latency samples");
         assertEquals(0, Arrays.stream(r.committedPerSecond()).sum(), "no fabricated throughput");
+        // A fast INDETERMINATE failure was not unanswered for the bound: it is
+        // no timed-out value, or it would pull p99_all DOWN and hide a stall.
+        assertEquals(0, rec.timedOutCountAfterWarmup(),
+                "only an op unanswered for the whole bound is a timed-out value");
     }
 
     @Test
@@ -315,6 +396,105 @@ class WorkloadEngineTest {
         var r = new WorkloadEngine(driver, cfg, new LatencyRecorder()).run();
         assertEquals(0, r.errors());
         assertTrue(r.firstError() == null, "no errors -> no fabricated cause");
+    }
+
+    @Test
+    @Timeout(30) // without the engine bound, the drain waits on a swallowed op forever
+    void everyIssuedOpEndsInExactlyOneOutcomeClass() throws Exception {
+        // R1-R3 (F1): 3 s @ 100 ops/s with a 300 ms engine bound. Writes sent
+        // in [0.5, 1.0) s are swallowed and never answered (a dead leader,
+        // E6); writes sent in [1.5, 2.0) s are refused before ordering. The
+        // window (1024) never fills, so the schedule is never held back.
+        final long boundMillis = 300;
+        var driver = FakeDriver.responding(1).blackholing(500, 1_000).rejecting(1_500, 2_000);
+        var cfg = new WorkloadEngine.Config(3, 0, 100, 1024, 8, 0.0);
+        var rec = new LatencyRecorder();
+        var r = new WorkloadEngine(driver, cfg, rec, null, boundMillis).run();
+
+        var o = r.outcomes();
+        assertTrue(driver.blackholed() > 0 && driver.refused() > 0,
+                "both windows must be hit: " + driver.blackholed() + "/" + driver.refused());
+        assertEquals(driver.issued(), o.committed() + o.rejected() + o.indeterminate(),
+                "every issued op ends in exactly one class: " + o);
+        assertEquals(driver.blackholed(), o.indeterminate(),
+                "only the engine bound ends a swallowed op, and it ends as INDETERMINATE");
+        assertEquals(driver.refused(), o.rejected(), "a proven refusal is REJECTED");
+        assertEquals(o.committed(), rec.countAfterWarmup(),
+                "the success histogram holds COMMITTED ops only");
+        assertEquals(o.indeterminate(), rec.timedOutCountAfterWarmup(),
+                "every op the bound ended is in the timed-out histogram");
+        var timedOut = rec.timedOutSnapshot();
+        // HdrHistogram reports a bucket's lowest value (3 significant digits),
+        // so the bound is compared at the same resolution.
+        assertTrue(timedOut.getMinValue() >= timedOut.lowestEquivalentValue(boundMillis * 1_000),
+                "a timed-out value is censored at >= the bound, got min "
+                        + timedOut.getMinValue() + " us");
+        assertEquals(o.rejected() + o.indeterminate(), r.errors(),
+                "errors = every issued op that did not commit");
+        // R6: the per-second split adds up, and each class keeps its own cause.
+        assertEquals(o.rejected(), Arrays.stream(o.rejectedPerSecond()).sum());
+        assertEquals(o.indeterminate(), Arrays.stream(o.indeterminatePerSecond()).sum());
+        assertTrue(String.valueOf(o.firstRejected()).contains("connection refused"),
+                "first REJECTED cause: " + o.firstRejected());
+        assertTrue(o.firstIndeterminate() instanceof java.util.concurrent.TimeoutException,
+                "first INDETERMINATE cause is the bound: " + o.firstIndeterminate());
+    }
+
+    @Test
+    void backlogAtLoopExitIsCountedAsOmittedBySchedule() throws Exception {
+        // M4 (F3): 5 s @ 200 ops/s schedules 1000 ops. Every write sent in
+        // [3, 5) s is held until 5 s, so the window (10) fills at ~3.05 s and
+        // the schedule backs up behind it. What was never sent by the end is
+        // the backlog: counted as omitted_by_schedule (UNSENT), never dropped
+        // silently, and never sent late after the run has ended.
+        var driver = FakeDriver.stalling(1, 3_000, 5_000);
+        var cfg = new WorkloadEngine.Config(5, 0, 200, 10, 8, 0.0);
+        var engine = new WorkloadEngine(driver, cfg, new LatencyRecorder());
+        var r = engine.run();
+
+        long submitted = engine.submittedCount();
+        long omitted = r.outcomes().unsent();
+        assertTrue(omitted > 0, "the backlog at loop exit must be counted, got " + omitted);
+        assertTrue(Math.abs(submitted + omitted - 1_000) <= 1,
+                "submitted + omitted = the 1000 scheduled ops: " + submitted + " + " + omitted);
+        assertTrue(driver.lastIssueMillis() < 5_000,
+                "no op is sent after the run ends, last at " + driver.lastIssueMillis() + " ms");
+    }
+
+    @Test
+    void warmupIsJudgedByIntendedSendTime() throws Exception {
+        // M6 (F4): 3 s @ 100 ops/s, warmup 2 s. Every write sent in
+        // [1.5, 2.5) s is held until 2.5 s, so the ops intended in
+        // [1.5, 2.0) s complete after the warmup boundary. They are warmup
+        // ops all the same: the boundary is judged by intended send time.
+        var driver = FakeDriver.stalling(1, 1_500, 2_500);
+        var cfg = new WorkloadEngine.Config(3, 2, 100, 1024, 8, 0.0); // window >> held ops
+        var rec = new LatencyRecorder();
+        var r = new WorkloadEngine(driver, cfg, rec).run();
+
+        assertEquals(0, r.errors());
+        // Intended times are exact multiples of 10 ms, so exactly 200 issued
+        // ops (k = 0..199) are intended before 2 s; every other one is warm.
+        assertEquals(driver.issued() - 200, rec.countAfterWarmup(),
+                "post-warmup count = ops intended at >= 2 s (issued " + driver.issued() + ")");
+    }
+
+    @Test
+    @Timeout(30)
+    void aTimedOutOpIsWarmByIntendedTimeToo() throws Exception {
+        // R4 + M6 (review-O-M1 finding 4): 2 s @ 100 ops/s, warmup 1 s, bound
+        // 300 ms. Writes sent in [0.9, 1.1) s are swallowed: 20 INDETERMINATE
+        // ops. Only the 10 intended at >= 1 s are timed-out values; the 10
+        // warmup ones stay out of latency_timedout, as warmup commits do.
+        var driver = FakeDriver.responding(1).blackholing(900, 1_100);
+        var cfg = new WorkloadEngine.Config(2, 1, 100, 1024, 8, 0.0);
+        var rec = new LatencyRecorder();
+        var r = new WorkloadEngine(driver, cfg, rec, null, 300).run();
+
+        assertEquals(20, driver.blackholed(), "the ops intended in [0.9, 1.1) s are swallowed");
+        assertEquals(20, r.outcomes().indeterminate(), "the bound ends every one of them");
+        assertEquals(10, rec.timedOutCountAfterWarmup(),
+                "only the ops intended at >= 1 s are post-warmup timed-out values");
     }
 
     @Test
