@@ -1,18 +1,20 @@
-# prometheus.yml — obs VM. Replace PRIVATE_* placeholders from inventory
-# (or let the WS2 provisioning script template them via envsubst).
+# prometheus.yml — obs VM. A template: scripts/render_obs_config.sh renders
+# it from the inventory (PRIVATE_* -> private IPs) and deploy_obs.sh ships it.
 global:
   scrape_interval: 5s        # explanation/validity layer; NOT the primary
   evaluation_interval: 15s   # latency instrument (that is the harness).
 
 scrape_configs:
-  # role labels are LOAD-BEARING: export_queries.txt selects on them. The
-  # instance label is the target address (e.g. "10.0.0.20:9100"), so any
-  # query matching instance=~".*LOADGEN.*" silently returns nothing — that
-  # exact bug shipped in rev1 of this pair of files.
-  # D8 note: the provisioning templating adds NODE5..NODE7 targets for the
-  # scalability phase (CONSENSUS_NODE_COUNT in inventory.env is the truth) —
-  # to the `node` job AND the `etcd` job below (etcd runs sizes 5/7 there;
-  # a missing target would silently halve gate 3's leader-change witness).
+  # role labels are LOAD-BEARING: export_queries.txt selects on them. In the
+  # rendered config the instance label is the target's private IP without
+  # the port (e.g. "10.0.0.20"; the analysis matches CPU samples to nodes by
+  # that IP). It never holds a role name, so a query matching
+  # instance=~".*LOADGEN.*" silently returns nothing — that exact bug shipped
+  # in rev1 of this pair of files.
+  # D8 note: the rendering makes every node-port target list NODE1..N, with
+  # N = CONSENSUS_NODE_COUNT in the inventory (5 and 7 in the scalability
+  # phase) — the `node` job AND the `etcd` job below included (a missing
+  # target would silently halve gate 3's leader-change witness).
   - job_name: node
     static_configs:
       - targets:
