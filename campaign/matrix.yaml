@@ -32,12 +32,13 @@ cells:
   - {exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6}
 
   # E4 conflicts (D17, D28): Paxos and EPaxos at ONE absolute rate, 75 % of
-  # the smaller r_max. c = 50 %: 6 base + 14 extra; c = 0 %: 14 extra (they
-  # join E1's 75 % cell when that rate is the same).
+  # the smaller r_max. Every E4 cell has 20 runs of its own, labelled E4
+  # (6 base + 14 extra); none counts on E1's runs. gen_plan writes each
+  # row's true rate_pct: below 75 for the system with the larger r_max.
   - {exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20}
   - {exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20}
-  - {exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 14}
-  - {exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 14}
+  - {exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20}
+  - {exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20}
 
   # E5 failover: leader_kill @ 50 %.
   - {exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30}

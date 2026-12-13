@@ -24,7 +24,7 @@ public final class Plan {
 
     /** The plan's columns; extra columns are allowed, missing ones are not. */
     static final List<String> COLUMNS = List.of("run_id", "seed", "block", "position", "exp",
-            "system", "size", "scenario", "rate_pct", "rate", "conflict", "durability",
+            "system", "size", "scenario", "rate_pct", "rate_ops_s", "conflict", "durability",
             "routing", "window", "warmup", "duration", "fault_at", "target");
 
     /** Every campaign run uses the cross-system value size (F21). */
@@ -33,11 +33,15 @@ public final class Plan {
     /**
      * What a plan row adds to a run: written into its manifest and journal.
      *
+     * @param ratePct the row's rate as a percentage of the system's OWN
+     *        r_max (E4's shared rate gives the larger-r_max system a value
+     *        below the matrix's 75, e.g. 56.3); the absolute rate is the
+     *        Spec's ratePerSec, column rate_ops_s
      * @param faultTargetIndex the node a leader_kill row kills (0-based), or
      *        null when the row says "leader" (the leader detected at
      *        injection time, F13/F19) or the row has no fault
      */
-    public record Tag(long seed, int block, int position, int ratePct, Integer faultTargetIndex) { }
+    public record Tag(long seed, int block, int position, double ratePct, Integer faultTargetIndex) { }
 
     public record Row(String runId, String exp, RemoteRunner.Spec template) {
         /** The row's Spec, writing under {@code out}. */
@@ -144,12 +148,16 @@ public final class Plan {
             }
             targetIndex = node - 1;
         }
-        var tag = new Tag(Long.parseLong(v.apply("seed")), block, position,
-                Integer.parseInt(v.apply("rate_pct")), targetIndex);
+        double ratePct = Double.parseDouble(v.apply("rate_pct"));
+        if (!(ratePct > 0 && ratePct <= 100)) {   // NaN too
+            throw new IllegalArgumentException("rate_pct must be in (0, 100], got " + ratePct);
+        }
+        var tag = new Tag(Long.parseLong(v.apply("seed")), block, position, ratePct,
+                targetIndex);
         // The Spec validates the rest (fault inside the run, ...) — now, at
         // load time, against a placeholder output path.
         var spec = new RemoteRunner.Spec(system, scenario, size,
-                Long.parseLong(v.apply("rate")),
+                Long.parseLong(v.apply("rate_ops_s")),
                 Integer.parseInt(v.apply("duration")), Integer.parseInt(v.apply("warmup")),
                 Integer.parseInt(v.apply("window")), VALUE_SIZE_BYTES,
                 Double.parseDouble(v.apply("conflict")),

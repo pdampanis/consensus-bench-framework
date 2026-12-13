@@ -55,7 +55,7 @@ class CampaignRunTest {
     // ---- 1.7: campaign-run --plan ----
 
     private static final String PLAN = "run_id\tseed\tblock\tposition\texp\tsystem\tsize"
-            + "\tscenario\trate_pct\trate\tconflict\tdurability\trouting\twindow\twarmup"
+            + "\tscenario\trate_pct\trate_ops_s\tconflict\tdurability\trouting\twindow\twarmup"
             + "\tduration\tfault_at\ttarget\n"
             + "etcd-n1-r75-b1\t42\t1\t1\tE1\tetcd\t1\tbaseline\t75\t7500\t0.0\tfsync"
             + "\tround_robin\t400\t60\t180\t-\t-\n";
