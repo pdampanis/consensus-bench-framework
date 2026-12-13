@@ -9,6 +9,7 @@ import gr.thesis.bench.driver.PaxiDriver;
 import gr.thesis.bench.topology.LocalDockerProvider;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -111,8 +113,34 @@ class RemoteRunnerTest {
     void faultTimeOutsideTheRunFailsClosedAtConstruction() {
         assertThrows(IllegalArgumentException.class, () -> new RemoteRunner.Spec(
                 SystemUnderTest.ETCD, Scenario.LEADER_KILL, 3, 300, 480, 180, 200, 1024,
-                0.0, 480 /* == duration: fault could never land */, 30,
+                0.0, 480 /* == duration: fault could never land */, 0, 0,
                 Path.of("results"), "r001", Path.of("deploy/inventory.env"), "root"));
+    }
+
+    @Test
+    void engineStartWaitIsBoundedSoAFailedConnectCannotSpinForever() {
+        // F50c: the fault thread waits for the engine to start the EventLog
+        // (F47's alignment fix). If engine.run() dies inside driver.connect(),
+        // start() never comes and the ORIGINAL unbounded loop spun for the
+        // life of the campaign JVM — one leaked daemon thread per failed
+        // fault cell, plus a fixed 30 s join timeout each time. The bound is
+        // a leak-stopper, not a timing gate, so it fails LOUD rather than
+        // returning as if the engine had started.
+        var neverStarted = new gr.thesis.bench.core.EventLog(8);
+        long t0 = System.nanoTime();
+        var e = assertThrows(IllegalStateException.class,
+                () -> RemoteRunner.awaitEngineStart(neverStarted, java.time.Duration.ofMillis(300)));
+        long elapsedMs = (System.nanoTime() - t0) / 1_000_000L;
+
+        assertTrue(e.getMessage().contains("event log"), e.getMessage());
+        assertTrue(elapsedMs < 5_000, "must give up at its bound, waited " + elapsedMs + " ms");
+    }
+
+    @Test
+    void engineStartWaitReturnsOnceTheLogIsStarted() throws Exception {
+        var started = new gr.thesis.bench.core.EventLog(8);
+        started.start(System.nanoTime());
+        RemoteRunner.awaitEngineStart(started, java.time.Duration.ofSeconds(5)); // must not throw
     }
 
     @Test
@@ -122,8 +150,229 @@ class RemoteRunnerTest {
         // starts on BASELINE, so the check validated an input the run never
         // reads. The validation now applies to fault scenarios only.
         var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 3, 300,
-                200, 180, 200, 1024, 0.0, 240 /* > duration, unused */, 30,
+                200, 180, 200, 1024, 0.0, 240 /* > duration, unused */, 0, 0,
                 Path.of("results"), "r001", Path.of("deploy/inventory.env"), "root");
         assertEquals(Scenario.BASELINE, spec.scenario());
+    }
+
+    // ---- F70: how the event buffer is sized, and where it stops scaling ----
+
+    // ---- D15.3: slow_node's load lasts as long as the other faults ----
+
+    @Test
+    void slowNodeDurationIsDerivedFromTheRunShapeNotFixed() {
+        // Standard block: 480 - 240 + 30 = 270. Failover block: 360 - 240
+        // + 30 = 150. A FIXED 120 s left slow_node faulted for a shorter
+        // slice of the measurement window than kill/partition/packet_loss,
+        // which persist until heal() — and F5 compares those side by side.
+        var std = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.SLOW_NODE, 3, 300,
+                480, 180, 200, 1024, 0.0, 240, 0, 0, Path.of("results"), "r001",
+                Path.of("inv"), "root");
+        assertEquals(270, RemoteRunner.slowNodeSeconds(std));
+
+        var failover = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.SLOW_NODE, 3, 300,
+                360, 180, 200, 1024, 0.0, 240, 0, 0, Path.of("results"), "r001",
+                Path.of("inv"), "root");
+        assertEquals(150, RemoteRunner.slowNodeSeconds(failover));
+    }
+
+    // ---- D14/F53: --loss belongs to PACKET_LOSS and nowhere else ----
+
+    @Test
+    void severityIsRequiredForPacketLossAndRefusedElsewhere() {
+        // Before D14 `--loss` defaulted to 30 for EVERY scenario, so a
+        // leader_kill spec silently carried a severity it never used. Once
+        // severity became part of cell identity that would have written a
+        // `loss30` path segment onto runs that never lost a packet.
+        assertThrows(IllegalArgumentException.class, () -> new RemoteRunner.Spec(
+                SystemUnderTest.ETCD, Scenario.LEADER_KILL, 3, 300, 480, 180, 200, 1024,
+                0.0, 240, 30, 0, Path.of("results"), "r001",
+                Path.of("deploy/inventory.env"), "root"));
+        assertThrows(IllegalArgumentException.class, () -> new RemoteRunner.Spec(
+                SystemUnderTest.ETCD, Scenario.PACKET_LOSS, 3, 300, 480, 180, 200, 1024,
+                0.0, 240, 0, 0, Path.of("results"), "r001",
+                Path.of("deploy/inventory.env"), "root"));
+        // …and the valid shape constructs.
+        var ok = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.PACKET_LOSS, 3, 300,
+                480, 180, 200, 1024, 0.0, 240, 5, 0, Path.of("results"), "r001",
+                Path.of("deploy/inventory.env"), "root");
+        assertEquals(5, ok.packetLossPercent());
+    }
+
+    /** faultAt is derived so the Spec's own F48 guard is always satisfied —
+     *  these tests are about buffer sizing, not about fault timing. */
+    private static RemoteRunner.Spec faultSpec(long rate, int duration) {
+        return new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.LEADER_KILL, 3, rate,
+                duration, 180, 200, 1024, 0.0, Math.max(1, duration / 2), 0, 0,
+                Path.of("results"), "r001", Path.of("deploy/inventory.env"), "root");
+    }
+
+    @Test
+    void eventCapacityScalesWithTheRunShapeForRateBoundRuns() {
+        // The buffer is derived, not fixed: rate x duration with 2x slack for
+        // retries and the drain tail, plus the in-flight window.
+        assertEquals(1_000 * 300 * 2 + 200, RemoteRunner.eventCapacity(faultSpec(1_000, 300)));
+        // …and it is floored, so a tiny smoke run still records its events.
+        assertEquals(100_000, RemoteRunner.eventCapacity(faultSpec(10, 10)));
+    }
+
+    @Test
+    void eventCapacityStopsScalingAtTheRoofAndSaturationRunsGetOnlyTheRoof() {
+        // F70's mechanism, pinned so the roof is visible in the suite rather
+        // than buried in a constant. At the campaign shape (duration 480) the
+        // derived size reaches the 4,000,000 roof at ~4,167 ops/s, so every
+        // faster run is capped — and a SATURATION run (rate <= 0) has no rate
+        // to derive from and takes the roof unconditionally.
+        assertEquals(4_000_000, RemoteRunner.eventCapacity(faultSpec(50_000, 480)));
+        assertEquals(4_000_000, RemoteRunner.eventCapacity(faultSpec(0, 480)));
+
+        // Why that matters, stated as arithmetic rather than prose: the
+        // campaign injects at warmup+60 = 240 s, so a run sustaining more
+        // than 4,000,000 / 240 s commits fills the buffer BEFORE the fault
+        // mark. Past that point failoverMillis() can find no qualifying
+        // commit and the manifest would read "fault fired, never recovered".
+        // CsvResultsWriter now refuses to call such a run complete (F70);
+        // sizing the buffer from a measured saturation input is the follow-on.
+        assertTrue(4_000_000 / 240 < 20_000,
+                "a >20k ops/s fault run overflows before the mark — the honest-status"
+                        + " rule in CsvResultsWriter is what stands between that and the"
+                        + " F4 failover ECDF");
+    }
+
+    // ---- S3.2: every run must be validity-checked, or the gates are decor ----
+
+    @Test
+    void writingAResultAlsoWritesItsValidityVerdict(@org.junit.jupiter.api.io.TempDir
+                                                    Path out) throws Exception {
+        // ValidityChecker has been a LIBRARY THAT NOTHING CALLS: neither
+        // RemoteRunner nor MatrixRunner invoked check(), so no campaign run
+        // has ever produced a validity.json. Ten gates that never run are
+        // not gates.
+        var id = new gr.thesis.bench.results.CsvResultsWriter.RunIdentity(
+                SystemUnderTest.ETCD, Scenario.BASELINE, 3, 0.0, "r001");
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+        var rec = new gr.thesis.bench.core.LatencyRecorder();
+        for (int i = 0; i < 400; i++) rec.record(1_000, true);
+        long[] perSec = {100, 100, 100, 100, 100, 100};
+        var result = new gr.thesis.bench.core.WorkloadEngine.Result(perSec, rec, 0);
+
+        RemoteRunner.writeResultsAndCheck(out, id, result, cfg, "hetzner", "img@sha256:x",
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+
+        Path dir = id.dir(out);
+        assertTrue(java.nio.file.Files.exists(dir.resolve("manifest.json")), "manifest");
+        assertTrue(java.nio.file.Files.exists(dir.resolve("validity.json")),
+                "the run must carry its own verdict beside its numbers");
+        String v = java.nio.file.Files.readString(dir.resolve("validity.json"));
+        assertTrue(v.contains("\"gate\": \"baseline_error_rate\""), v);
+    }
+
+    @Test
+    void anUncheckableRunStillKeepsItsMeasurement(@org.junit.jupiter.api.io.TempDir
+                                                  Path out) throws Exception {
+        // The verdict is a JUDGEMENT of the measurement, not part of it. If
+        // checking blows up, the CSVs and manifest must still be on disk —
+        // losing a measured run because we could not grade it would be the
+        // worst possible trade. checkTree()'s record-and-continue rule,
+        // applied one level down.
+        var id = new gr.thesis.bench.results.CsvResultsWriter.RunIdentity(
+                SystemUnderTest.ETCD, Scenario.BASELINE, 3, 0.0, "r002");
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+        var rec = new gr.thesis.bench.core.LatencyRecorder();
+        for (int i = 0; i < 400; i++) rec.record(1_000, true);
+        var result = new gr.thesis.bench.core.WorkloadEngine.Result(
+                new long[]{100, 100, 100, 100, 100, 100}, rec, 0);
+        RemoteRunner.writeResultsAndCheck(out, id, result, cfg, "hetzner", null,
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+        // Make the dir unreadable for a re-check and prove the measurement survives.
+        java.nio.file.Files.delete(id.dir(out).resolve("throughput.csv"));
+        RemoteRunner.writeResultsAndCheck(out, id, result, cfg, "hetzner", null,
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+        assertTrue(java.nio.file.Files.exists(id.dir(out).resolve("manifest.json")));
+    }
+
+    /** Canned executor: the docker-events audit answers with a real event
+     *  line, everything else with a benign empty success. */
+    private static gr.thesis.bench.topology.SshExecutor cannedEvents(String events) {
+        return new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command) {
+                return command.contains("docker events")
+                        ? new ExecResult(0, events, "")
+                        : new ExecResult(0, "", "");
+            }
+            @Override public void close() { }
+        };
+    }
+
+    @Test
+    void forensicsThatBlowsUpMustNotCostTheMeasurement(@TempDir Path out) throws Exception {
+        // M3 moved the verdict after the collectors, which is right — but it
+        // also moved the WRITE after them, and three javadocs still promise
+        // "the measurement is already on disk" as the reason forensics may
+        // fail freely. It no longer was. Force the collector to throw where
+        // it does not catch (logs/ pre-existing as a FILE, so
+        // createDirectories fails) and require the CSVs and manifest anyway:
+        // losing a measured cell because we could not photograph it is the
+        // worst available trade.
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"));
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.LEADER_KILL, 1,
+                100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r004",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
+                Optional.empty(), Path.of("key"));
+        var id = new gr.thesis.bench.results.CsvResultsWriter.RunIdentity(
+                SystemUnderTest.ETCD, Scenario.LEADER_KILL, 1, 0.0, "r004");
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+        var rec = new gr.thesis.bench.core.LatencyRecorder();
+        for (int i = 0; i < 400; i++) rec.record(1_000, true);
+        var result = new gr.thesis.bench.core.WorkloadEngine.Result(
+                new long[]{100, 100, 100, 0, 90, 100}, rec, 0);
+
+        java.nio.file.Path dir = id.dir(out);
+        java.nio.file.Files.createDirectories(dir);
+        java.nio.file.Files.writeString(dir.resolve("logs"), "not a directory");
+
+        RemoteRunner.finishRun(cannedEvents("1754229600 thesis-etcd1 die\n"),
+                nodes, java.util.List.<String[]>of(), spec, inv, id, result, cfg,
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+
+        assertTrue(java.nio.file.Files.exists(dir.resolve("manifest.json")),
+                "a forensics failure must never cost the measurement");
+        assertTrue(java.nio.file.Files.exists(dir.resolve("throughput.csv")));
+    }
+
+    @Test
+    void faultRunIsJudgedAgainstTheEventsAuditItJustCollected(@TempDir Path out) throws Exception {
+        // M3. The docker-events audit is gate 4's only input, and gate 4 is
+        // the audit that says a kill actually happened. Judging the run
+        // BEFORE collecting it makes the gate SKIP on every single cell —
+        // "9 of 11 gates" is then not what a remote-run produces. This pins
+        // the ORDER: everything a gate reads exists before the verdict.
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"));
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.LEADER_KILL, 1,
+                100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r003",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
+                Optional.empty(), Path.of("key"));   // no obs -> metrics export is a no-op
+        var id = new gr.thesis.bench.results.CsvResultsWriter.RunIdentity(
+                SystemUnderTest.ETCD, Scenario.LEADER_KILL, 1, 0.0, "r003");
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+        var rec = new gr.thesis.bench.core.LatencyRecorder();
+        for (int i = 0; i < 400; i++) rec.record(1_000, true);
+        var result = new gr.thesis.bench.core.WorkloadEngine.Result(
+                new long[]{100, 100, 100, 0, 90, 100}, rec, 0);
+
+        RemoteRunner.finishRun(cannedEvents("1754229600 thesis-etcd1 die\n"),
+                nodes, java.util.List.<String[]>of(), spec, inv, id, result, cfg,
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+
+        String verdict = java.nio.file.Files.readString(id.dir(out).resolve("validity.json"));
+        assertFalse(verdict.contains("no events/ dir"),
+                "the audit was collected before the verdict, so gate 4 must not SKIP for"
+                        + " want of it:\n" + verdict);
+        assertTrue(verdict.contains("container event(s), expected for this scenario"),
+                "and it must READ the die event the audit recorded:\n" + verdict);
     }
 }
