@@ -697,6 +697,7 @@ RMAX_PCT, BASE_PCT = 100, 75   # D22: the r_max cell; the load E1, E2 and E4 sha
 LAT_KEY = {"p50": "p50", "p99": "p99", "p999": "p99_9"}
 # E2 variant -> (cell field, its value); the baseline is the E1 etcd cell
 VARIANT_KEY = {"nofsync": ("durability", "no-fsync"), "pinned": ("client_routing", "leader")}
+MINUS, LESS, GEQ = r"\ensuremath{-}", r"\ensuremath{<}", r"\ensuremath{\geq}"
 MEAS_LINE = re.compile(r"\\(pendingmeasurement|declaremeasurement)\{([^}]+)\}")
 COLORS = {"etcd": "#257de0", "paxos": "#f47230", "epaxos": "#00b894",
           "tendermint": "#f2a600"}
@@ -777,7 +778,7 @@ def holm_p(comps, metric, conflict):
     if min(r["n_a"], r["n_b"]) < MIN_R:
         raise Pending(f"R={min(r['n_a'], r['n_b'])} < {MIN_R} in the E4 pair")
     p = r["holm_p"]
-    return ("$<$0.001" if p < 0.001 else tex_num(p)), (
+    return (LESS + "0.001" if p < 0.001 else tex_num(p)), (
         f"comparisons: {r['a']} vs {r['b']}, {metric}, n={r['n_a']}/{r['n_b']}")
 
 
@@ -850,12 +851,15 @@ def resolve(key, cells, comps):
 
 
 def tex_num(x):
-    r"""3 significant figures, LaTeX-ready: 12\,400, 2.03, $-$0.500."""
-    if x == 0:
+    r"""3 significant figures, LaTeX-ready: 12\,400, 2.03, 1.00 (0.9996),
+    \ensuremath{-}0.500. Signs use \ensuremath, so a value works in text and
+    in math mode."""
+    r = float(f"{x:.3g}")       # round first: 0.9996 -> 1.00, not 1.000
+    if r == 0:
         return "0"
-    places = 2 - math.floor(math.log10(abs(x)))
-    text = f"{abs(round(x, places)):,.{max(0, places)}f}".replace(",", "\\,")
-    return ("$-$" if x < 0 else "") + text
+    places = max(0, 2 - math.floor(math.log10(abs(r))))
+    text = f"{abs(r):,.{places}f}".replace(",", "\\,")
+    return (MINUS if r < 0 else "") + text
 
 
 def decl_end(line, m):
@@ -1252,6 +1256,10 @@ def selftest_stats(td: Path):
     assert median_ci([1, 2, 3, 4, 5, 6]) == (1, 6, 0.969)       # 1 - 2/64
     assert median_ci(list(range(1, 21))) == (6, 15, 0.959)       # 1 - 2*21700/2^20
     assert median_ci([1, 2, 3, 4, 5]) == (1, 5, 0.938)           # no 95 % CI at R=5
+    # Register values: 3 significant figures after rounding, and signs that
+    # work in text and in math mode (\meas may stand in either).
+    assert [tex_num(x) for x in (0.9996, 12_400, 1234.5, 0.00433, -0.5, 0)] == [
+        "1.00", "12\\,400", "1\\,230", "0.00433", "\\ensuremath{-}0.500", "0"]
     assert cliffs_delta([4, 5, 6], [1, 2, 3]) == 1.0
     assert cliffs_delta([1, 5], [3]) == 0.0
     u, p, method = mann_whitney([7, 8, 9, 10, 11], [1, 2, 3, 4, 5, 6])
@@ -1562,7 +1570,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     lines = {ln.split("{")[1].split("}")[0]: ln for ln in after if ln.startswith("\\")}
     assert list(lines) == [ln.split("{")[1].split("}")[0]
                            for ln in before if ln.startswith("\\")], after
-    filled = {k: ln.split("}{", 1)[1].split("}")[0]
+    filled = {k: ln[MEAS_LINE.match(ln).end() + 1:decl_end(ln, MEAS_LINE.match(ln)) - 1]
               for k, ln in lines.items() if ln.startswith("\\declaremeasurement")}
     # The rest of the line (spacing, comment) is kept.
     assert lines["etcd.tput.n3"] == (
@@ -1585,7 +1593,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     # runs (with the two 9 ms extra runs it would be 0.500), and EPaxos
     # against Paxos with the Holm-corrected p-value.
     assert (filled["e2.delta.p50.nofsync"], filled["e3.delta.p50.etcd.n3n7"],
-            filled["e1.delta.p50.etcd.paxos"]) == ("$-$1.00", "1.00", "1.00"), filled
+            filled["e1.delta.p50.etcd.paxos"]) == ("\\ensuremath{-}1.00", "1.00", "1.00"), filled
     assert (filled["e4.delta.p50.c50"], filled["e4.pholm.p50.c50"]) == (
         "1.00", "0.00433"), filled
     assert filled["etcd.failover.p50"] == "1\\,000", filled          # 3rd of 6
