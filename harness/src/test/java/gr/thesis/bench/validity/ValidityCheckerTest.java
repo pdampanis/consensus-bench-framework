@@ -689,7 +689,7 @@ class ValidityCheckerTest {
     }
 
     @Test
-    void aRunWithHeadroomPassesAndSaturationSkips(@TempDir Path dir) throws IOException {
+    void aRunWithHeadroomPassesAndSaturationDoesNotApply(@TempDir Path dir) throws IOException {
         Files.createDirectories(dir);
         Files.writeString(dir.resolve("manifest.json"), "{\n"
                 + "  \"system\": \"etcd\",\n  \"scenario\": \"baseline\",\n"
@@ -703,10 +703,11 @@ class ValidityCheckerTest {
         assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "window_headroom"));
 
         // Saturation PINS the window BY METHOD (Paxi's procedure) — gating it
-        // there would fail every run that did what it was told.
+        // there would fail every run that did what it was told. The gate does
+        // not apply (NA, no grade cost), as rate_adherence there (decision 4).
         baseline(dir, 0, new int[]{500, 500, 500, 500, 500, 500});
         metric(dir, "harness_inflight", "1000,loadgen,64\n");
-        assertEquals(State.SKIP, stateOf(ValidityChecker.check(dir), "window_headroom"));
+        assertEquals(State.NA, stateOf(ValidityChecker.check(dir), "window_headroom"));
     }
 
     @Test
