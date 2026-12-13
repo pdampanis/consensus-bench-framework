@@ -561,6 +561,13 @@ def analyse(root: Path, out: Path, include_env) -> dict:
     included, excluded = [], []
     for run, reason in load_runs(root, include_env, read_plan(root), read_sealed(root)):
         (excluded if reason else included).append((run, reason))
+    # Two directories that claim one run_id: neither can be shown to be the
+    # planned run, so every one of them leaves.
+    claims = Counter(r["run_id"] for r, _ in included)
+    excluded += [(r, f"duplicate run_id {r['run_id']} — {claims[r['run_id']]} directories "
+                     "claim it, so none is trusted") for r, _ in included
+                 if claims[r["run_id"]] > 1]
+    included = [(r, x) for r, x in included if claims[r["run_id"]] == 1]
 
     cells = {}
     for run, _ in included:
@@ -690,16 +697,20 @@ def selftest_filter(td: Path):
         "not in SHA256SUMS": run("x09"),
         "unreadable manifest": run("x10", manifest_text="{broken"),
     }
-    every = kept + list(excluded.values())
+    # Two directories claim one run_id: neither can be trusted.
+    dups = [run(name, extra={"run_id": "dup"}) for name in ("d01", "d02")]
+    every = kept + list(excluded.values()) + dups
     # collect_block.sh layout: plan.tsv beside the tree, SHA256SUMS one up.
-    seal(root, td, plan=[d for d in every if d.name != "x08"],
+    seal(root, td, plan=[d for d in every if d.name != "x08"] + [Path("dup")],
          sums=[d for d in every if d.name != "x09"])
 
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 10, 5), stats
+    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 12, 5), stats
     reasons = {r["dir"]: r["reason"] for r in csv.DictReader((out / "excluded.csv").open())}
     for expected, d in excluded.items():
         assert expected in reasons.get(str(d), ""), (expected, reasons.get(str(d)))
+    for d in dups:
+        assert "duplicate run_id dup" in reasons.get(str(d), ""), reasons
     cells = list(csv.DictReader((out / "cells.csv").open()))
     base = [c for c in cells if c["n"] == "2"]
     assert len(base) == 1, cells
@@ -793,7 +804,7 @@ def selftest_stats(td: Path):
     for i in range(6):
         for system, base, load, routing in (("paxos", 1500, px_load, "single-entry"),
                                             ("epaxos", 3000, ep_load, "round_robin")):
-            d = root / f"{system}/baseline/size3/c50/{system}{i}"
+            d = root / f"{system}/baseline/size3/c50/{system}-c50-{i}"
             mk_run(d, system=system, tps=[load["rate_ops_s"]] * 3, client_routing=routing,
                    lat_values=[base + 10 * i] * 100, extra={**load, "conflict_ratio": 0.5})
             every.append(d)
@@ -801,7 +812,7 @@ def selftest_stats(td: Path):
     # An E4 Paxos cell whose EPaxos partner is missing (conflict 10 %): a loud
     # warning row, never a silent gap.
     for i in range(6):
-        d = root / f"paxos/baseline/size3/c10/paxos{i}"
+        d = root / f"paxos/baseline/size3/c10/paxos-c10-{i}"
         mk_run(d, system="paxos", tps=[300] * 3, client_routing="single-entry",
                lat_values=[1200 + 10 * i] * 100, extra={**px_load, "conflict_ratio": 0.1})
         every.append(d)
