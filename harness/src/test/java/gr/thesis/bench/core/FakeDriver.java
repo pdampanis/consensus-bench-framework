@@ -97,6 +97,11 @@ final class FakeDriver implements ConsensusDriver {
         return refused.get();
     }
 
+    /** System.nanoTime() of connect(): the origin of every window above. */
+    long connectNanos() {
+        return connectNanos;
+    }
+
     /** When the last write was sent, in ms after connect; -1 = none. */
     long lastIssueMillis() {
         return lastIssueMillis;

@@ -463,6 +463,30 @@ class CsvResultsWriterTest {
                 "no recovery -> null, never a fabricated number: " + manifest(ID));
     }
 
+    @Test
+    void failoverCensoredIsWrittenWithEveryMarkAndOnlyThen() throws IOException {
+        // R8: failover_ms comes with failover_censored. No mark, no verdict:
+        // null, not false.
+        writeRun(ID, result(tenGoodSeconds(), 0, 100), CFG);
+        var m = json(manifest(ID));
+        assertTrue(m.has("failover_censored") && m.get("failover_censored").isNull(), m.toString());
+
+        writeRun(FAULT_ID, markedFaultResult(), CFG);
+        assertFalse(json(manifest(FAULT_ID)).path("failover_censored").asBoolean(true),
+                manifest(FAULT_ID));
+
+        var events = new EventLog(16);
+        events.start(0);
+        events.faultInjectedAt(25_000_000L);
+        events.windowWait(30_000_000L, 90_000_000L); // the window was full until +90 ms
+        events.append(95_000_000L, true);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(FAULT_ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0, events), CFG);
+        assertTrue(json(manifest(FAULT_ID)).path("failover_censored").asBoolean(false),
+                manifest(FAULT_ID));
+    }
+
     // ---- F50: a fault run whose fault never fired is not a fault result ----
     // The mark is stamped only after FaultInjector.apply() RETURNS, so
     // "mark present" <=> "the fault demonstrably fired". A fault-scenario run

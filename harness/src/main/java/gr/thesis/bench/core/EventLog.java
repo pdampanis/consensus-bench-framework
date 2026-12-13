@@ -1,7 +1,9 @@
 package gr.thesis.bench.core;
 
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
@@ -40,6 +42,9 @@ public final class EventLog {
     // guard silently skippable exactly where it must be loud (F47).
     private volatile boolean started;
     private volatile long faultRelNanos = Long.MIN_VALUE; // MIN_VALUE = no fault marked
+    // F7: earliest start (rel nanos) of a window wait that ended after the
+    // mark; MAX_VALUE = none.
+    private final AtomicLong firstWaitAfterMark = new AtomicLong(Long.MAX_VALUE);
 
     public EventLog(int capacity) {
         if (capacity <= 0) throw new IllegalArgumentException("capacity must be > 0");
@@ -100,15 +105,21 @@ public final class EventLog {
      */
     public OptionalLong failoverMillis() {
         if (faultRelNanos == Long.MIN_VALUE) return OptionalLong.empty();
+        long first = firstCommitAfterMark();
+        return first == Long.MAX_VALUE
+                ? OptionalLong.empty()
+                : OptionalLong.of((first - faultRelNanos) / 1_000_000L);
+    }
+
+    /** Rel nanos of the first commit at or after the mark; MAX_VALUE = none. */
+    private long firstCommitAfterMark() {
         long first = Long.MAX_VALUE;
         int n = Math.min(next.get(), events.length);
         for (int i = 0; i < n; i++) {
             long e = events[i];
             if (e >= 0 && e >= faultRelNanos && e < first) first = e;
         }
-        return first == Long.MAX_VALUE
-                ? OptionalLong.empty()
-                : OptionalLong.of((first - faultRelNanos) / 1_000_000L);
+        return first;
     }
 
     public long commitCount() {
@@ -128,6 +139,28 @@ public final class EventLog {
     /** Events lost to a full buffer — dropped > 0 must fail validity. */
     public long dropped() {
         return dropped.sum();
+    }
+
+    /** The load loop waited from {@code startAbsNanos} to {@code endAbsNanos}
+     *  for a free slot in a full window (F7). Only a wait that ends after
+     *  the mark can delay the first commit after it; of those, the earliest
+     *  start is kept. A wait that ends before the mark is set is ignored. */
+    public void windowWait(long startAbsNanos, long endAbsNanos) {
+        long mark = faultRelNanos;
+        if (mark == Long.MIN_VALUE || endAbsNanos - originNanos <= mark) return;
+        firstWaitAfterMark.accumulateAndGet(startAbsNanos - originNanos, Math::min);
+    }
+
+    /**
+     * R8: true if the window was full at some time between the mark and the
+     * first commit after it (or the end of the run, when none came). The
+     * engine could not send then, so the failover number is set by the
+     * client's window and bound, not by the system. Empty when no fault was
+     * marked.
+     */
+    public Optional<Boolean> failoverCensored() {
+        if (faultRelNanos == Long.MIN_VALUE) return Optional.empty();
+        return Optional.of(firstWaitAfterMark.get() < firstCommitAfterMark());
     }
 
     /** When the fault was marked, in ms since run start — empty if none.

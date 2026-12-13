@@ -270,6 +270,48 @@ class WorkloadEngineTest {
         }
     }
 
+    /** F7: 3 s at 200 ops/s with a 1 s bound; the kill is marked at 1.0 s
+     *  after connect. Writes sent in [0.99, 1.3) s hang (the dead leader's
+     *  lost proposals, X5e); the system serves again from 1.3 s. */
+    private static EventLog failoverRunWithHungOps(int window) throws Exception {
+        var driver = FakeDriver.responding(1).blackholing(990, 1_300);
+        var cfg = new WorkloadEngine.Config(3, 0, 200, window, 8, 0.0);
+        var events = new EventLog(10_000);
+        var engine = new WorkloadEngine(driver, cfg, new LatencyRecorder(), events, 1_000);
+        var exec = Executors.newSingleThreadExecutor();
+        try {
+            var running = exec.submit(engine::run);
+            while (!events.isStarted()) Thread.sleep(1);
+            long kill = driver.connectNanos() + 1_000_000_000L;
+            while (System.nanoTime() < kill) Thread.sleep(1);
+            events.faultInjectedAt(kill);
+            running.get(30, TimeUnit.SECONDS);
+            return events;
+        } finally {
+            driver.close();
+            exec.shutdownNow();
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    void failoverIsCensoredWhenHungOpsPinTheWindow() throws Exception {
+        // F7 (R8). Window 20: the hung ops fill it ~0.1 s after the kill, and
+        // nothing is sent until the bound frees a slot at ~1.99 s. The first
+        // commit comes then: failover is our bound, not the system's 0.3 s.
+        var pinned = failoverRunWithHungOps(20);
+        long f = pinned.failoverMillis().orElseThrow();
+        assertTrue(f >= 900, "the window held the first commit back to the bound: " + f + " ms");
+        assertEquals(Optional.of(true), pinned.failoverCensored(), "failover " + f + " ms");
+
+        // Window 400: the ~62 hung ops never fill it, so the first op sent
+        // after the recovery commits: failover ~0.3 s, the system's own.
+        var free = failoverRunWithHungOps(400);
+        f = free.failoverMillis().orElseThrow();
+        assertTrue(f < 600, "the system recovered at +0.3 s: " + f + " ms");
+        assertEquals(Optional.of(false), free.failoverCensored(), "failover " + f + " ms");
+    }
+
     @Test
     void deadClusterProducesErrorEventsAndNoFailoverNumber() throws Exception {
         var driver = FakeDriver.failing();
