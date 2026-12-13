@@ -49,6 +49,7 @@ class ValidityCheckerTest {
                 + "  \"warmup_secs\": " + warmup + ",\n"
                 + "  \"duration_secs\": " + duration + ",\n"
                 + "  \"error_rate\": " + errorRate + ",\n"
+                + "  \"non_committed_rate\": " + errorRate + ",\n"
                 + "  \"fault_injected_at_ms\": " + (faultAtMs == null ? "null" : faultAtMs) + "\n"
                 + "}\n";
     }
@@ -491,6 +492,27 @@ class ValidityCheckerTest {
         assertEquals(State.FAIL, stateOf(r, "baseline_error_rate"),
                 "a baseline losing 49% of its ops is not a steady-state measurement");
         assertFalse(r.valid(), "a FAILed gate makes the run invalid");
+    }
+
+    @Test
+    void theBaselineGateReadsTheSameFractionAsStatusUnsentIncluded(@TempDir Path dir)
+            throws IOException {
+        // review-B1: status judges non_committed_rate (UNSENT included, over
+        // the measurement window); the gate read error_rate (no UNSENT). One
+        // number for both: 0 errors but 2 % never sent FAILs the gate.
+        Path unsent = dir.resolve("unsent");
+        runWithErrorRate(unsent, "baseline", 0.0, null);
+        Path f = unsent.resolve("manifest.json");
+        Files.writeString(f, Files.readString(f).replace(
+                "\"non_committed_rate\": 0.0", "\"non_committed_rate\": 0.02"));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(unsent), "baseline_error_rate"));
+
+        Path unmeasured = dir.resolve("unmeasured");
+        runWithErrorRate(unmeasured, "baseline", 0.0, null);
+        f = unmeasured.resolve("manifest.json");
+        Files.writeString(f, Files.readString(f).replace("  \"non_committed_rate\": 0.0,\n", ""));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(unmeasured), "baseline_error_rate"),
+                "no non-committed fraction recorded: absent is not zero");
     }
 
     @Test
