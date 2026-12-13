@@ -41,7 +41,9 @@ Refusals (the whole plan is refused, every reason listed, exit 2):
   pin the window and censor the failover time);
 - a CometBFT row with more than 899 in-flight ops per node (F7/T12: the
   node accepts at most 900 connections, one per in-flight call);
-- an EPaxos leader_kill entry (leaderless; E5 has no EPaxos cells).
+- an EPaxos leader_kill entry (leaderless; E5 has no EPaxos cells);
+- a leader-pinned (routing leader) entry with a fault: its one endpoint is
+  what the kill hits, so every write fails.
 """
 import argparse
 import csv
@@ -133,6 +135,9 @@ def cells_from(matrix, rates):
                 raise Refused(f"{where}: {kind} {value} not in {vocab}")
             if value != default and value not in VARIANTS.get((system, kind), set()):
                 raise Refused(f"{where}: the harness has no {kind}={value} for {system}")
+        if routing == "leader" and scenario != "baseline":
+            raise Refused(f"{where}: a leader-pinned client runs baseline only (its one"
+                          f" endpoint is what a kill hits; E2 pins on baseline cells)")
         conflict = float(e.get("conflict", 0))
         if not (0 <= conflict <= 1) or abs(conflict * 100 - round(conflict * 100)) > 1e-9:
             raise Refused(f"{where}: conflict must be a whole percent in [0, 1], got {conflict}")
@@ -440,6 +445,11 @@ def selftest():
         {"exp": "S", "system": "paxos", "size": 3, "scenario": "baseline",
          "rate_pct": 50, "reps": 1, "routing": "leader"}]}
     refused(lambda: generate(variant, rates, 1, "hetzner"), "has no routing=leader")
+
+    pinned_kill = {"blocks": 1, "cells": [
+        {"exp": "S", "system": "etcd", "size": 3, "scenario": "leader_kill",
+         "rate_pct": 50, "reps": 1, "routing": "leader"}]}
+    refused(lambda: generate(pinned_kill, rates, 1, "hetzner"), "leader-pinned")
 
     epaxos_kill = {"blocks": 1, "cells": [
         {"exp": "S", "system": "epaxos", "size": 3, "scenario": "leader_kill",

@@ -136,6 +136,14 @@ public final class RemoteRunner {
                 throw new IllegalArgumentException(
                         scenario + " takes no --loss, got " + packetLossPercent);
             }
+            // A leader-pinned client has ONE endpoint: a fault that kills
+            // or cuts it fails every write. E2 pins on baseline cells only.
+            // Here, so plan.tsv (Plan) and remote-run (Main) both refuse it.
+            if (options.routing().equals("leader") && scenario != Scenario.BASELINE) {
+                throw new IllegalArgumentException("a leader-pinned client (routing leader)"
+                        + " runs baseline only, got " + scenario
+                        + ": its one endpoint is what the fault hits");
+            }
             if (leaderlessTargetIndex < 0 || leaderlessTargetIndex >= clusterSize) {
                 throw new IllegalArgumentException("leaderlessTargetIndex "
                         + leaderlessTargetIndex + " is outside the cluster (size "
