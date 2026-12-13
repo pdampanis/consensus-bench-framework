@@ -339,6 +339,31 @@ public final class ValidityChecker {
                     "metrics/ present but harness_inflight series empty — the harness's own"
                             + " :9400 endpoint was not scraped (§4 meta-rule)");
         }
+        if (!"baseline".equals(m.path("scenario").asText(""))) {
+            // Coordinator decision 3 (F7): after the kill, hung ops pin the
+            // window by design (that is failover_censored); judge [warmup, mark).
+            JsonNode mark = m.get("fault_injected_at_ms");
+            if (mark == null || !mark.isNumber()) {
+                return GateResult.fail("window_headroom",
+                        "fault run without a mark — no pre-fault window to judge (R8)");
+            }
+            double startSec;
+            try {
+                startSec = java.time.Instant.parse(m.path("started_at").asText())
+                        .toEpochMilli() / 1000.0;
+            } catch (Exception e) {
+                return GateResult.fail("window_headroom",
+                        "cannot align the fault mark: unreadable started_at (" + e.getMessage() + ")");
+            }
+            double from = startSec + m.path("warmup_secs").asInt(0);
+            double to = startSec + mark.asLong() / 1000.0;
+            s = s.stream().filter(v -> v[0] >= from && v[0] < to).toList();
+            if (s.isEmpty()) {
+                return GateResult.fail("window_headroom",
+                        "no harness_inflight sample in [warmup, mark) — nothing to judge the"
+                                + " pre-fault window by (§4 meta-rule)");
+            }
+        }
         double peak = s.stream().mapToDouble(v -> v[1]).max().orElse(0);
         double occupancy = peak / window;
         return occupancy < WINDOW_OCCUPANCY_MAX

@@ -707,6 +707,41 @@ class ValidityCheckerTest {
         assertEquals(State.SKIP, stateOf(ValidityChecker.check(dir), "window_headroom"));
     }
 
+    @Test
+    void aFaultRunsWindowIsJudgedBeforeTheKillOnly(@TempDir Path dir) throws IOException {
+        // Coordinator decision 3 (F7): after the kill, hung ops pin the window
+        // by design; that is the fault's effect, censored in failover_censored.
+        // Headroom is judged on [warmup, mark): started 14:00:00, warmup 2 s,
+        // kill at +3 s. 12/64 before the kill, 64/64 after it.
+        long start = Instant.parse("2026-08-03T14:00:00Z").getEpochSecond();
+        String inflight = (start + 1) + ",loadgen,64\n" + (start + 2) + ",loadgen,12\n"
+                + (start + 4) + ",loadgen,64\n";
+        Path fault = dir.resolve("fault");
+        faultRun(fault, "etcd");
+        Path f = fault.resolve("manifest.json");
+        Files.writeString(f, Files.readString(f).replace("\"rate_ops_s\": 100,",
+                "\"rate_ops_s\": 100,\n  \"window\": 64,"));
+        metric(fault, "harness_inflight", inflight);
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(fault), "window_headroom"));
+
+        // The same series on a baseline: pinned, FAIL.
+        Path base = dir.resolve("base");
+        Files.createDirectories(base);
+        Files.writeString(base.resolve("manifest.json"), Files.readString(f)
+                .replace("\"leader_kill\"", "\"baseline\"")
+                .replace("\"fault_injected_at_ms\": 3000", "\"fault_injected_at_ms\": null"));
+        Files.copy(fault.resolve("throughput.csv"), base.resolve("throughput.csv"));
+        metric(base, "harness_inflight", inflight);
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(base), "window_headroom"));
+
+        // A fault run with no sample before the kill has no evidence: FAIL.
+        Path late = dir.resolve("late");
+        faultRun(late, "etcd");
+        Files.copy(f, late.resolve("manifest.json"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        metric(late, "harness_inflight", (start + 4) + ",loadgen,12\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(late), "window_headroom"));
+    }
+
     // ---- S3.4/P4.5: the docker-events audit closes two gates ----
 
     private static void events(Path dir, String lines) throws IOException {
