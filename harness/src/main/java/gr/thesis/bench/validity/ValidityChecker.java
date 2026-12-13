@@ -20,13 +20,15 @@ import java.util.Map;
  * VALID; the analysis (analyse.py) excludes the rest and lists why (the
  * no-silent-outlier-removal rule).
  *
- * Three gate states, kept distinct on purpose:
+ * Four gate states, kept distinct on purpose:
  *  - PASS / FAIL — the gate was EVALUATED against real inputs.
- *  - SKIP        — the gate's input FEATURE is not present (e.g. no
- *                  {@code metrics/} dir because PrometheusExporter (M5.4)
- *                  has not run yet, or the durability probe (P2.6) is
- *                  undecided). SKIP is loud (listed with a reason), never a
- *                  silent pass.
+ *  - SKIP        — the gate applies, but its input FEATURE is not present
+ *                  (e.g. no {@code metrics/} dir because PrometheusExporter
+ *                  (M5.4) has not run). SKIP is loud (listed with a reason),
+ *                  never a silent pass, and it costs the cell its grade A.
+ *  - NA          — the gate does not apply to this run (gate 3 on a
+ *                  baseline, durability as a label). Nothing was left
+ *                  unevaluated, so it costs no grade (1.4, M8).
  *
  * The §4 META-RULE is honored precisely: if {@code metrics/} EXISTS (M5.4
  * ran) but a series a gate needs is empty/missing, that gate FAILS — an
@@ -167,16 +169,24 @@ public final class ValidityChecker {
                             + " survives it. An unmoved witness on paxi/hotstuff is the"
                             + " documented no-server-metrics limitation, not a targeting"
                             + " bug; on etcd/kafka/cometbft it IS a reclassify")),
+            java.util.Map.entry("event_log", new GateSpec(
+                    "fault run: events_dropped == 0, or a failover resolved before the"
+                            + " buffer filled", "§4 / F70",
+                    "a fault run at a high rate outgrows an undersized event buffer; check"
+                            + " the buffer size against rate x duration before reading the"
+                            + " cluster as never recovered")),
             java.util.Map.entry("durability", new GateSpec(
-                    "per-system correctness probe passes", "§4.2 / P2.6",
-                    "not implemented — the SKIP is the honest state, not a pass")));
+                    "not judged per run: durability is a manifest label (1.8)", "§4.2 / P2.6",
+                    "never FAILs: NA by design (P2.6 default), so a durability claim rests"
+                            + " on the label, not on a probe")));
 
-    public enum State { PASS, FAIL, SKIP }
+    public enum State { PASS, FAIL, SKIP, NA }
 
     public record GateResult(String gate, State state, String detail) {
         static GateResult pass(String g, String d) { return new GateResult(g, State.PASS, d); }
         static GateResult fail(String g, String d) { return new GateResult(g, State.FAIL, d); }
         static GateResult skip(String g, String d) { return new GateResult(g, State.SKIP, d); }
+        static GateResult na(String g, String d) { return new GateResult(g, State.NA, d); }
     }
 
     public record Report(boolean valid, List<GateResult> gates) {
@@ -208,8 +218,9 @@ public final class ValidityChecker {
         gates.add(gateContainerRestarts(runDir, manifest));
         gates.add(gateClock(runDir, hasMetrics));
         gates.add(gateFaultGroundTruth(runDir, manifest, system, hasMetrics));
-        gates.add(GateResult.skip("durability",
-                "per-system correctness probe not implemented (P2.6 scope undecided)"));
+        gates.add(gateEventLog(manifest));
+        gates.add(GateResult.na("durability",
+                "durability is a manifest label (1.8), not a per-run probe (P2.6 default)"));
 
         boolean valid = gates.stream().noneMatch(g -> g.state() == State.FAIL);
         Report report = new Report(valid, gates);
@@ -229,9 +240,9 @@ public final class ValidityChecker {
                 try {
                     Report r = check(m.getParent());
                     if (r.valid()) valid++;
-                    log.info("{}: {} ({} pass, {} fail, {} skip)", m.getParent(),
-                            r.valid() ? "VALID" : "INVALID",
-                            r.count(State.PASS), r.count(State.FAIL), r.count(State.SKIP));
+                    log.info("{}: {} ({} pass, {} fail, {} skip, {} n/a)", m.getParent(),
+                            r.valid() ? "VALID" : "INVALID", r.count(State.PASS),
+                            r.count(State.FAIL), r.count(State.SKIP), r.count(State.NA));
                 } catch (Exception e) {
                     log.error("{}: UNCHECKABLE — {} (counted as not valid)", m.getParent(), e.toString());
                 }
@@ -374,6 +385,32 @@ public final class ValidityChecker {
                         String.format("%.2f%% of ops failed on a BASELINE run (>= %.0f%%) —"
                                         + " this is not a steady-state measurement",
                                 rate * 100, BASELINE_ERROR_RATE_MAX * 100));
+    }
+
+    /**
+     * 1.4 (M5): the writer records {@code events_dropped} (F70) and no gate
+     * read it. A fault run's failover number rests on its event log: drops
+     * with no failover resolved cannot tell "never recovered" from "we lost
+     * the record". Drops after a captured recovery leave the number real.
+     * A missing count FAILs (absent is not zero); a baseline keeps no log.
+     */
+    private static GateResult gateEventLog(JsonNode m) {
+        if ("baseline".equals(m.path("scenario").asText(""))) {
+            return GateResult.na("event_log", "baseline run — no event log is kept");
+        }
+        JsonNode dropped = m.get("events_dropped");
+        if (dropped == null || !dropped.isNumber()) {
+            return GateResult.fail("event_log", "fault run carries no numeric events_dropped —"
+                    + " an unmeasured drop count is not a zero one (§4 meta-rule)");
+        }
+        long n = dropped.asLong();
+        if (n == 0) return GateResult.pass("event_log", "no event dropped");
+        JsonNode failover = m.get("failover_ms");
+        return failover != null && failover.isNumber()
+                ? GateResult.pass("event_log", n + " event(s) dropped after the recovery was"
+                        + " recorded — the failover number stands")
+                : GateResult.fail("event_log", n + " event(s) dropped and no failover resolved —"
+                        + " 'never recovered' and 'evidence lost' look the same (F70)");
     }
 
     /** Gate 5 (§4.5): warmup-tail vs measurement-head throughput must agree
@@ -532,7 +569,7 @@ public final class ValidityChecker {
             // not explicitly baseline fails closed here.
             String scenario = m.path("scenario").asText("");
             if ("baseline".equals(scenario)) {
-                return GateResult.skip("fault_ground_truth",
+                return GateResult.na("fault_ground_truth",
                         "baseline run (no fault injected) — N/A");
             }
             return GateResult.fail("fault_ground_truth",
@@ -759,6 +796,7 @@ public final class ValidityChecker {
         sb.append("  \"passed\": ").append(r.count(State.PASS)).append(",\n");
         sb.append("  \"failed\": ").append(r.count(State.FAIL)).append(",\n");
         sb.append("  \"skipped\": ").append(r.count(State.SKIP)).append(",\n");
+        sb.append("  \"not_applicable\": ").append(r.count(State.NA)).append(",\n");
         sb.append("  \"gates\": [\n");
         for (int i = 0; i < r.gates().size(); i++) {
             GateResult g = r.gates().get(i);
