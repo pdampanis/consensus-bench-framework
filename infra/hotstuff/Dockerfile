@@ -1,6 +1,8 @@
-# HotStuff (asonnino/hotstuff, the PODC'19 protocol's research
-# implementation) — built from SOURCE because the project publishes no
-# container image. Reproducibility pin (D2, adapted — the paxi pattern):
+# HotStuff (asonnino/hotstuff at dc01ac8: a research implementation of the
+# 2-chain HotStuff variant, per its README and the commit rule in core.rs,
+# NOT the PODC'19 paper's three-phase protocol) — built from SOURCE because
+# the project publishes no container image. Reproducibility pin (D2,
+# adapted — the paxi pattern):
 # the SOURCE COMMIT is baked in below. HONEST CAVEAT: upstream ships NO
 # Cargo.lock, so dependency versions resolve at build time within the
 # semver ranges of node/Cargo.toml — the commit pin alone does NOT pin
