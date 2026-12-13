@@ -1,5 +1,6 @@
 package gr.thesis.bench.campaign;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import gr.thesis.bench.topology.ClusterProvider.NodeHandle;
 import gr.thesis.bench.topology.SshExecutor;
 
@@ -12,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -102,16 +102,29 @@ class HwFingerprintTest {
     }
 
     @Test
-    void aRecordWithoutItsColumnsIsRefused(@TempDir Path dir) throws Exception {
+    void aBrokenRecordIsNamedInTheManifestNotThrown(@TempDir Path dir) throws Exception {
+        // Q5: the run's numbers are on disk when the record is read, so a
+        // broken record becomes gate 12's FAIL, never an exception.
         Path record = dir.resolve("node_facts.tsv");
-        Files.writeString(record, "node\tip\n1\t10.0.0.11\n");
-        var e = assertThrows(IllegalArgumentException.class,
-                () -> HwFingerprint.manifestFields(facts(Map.of()), nodes(1), record));
-        assertTrue(e.getMessage().contains("hw_fingerprint"), e.getMessage());
-
-        // The recorded value goes into the manifest JSON: 12 hex or refused.
-        Files.writeString(record, HEADER + "1\t10.0.0.11\tccx13\tcpu\t2\t7937\tk\tfd11\"}\t1\t2\t-\n");
-        assertThrows(IllegalArgumentException.class,
-                () -> HwFingerprint.manifestFields(facts(Map.of()), nodes(1), record));
+        var ssh = facts(Map.of("10.0.0.11", FACTS));
+        String[][] broken = {
+                {"node\tip\n1\t10.0.0.11\n", "hw_fingerprint"},              // columns missing
+                {HEADER + "1\t10.0.0.11\tccx13\tcpu\t2\t7937\tk\tfd11\"}\t1\t2\t-\n",
+                        "fd11\"}"},                                           // not 12 hex
+                {HEADER + "1\t10.0.0.11\tccx13\n", "3 fields"},               // short row
+                {HEADER + "one\t10.0.0.11\tccx13\tcpu\t2\t7937\tk\tfd11a3b150df\t1\t2\t-\n",
+                        "\"one\""}};                                          // node not a number
+        for (String[] b : broken) {
+            Files.writeString(record, b[0]);
+            Map<String, String> f = HwFingerprint.manifestFields(ssh, nodes(1), record);
+            assertEquals("null", f.get("hw_fingerprint_record"), b[1]);
+            // A JSON string: the recorded text may hold quotes.
+            String error = new ObjectMapper().readTree(f.get("hw_fingerprint_record_error"))
+                    .asText();
+            assertTrue(error.contains("node_facts.tsv") && error.contains(b[1]), error);
+            // The run's own hardware is still measured, under type "unknown".
+            assertEquals("{\"1\": \"" + HwFingerprint.of("unknown", FACTS) + "\"}",
+                    f.get("hw_fingerprint"));
+        }
     }
 }

@@ -547,13 +547,18 @@ public final class ValidityChecker {
     /**
      * Gate 12 (PLAN 1.9): the run's nodes are the hardware that
      * scripts/node_facts.sh recorded at apply time. FAIL when a node's
-     * fingerprint differs, was not read, or was not recorded, and when a
+     * fingerprint differs, was not read, or was not recorded, when the
+     * record exists but cannot be read (on any environment), and when a
      * hetzner run has no record (it cannot show its hardware). NA when no
      * record can exist (Compose) or the manifest predates fingerprints;
      * State.NA arrives with 1.4, so NA is a SKIP whose detail says "NA:".
      */
     static GateResult gateHwFingerprint(JsonNode m) {
         final String g = "hw_fingerprint";
+        if (m.path("hw_fingerprint_record_error").isTextual()) {
+            return GateResult.fail(g, "the apply-time record cannot be read: "
+                    + m.path("hw_fingerprint_record_error").asText());
+        }
         JsonNode run = m.path("hw_fingerprint");
         JsonNode record = m.path("hw_fingerprint_record");
         if (!run.isObject()) {
