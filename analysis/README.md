@@ -11,8 +11,13 @@ python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out
 ```
 
 A run enters the tables only if all of these hold (plan task 3.1):
-`environment=hetzner`, `status=complete`, `validity.json` says valid,
-`plan.tsv` lists its `run_id`, and `SHA256SUMS` lists its `manifest.json`.
+`environment=hetzner`, `status=complete`, the manifest declares
+`duration_secs`, `warmup_secs` and `run_id`, `validity.json` says
+`"valid": true`, `plan.tsv` lists its `run_id`, the run has `latency.csv`,
+`throughput.csv` and `latency.hlog`, and `SHA256SUMS` lists every file the
+analysis reads from the run (manifest, validity, latency, throughput and
+both .hlog files) with a matching sha256. A `plan.tsv` without a `run_id`
+column is an error.
 `plan.tsv` and `SHA256SUMS` are read from the results root, else from its
 parent (the archive directory). `--include-env ENV` (repeatable) also admits
 runs of another environment, e.g. `compose` for the dress rehearsal. Never

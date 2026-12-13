@@ -26,8 +26,10 @@ HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
    the share blank — unknown, never 0.
  * a run enters a figure only if environment=hetzner (`--include-env ENV`
    admits another one; laptop numbers are never thesis data), its status is
-   complete, its validity.json says valid, plan.tsv lists its run_id and
-   SHA256SUMS lists its manifest.json (plan task 3.1). plan.tsv and
+   complete, its manifest declares duration, warmup and run_id, its
+   validity.json says "valid": true, plan.tsv lists its run_id, it has
+   latency.csv, throughput.csv and latency.hlog, and SHA256SUMS lists every
+   file read from it with a matching sha256 (plan task 3.1). plan.tsv and
    SHA256SUMS are looked up beside the results tree, then one level up
    (collect_block.sh puts the tree in <archive>/results/).
  * every exclusion is listed with its reason in excluded.csv, never silent
@@ -80,6 +82,11 @@ OUTCOME_FIELDS = ("committed", "rejected", "indeterminate", "omitted_by_schedule
                   "timed_out_after_warmup", "p99_success", "p99_all",
                   "non_committed_rate", "first_cause_rejected",
                   "first_cause_indeterminate", "failover_censored")
+# A run's evidence: without any of these it cannot enter a table.
+RUN_FILES = ("latency.csv", "throughput.csv", "latency.hlog")
+# Every file the analysis reads from a run directory: each must be listed in
+# SHA256SUMS with a matching hash (latency_timedout.hlog when present).
+SEALED_FILES = ("manifest.json", "validity.json", *RUN_FILES, "latency_timedout.hlog")
 # The manifest's all-outcomes per-run percentile, per comparison metric. There
 # is no p50_all, so p50 comparisons use latency.csv (success only).
 ALL_OUTCOMES = {"p99": "p99_all"}
@@ -147,16 +154,28 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             yield run, ("manifest declares no duration_secs — the drain tail cannot be "
                         "trimmed, so the throughput would be understated")
             continue
+        if run["warmup_secs"] is None:
+            yield run, ("manifest declares no warmup_secs — the warmup cannot be "
+                        "trimmed from the measured window")
+            continue
+        if run["run_id"] is None:
+            yield run, "manifest declares no run_id — cannot match it to plan.tsv"
+            continue
         # S5.2: the verdict is part of the record. A run nobody validity-checked
         # has not been shown to satisfy §4, so it cannot headline a figure.
-        verdict = read_validity(d)
+        try:
+            verdict = read_validity(d)
+        except ValueError as e:
+            yield run, f"validity.json unreadable: {e}"
+            continue
         if verdict is None:
             yield run, "no validity.json — the run was never checked against §4"
             continue
-        if not verdict.get("valid", False):
-            failed = [g["gate"] for g in verdict.get("gates", [])
+        if verdict.get("valid") is not True:
+            failed = [g.get("gate") for g in verdict.get("gates", [])
                       if g.get("state") == "FAIL"]
-            yield run, "validity.json: invalid (" + ", ".join(failed) + ")"
+            yield run, (f"validity.json: invalid (valid={verdict.get('valid')!r}; failed: "
+                        + (", ".join(map(str, failed)) or "none") + ")")
             continue
         # 3.1: only what the plan scheduled and the seal covers is thesis
         # data. A stray rerun or a hand-copied directory is neither.
@@ -169,17 +188,28 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         # The experiment that scheduled the run (E1..E5); E4 cells get the
         # significance test. None when plan.tsv has no exp column.
         run["exp"] = plan_ids[run["run_id"]].get("exp")
+        missing = [name for name in RUN_FILES if not (d / name).exists()]
+        if missing:
+            yield run, "no " + ", ".join(missing) + " — the run's evidence is incomplete"
+            continue
         if sealed is None:
             yield run, "no SHA256SUMS beside the results tree — the archive is not sealed"
             continue
-        if manifest.resolve() not in sealed:
-            yield run, "manifest.json not in SHA256SUMS — not part of the sealed archive"
+        problem = seal_problem(d, sealed)
+        if problem:
+            yield run, problem
             continue
         run["validity_skipped"] = sum(1 for g in verdict.get("gates", [])
                                       if g.get("state") == "SKIP")
         run["latency_us"] = read_latency(d)
+        if not {"p50", "p99"} <= run["latency_us"].keys():
+            yield run, "latency.csv has no p50 or no p99 row"
+            continue
         run["throughput"] = read_throughput(d, run)
-        run["hlog"] = d / "latency.hlog" if (d / "latency.hlog").exists() else None
+        if not run["throughput"]:
+            yield run, "throughput.csv has no second in [warmup, duration)"
+            continue
+        run["hlog"] = d / "latency.hlog"
         run["hlog_timedout"] = (d / "latency_timedout.hlog"
                                 if (d / "latency_timedout.hlog").exists() else None)
         run["committed_n"] = run["timedout_n"] = None
@@ -199,16 +229,20 @@ def find_archive_file(root: Path, name: str):
 
 
 def read_plan(root: Path):
-    """plan.tsv -> {run_id: row}, or None when there is no plan.tsv."""
+    """plan.tsv -> {run_id: row}, or None when there is no plan.tsv. A plan
+    without a run_id column is an error, never an empty plan."""
     f = find_archive_file(root, "plan.tsv")
     if f is None:
         return None
     with f.open(newline="") as fh:
-        return {row.get("run_id"): row for row in csv.DictReader(fh, delimiter="\t")}
+        reader = csv.DictReader(fh, delimiter="\t")
+        if "run_id" not in (reader.fieldnames or []):
+            raise SystemExit(f"error: {f} has no run_id column")
+        return {row["run_id"]: row for row in reader}
 
 
 def read_sealed(root: Path):
-    """SHA256SUMS -> set of resolved listed paths, or None when absent.
+    """SHA256SUMS -> {resolved listed path: sha256}, or None when absent.
 
     Lines are `sha256sum` output: "<hash>  <path>" ("*<path>" in binary
     mode), the path relative to the directory that holds SHA256SUMS.
@@ -216,23 +250,39 @@ def read_sealed(root: Path):
     f = find_archive_file(root, "SHA256SUMS")
     if f is None:
         return None
-    sealed = set()
+    sealed = {}
     for line in f.read_text().splitlines():
         parts = line.split(None, 1)
         if len(parts) == 2:
-            sealed.add((f.parent / parts[1].lstrip("*")).resolve())
+            sealed[(f.parent / parts[1].lstrip("*")).resolve()] = parts[0].lower()
     return sealed
 
 
+def seal_problem(run_dir: Path, sealed):
+    """None when SHA256SUMS lists every file the analysis reads from run_dir
+    with a matching sha256; otherwise the exclusion reason."""
+    for name in SEALED_FILES:
+        f = run_dir / name
+        if not f.exists():
+            continue
+        listed = sealed.get(f.resolve())
+        if listed is None:
+            return f"{name} not in SHA256SUMS — not part of the sealed archive"
+        if listed != hashlib.sha256(f.read_bytes()).hexdigest():
+            return f"{name} sha256 mismatch — changed after the archive was sealed"
+    return None
+
+
 def read_validity(run_dir: Path):
-    """validity.json -> dict, or None when the run was never checked."""
+    """validity.json -> dict, or None when the run was never checked.
+    Raises ValueError when the file is there but unreadable."""
     f = run_dir / "validity.json"
     if not f.exists():
         return None
-    try:
-        return json.loads(f.read_text())
-    except (OSError, json.JSONDecodeError):
-        return None
+    verdict = json.loads(f.read_text())   # JSONDecodeError is a ValueError
+    if not isinstance(verdict, dict):
+        raise ValueError("not a JSON object")
+    return verdict
 
 
 def read_latency(run_dir: Path):
@@ -416,9 +466,9 @@ def pooled_latency(runs):
 
     lat_*: committed ops (latency.hlog). lat_all_* only when every run has
     latency_timedout.hlog; otherwise unknown (blank). {} without
-    hdrhistogram or when a run has no latency.hlog.
+    hdrhistogram.
     """
-    if HdrHistogram is None or any(r["hlog"] is None for r in runs):
+    if HdrHistogram is None:
         return {}
     merged = merged_hlogs([r["hlog"] for r in runs])
     committed = merged.get_total_count()
@@ -451,8 +501,10 @@ def summarize_cell(runs):
     fault_runs = [r for r in runs if r.get("scenario") != "baseline"]
     failovers = recovered(fault_runs)
     censored = sum(1 for r in fault_runs if r.get("failover_censored"))
-    row = {"n": n, "warning": f"R={n} < {MIN_R}" if n < MIN_R else "",
-           "ci_coverage": _order_stat(n)[1]}
+    # The R < 6 warning and the CI coverage count the values, not the runs.
+    k = min(len(tp), len(p50s))
+    row = {"n": n, "warning": f"R={k} < {MIN_R}" if k < MIN_R else "",
+           "ci_coverage": _order_stat(k)[1]}
     if tp:
         row.update(median_summary("tp", tp, lambda v: round(v, 1)))
     if p50s:
@@ -718,16 +770,36 @@ def selftest_filter(td: Path):
         "not in plan.tsv": run("x08"),
         "not in SHA256SUMS": run("x09"),
         "unreadable manifest": run("x10", manifest_text="{broken"),
+        # Review fixes 6 and 8 (F54 again: absence is not permission).
+        "validity.json unreadable": run("x11", validity="corrupt"),
+        "valid='yes'": run("x12", validity="truthy"),     # only `true` is valid
+        "no run_id": run("x13", extra={"run_id": None}),
+        "no warmup_secs": run("x14", warmup=None),
+        "no latency.csv": run("x15"),
+        "no throughput.csv": run("x16"),
+        "no latency.hlog": run("x17"),
+        "throughput.csv sha256 mismatch": run("x18"),
+        "latency.csv not in SHA256SUMS": run("x19"),
     }
+    for name, d in (("latency.csv", excluded["no latency.csv"]),
+                    ("throughput.csv", excluded["no throughput.csv"]),
+                    ("latency.hlog", excluded["no latency.hlog"])):
+        (d / name).unlink()
     # Two directories claim one run_id: neither can be trusted.
     dups = [run(name, extra={"run_id": "dup"}) for name in ("d01", "d02")]
     every = kept + list(excluded.values()) + dups
     # collect_block.sh layout: plan.tsv beside the tree, SHA256SUMS one up.
     seal(root, td, plan=[d for d in every if d.name != "x08"] + [Path("dup")],
          sums=[d for d in every if d.name != "x09"])
+    # The seal covers every file the analysis reads, not only manifest.json.
+    with (excluded["throughput.csv sha256 mismatch"] / "throughput.csv").open("a") as fh:
+        fh.write("3,999\n")
+    sums = (td / "SHA256SUMS").read_text().splitlines(keepends=True)
+    (td / "SHA256SUMS").write_text("".join(
+        ln for ln in sums if not ln.rstrip().endswith("x19/latency.csv")))
 
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 12, 5), stats
+    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 21, 5), stats
     reasons = {r["dir"]: r["reason"] for r in csv.DictReader((out / "excluded.csv").open())}
     for expected, d in excluded.items():
         assert expected in reasons.get(str(d), ""), (expected, reasons.get(str(d)))
@@ -766,6 +838,14 @@ def selftest_filter(td: Path):
     stats = analyse(root, td / "out-nosums", include_env=[])
     assert stats["included"] == 0, stats
     assert "no SHA256SUMS" in (td / "out-nosums" / "excluded.csv").read_text()
+
+    # A plan.tsv without a run_id column is an error, not an empty plan.
+    (root / "plan.tsv").write_text("id\tblock\nr01\t1\n")
+    try:
+        analyse(root, td / "out-badplan", include_env=[])
+        raise AssertionError("a plan.tsv without run_id was accepted")
+    except SystemExit as e:
+        assert "no run_id column" in str(e), e
 
 
 def selftest_stats(td: Path):
@@ -983,9 +1063,11 @@ def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
            failover=None, warmup=0, durability=None, client_routing=None,
            manifest_text=None, lat_values=None, timedout_values=None, extra=None):
     d.mkdir(parents=True)
-    if validity is not None:
+    if validity == "corrupt":
+        (d / "validity.json").write_text("{broken")
+    elif validity is not None:
         (d / "validity.json").write_text(json.dumps({
-            "valid": validity == "valid",
+            "valid": "yes" if validity == "truthy" else validity == "valid",
             "gates": [{"gate": "rate_adherence", "state":
                        "PASS" if validity == "valid" else "FAIL"}]}))
     variant = {k: v for k, v in (("durability", durability),
@@ -1009,10 +1091,16 @@ def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
             write_hlog(d / "latency.hlog", lat_values)
             if timedout_values is not None:
                 write_hlog(d / "latency_timedout.hlog", timedout_values)
+        else:   # never decoded without hdrhistogram; the file must exist
+            (d / "latency.hlog").write_text("#stub: hdrhistogram not installed\n")
         return
     (d / "latency.csv").write_text(
         "metric,value_us\n" + f"avg,{avg}\np50,{p50}\np95,{p50 * 2}\n"
         + f"p99,{p50 * 3}\np99_9,{p50 * 4}\nmax,{p50 * 5}\n")
+    if HdrHistogram is not None:
+        write_hlog(d / "latency.hlog", [p50])
+    else:
+        (d / "latency.hlog").write_text("#stub: hdrhistogram not installed\n")
 
 
 def main():
