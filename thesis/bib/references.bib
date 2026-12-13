@@ -292,7 +292,24 @@
                Implementation (OSDI '99)},
   pages     = {173--186},
   year      = {1999},
-  verification = {[corpus 36] VERIFIED-IDX (USENIX/ACM DL) ως προς τίτλο και
+  verification = {VERIFIED-PDF 2026-12-13: the paper was read from the
+                  copy at css.csail.mit.edu/6.824/2014/papers/
+                  castro-practicalbft.pdf, whose header reads "Appears in
+                  the Proceedings of the Third Symposium on Operating
+                  Systems Design and Implementation, New Orleans, USA,
+                  February 1999". Read for Chapter 4: three phases
+                  pre-prepare, prepare, commit; primary p = v mod |R|;
+                  prepared = pre-prepare + 2f matching prepares;
+                  committed-local = prepared + 2f+1 commits; client waits
+                  for f+1 replies with the same result; checkpoints every
+                  constant (e.g. 100) requests, stable with a proof;
+                  VIEW-CHANGE / NEW-VIEW (2f valid view-change messages);
+                  timers at the backups; MACs in normal operation, public
+                  keys only on faults; no synchrony for safety, synchrony
+                  for liveness; tentative execution 5 -> 4 message delays;
+                  BFS "only 3% slower" than NFS. The copy prints no page
+                  numbers, so the pages stay VERIFIED-IDX.
+                  Earlier note: [corpus 36] VERIFIED-IDX (USENIX/ACM DL) ως προς τίτλο και
                   σελίδες. ΕΚΤΟΣ CORPUS — το άρθρο ΔΕΝ διαβάστηκε, ενώ
                   στηρίζει τη θέση του PBFT στο Σχ. 1.1, το φράγμα 3f+1 και
                   τη γραμμή PBFT του Πίν. 1.1. ΥΨΗΛΗ ΠΡΟΤΕΡΑΙΟΤΗΤΑ ΑΠΟΚΤΗΣΗΣ}
@@ -430,11 +447,16 @@
   booktitle = {Proc. IEEE International Conference on Omni-Layer Intelligent
                Systems (COINS 2021)},
   year      = {2021},
+  pages     = {1--8},
   doi       = {10.1109/COINS51742.2021.9524210},
   note      = {Read as preprint arXiv:2103.04234v4},
   notegreek = {Αντίτυπο: preprint arXiv:2103.04234v4},
-  verification = {[corpus 22] Κείμενο: VERIFIED-PDF από το preprint.
-                  Venue/DOI: UNVERIFIED. Μετρά PBFT, Tendermint, Streamlet,
+  verification = {[corpus 22] Text: VERIFIED-PDF from the preprint.
+                  Venue, DOI and pages: VERIFIED-DOI 2026-12-13 (Crossref
+                  at 10.1109/COINS51742.2021.9524210: both authors, the
+                  title, 2021 IEEE International Conference on Omni-Layer
+                  Intelligent Systems (COINS), pages 1-8, Aug. 23, 2021).
+                  Earlier note: Venue/DOI ήταν ανεπαλήθευτα. Μετρά PBFT, Tendermint, Streamlet,
                   HotStuff ΚΑΙ Paxos στο ίδιο πλαίσιο (PaxiBFT) — γι' αυτό
                   το §1.3 δεν ισχυρίζεται ότι οι δύο οικογένειες δεν έχουν
                   μετρηθεί ποτέ με το ίδιο όργανο}
@@ -730,13 +752,24 @@
 }
 
 % --- Tendermint: η ΚΡΙΘΕΙΣΑ πηγή που έλειπε από το Κεφ. 10 ----------
-@misc{buchman2022revisiting,
+@inproceedings{buchman2022revisiting,
   author       = {Buchman, Ethan and Guerraoui, Rachid and Komatovic,
                   Jovan and Milosevic, Zarko and Seredinschi,
                   Dragos-Adrian and Widder, Josef},
   title        = {Revisiting {Tendermint}: Design Tradeoffs,
                   Accountability, and Practical Use},
-  verification = {VERIFIED-PDF ως προς τίτλο και ΚΑΙ ΤΟΥΣ ΕΞΙ συγγραφείς
+  booktitle    = {Proc. 52nd Annual IEEE/IFIP International Conference on
+                  Dependable Systems and Networks -- Supplemental Volume
+                  (DSN-S)},
+  pages        = {11--14},
+  year         = {2022},
+  doi          = {10.1109/DSN-S54099.2022.00014},
+  verification = {VERIFIED-DOI 2026-12-13: Crossref at
+                  10.1109/DSN-S54099.2022.00014 gives the six authors, the
+                  title, the DSN-S 2022 supplemental volume, pages 11-14,
+                  June 2022. This settles the venue question below: it is
+                  the supplemental volume, not the main conference.
+                  Earlier note: VERIFIED-PDF ως προς τίτλο και ΚΑΙ ΤΟΥΣ ΕΞΙ συγγραφείς
                   με τα ιδρύματά τους (Informal Systems, EPFL), από τη
                   σελίδα 1.
                   ΤΟ VENUE ΚΑΙ ΤΟ ΕΤΟΣ ΔΕΝ ΕΠΑΛΗΘΕΥΤΗΚΑΝ ΚΑΙ ΔΕΝ
@@ -1161,7 +1194,17 @@
                   new height (this gives us a chance to receive some more
                   precommits, even though we already have +2/3)". The
                   harness golden tendermint-size4-start-stop.txt edits
-                  only three other config.toml keys}
+                  only three other config.toml keys. Also read on
+                  2026-12-13 in DefaultConsensusConfig: TimeoutPropose
+                  3000 ms, TimeoutProposeDelta 500 ms, TimeoutPrevote and
+                  TimeoutPrecommit 1000 ms, each delta 500 ms,
+                  SkipTimeoutCommit false, CreateEmptyBlocks true; in
+                  DefaultRPCConfig: TimeoutBroadcastTxCommit 10 s.
+                  WaitForTxs() returns !CreateEmptyBlocks ||
+                  CreateEmptyBlocksInterval > 0, and consensus/state.go
+                  (enterNewRound) enters propose at once when WaitForTxs
+                  is false, so the defaults make blocks with no
+                  transaction waiting}
 }
 
 @misc{cometbft0381store,
@@ -1176,6 +1219,53 @@
                   WriteSync "is called when we receive a msg from
                   ourselves so that we write to disk before sending signed
                   messages" and "calls fsync()"}
+}
+
+@misc{cometbft0381spec,
+  author       = {{CometBFT}},
+  title        = {{README}.md and spec/consensus/proposer-selection.md,
+                  {CometBFT} v0.38.17 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/cometbft/cometbft/tree/v0.38.17},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code and specification). VERIFIED-WEB
+                  2026-12-13 from raw.githubusercontent.com at tag
+                  v0.38.17. README.md: CometBFT "is a fork of Tendermint
+                  Core and implements the Tendermint consensus algorithm".
+                  proposer-selection.md: R1 Determinism (all honest
+                  validators compute the same proposer for each height
+                  and round); R2 Fairness (frequency VP(v)/P); "At its
+                  core, the proposer selection procedure uses a weighted
+                  round-robin algorithm": add VP(i) to each priority,
+                  elect the highest, subtract P from the proposer}
+}
+
+@misc{hotstuffdc01ac8,
+  author       = {Sonnino, Alberto},
+  title        = {{HotStuff}, Commit dc01ac8, Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/asonnino/hotstuff/tree/dc01ac8},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13 from
+                  raw.githubusercontent.com at the full commit hash (commit
+                  date Feb. 8, 2024, per the GitHub API; the owner's
+                  profile name is Alberto Sonnino). README.md: "a minimal
+                  implementation of the 2-chain variant of the HotStuff
+                  consensus protocol used at the core of Diem", "It has
+                  not been designed to run in production", real
+                  cryptography (dalek), networking (tokio) and storage
+                  (rocksdb); the benchmark prints a SUMMARY.
+                  consensus/src/leader.rs: RRLeaderElector, keys sorted,
+                  leader = keys[round mod committee size].
+                  consensus/src/core.rs: commit b0 when b0.round + 1 ==
+                  b1.round ("Check if we can commit the head of the
+                  2-chain"); a vote goes to the leader of the next round;
+                  on a local timeout the node broadcasts a timeout message
+                  to all nodes. consensus/src/messages.rs: QC and TC hold a
+                  vector of individual signatures, verified with
+                  Signature::verify_batch. crypto/src/lib.rs uses
+                  ed25519_dalek. consensus/src/config.rs: default
+                  timeout_delay 5000, sync_retry_delay 10000}
 }
 
 @misc{etcd34changelog,
