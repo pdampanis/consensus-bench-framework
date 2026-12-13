@@ -127,7 +127,12 @@ not as isolated point percentiles.
 Throughput series get a within-run stability check (coefficient of
 variation over the measurement window; a drifting series fails validity
 rather than being averaged into respectability). Failover results are
-reported as full ECDFs with median and p95 annotated.
+reported as full ECDFs with median and p95 annotated. Both are read off the
+ECDF over all n trials as its inverse: the ⌈q·n⌉-th smallest time. For an
+even n the median is therefore the lower of the two middle trials, not their
+mean. A trial that never recovered, or whose recovery was censored by the
+client's 5 s bound (`failover_censored`), counts as +∞, so a quantile that
+lands on it is reported as `inf`, never as a time.
 
 The outlier policy is: no silent removal, ever. A run is excluded only by
 failing an automated validity check (§4), and every exclusion is listed with

@@ -523,11 +523,14 @@ def summarize_cell(runs):
         # Visible, always: "3 of 5 trials reported a failover" is a different
         # claim from "the median failover was X", and F4's ECDF must not be
         # read as the latter when it is the former.
+        # A quantile that lands on a trial that never recovered is +inf,
+        # printed as "inf", never left blank.
+        q50, q95 = (ecdf_quantile(failovers, len(fault_runs), q) for q in (0.5, 0.95))
         row.update(failover_reported_n=len(failovers),
                    failover_censored_n=censored,
                    failover_unreported_n=len(fault_runs) - len(failovers) - censored,
-                   failover_median_ms=ecdf_quantile(failovers, len(fault_runs), 0.5),
-                   failover_p95_ms=ecdf_quantile(failovers, len(fault_runs), 0.95))
+                   failover_median_ms="inf" if q50 is None else q50,
+                   failover_p95_ms="inf" if q95 is None else q95)
     return row
 
 
@@ -692,7 +695,7 @@ def flat_run(r):
     keep = ["dir", "system", "scenario", "cluster_size", "conflict_ratio",
             "rate_ops_s", "rate_pct", "durability", "client_routing", "warmup_secs",
             "duration_secs", "run_id", "exp", "environment", "error_rate", "failover_ms",
-            "ops_after_warmup", *OUTCOME_FIELDS]
+            "ops_after_warmup", "validity_skipped", *OUTCOME_FIELDS]
     row = {k: r.get(k) for k in keep}
     if r.get("throughput"):
         row["tp_mean_ops_s"] = round(r["throughput"]["mean_ops_s"], 1)
@@ -988,7 +991,7 @@ def selftest_stats(td: Path):
             kill["failover_unreported_n"]) == ("4", "1", "1"), kill
     assert kill["failover_ms_all"] == "800|900|1000|1100", kill
     assert float(kill["failover_median_ms"]) == 1000.0, kill     # 3rd of 6
-    assert kill["failover_p95_ms"] == "", kill                   # 6th of 6: never recovered
+    assert kill["failover_p95_ms"] == "inf", kill                # 6th of 6: never recovered
     ecdf = list(csv.DictReader((out / "failover_ecdf.csv").open()))
     assert [(r["failover_ms"], r["ecdf"]) for r in ecdf] == [
         ("800", "0.1667"), ("900", "0.3333"), ("1000", "0.5"), ("1100", "0.6667")], ecdf
@@ -1002,6 +1005,7 @@ def selftest_stats(td: Path):
     assert {r["p99_success"] for r in runs if r["system"] == "paxos"} >= {"1000", "100000"}
     assert {"timed_out_after_warmup", "non_committed_rate", "failover_censored"} <= set(runs[0])
     assert "unsent" not in runs[0] and "p50_all" not in runs[0], list(runs[0])
+    assert {r["validity_skipped"] for r in runs} == {"0"}, runs   # SKIP gates, per run
     assert {r["failover_censored"] for r in runs if r["scenario"] == "leader_kill"} == {
         "True", "False"}, runs
 
