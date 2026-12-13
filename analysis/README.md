@@ -25,7 +25,7 @@ Outputs in `--out` (statistics per D28):
   and for fault runs the longest zero-commit gap and the gap count in
   [warmup, duration).
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
-  conflict, rate, durability, client_routing, warmup, duration): a variant
+  conflict, rate, rate_pct, durability, client_routing, warmup, duration): a variant
   or a different run length is never pooled with the default. Columns: n
   and a `warning` when R < 6; for throughput and per-run p50/p99 the median,
   its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
@@ -36,8 +36,13 @@ Outputs in `--out` (statistics per D28):
   counts, median and p95.
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
-  points of per-run p50 and p99. Mann–Whitney U with Holm correction only
-  for Paxos vs EPaxos (E4).
+  points of per-run p50 and p99. The load is matched on `rate_pct` (% of
+  each system's own r_max) when both cells carry it, else on the absolute
+  rate; `basis`, `rate_a` and `rate_b` show which. `source` is `all` when
+  every run of both cells has the manifest's all-outcomes percentile
+  (`p50_all`, `p99_all`), else `success` (latency.csv). Mann–Whitney U with
+  Holm correction only for Paxos vs EPaxos at the same absolute rate (E4);
+  the Holm family is that pair's two tests (p50, p99).
 - `failover_ecdf.csv` — the failover ECDF per fault cell; an unrecovered
   trial counts as +inf, so the curve stops below 1.
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
