@@ -40,6 +40,23 @@ echo s > infra/terraform.tfstate; git add -f infra; commit refuse "a .tfstate fi
 echo s > infra/terraform.tfstate.backup; git add -f infra; commit refuse "a .tfstate.backup file"
 echo s > deploy/.env;          git add -f deploy;   commit refuse "a .env file"
 echo s > id.pem;               git add id.pem;      commit refuse "a .pem file"
+echo s > infra/id_ed25519;     git add infra;       commit refuse "an extensionless id_* key"
+echo s > id_rsa;               git add id_rsa;      commit refuse "an id_rsa key"
+echo s > infra/id_test.pub;    git add infra;       commit pass   "a .pub key"
+echo s > server.key;           git add server.key;  commit refuse "a .key file"
+echo s > infra/terraform.tfvars; git add infra;     commit refuse "a .tfvars file"
+echo s > infra/x.tfvars.json;  git add infra;       commit refuse "a .tfvars.json file"
+echo s > hcloud.token;         git add hcloud.token; commit refuse "a token file"
+echo s > deploy/api_token.txt; git add deploy;      commit refuse "a file named *token*"
+# Built with printf so that this script holds no key armor line itself.
+printf -- '-----BEGIN %s PRIVATE KEY-----\nb3Bl\n' OPENSSH > notes.txt; git add notes.txt
+                                                    commit refuse "a staged line with a private key armor"
+printf -- '-----BEGIN %sPRIVATE KEY-----\nMIIE\n' '' >> "$G/../x.properties"; git add harness
+                                                    commit refuse "a PKCS#8 private key in another file"
+{ printf -- '-----BEGIN %s PRIVATE KEY-----\n' RSA; seq 200000; } > big.txt; git add big.txt
+                                                    commit refuse "a private key at the top of a large diff"
+echo "the private key stays in ~/.ssh" > notes.txt; git add notes.txt
+                                                    commit pass   "prose about a private key"
 printf '!' >> "$G/a.txt";      git add "$G";        commit refuse "a one-byte golden change"
 grep -q 'update .goldens.sha256 in the same commit.*ALLOW_GOLDEN_UPDATE=1' "$ERR" \
   && echo "ok    the refusal says how to change a golden" \
