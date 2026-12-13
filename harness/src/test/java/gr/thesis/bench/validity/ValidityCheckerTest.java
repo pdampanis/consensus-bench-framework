@@ -387,6 +387,33 @@ class ValidityCheckerTest {
     }
 
     @Test
+    void cometBftRoundsAreAGaugeSoARecoveredChainStillCorroborates(@TempDir Path dir)
+            throws IOException {
+        // 1.1 (M2): cmt_rounds is the CURRENT round, a gauge. A height that
+        // needed extra rounds after the kill reads 0 -> 2 -> 0 once the chain
+        // recovers; read as a counter (last > first) that is "no movement".
+        faultRun(dir, "tendermint");
+        long faultEpoch = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "cmt_rounds", (faultEpoch - 5) + ",10.0.0.12,0\n"
+                + (faultEpoch + 5) + ",10.0.0.12,2\n" + (faultEpoch + 15) + ",10.0.0.12,0\n");
+        metric(dir, "node_up", faultEpoch + ",10.0.0.12,1\n");
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "an extra round inside the window corroborates the fault");
+    }
+
+    @Test
+    void cometBftAtRoundZeroThroughoutFailsForReclassification(@TempDir Path dir)
+            throws IOException {
+        faultRun(dir, "tendermint");
+        long faultEpoch = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "cmt_rounds", (faultEpoch - 5) + ",10.0.0.12,0\n"
+                + (faultEpoch + 5) + ",10.0.0.12,0\n");
+        metric(dir, "node_up", faultEpoch + ",10.0.0.12,1\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "a chain that never left round 0 shows no trace of the fault");
+    }
+
+    @Test
     void paxiWithNoEventsAuditStillSkipsRatherThanGuessing(@TempDir Path dir) throws IOException {
         // Paxi exposes NO server-side metrics (documented §2/§7 limitation)
         // and the preregistered F26 wedge has no leader change BY DESIGN — an
