@@ -181,7 +181,13 @@ mean. A trial that never recovered, or whose recovery was censored by the
 client's 5 s bound (`failover_censored`), counts as +∞, so a quantile that
 lands on it is reported as `inf`, never as a time. Every fault run also
 reports its longest zero-commit gap and the number of such gaps in the
-measured window.
+measured window. Per fault cell the gap is the median over trials of each
+trial's longest gap (the ⌈n/2⌉-th smallest), with its order-statistic CI
+where R allows and the raw points; a gap that reaches the end of the
+window is censored, and a median that lands on censored trials is reported
+as a lower bound with the censored count (E5 Paxos, 3 trials and no
+failure detector, gives three censored values; its fixed trial count has
+no R ≥ 6 rule).
 
 The outlier policy is: no silent removal, ever. A run is excluded only by
 failing an automated validity check (§4), and every exclusion is listed with

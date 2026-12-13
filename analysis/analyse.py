@@ -354,9 +354,10 @@ def read_throughput(run_dir: Path, run):
         return {}
     mean = statistics.fmean(vals)
     cov = (statistics.pstdev(vals) / mean) if mean > 0 else float("inf")
-    longest, count = zero_gaps(vals)
+    longest, count, censored = zero_gaps(vals)
     return {"mean_ops_s": mean, "cov": cov, "seconds": len(vals),
-            "zero_gap_longest_s": longest, "zero_gap_count": count}
+            "zero_gap_longest_s": longest, "zero_gap_count": count,
+            "zero_gap_censored": censored}
 
 
 def read_cpu(run_dir: Path, run):
@@ -392,13 +393,47 @@ def read_cpu(run_dir: Path, run):
 
 
 def zero_gaps(series):
-    """(longest run of consecutive zero seconds, number of such runs)."""
+    """(longest run of consecutive zero seconds, number of such runs,
+    censored). Censored: the window ends inside a zero run, so the true
+    longest gap is unknown and the observed one only a lower bound."""
     longest = count = current = 0
     for v in series:
         current = current + 1 if v == 0 else 0
         count += current == 1
         longest = max(longest, current)
-    return longest, count
+    return longest, count, current > 0
+
+
+def censored_order_stat(obs, k):
+    """(value, exact) of the k-th smallest of [(observed, censored)]. A
+    censored trial's true value is >= its observed one, so the k-th smallest
+    observed value is a lower bound, and exact only when k trials that are
+    not censored lie at or below it."""
+    v = sorted(o for o, _ in obs)[k - 1]
+    return v, sum(1 for o, c in obs if not c and o <= v) >= k
+
+
+def gap_summary(fault_runs):
+    """The longest zero-commit gap over trials: the lower median (the
+    ceil(n/2)-th, failover's ECDF rule), its order-statistic 95 % CI when R
+    allows one, the raw points and the censored count. A value that is only
+    a lower bound is marked '>='."""
+    obs = [(r["throughput"]["zero_gap_longest_s"], r["throughput"]["zero_gap_censored"])
+           for r in fault_runs if r.get("throughput")]
+    if not obs:
+        return {}
+
+    def show(k):
+        v, exact = censored_order_stat(obs, k)
+        return str(v) if exact else f">={v}"
+    n = len(obs)
+    j, coverage = _order_stat(n)
+    ok = coverage >= 0.95
+    return {"zero_gap_median_s": show(math.ceil(n / 2)),
+            "zero_gap_ci_lo_s": show(j) if ok else "",
+            "zero_gap_ci_hi_s": show(n - j + 1) if ok else "",
+            "zero_gap_points_s": "|".join(f">={o}" if c else str(o) for o, c in sorted(obs)),
+            "zero_gap_censored_n": sum(c for _, c in obs)}
 
 
 def merged_hlogs(paths):
@@ -576,8 +611,9 @@ def summarize_cell(runs):
     failovers = recovered(fault_runs)
     censored = sum(1 for r in fault_runs if r.get("failover_censored"))
     # The R < 6 warning and the CI coverage count the values, not the runs.
+    # A fault cell has its own planned trial count (E5 Paxos: 3): no warning.
     k = min(len(tp), len(p50s))
-    row = {"n": n, "warning": f"R={k} < {MIN_R}" if k < MIN_R else "",
+    row = {"n": n, "warning": f"R={k} < {MIN_R}" if k < MIN_R and not fault_runs else "",
            "ci_coverage": _order_stat(k)[1]}
     if tp:
         row.update(median_summary("tp", tp, lambda v: round(v, 1)))
@@ -609,6 +645,7 @@ def summarize_cell(runs):
                    failover_unreported_n=len(fault_runs) - len(failovers) - censored,
                    failover_median_ms="inf" if q50 is None else q50,
                    failover_p95_ms="inf" if q95 is None else q95)
+        row.update(gap_summary(fault_runs))
     return row
 
 
@@ -766,17 +803,17 @@ def cells_where(cells, exp, **want):
     return found
 
 
-def one_cell(cells, exp, **want):
+def one_cell(cells, exp, min_r=MIN_R, **want):
     """(runs, source label) of the ONE cell that matches. Never a guess: no
-    cell, several cells or R < 6 leave the key pending."""
+    cell, several cells or R < min_r leave the key pending."""
     found = cells_where(cells, exp, **want)
     what = "+".join(sorted(exp)) + " " + " ".join(f"{f}={v}" for f, v in want.items())
     if len(found) != 1:
         raise Pending(f"ambiguous: {len(found)} cells match {what}" if found
                       else f"no cell matches {what}")
     c, runs = found[0]
-    if len(runs) < MIN_R:
-        raise Pending(f"R={len(runs)} < {MIN_R} in {what}")
+    if len(runs) < min_r:
+        raise Pending(f"R={len(runs)} < {min_r} in {what}")
     return runs, "/".join(str(c[f]) for f in CELL_KEY) + f" ({len(runs)} runs)"
 
 
@@ -821,6 +858,23 @@ def delta(cell_a, cell_b, metric, strict=False):
         raise Pending(f"a run has no all-outcomes {metric}: E4 never uses committed-only "
                       "values")
     return tex_num(cliffs_delta(xa, xb)), f"{src_a} vs {src_b} ({metric}, {source})"
+
+
+def gap_tex(runs, src):
+    """failover.gap: the lower median of each trial's longest zero-commit gap
+    in whole seconds, with its unit; a lower bound reads
+    \ensuremath{\geq}X\,s (c of n censored). CI and points go to the source."""
+    g = gap_summary(runs)
+    if not g:
+        raise Pending("no throughput.csv in the fault runs")
+    n = len(g["zero_gap_points_s"].split("|"))
+    v = g["zero_gap_median_s"]
+    secs = f"{int(v.removeprefix('>=')):,}".replace(",", "\\,") + "\\,s"
+    text = (f"{GEQ}{secs} ({g['zero_gap_censored_n']} of {n} censored)"
+            if v.startswith(">=") else secs)
+    ci = (f"; 95 % CI [{g['zero_gap_ci_lo_s']}, {g['zero_gap_ci_hi_s']}]"
+          if g["zero_gap_ci_lo_s"] else "; no 95 % CI at this R")
+    return text, f"{src}; points {g['zero_gap_points_s']}{ci}"
 
 
 def holm_p(comps, metric, conflict):
@@ -896,9 +950,9 @@ def resolve(key, cells, comps):
                           "cluster's nodes)")
         return tex_num(statistics.median(r["tpcpu"] for r in runs)), src
     if m := re.fullmatch(r"([a-z_]+)\.failover\.(p50|p95|gap)", key):
-        if m[2] == "gap":
-            raise Pending("the aggregation over trials is not defined (median or max of "
-                          "each trial's longest zero-commit gap?); runs.csv has it per run")
+        if m[2] == "gap":      # E5's planned trial counts (Paxos: 3): no R >= 6 rule
+            runs, src = one_cell(cells, {"E5"}, min_r=1, system=m[1], scenario="leader_kill")
+            return gap_tex(runs, src)
         runs, src = one_cell(cells, {"E5"}, system=m[1], scenario="leader_kill")
         v = ecdf_quantile(recovered(runs), len(runs), 0.5 if m[2] == "p50" else 0.95)
         if v is None:
@@ -1157,6 +1211,7 @@ def flat_run(r):
         if r["scenario"] != "baseline":
             row["zero_gap_longest_s"] = r["throughput"]["zero_gap_longest_s"]
             row["zero_gap_count"] = r["throughput"]["zero_gap_count"]
+            row["zero_gap_censored"] = r["throughput"]["zero_gap_censored"]
     for m in ("avg", "p50", "p95", "p99", "max"):
         if r.get("latency_us", {}).get(m) is not None:
             row[f"lat_{m}_us"] = r["latency_us"][m]
@@ -1346,6 +1401,14 @@ def selftest_stats(td: Path):
     assert pair_samples(full, hlogs, "p50") == ([7], [8], "all")
     assert pair_samples(full, old, "p99") == ([10.0], [20.0], "success")
     assert pair_samples(full, old, "p50", strict=True) == ([], [], "none")
+    # Zero-commit gaps: a gap that reaches the end of the window is censored
+    # (only a lower bound). The k-th smallest is exact only when k trials
+    # are known to be at or below it.
+    assert censored_order_stat([(2, False), (3, False), (10, True)], 2) == (3, True)
+    assert censored_order_stat([(2, False), (1, True), (5, False)], 2) == (2, False)
+    assert censored_order_stat([(10, True), (12, True), (11, True)], 2) == (11, False)
+    assert zero_gaps([5, 0, 0, 5, 0]) == (2, 2, True)
+    assert zero_gaps([5, 0, 0, 5]) == (2, 1, False)
 
     root, out = td / "results", td / "out"
     every, e4_runs = [], []
@@ -1493,8 +1556,14 @@ def selftest_stats(td: Path):
     # Zero-commit gaps, for every fault run and only for fault runs.
     runs = list(csv.DictReader((out / "runs.csv").open()))
     for r in runs:
-        gaps = (r["zero_gap_longest_s"], r["zero_gap_count"])
-        assert gaps == (("2", "2") if r["scenario"] == "leader_kill" else ("", "")), r
+        gaps = (r["zero_gap_longest_s"], r["zero_gap_count"], r["zero_gap_censored"])
+        assert gaps == (("2", "2", "False") if r["scenario"] == "leader_kill"
+                        else ("", "", "")), r
+    # Per cell: the lower median (failover's ECDF rule), its order-statistic
+    # CI, the raw points (a censored one marked >=) and the censored count.
+    assert (kill["zero_gap_median_s"], kill["zero_gap_ci_lo_s"], kill["zero_gap_ci_hi_s"],
+            kill["zero_gap_points_s"], kill["zero_gap_censored_n"]) == (
+        "2", "2", "2", "2|2|2|2|2|2", "0"), kill
     # The manifest's outcome fields (lane O's names) pass through when
     # present; absent ones stay blank ("not measured").
     assert {r["p99_success"] for r in runs if r["system"] == "paxos"} >= {"1000", "100000"}
@@ -1554,6 +1623,7 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 \pendingmeasurement{etcd.failover.p50}
 \pendingmeasurement{etcd.failover.p95}
 \pendingmeasurement{etcd.failover.gap}
+\pendingmeasurement{paxos.failover.gap}
 \pendingmeasurement{paxos.tput.n3}
 \pendingmeasurement{etcd.tpcpu.n3.rmax}
 \pendingmeasurement{etcd.tpcpu.n7.rmax}
@@ -1571,11 +1641,11 @@ def selftest_outputs(td: Path):
 
     def cell(name, n, system="etcd", lat=1000, rate=300, rate_pct=75, exp="E1",
              size=3, conflict=0.0, durability=None, routing=None, scenario="baseline",
-             failovers=None, cpu=None, timeouts=None, ops=100):
+             failovers=None, cpu=None, timeouts=None, ops=100, tps=None):
         for i in range(n):
             d = root / f"{name}-{i}"
             node_cpu, hosts = cpu(i) if cpu else (None, None)
-            mk_run(d, system=system, scenario=scenario, tps=[rate] * 3,
+            mk_run(d, system=system, scenario=scenario, tps=tps(i) if tps else [rate] * 3,
                    lat_values=[lat + 10 * i] * ops,
                    timedout_values=timeouts(i) if timeouts else [5_000_000],
                    durability=durability, client_routing=routing,
@@ -1628,8 +1698,14 @@ def selftest_outputs(td: Path):
     # Two E1 CometBFT cells at 75 % (a plan error): ambiguous, never a guess.
     cell("tm-a", 6, system="tendermint", rate=100, size=4)
     cell("tm-b", 6, system="tendermint", rate=120, size=4)
+    # E5: etcd's longest zero-commit gaps are 1 .. 6 s (the lower median of 6
+    # is the 3rd); Paxos (3 trials, Paxi has no failure detector) never
+    # commits again: 10, 11 and 12 s to the end of the window, all censored.
     cell("etcd-kill", 6, scenario="leader_kill", rate=500, rate_pct=50, exp="E5",
-         failovers=[800, 900, 1000, 1100, None, None], **etcd)
+         failovers=[800, 900, 1000, 1100, None, None],
+         tps=lambda i: [500] + [0] * (i + 1) + [500] * (6 - i), **etcd)
+    cell("paxos-kill", 3, system="paxos", scenario="leader_kill", rate=300, rate_pct=50,
+         exp="E5", routing="single-entry", tps=lambda i: [300] * (4 - i) + [0] * (10 + i))
     seal(root, root, plan=every, sums=every, exp=plan)
 
     meas = td / "measurements.tex"
@@ -1708,6 +1784,9 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     assert (filled["e4.delta.p50.c50"], filled["e4.pholm.p50.c50"]) == (
         "\\ensuremath{-}1.00", "0.00433"), filled
     assert filled["etcd.failover.p50"] == "1\\,000", filled          # 3rd of 6
+    # The gap carries its unit; R = 3 is enough for E5 Paxos (no R >= 6 rule).
+    assert (filled["etcd.failover.gap"], filled["paxos.failover.gap"]) == (
+        "3\\,s", "\\ensuremath{\\geq}11\\,s (3 of 3 censored)"), filled
     # M1: a pooled percentile in the timed-out mass is a lower bound, and the
     # timed-out share stands beside it: etcd p99.9 (rank 6000 of 6006; the
     # 12 timed-out ops are ranks 5995-6006), 12 / 6006 = 0.200 %; Paxos at
@@ -1721,6 +1800,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     status = {r["key"]: r for r in csv.DictReader((td / "out" / "meas.csv").open())}
     assert status["env.vm.spec"]["status"] == "untouched", status
     assert status["paxos.p50.n3"]["source"].endswith("(6 runs)"), status   # traceable
+    assert "points >=10|>=11|>=12" in status["paxos.failover.gap"]["source"], status
     assert "lower bound" in status["etcd.p999.n3"]["source"], status
     assert "lower bound" not in status["etcd.p99.n3"]["source"], status
     # Paxos's E4 c = 0 cell has its EPaxos partner: the key waits only for
@@ -1728,7 +1808,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     for key, reason in (("epaxos.p50.c0", "R=5"), ("e4.delta.p50.c0", "R=5 < 6 in"),
                         ("tendermint.p50.n4", "ambiguous"),
                         ("etcd.failover.p95", "never recovered"),
-                        ("etcd.failover.gap", "not defined"), ("paxos.tput.n3", "no cell"),
+                        ("paxos.tput.n3", "no cell"),
                         ("etcd.tpcpu.n7.rmax", "6 of 6 runs have no CPU")):
         assert lines[key] == f"\\pendingmeasurement{{{key}}}", lines[key]
         assert status[key]["status"] == "pending", status[key]
