@@ -400,8 +400,16 @@ public final class MatrixRunner {
             }
         }
         if (!dryRun) {
-            // Also after an abort: grade what exists.
-            gradeCells(b);
+            // Also after an abort: grade what exists. Grading is a judgement
+            // of the data, not data (RemoteRunner.checkAndLog's rule): a
+            // grading failure is logged and must not cost the Summary, or
+            // the abort's exit code 2 would become a stack trace and exit 1.
+            try {
+                gradeCells(b);
+            } catch (Exception e) {
+                log.error("could not grade the cells of block {} — the runs are on disk,"
+                        + " the grades are not: {}", b.system(), e.toString());
+            }
         }
         log.info("block {} done: {} ran, {} skipped (resume), {} failed{}{}",
                 b.system(), ran, skipped, failed,
