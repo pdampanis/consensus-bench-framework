@@ -86,7 +86,7 @@ public final class Main {
      *  a prior sat block — the runbook's procedure); failover distributions
      *  are their own block (--scenarios leader_kill --reps 30).
      *  @return the process exit code (2 when the N-7 breaker tripped) */
-    private static int campaignRun(Map<String, String> a) throws Exception {
+    static int campaignRun(Map<String, String> a) throws Exception {   // package-private: tested
         requireKnownKeys(a, java.util.Set.of("inventory", "system", "size", "scenarios",
                 "rates", "conflicts", "reps", "seed", "out", "ssh-user", "dry-run", "verbose",
                 "simulation"));
@@ -108,6 +108,9 @@ public final class Main {
         Path out = Path.of(a.getOrDefault("out", "results"));
         Path inventory = Path.of(a.getOrDefault("inventory", "deploy/inventory.env"));
         String sshUser = a.getOrDefault("ssh-user", "root");
+        // Fail closed once, before any cell, dry run included: a stale or
+        // incomplete inventory must fail the preflight, not the first cell.
+        gr.thesis.bench.campaign.Inventory.parse(inventory);
 
         // D12: a NAMED simulation is the campaign's unit of intent. Rates stay
         // an operator input even here, because the runbook's 25/50/75% points
