@@ -200,13 +200,13 @@ a second traffic class with 20 ms resolution.)
 
 **Kafka+ZK**: ZooKeeper session timeout (default 18s), controller failover via ZK ephemeral node watch, new controller elected from ISR.
 
-**etcd**: Raft election timeout (default 1000ms × 10 = 10s), randomized within [electionTimeout, 2×electionTimeout]. Typically faster than Kafka because etcd's election timeout is much shorter.
+**etcd**: Raft election timeout `--election-timeout` = 1000 ms by default (heartbeat 100 ms, pre-vote off; etcd v3.4.30 `embed/config.go`, and the provider sets no timing flags). A follower that hears no heartbeat starts an election after a timeout randomized within [electionTimeout, 2×electionTimeout) = [1, 2) s.
 
 **CometBFT**: Tendermint round timeout (default `timeout_propose = 3s`), followed by Prevote/Precommit rounds for the new proposer. The deterministic rotation means the next proposer is already known.
 
 **Paxos**: Paxi's Phase 1 re-election. A new proposer must complete a Prepare round with a higher ballot number to establish itself. Timeout-driven detection of the dead leader.
 
-**EPaxos**: No leader election. The measurement captures "time to route around a dead replica." Since any replica can commit, failover means the client's HTTP connection to the dead replica fails, and traffic shifts to a live one. Expected failover is very fast (HTTP timeout + retry).
+**EPaxos**: No leader election, and no client-side rerouting today. The driver sends round-robin over all replicas with no retry (`PaxiDriver.java:80-81`), so after a replica dies it keeps sending 1/n of the writes to the dead endpoint for the rest of the run; each one fails at once with a connection refusal (REJECTED). The run therefore shows a permanent 1/n error floor, not a failover time. Plan F8 (eject an endpoint for 1 s after a connection failure) changes this. EPaxos is not in the failover experiment (E5).
 
 **HotStuff**: View-change protocol. The pacemaker detects the leader timeout and triggers a new-view with the next rotating leader. The new leader collects new-view messages from n−f replicas and resumes. Expected: sub-second.
 
