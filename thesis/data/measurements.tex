@@ -75,6 +75,26 @@
 \pendingmeasurement{epaxos.tpcpu.n3.rmax}
 \pendingmeasurement{tendermint.tpcpu.n4.rmax}
 
+% -- Cliff's delta between each pair of systems at the same load level --
+%  e1.delta.<m>.<a>.<b>: delta of system a against system b over the
+%  per-run values of latency percentile <m> (p50 or p99), at 75 % of
+%  each system's own r_max. delta = P(a > b) - P(a < b), so delta > 0
+%  means that a has the higher latency. The pairs at 25 % and 100 %
+%  of r_max go into the comparisons table that analyse.py generates,
+%  not into keys. The two names are in alphabetical order.
+\pendingmeasurement{e1.delta.p50.epaxos.etcd}
+\pendingmeasurement{e1.delta.p99.epaxos.etcd}
+\pendingmeasurement{e1.delta.p50.epaxos.paxos}
+\pendingmeasurement{e1.delta.p99.epaxos.paxos}
+\pendingmeasurement{e1.delta.p50.epaxos.tendermint}
+\pendingmeasurement{e1.delta.p99.epaxos.tendermint}
+\pendingmeasurement{e1.delta.p50.etcd.paxos}
+\pendingmeasurement{e1.delta.p99.etcd.paxos}
+\pendingmeasurement{e1.delta.p50.etcd.tendermint}
+\pendingmeasurement{e1.delta.p99.etcd.tendermint}
+\pendingmeasurement{e1.delta.p50.paxos.tendermint}
+\pendingmeasurement{e1.delta.p99.paxos.tendermint}
+
 % ---------------------------------------------------------------------
 %  RQ4 — empirical behavior, E4 command conflicts
 %  Paxos vs EPaxos, n = 3, 75 % of r_max, conflict 0 % and 50 %, 20 runs
@@ -89,12 +109,17 @@
 \pendingmeasurement{epaxos.p99.c0}
 \pendingmeasurement{epaxos.p50.c50}
 \pendingmeasurement{epaxos.p99.c50}
-%  EPaxos against Paxos at each conflict rate: Cliff's delta, and the
-%  Mann-Whitney U p-value after the Holm correction.
-\pendingmeasurement{e4.delta.c0}
-\pendingmeasurement{e4.delta.c50}
-\pendingmeasurement{e4.pholm.c0}
-\pendingmeasurement{e4.pholm.c50}
+%  EPaxos against Paxos at each conflict rate, for latency percentile
+%  p50 and p99: Cliff's delta, and the Mann-Whitney U p-value after the
+%  Holm correction.
+\pendingmeasurement{e4.delta.p50.c0}
+\pendingmeasurement{e4.delta.p99.c0}
+\pendingmeasurement{e4.delta.p50.c50}
+\pendingmeasurement{e4.delta.p99.c50}
+\pendingmeasurement{e4.pholm.p50.c0}
+\pendingmeasurement{e4.pholm.p99.c0}
+\pendingmeasurement{e4.pholm.p50.c50}
+\pendingmeasurement{e4.pholm.p99.c50}
 
 % ---------------------------------------------------------------------
 %  RQ4 — empirical behavior, E5 node kill
@@ -134,6 +159,15 @@
 \pendingmeasurement{tendermint.p99.n7.rmax}
 \pendingmeasurement{scaling.etcd.dropn3n7pct}       % % throughput lost, 3 -> 7
 \pendingmeasurement{scaling.tendermint.dropn4n7pct} % % throughput lost, 4 -> 7
+%  Cliff's delta of each larger size against the smallest size of the
+%  same system, over the per-run values of latency percentile p50 or p99
+%  at r_max: e3.delta.<m>.<system>.n<small>n<large>.
+\pendingmeasurement{e3.delta.p50.etcd.n3n5}
+\pendingmeasurement{e3.delta.p99.etcd.n3n5}
+\pendingmeasurement{e3.delta.p50.etcd.n3n7}
+\pendingmeasurement{e3.delta.p99.etcd.n3n7}
+\pendingmeasurement{e3.delta.p50.tendermint.n4n7}
+\pendingmeasurement{e3.delta.p99.tendermint.n4n7}
 
 % ---------------------------------------------------------------------
 %  RQ3 — comparability, E2 durability and client routing
@@ -146,6 +180,9 @@
 \pendingmeasurement{etcd.p50.pinned}      % every write sent to the leader
 \pendingmeasurement{etcd.p99.pinned}
 \pendingmeasurement{etcd.p999.pinned}
-%  Cliff's delta of each variant against the baseline.
-\pendingmeasurement{e2.delta.nofsync}
-\pendingmeasurement{e2.delta.pinned}
+%  Cliff's delta of each variant against the baseline, for latency
+%  percentile p50 and p99.
+\pendingmeasurement{e2.delta.p50.nofsync}
+\pendingmeasurement{e2.delta.p99.nofsync}
+\pendingmeasurement{e2.delta.p50.pinned}
+\pendingmeasurement{e2.delta.p99.pinned}
