@@ -63,7 +63,7 @@ consensus-bench-thesis/
 ├── analysis/
 │   └── analyse.py                  collected tree → per-cell CIs + spreads (stdlib; --selftest)
 ├── scripts/
-│   └── collect_block.sh            one command: results + Prometheus snapshot → one dated dir
+│   └── collect.sh                  one command: sealed results + Prometheus snapshot → one dated dir
 └── docs/
     ├── PROJECT_STATE.md           ← THE DRIVER: decisions, issues, queue, merge plan
     ├── MASTER_PLAN.md             decision rationale D1–D15

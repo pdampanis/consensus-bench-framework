@@ -32,7 +32,7 @@ HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
    latency.csv, throughput.csv and latency.hlog, and SHA256SUMS lists every
    file read from it with a matching sha256 (plan task 3.1). plan.tsv and
    SHA256SUMS are looked up beside the results tree, then one level up
-   (collect_block.sh puts the tree in <archive>/results/).
+   (scripts/collect.sh puts the tree in <archive>/results/).
  * every exclusion is listed with its reason in excluded.csv, never silent
    (the no-silent-outlier-removal rule).
  * a cell is (system, scenario, size, conflict, rate, rate_pct, durability,
@@ -1524,7 +1524,7 @@ def selftest_filter(td: Path):
     # Two directories claim one run_id: neither can be trusted.
     dups = [run(name, extra={"run_id": "dup"}) for name in ("d01", "d02")]
     every = kept + list(excluded.values()) + dups
-    # collect_block.sh layout: plan.tsv beside the tree, SHA256SUMS one up.
+    # Mixed layout: plan.tsv beside the tree, SHA256SUMS one up.
     seal(root, td, plan=[d for d in every if d.name != "x08"] + [Path("dup")],
          sums=[d for d in every if d.name != "x09"])
     # The seal covers every file the analysis reads, not only manifest.json.
