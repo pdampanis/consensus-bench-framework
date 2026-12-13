@@ -39,6 +39,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *    '=' and requires EXACTLY two parts (code 2 otherwise — measured), so
  *    the nonce rides as ASCII hex characters and the value bytes must not
  *    contain 0x3d (the engine's zeroed payload never does).
+ *  - broadcast_tx_commit goes as a POST with the tx in the query: a GET
+ *    may be re-sent by the JDK client (see write()).
  *  - The OP_BACKSTOP request timeout implements the F18 bounded-completion
  *    contract behind the engine's bound; block-inclusion latency (~1 s
  *    cadence) sits well inside it.
@@ -120,7 +122,12 @@ public final class CometBftDriver implements ConsensusDriver {
         HttpRequest req = HttpRequest.newBuilder(
                         URI.create(base + "/broadcast_tx_commit?tx=0x" + tx))
                 .timeout(OP_BACKSTOP) // F18 bounded completion
-                .GET()
+                // POST, never GET (M1, review-B1): the JDK client re-sends an
+                // idempotent GET once when a pooled connection closes before
+                // the reply, so a write a dead node had received failed with
+                // ConnectException and read REJECTED. cometbft reads `tx` from
+                // the query for any method (verified on v0.38.17).
+                .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
         return client.sendAsync(req, HttpResponse.BodyHandlers.ofString())
                 .handle((resp, err) -> {
