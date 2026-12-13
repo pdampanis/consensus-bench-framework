@@ -21,7 +21,9 @@ use it for thesis figures.
 Outputs in `--out` (statistics per D28):
 - `runs.csv` — one row per included run: identity, throughput mean + CoV,
   latency.csv percentiles, `timedout_share`, the manifest's outcome fields
-  when present (`p99_success`, `p99_all`, per-class counts), failover_ms,
+  (`committed`, `rejected`, `indeterminate`, `omitted_by_schedule`,
+  `timed_out_after_warmup`, `p99_success`, `p99_all`, `non_committed_rate`,
+  `first_cause_*`, `failover_censored`; blank = not measured), failover_ms,
   and for fault runs the longest zero-commit gap and the gap count in
   [warmup, duration).
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
@@ -33,18 +35,22 @@ Outputs in `--out` (statistics per D28):
   `lat_*` from the merged `latency.hlog` files (percentiles are never
   averaged), then `timedout_share` and `lat_all_*` (merged with
   `latency_timedout.hlog`; timed-out values are lower bounds); failover
-  counts, median and p95.
+  counts (`failover_reported_n`, `failover_censored_n`,
+  `failover_unreported_n`), median and p95. A censored failover
+  (`failover_censored`: no commit within the bound) is never shown as a
+  recovery time.
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
   points of per-run p50 and p99. The load is matched on `rate_pct` (% of
   each system's own r_max) when both cells carry it, else on the absolute
   rate; `basis`, `rate_a` and `rate_b` show which. `source` is `all` when
   every run of both cells has the manifest's all-outcomes percentile
-  (`p50_all`, `p99_all`), else `success` (latency.csv). Mann–Whitney U with
+  (`p99_all`; the manifest has no p50 equivalent, so p50 is always
+  `success`), else `success` (latency.csv). Mann–Whitney U with
   Holm correction only for Paxos vs EPaxos at the same absolute rate (E4);
   the Holm family is that pair's two tests (p50, p99).
 - `failover_ecdf.csv` — the failover ECDF per fault cell; an unrecovered
-  trial counts as +inf, so the curve stops below 1.
+  or censored trial counts as +inf, so the curve stops below 1.
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
   silently, ever.
 
