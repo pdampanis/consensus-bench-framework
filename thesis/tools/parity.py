@@ -68,8 +68,10 @@ def facts(path):
         'unver': len(re.findall(r'\\unver\b', src)),
         'labels': sorted(set(re.findall(r'\\label\{([^}]*)\}', src))),
         'refs': Counter(re.findall(r'\\ref\{([^}]*)\}', src)),
-        'sections': len(re.findall(r'\\section\{', src)),
-        'subsections': len(re.findall(r'\\subsection\{', src)),
+        # A heading may carry an optional short title: \section[toc]{title}.
+        'sections': len(re.findall(r'\\section(?:\[[^\]]*\])?\s*\{', src)),
+        'subsections': len(re.findall(r'\\subsection(?:\[[^\]]*\])?\s*\{',
+                                      src)),
         'figures': len(re.findall(r'\\dgfigure\{', src))
                    + len(re.findall(r'\\begin\{figure\}', src)),
         'tables': len(re.findall(r'\\begin\{table\}', src)),
