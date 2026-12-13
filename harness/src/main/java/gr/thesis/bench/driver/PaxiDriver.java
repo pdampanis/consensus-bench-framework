@@ -9,7 +9,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
@@ -129,7 +128,7 @@ public final class PaxiDriver implements ConsensusDriver {
                 putUris[e][k] = endpoints.get(e).resolve(keyPath(k));
         commandId.set(System.nanoTime()); // command ids unique across runs on one cluster
         client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(5))
+                .connectTimeout(OP_BACKSTOP)
                 .version(HttpClient.Version.HTTP_1_1)
                 .build();
         // Fail closed HERE, not at the first measured op — and warm the
@@ -213,7 +212,7 @@ public final class PaxiDriver implements ConsensusDriver {
     /** Every PUT, measured or probe, carries its own command id (F9). */
     private HttpRequest put(int endpointIdx, int keyId, byte[] value) {
         return HttpRequest.newBuilder(putUris[endpointIdx][keyId])
-                .timeout(Duration.ofSeconds(5))
+                .timeout(OP_BACKSTOP)
                 .header(CLIENT_ID_HEADER, CLIENT_ID)
                 .header(COMMAND_ID_HEADER, Long.toString(commandId.getAndIncrement()))
                 .PUT(HttpRequest.BodyPublishers.ofByteArray(value))
@@ -223,7 +222,7 @@ public final class PaxiDriver implements ConsensusDriver {
     @Override public void close() {
         log.debug("phase: driver close");
         // JDK 21 HttpClient.close() releases the client's threads; every
-        // request is bounded at 5 s, so this cannot hang (F17 residual).
+        // request is bounded by OP_BACKSTOP, so this cannot hang (F17 residual).
         if (client != null) client.close();
         client = null;
     }

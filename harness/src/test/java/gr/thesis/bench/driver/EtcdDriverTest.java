@@ -121,12 +121,12 @@ class EtcdDriverTest {
     @Test
     void lostQuorumWritesFailWithinTheDriverDeadlineInsteadOfHanging() throws Exception {
         // The engine's drain barrier (inFlight.acquire(maxInFlight)) waits for
-        // EVERY issued write to complete. The HTTP drivers bound completion at
-        // 5 s per request; a jetcd put with no deadline can outlive the run on
-        // a quorum-lost cluster (DOUBLE_KILL, NETWORK_PARTITION) — hanging the
-        // whole fault run instead of failing closed. This pins the bound: the
-        // write must complete EXCEPTIONALLY within the driver deadline + slack,
-        // never commit, never hang.
+        // EVERY issued write to complete. The drivers bound completion at
+        // OP_BACKSTOP (6 s) per op; a jetcd put with no deadline can outlive
+        // the run on a quorum-lost cluster (DOUBLE_KILL, NETWORK_PARTITION) —
+        // hanging the whole fault run instead of failing closed. This pins the
+        // bound: the write must complete EXCEPTIONALLY within the driver
+        // deadline + slack, never commit, never hang.
         try (var provider = new LocalDockerProvider()) {
             List<ClusterProvider.NodeHandle> nodes = provider.start(SystemUnderTest.ETCD, 3);
             try (var driver = new EtcdDriver(provider.clientEndpoints())) {
@@ -143,7 +143,7 @@ class EtcdDriverTest {
                         "1/3 has no quorum: the write must fail, not commit or hang");
                 long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
                 assertTrue(elapsedMs < 6_500,
-                        "must fail within the 5 s driver deadline (+slack), took "
+                        "must fail within the 6 s driver backstop (+slack), took "
                                 + elapsedMs + " ms");
             }
         }
