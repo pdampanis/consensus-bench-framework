@@ -29,6 +29,8 @@ packages:
   - fio      # hardware provenance: fsync latency probe
   - iperf3   # hardware provenance: inter-node bandwidth probe
   - ethtool  # NIC speed/driver, recorded in node facts
+  - python3       # scripts/node_facts.sh: fsync probe on each node
+  - iputils-ping  # scripts/node_facts.sh: the RTT matrix
   - rsync    # scripts/collect_block.sh pulls the results tree with rsync
   - openjdk-21-jre-headless # the harness jar (Java 21) runs on the loadgen
 
