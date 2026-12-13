@@ -7,8 +7,9 @@ import gr.thesis.bench.topology.LocalDockerProvider;
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
 import io.etcd.jetcd.ClientBuilder;
+import io.etcd.jetcd.common.exception.EtcdException;
+import io.etcd.jetcd.common.exception.EtcdExceptionFactory;
 import io.grpc.Status;
-import io.grpc.StatusRuntimeException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -175,19 +176,20 @@ class EtcdDriverTest {
     void proposalDroppedIsRejectedTimeoutIsIndeterminate() throws Exception {
         // F5 (R2, table 2.1): REJECTED only when positively matched as never
         // committed; every other failure may still commit -> INDETERMINATE.
-        // Messages as etcd v3.4.30 sends them (unmapped errors are UNKNOWN).
+        // Messages as etcd v3.4.30 sends them (unmapped errors are UNKNOWN),
+        // wrapped the way jetcd 0.8.5 delivers every failure (S2, review-B1).
         Map<Throwable, WriteOutcome> cases = new LinkedHashMap<>();
-        cases.put(sre(Status.UNKNOWN.withDescription("raft proposal dropped")), REJECTED);              // E2
-        cases.put(sre(Status.UNKNOWN.withDescription("etcdserver: too many requests")), REJECTED);      // E3
-        cases.put(sre(Status.RESOURCE_EXHAUSTED.withDescription(
+        cases.put(jetcd(Status.UNKNOWN.withDescription("raft proposal dropped")), REJECTED);              // E2
+        cases.put(jetcd(Status.UNKNOWN.withDescription("etcdserver: too many requests")), REJECTED);      // E3
+        cases.put(jetcd(Status.RESOURCE_EXHAUSTED.withDescription(
                 "etcdserver: mvcc: database space exceeded")), REJECTED);                               // E4
-        cases.put(sre(Status.INVALID_ARGUMENT.withDescription("etcdserver: key is not provided")), REJECTED);
-        cases.put(sre(Status.UNAVAILABLE.withDescription("io exception")
+        cases.put(jetcd(Status.INVALID_ARGUMENT.withDescription("etcdserver: key is not provided")), REJECTED);
+        cases.put(jetcd(Status.UNAVAILABLE.withDescription("io exception")
                 .withCause(new java.net.ConnectException("Connection refused"))), REJECTED);           // never sent
         cases.put(new TimeoutException(), INDETERMINATE);                                                // E7
-        cases.put(sre(Status.UNAVAILABLE.withDescription("io exception")
+        cases.put(jetcd(Status.UNAVAILABLE.withDescription("io exception")
                 .withCause(new java.io.IOException("Connection reset by peer"))), INDETERMINATE);      // E8
-        cases.put(sre(Status.UNAVAILABLE.withDescription("etcdserver: request timed out")), INDETERMINATE); // E5
+        cases.put(jetcd(Status.UNAVAILABLE.withDescription("etcdserver: request timed out")), INDETERMINATE); // E5
         cases.put(new IllegalStateException("anything else"), INDETERMINATE);
         cases.forEach((failure, expected) -> {
             OpFailure f = EtcdDriver.classify(new CompletionException(failure));
@@ -205,8 +207,10 @@ class EtcdDriverTest {
         }
     }
 
-    private static StatusRuntimeException sre(Status s) {
-        return s.asRuntimeException();
+    /** A gRPC status as jetcd 0.8.5 hands it to the driver: an EtcdException
+     *  with the error code and description; the gRPC status itself is gone. */
+    private static EtcdException jetcd(Status s) {
+        return EtcdExceptionFactory.toEtcdException(s);
     }
 
     @Test
