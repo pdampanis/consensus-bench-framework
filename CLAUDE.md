@@ -14,13 +14,16 @@ through one open-loop load model, and the bilingual LaTeX thesis in `thesis/`.
 
 ## Read first
 `docs/PROJECT_STATE.md` is the single source of truth for where the
-implementation stands. Its dated header names the next task. Backlog and
-findings ledger (F-numbers, NEXT-n): `docs/PENDING_TASKS.md`. One-page map:
-`docs/HOW_TO_CONTINUE.md`.
+implementation stands: decisions, open issues (F-numbers, N-n), the queue.
+New session: `docs/NEXT_SESSION.md` first. The full F1–F76 findings ledger
+is in `docs/archive/` (code comments cite those numbers).
+
+**Git is the repo; docs describe it.** If a doc disagrees with
+`git log` / `git status`, git wins, and fix the doc.
 
 ## Authority order (when sources conflict)
 live code > IMPLEMENTATION_PLAN + DATA_ANALYSIS_METHODOLOGY >
-PENDING_TASKS/PROJECT_STATE > other docs > docs/archive (history only).
+PROJECT_STATE > other docs > docs/archive (history only).
 
 ## Working agreement (PROJECT_STATE §9, non-negotiable)
 1. **Execute, don't assert.** If it can be compiled, run or parsed, do it and
@@ -42,11 +45,23 @@ PENDING_TASKS/PROJECT_STATE > other docs > docs/archive (history only).
   `RemoteSshProvider`: written first, matched verbatim. They are FINAL text
   for the author's G2 read-through, so a change to any golden must be called
   out explicitly.
+- **Never widen a gate to make a build pass.** If a gate is wrong, argue it
+  from measured evidence and change it deliberately (F68 is the example).
+
+## Branches and worktrees
+- `main` is the only branch on GitHub. Parallel work happens in local
+  worktrees (`git worktree add ../cbt-<topic> -b w/<topic>`), one session
+  per checkout, and is merged into `main` in dependency order.
+- Targeted tests per task; the full gate (`mvn21 clean verify`) runs once,
+  on `main`, when all code changes are in.
+- The history was rewritten on 2026-12-13 to purge a personal PDF. Clones
+  made before that date (e.g. under `~/Downloads`) hold the old history:
+  never push from them.
 
 ## Harness: build and test
 ```bash
 cd harness
-mvn21 clean verify                                        # full gate + shaded jar; the only "done" signal (~3-4 min)
+mvn21 clean verify                                        # full gate + shaded jar; the only "done" signal (~5-7 min)
 mvn21 -Dtest='ArgParserTest' -DfailIfNoTests=false test   # one class
 mvn21 -Dtest='KafkaDriverTest,KraftMultiBrokerFormationTest' test   # several
 java -jar target/consensus-bench-0.1.0-SNAPSHOT.jar \
@@ -59,13 +74,17 @@ java -jar target/consensus-bench-0.1.0-SNAPSHOT.jar \
   exist in no registry):
   `docker build -t paxi:6823d0b infra/paxi` and
   `docker build -t hotstuff:dc01ac8 infra/hotstuff`.
-- Expected test count: `docs/LOCAL_TESTING.md` §1. Known laptop flake:
+- Expected test count: `docs/LOCAL_TESTING.md` §1 (248 at 2026-12-13). Read it
+  from Maven's own `Tests run:` line; a run under 4 min is a failed gate
+  (F76). Known laptop flake:
   `KafkaPerfTestParityTest` (N3). Rerun it on a quiet machine before you
   call it a regression.
 - When a test fails, read `harness/target/surefire-reports/<Class>.txt` first.
   Every harness container is named `thesis-*`. Per-system test selections and
   debugging: `docs/PER_ALGORITHM_TEST_GUIDE.md`.
-- Other checks: `python3 analysis/analyse.py --selftest`; Terraform
+- Other checks: `python3 analysis/analyse.py --selftest` (pooled percentiles
+  need `pip install hdrhistogram`; without it the selftest still passes and
+  prints a NOTE); Terraform
   validate/plan and promtool commands are in `docs/LOCAL_TESTING.md` §3–4.
 
 ## Harness architecture (`gr.thesis.bench`)
@@ -122,9 +141,10 @@ docker build -t thesis-tex docker && docker run --rm --user "$(id -u):$(id -g)" 
   `python3 tools/sync.py --stamp --id <BLOCKID>`. A new Greek block starts as
   `%%blk <id> from=PLACEHOLDER`; `python3 tools/sync.py --new` lists untranslated
   ids. A new chapter needs an `\include` at the same place in `main-en.tex` and
-  `main-el.tex` (`make check` compares the page orders). Details: `docs/SYNC.md`.
+  `main-el.tex` (`make check` compares the page orders). Details: `thesis/docs/SYNC.md`.
 - No number that was not measured: declare it in `data/measurements.tex` and
-  use `\meas{key}` (prints [PENDING] until filled). An unverified source is
+  use `\meas{key}` (prints [PENDING] until filled; `make data` lists the ones
+  still missing). An unverified source is
   marked `\unver` at every use; `cite-check.py` enforces this.
 - PDFs, LaTeX by-products and `docx/build/` are gitignored. Do not commit them.
   Exception: the VS Code preview writes `main-en.pdf` / `main-el.pdf`, which are
