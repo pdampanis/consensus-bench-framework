@@ -137,11 +137,26 @@ public final class PaxiDriver implements ConsensusDriver {
                 .timeout(Duration.ofSeconds(5))
                 .PUT(HttpRequest.BodyPublishers.ofByteArray(value))
                 .build();
-        return client.sendAsync(req, HttpResponse.BodyHandlers.discarding())
-                .thenAccept(resp -> {
-                    if (resp.statusCode() != 200)
-                        throw new IllegalStateException("paxi status " + resp.statusCode());
+        return client.sendAsync(req, HttpResponse.BodyHandlers.ofString())
+                .handle((resp, err) -> {
+                    if (err != null) throw classify(err);
+                    if (resp.statusCode() != 200) throw classify(resp.statusCode(), resp.body());
+                    return null;
                 });
+    }
+
+    /** R2 for a transport failure: REJECTED only if the request was never
+     *  sent (P2, Q2). After the send, paxi may still commit it (P3-P5). */
+    static OpFailure classify(Throwable failure) {
+        Throwable cause = Failures.unwrap(failure);
+        return new OpFailure(Failures.neverSent(cause) ? WriteOutcome.REJECTED : WriteOutcome.INDETERMINATE, cause);
+    }
+
+    /** R2 for a reply other than 200: a 400 is refused before ordering (P6);
+     *  any other status, 500 included, may still commit. */
+    static OpFailure classify(int status, String body) {
+        return new OpFailure(status == 400 ? WriteOutcome.REJECTED : WriteOutcome.INDETERMINATE,
+                new IllegalStateException("paxi HTTP " + status + ": " + Failures.head(body)));
     }
 
     /**

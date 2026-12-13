@@ -4,18 +4,26 @@ import gr.thesis.bench.core.SystemUnderTest;
 import gr.thesis.bench.topology.ClusterProvider;
 import gr.thesis.bench.topology.LocalDockerProvider;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.DockerClientFactory;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
+import static gr.thesis.bench.driver.WriteOutcome.INDETERMINATE;
+import static gr.thesis.bench.driver.WriteOutcome.REJECTED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -79,5 +87,45 @@ class PaxiDriverTest {
                 driver.write(8, new byte[64]).toCompletableFuture().get(10, TimeUnit.SECONDS);
             }
         }
+    }
+
+    /** A local stand-in for a paxi node: answers every request 200 and
+     *  closes the connection, so nothing stays pooled. */
+    private static HttpServer stubNode() throws Exception {
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/", ex -> {
+            ex.getRequestBody().readAllBytes();
+            ex.getResponseHeaders().add("Connection", "close");
+            ex.sendResponseHeaders(200, -1);
+            ex.close();
+        });
+        s.start();
+        return s;
+    }
+
+    @Test
+    void connectRefusedIsRejectedTimeoutIsIndeterminate() throws Exception {
+        // F5 (R2, tables 2.2/2.3). A refused connection is never sent (P2, Q2):
+        // REJECTED. Checked through write() on a real refused connection.
+        HttpServer node = stubNode();
+        try (var driver = new PaxiDriver(SystemUnderTest.PAXOS,
+                List.of("http://127.0.0.1:" + node.getAddress().getPort()))) {
+            driver.connect();
+            node.stop(0);
+            var f = driver.write(7, new byte[8]).toCompletableFuture();
+            ExecutionException e = assertThrows(ExecutionException.class, () -> f.get(5, TimeUnit.SECONDS));
+            assertEquals(REJECTED, OpFailure.outcomeOf(e), "refused connection: " + e.getCause());
+        }
+
+        // Anything after the send may still commit: INDETERMINATE (P3, P4, P5).
+        assertEquals(INDETERMINATE,
+                PaxiDriver.classify(new HttpTimeoutException("request timed out")).outcome());
+        assertEquals(INDETERMINATE,
+                PaxiDriver.classify(new IOException("Connection reset by peer")).outcome());
+        // HTTP replies: 400 is refused before ordering (P6); a 500 may commit.
+        assertEquals(REJECTED, PaxiDriver.classify(400, "invalid path").outcome());
+        OpFailure f500 = PaxiDriver.classify(500, "x".repeat(5_000));
+        assertEquals(INDETERMINATE, f500.outcome());
+        assertTrue(f500.getCause().getMessage().length() < 300, "body is cut to 200 chars");
     }
 }

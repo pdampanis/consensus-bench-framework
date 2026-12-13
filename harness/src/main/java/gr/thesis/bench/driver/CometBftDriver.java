@@ -30,8 +30,10 @@ import java.util.concurrent.atomic.AtomicLong;
  *  - A completed stage means the tx is in a COMMITTED block (>2/3
  *    precommits) and both codes are zero. HTTP 200 alone means nothing:
  *    a failed CheckTx returns 200 with result.check_tx.code != 0, and
- *    v0.38 names the DeliverTx result "tx_result". Duplicate txs return
- *    200 with a top-level JSON-RPC "error" object.
+ *    v0.38 names the DeliverTx result "tx_result". Every RPC error (a
+ *    duplicate tx, a full mempool, the subscription limit, cometbft's own
+ *    10 s commit timeout) returns HTTP 500 with a JSON-RPC "error" object:
+ *    the URI handler maps every error to 500 (http_uri_handler.go).
  *  - tx bytes must be UNIQUE (mempool cache rejects duplicates), so every
  *    tx carries a nonce seeded from nanoTime at connect() — unique within
  *    and ACROSS runs on the same chain. kvstore's CheckTx splits the tx on
@@ -49,6 +51,13 @@ public final class CometBftDriver implements ConsensusDriver {
     private static final Logger log = LoggerFactory.getLogger(CometBftDriver.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HexFormat HEX = HexFormat.of();
+
+    /** RPC errors that refuse the tx before the mempool (table 2.4). */
+    private static final List<String> REJECTED_ERRORS = List.of(
+            "mempool is full",               // T4
+            "mempool is still rechecking",   // T4
+            "max_subscription_clients",      // T5
+            "max_subscriptions_per_client"); // T5
 
     private final List<String> endpoints; // RPC base URLs, node order
     private final AtomicLong seq = new AtomicLong();
@@ -110,32 +119,53 @@ public final class CometBftDriver implements ConsensusDriver {
                 .GET()
                 .build();
         return client.sendAsync(req, HttpResponse.BodyHandlers.ofString())
-                .thenAccept(CometBftDriver::requireCommitted);
+                .handle((resp, err) -> {
+                    if (err != null) throw classify(err);
+                    requireCommitted(resp.statusCode(), resp.body());
+                    return null;
+                });
     }
 
     /** Probed contract: success = 200 AND no JSON-RPC error AND
-     *  check_tx.code == 0 AND tx_result.code == 0. Anything else throws —
-     *  an accepted-but-uncommitted tx must never count as a commit. */
-    private static void requireCommitted(HttpResponse<String> resp) {
-        if (resp.statusCode() != 200) {
-            throw new IllegalStateException("cometbft HTTP " + resp.statusCode());
-        }
+     *  check_tx.code == 0 AND tx_result.code == 0. Anything else throws a
+     *  classified OpFailure (R2) — an accepted-but-uncommitted tx must
+     *  never count as a commit. */
+    static void requireCommitted(int status, String body) {
+        if (status != 200) throw classify(status, body);
+        JsonNode root;
         try {
-            JsonNode root = JSON.readTree(resp.body());
-            JsonNode error = root.get("error");
-            if (error != null) {
-                throw new IllegalStateException("cometbft rpc error: " + error.path("data").asText());
-            }
-            JsonNode result = root.path("result");
-            int checkCode = result.path("check_tx").path("code").asInt(-1);
-            int txCode = result.path("tx_result").path("code").asInt(-1);
-            if (checkCode != 0 || txCode != 0) {
-                throw new IllegalStateException(
-                        "tx not committed: check_tx.code=" + checkCode + " tx_result.code=" + txCode);
-            }
+            root = JSON.readTree(body);
         } catch (java.io.IOException e) {
-            throw new IllegalStateException("unparseable cometbft response", e);
+            throw failure(WriteOutcome.INDETERMINATE, status, body);
         }
+        if (root.get("error") != null) throw classify(status, body);
+        JsonNode result = root.path("result");
+        long checkCode = result.path("check_tx").path("code").asLong(-1);
+        long txCode = result.path("tx_result").path("code").asLong(-1);
+        // T2: refused by CheckTx, so never in the mempool.
+        if (checkCode > 0) throw failure(WriteOutcome.REJECTED, status, body);
+        // T3 (in a block, but the app failed) is committed, so never
+        // REJECTED; it stays a failure until an app_rejected count exists.
+        if (checkCode != 0 || txCode != 0) throw failure(WriteOutcome.INDETERMINATE, status, body);
+    }
+
+    /** R2 for an RPC error: REJECTED only for a refusal before the mempool;
+     *  the rest (cometbft's own timeout, a duplicate tx) may still commit. */
+    static OpFailure classify(int status, String body) {
+        boolean refused = REJECTED_ERRORS.stream().anyMatch(body::contains);
+        return failure(refused ? WriteOutcome.REJECTED : WriteOutcome.INDETERMINATE, status, body);
+    }
+
+    /** R2 for a transport failure: REJECTED only if the request was never
+     *  sent; a timeout or a broken connection may still commit. */
+    static OpFailure classify(Throwable failure) {
+        Throwable cause = Failures.unwrap(failure);
+        return new OpFailure(Failures.neverSent(cause) ? WriteOutcome.REJECTED : WriteOutcome.INDETERMINATE, cause);
+    }
+
+    private static OpFailure failure(WriteOutcome outcome, int status, String body) {
+        return new OpFailure(outcome,
+                new IllegalStateException("cometbft HTTP " + status + ": " + Failures.head(body)));
     }
 
     @Override public Optional<Integer> currentLeaderIndex() {

@@ -7,8 +7,14 @@ import gr.thesis.bench.topology.LocalDockerProvider;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import static gr.thesis.bench.driver.WriteOutcome.INDETERMINATE;
+import static gr.thesis.bench.driver.WriteOutcome.REJECTED;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -86,6 +92,56 @@ class CometBftDriverTest {
                         "p50 should sit near the block cadence, got " + p50 + " us");
             }
         }
+    }
+
+    /** The JSON-RPC error body cometbft v0.38.17 sends with HTTP 500 for
+     *  any broadcast_tx_commit error (http_uri_handler.go). */
+    private static String rpcError(String data) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":-1,\"error\":{\"code\":-32603,"
+                + "\"message\":\"Internal error\",\"data\":\"" + data + "\"}}";
+    }
+
+    @Test
+    void http500BodyIsClassified() {
+        // F5 (R2, table 2.4): refusals before the mempool are REJECTED; the
+        // rest may still commit. Messages as cometbft v0.38.17 builds them.
+        Map<String, WriteOutcome> cases = new LinkedHashMap<>();
+        cases.put("error on broadcastTxCommit: mempool is full: number of txs 5000 (max: 5000), "
+                + "total txs bytes 365000 (max: 1073741824)", REJECTED);                         // T4
+        cases.put("error on broadcastTxCommit: mempool is still rechecking after a new committed "
+                + "block, so it is considered as full", REJECTED);                               // T4
+        cases.put("max_subscription_clients 2000 reached", REJECTED);                            // T5
+        cases.put("max_subscriptions_per_client 5 reached", REJECTED);                           // T5
+        cases.put("timed out waiting for tx to be included in a block", INDETERMINATE);         // T7
+        cases.put("error on broadcastTxCommit: tx already exists in cache", INDETERMINATE);     // T6
+        cases.put("txSub was canceled (reason: CometBFT exited)", INDETERMINATE);
+        cases.forEach((data, expected) -> {
+            OpFailure f = assertThrows(OpFailure.class,
+                    () -> CometBftDriver.requireCommitted(500, rpcError(data)));
+            assertEquals(expected, f.outcome(), data);
+            assertTrue(f.getCause().getMessage().contains(data.substring(0, 20)),
+                    "the error body is kept: " + f.getCause().getMessage());
+        });
+
+        // A non-JSON 500 is still a failure, and only 200 chars of the body are kept.
+        String huge = "x".repeat(5_000);
+        OpFailure f = assertThrows(OpFailure.class, () -> CometBftDriver.requireCommitted(500, huge));
+        assertEquals(INDETERMINATE, f.outcome());
+        assertTrue(f.getCause().getMessage().length() < 300, "body is cut to 200 chars");
+    }
+
+    @Test
+    void http200WithFailedCheckTxIsRejected() {
+        // T2: refused by CheckTx, never in the mempool -> REJECTED.
+        // T3: in a block but the app failed -> committed, so never REJECTED;
+        // it stays a failure (INDETERMINATE) until an app_rejected count exists.
+        // T1: both codes zero -> committed (no exception).
+        assertEquals(REJECTED, assertThrows(OpFailure.class, () -> CometBftDriver.requireCommitted(200,
+                "{\"result\":{\"check_tx\":{\"code\":2},\"tx_result\":{\"code\":0}}}")).outcome());
+        assertEquals(INDETERMINATE, assertThrows(OpFailure.class, () -> CometBftDriver.requireCommitted(200,
+                "{\"result\":{\"check_tx\":{\"code\":0},\"tx_result\":{\"code\":1}}}")).outcome());
+        CometBftDriver.requireCommitted(200,
+                "{\"result\":{\"check_tx\":{\"code\":0},\"tx_result\":{\"code\":0}}}");
     }
 
     @Test
