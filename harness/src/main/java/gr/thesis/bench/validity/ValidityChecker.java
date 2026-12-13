@@ -275,7 +275,7 @@ public final class ValidityChecker {
         }
         long target = m.path("rate_ops_s").asLong(0);
         if (target <= 0) {
-            return GateResult.skip("rate_adherence", "saturation run (no target rate) — N/A");
+            return GateResult.na("rate_adherence", "saturation run (no target rate) — N/A");
         }
         int warmup = m.path("warmup_secs").asInt(0);
         int duration = m.path("duration_secs").asInt(Integer.MAX_VALUE);

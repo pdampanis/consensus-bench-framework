@@ -110,10 +110,12 @@ class ValidityCheckerTest {
     }
 
     @Test
-    void saturationRunSkipsRateAdherence(@TempDir Path dir) throws IOException {
+    void saturationRunHasNoRateToAdhereTo(@TempDir Path dir) throws IOException {
+        // Coordinator decision 4: no target rate, so the gate does not apply
+        // (NA, no grade cost); it was not left unevaluated (SKIP).
         baseline(dir, 0, new int[]{500, 510, 505, 500, 500, 500});
         Report r = ValidityChecker.check(dir);
-        assertEquals(State.SKIP, stateOf(r, "rate_adherence"), "no target rate in saturation mode");
+        assertEquals(State.NA, stateOf(r, "rate_adherence"), "no target rate in saturation mode");
     }
 
     @Test
