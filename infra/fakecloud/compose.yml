@@ -22,7 +22,14 @@ x-vm: &vm
   init: true
   environment: { FC_SKIP_PULL: "${FC_SKIP_PULL:-0}" }
 
-x-key: &key ${HOME}/.ssh/fakecloud_ed25519.pub:/fc/authorized_keys:ro
+# Long syntax: with the short one, a missing .pub becomes a root-owned
+# directory and every VM exits at `install`.
+x-key: &key
+  type: bind
+  source: ${HOME}/.ssh/fakecloud_ed25519.pub
+  target: /fc/authorized_keys
+  read_only: true
+  bind: { create_host_path: false }
 
 services:
   node1:
