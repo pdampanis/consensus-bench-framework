@@ -6,3 +6,4 @@ ce39829864413a534e8cf61a42aae595fa6256aa06fe7b9d96e238e019a39463  harness/src/te
 63b5c545d2cf927d22f062271d08006f91baa1d945cf1bdc4a8535cc05881a74  harness/src/test/resources/goldens/kraft-size3-start-stop.txt
 b12102e3b34240dbd822e083dd02895f15428efa5e730fe58a8f0be15a86e0a9  harness/src/test/resources/goldens/paxos-size3-start-stop.txt
 892666ee50a35070f788c1cc0c605cf519ef87ed51377a24cb1f5b45563b1760  harness/src/test/resources/goldens/tendermint-size4-start-stop.txt
+2ebb462da135c42e10e8ec66a8745c8afe8d114b9856eb825cbbc5d82abf2dc5  harness/src/test/resources/goldens/tendermint-size7-start-stop.txt
