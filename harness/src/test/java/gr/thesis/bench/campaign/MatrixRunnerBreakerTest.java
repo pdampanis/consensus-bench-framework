@@ -166,4 +166,18 @@ class MatrixRunnerBreakerTest {
         }
         assertTrue(heartbeat(out).get("last_error").asText().contains("tab\there"));
     }
+
+    @Test
+    void aGradingFailureAfterAnAbortKeepsExitCodeTwo(@TempDir Path out) throws Exception {
+        // Grading is a judgement, not data: if grades.csv cannot be written
+        // (a directory sits where the file goes), the abort and its exit
+        // code must survive.
+        Files.createDirectories(out.resolve("etcd/grades.csv"));
+        MatrixRunner.Summary s = MatrixRunner.run(block(out, 8), spec -> {
+            throw new IllegalStateException("systemic");
+        }, false);
+
+        assertTrue(s.aborted());
+        assertEquals(2, s.exitCode());
+    }
 }
