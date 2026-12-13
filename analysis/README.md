@@ -45,8 +45,10 @@ Outputs in `--out` (statistics per D28):
   `cluster_size` hosts, or a node has no sample in the window.
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
   conflict, rate, rate_pct, durability, client_routing, warmup, duration,
-  environment): a variant, a different run length or another environment
-  is never pooled with the default. Columns: n
+  environment, exp): a variant, a different run length, another
+  environment or another experiment (plan.tsv's `exp`) is never pooled
+  with the default. E4's runs at Paxos's E1 rate are therefore their own
+  cell. Columns: n
   and a `warning` when R < 6; for throughput, per-run p50, per-run
   `p99_success` (latency.csv) and, when every manifest has it, per-run
   `p99_all` (R4's headline tail) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
@@ -63,17 +65,18 @@ Outputs in `--out` (statistics per D28):
   recovery time.
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
-  points of per-run p50 and p99. Two systems pair when the rest of the
-  cell key matches, with the load matched on `rate_pct` (% of each
-  system's own r_max) when both cells carry it, else on the absolute rate
-  (`basis`); routing, durability and the absolute rate differ by design
-  and show as `<field>_a` / `<field>_b`. Other factors pair only when every
-  other field is equal. `source` is `all` when
+  points of per-run p50 and p99. Two systems pair within E1, with the load
+  matched on `rate_pct` (% of each system's own r_max; the absolute rate
+  when a cell has none), or within E4, at the one shared absolute rate
+  (`basis`); routing, durability and the field that does not match the
+  load differ by design and show as `<field>_a` / `<field>_b`. Other
+  factors pair only when every other field is equal, within one experiment
+  or for an E2 variant against E1's cell. `source` is `all` when
   every run of both cells has the manifest's all-outcomes percentile
   (`p99_all`; the manifest has no p50 equivalent, so p50 is always
   `success`), else `success` (latency.csv). Mann–Whitney U with
-  Holm correction only for Paxos vs EPaxos when both cells hold E4 runs
-  (the `exp` column of plan.tsv); the Holm family is that pair's two tests
+  Holm correction only for Paxos vs EPaxos in E4 (the `exp` column of
+  plan.tsv); the Holm family is that pair's two tests
   (p50, p99); p-values carry 3 significant figures. `timedout_share_a/_b`
   stand beside the percentiles. An E4 cell with no partner gets a
   `warning` row, also printed to stderr.
