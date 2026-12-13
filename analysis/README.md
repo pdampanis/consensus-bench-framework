@@ -20,7 +20,8 @@ use it for thesis figures.
 
 Outputs in `--out` (statistics per D28):
 - `runs.csv` — one row per included run: identity, throughput mean + CoV,
-  latency.csv percentiles, `timedout_share`, the manifest's outcome fields
+  latency.csv percentiles, `timedout_n` and `timedout_share` (from the two
+  .hlog files; 3 significant figures), the manifest's outcome fields
   (`committed`, `rejected`, `indeterminate`, `omitted_by_schedule`,
   `timed_out_after_warmup`, `p99_success`, `p99_all`, `non_committed_rate`,
   `first_cause_*`, `failover_censored`; blank = not measured), failover_ms,
@@ -30,12 +31,14 @@ Outputs in `--out` (statistics per D28):
   conflict, rate, rate_pct, durability, client_routing, warmup, duration,
   environment): a variant, a different run length or another environment
   is never pooled with the default. Columns: n
-  and a `warning` when R < 6; for throughput and per-run p50/p99 the median,
-  its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
+  and a `warning` when R < 6; for throughput, per-run p50, per-run
+  `p99_success` (latency.csv) and, when every manifest has it, per-run
+  `p99_all` (R4's headline tail) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
   gives [min, max] at 96.9%) and the raw points; the **pooled** percentiles
   `lat_*` from the merged `latency.hlog` files (percentiles are never
-  averaged), then `timedout_share` and `lat_all_*` (merged with
-  `latency_timedout.hlog`; timed-out values are lower bounds); failover
+  averaged), then `lat_all_*` (merged with `latency_timedout.hlog`;
+  timed-out values are lower bounds), `timedout_n` and `timedout_share`;
+  failover
   counts (`failover_reported_n`, `failover_censored_n`,
   `failover_unreported_n`), median and p95. A censored failover
   (`failover_censored`: no commit within the bound) is never shown as a
@@ -53,8 +56,9 @@ Outputs in `--out` (statistics per D28):
   `success`), else `success` (latency.csv). Mann–Whitney U with
   Holm correction only for Paxos vs EPaxos when both cells hold E4 runs
   (the `exp` column of plan.tsv); the Holm family is that pair's two tests
-  (p50, p99). An E4 cell with no partner gets a `warning` row, also printed
-  to stderr.
+  (p50, p99); p-values carry 3 significant figures. `timedout_share_a/_b`
+  stand beside the percentiles. An E4 cell with no partner gets a
+  `warning` row, also printed to stderr.
 - `failover_ecdf.csv` — the failover ECDF per fault cell; an unrecovered
   or censored trial counts as +inf, so the curve stops below 1.
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
