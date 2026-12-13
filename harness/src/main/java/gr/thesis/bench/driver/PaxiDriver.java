@@ -53,9 +53,18 @@ public final class PaxiDriver implements ConsensusDriver {
      *  conflict key and stays exclusive to conflict traffic. */
     private static final int PROBE_KEY = 1;
 
+    /** F9(b): paxi keys a forwarded request by Command.String(), which holds
+     *  the client id and the command id. With no ids, two equal commands in
+     *  flight share one entry: a reply reaches the wrong request and the
+     *  other one hangs (P9). Header names from paxi http.go @ 6823d0b. */
+    private static final String CLIENT_ID_HEADER = "Id";
+    private static final String COMMAND_ID_HEADER = "Cid";
+    private static final String CLIENT_ID = "bench";
+
     private final SystemUnderTest system;
     private final List<URI> endpoints;
     private final AtomicLong rr = new AtomicLong();
+    private final AtomicLong commandId = new AtomicLong(); // seeded at connect()
     private final Ejections ejections;
     private HttpClient client;
     private URI[][] putUris; // [endpoint][keyId], precomputed at connect()
@@ -118,6 +127,7 @@ public final class PaxiDriver implements ConsensusDriver {
         for (int e = 0; e < endpoints.size(); e++)
             for (int k = 0; k < KEY_SPACE; k++)
                 putUris[e][k] = endpoints.get(e).resolve(keyPath(k));
+        commandId.set(System.nanoTime()); // command ids unique across runs on one cluster
         client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .version(HttpClient.Version.HTTP_1_1)
@@ -137,11 +147,7 @@ public final class PaxiDriver implements ConsensusDriver {
         // F8: skip an endpoint for 1 s after it refused a connection. Only
         // EPAXOS has a choice; PAXOS keeps its one entry.
         int e = ejections.pick(() -> endpointIndexFor(system, rr.getAndIncrement(), endpoints.size()));
-        HttpRequest req = HttpRequest.newBuilder(putUris[e][keyId])
-                .timeout(Duration.ofSeconds(5))
-                .PUT(HttpRequest.BodyPublishers.ofByteArray(value))
-                .build();
-        return client.sendAsync(req, HttpResponse.BodyHandlers.ofString())
+        return client.sendAsync(put(e, keyId, value), HttpResponse.BodyHandlers.ofString())
                 .handle((resp, err) -> {
                     if (err != null) {
                         if (Failures.neverSent(err)) ejections.eject(e);
@@ -201,11 +207,17 @@ public final class PaxiDriver implements ConsensusDriver {
      *  thread (injection time), so one probe write lands inside the
      *  measurement window — a single unrecorded op, stated not hidden. */
     private HttpResponse<Void> probePut(int endpointIdx) throws Exception {
-        HttpRequest req = HttpRequest.newBuilder(putUris[endpointIdx][PROBE_KEY])
+        return client.send(put(endpointIdx, PROBE_KEY, new byte[8]), HttpResponse.BodyHandlers.discarding());
+    }
+
+    /** Every PUT, measured or probe, carries its own command id (F9). */
+    private HttpRequest put(int endpointIdx, int keyId, byte[] value) {
+        return HttpRequest.newBuilder(putUris[endpointIdx][keyId])
                 .timeout(Duration.ofSeconds(5))
-                .PUT(HttpRequest.BodyPublishers.ofByteArray(new byte[8]))
+                .header(CLIENT_ID_HEADER, CLIENT_ID)
+                .header(COMMAND_ID_HEADER, Long.toString(commandId.getAndIncrement()))
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(value))
                 .build();
-        return client.send(req, HttpResponse.BodyHandlers.discarding());
     }
 
     @Override public void close() {

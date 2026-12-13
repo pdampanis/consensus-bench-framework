@@ -16,7 +16,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
@@ -127,6 +130,42 @@ class PaxiDriverTest {
         OpFailure f500 = PaxiDriver.classify(500, "x".repeat(5_000));
         assertEquals(INDETERMINATE, f500.outcome());
         assertTrue(f500.getCause().getMessage().length() < 300, "body is cut to 200 chars");
+    }
+
+    @Test
+    void everyPutCarriesAUniqueCommandId() throws Exception {
+        // F9(b) (P9): paxi keys a forwarded request by Command.String(),
+        // which holds the Id and Cid headers (http.go @ 6823d0b). With no
+        // ids, two equal commands in flight share one entry: a reply reaches
+        // the wrong request and the other one hangs. Same key, same value:
+        // only the ids can tell these 1000 PUTs apart.
+        Queue<String> ids = new ConcurrentLinkedQueue<>();
+        Queue<String> cids = new ConcurrentLinkedQueue<>();
+        HttpServer node = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        node.createContext("/", ex -> {
+            if ("PUT".equals(ex.getRequestMethod())) {
+                ids.add(String.valueOf(ex.getRequestHeaders().getFirst("Id")));
+                cids.add(String.valueOf(ex.getRequestHeaders().getFirst("Cid")));
+            }
+            ex.getRequestBody().readAllBytes();
+            ex.sendResponseHeaders(200, -1);
+            ex.close();
+        });
+        node.start();
+        try (var driver = new PaxiDriver(SystemUnderTest.PAXOS,
+                List.of("http://127.0.0.1:" + node.getAddress().getPort()))) {
+            driver.connect(); // its probe PUT must carry ids too
+            for (int i = 0; i < 1000; i++) {
+                driver.write(7, new byte[8]).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            }
+        } finally {
+            node.stop(0);
+        }
+        assertEquals(1001, cids.size(), "1 probe + 1000 writes");
+        assertEquals(1001, new HashSet<>(cids).size(), "every PUT has its own Cid: " + cids.peek());
+        cids.forEach(Long::parseLong); // paxi Atoi-parses Cid; a bad one is logged and left 0
+        assertTrue(ids.stream().noneMatch(id -> id.equals("null") || id.isEmpty()),
+                "every PUT carries a client Id");
     }
 
     @Test
