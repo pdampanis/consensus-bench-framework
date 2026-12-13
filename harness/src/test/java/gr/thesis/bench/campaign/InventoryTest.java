@@ -63,6 +63,9 @@ class InventoryTest {
         var e = assertThrows(IllegalArgumentException.class, () -> Inventory.parse(f));
         assertTrue(e.getMessage().contains("PRIVATE_NODE2"), e.getMessage());
         assertTrue(e.getMessage().contains("inventory.env"), e.getMessage());
+        // Two generators write this file; the message names both.
+        assertTrue(e.getMessage().contains("terraform apply")
+                && e.getMessage().contains("infra/fakecloud/gen-inventory.sh"), e.getMessage());
     }
 
     @Test

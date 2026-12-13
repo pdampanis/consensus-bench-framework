@@ -70,8 +70,9 @@ public record Inventory(List<String> nodePrivateIps, String loadgenPrivateIp,
         String v = kv.get(key);
         if (v == null || v.isBlank()) {
             throw new IllegalArgumentException(
-                    "inventory " + file + " is missing " + key
-                            + " — regenerate it with `terraform apply` (it is a Terraform OUTPUT)");
+                    "inventory " + file + " is missing " + key + " — regenerate it:"
+                            + " `terraform apply` writes the hetzner one,"
+                            + " infra/fakecloud/gen-inventory.sh the compose one");
         }
         return v;
     }
