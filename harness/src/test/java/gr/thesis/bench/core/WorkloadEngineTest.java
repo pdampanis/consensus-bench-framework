@@ -1,6 +1,7 @@
 package gr.thesis.bench.core;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.util.Arrays;
 
@@ -51,14 +52,15 @@ class WorkloadEngineTest {
 
     @Test
     void lateCompletionsUpToTheDriverBoundStayInTheBuckets() throws Exception {
-        // The ConsensusDriver contract bounds completion at 5 s. An op issued
-        // in the run's last scheduling instant can therefore complete up to
-        // ~duration+5 s later — and timeout-callback slop can tip it into
-        // second duration+5. The bucket array needs headroom for that second,
-        // or the commit silently vanishes from throughput.csv while the
-        // histogram keeps it (2026-07-16 review finding F23: the array was
-        // sized duration+5, making the boundary second exactly out of range).
-        var driver = FakeDriver.responding(5_300); // 5 s bound + realistic slop
+        // The engine bounds every op at 5 s (R3). An op issued in the run's
+        // last scheduling instant can therefore commit up to ~duration+5 s
+        // later — and callback slop can tip it into second duration+5. The
+        // bucket array needs headroom for that second, or the commit silently
+        // vanishes from throughput.csv while the histogram keeps it
+        // (2026-07-16 review finding F23: the array was sized duration+5,
+        // making the boundary second exactly out of range). A slower op is no
+        // longer a commit: the bound ends it as INDETERMINATE.
+        var driver = FakeDriver.responding(4_900); // a commit just inside the 5 s bound
         var cfg = new WorkloadEngine.Config(1, 0, 10, 64, 8, 0.0);
         var rec = new LatencyRecorder();
         var r = new WorkloadEngine(driver, cfg, rec).run();
@@ -315,6 +317,41 @@ class WorkloadEngineTest {
         var r = new WorkloadEngine(driver, cfg, new LatencyRecorder()).run();
         assertEquals(0, r.errors());
         assertTrue(r.firstError() == null, "no errors -> no fabricated cause");
+    }
+
+    @Test
+    @Timeout(30) // without the engine bound, the drain waits on a swallowed op forever
+    void everyIssuedOpEndsInExactlyOneOutcomeClass() throws Exception {
+        // R1-R3 (F1): 3 s @ 100 ops/s with a 300 ms engine bound. Writes sent
+        // in [0.5, 1.0) s are swallowed and never answered (a dead leader,
+        // E6); writes sent in [1.5, 2.0) s are refused before ordering. The
+        // window (1024) never fills, so the schedule is never held back.
+        final long boundMillis = 300;
+        var driver = FakeDriver.responding(1).blackholing(500, 1_000).rejecting(1_500, 2_000);
+        var cfg = new WorkloadEngine.Config(3, 0, 100, 1024, 8, 0.0);
+        var rec = new LatencyRecorder();
+        var r = new WorkloadEngine(driver, cfg, rec, null, boundMillis).run();
+
+        var o = r.outcomes();
+        assertTrue(driver.blackholed() > 0 && driver.refused() > 0,
+                "both windows must be hit: " + driver.blackholed() + "/" + driver.refused());
+        assertEquals(driver.issued(), o.committed() + o.rejected() + o.indeterminate(),
+                "every issued op ends in exactly one class: " + o);
+        assertEquals(driver.blackholed(), o.indeterminate(),
+                "only the engine bound ends a swallowed op, and it ends as INDETERMINATE");
+        assertEquals(driver.refused(), o.rejected(), "a proven refusal is REJECTED");
+        assertEquals(o.committed(), rec.countAfterWarmup(),
+                "the success histogram holds COMMITTED ops only");
+        assertEquals(o.indeterminate(), rec.timedOutCountAfterWarmup(),
+                "every op the bound ended is in the timed-out histogram");
+        var timedOut = rec.timedOutSnapshot();
+        // HdrHistogram reports a bucket's lowest value (3 significant digits),
+        // so the bound is compared at the same resolution.
+        assertTrue(timedOut.getMinValue() >= timedOut.lowestEquivalentValue(boundMillis * 1_000),
+                "a timed-out value is censored at >= the bound, got min "
+                        + timedOut.getMinValue() + " us");
+        assertEquals(o.rejected() + o.indeterminate(), r.errors(),
+                "errors = every issued op that did not commit");
     }
 
     @Test

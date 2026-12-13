@@ -15,6 +15,10 @@ import org.HdrHistogram.Histogram;
  *   warm - post-warmup only. Every reported statistic and the persisted
  *          .hlog come from THIS one — the measurement window is the only
  *          window that produces thesis figures.
+ * Both hold COMMITTED ops only. A third, timedOut, holds the post-warmup ops
+ * the engine's bound ended (R4): intended send to give-up time. Such an op
+ * may still commit later, so each value is a lower bound (right-censored at
+ * the bound) — kept apart, so the success statistics stay what they were.
  *
  * ConcurrentHistogram: wait-free recording from the driver completion
  * threads (the per-op hot path), no locks, no allocation per record.
@@ -28,11 +32,18 @@ public final class LatencyRecorder {
 
     private final ConcurrentHistogram all  = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
     private final ConcurrentHistogram warm = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
+    private final ConcurrentHistogram timedOut = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
 
     public void record(long micros, boolean afterWarmup) {
         long v = Math.max(1, micros); // clamp sub-us artifacts of clock math
         all.recordValue(v);
         if (afterWarmup) warm.recordValue(v);
+    }
+
+    /** An op the bound ended: {@code micros} from intended send to give-up.
+     *  Warmup ops are not kept: no statistic reads them. */
+    public void recordTimedOut(long micros, boolean afterWarmup) {
+        if (afterWarmup) timedOut.recordValue(Math.max(1, micros));
     }
 
     /** Percentile over post-warmup samples only (the measurement window).
@@ -57,5 +68,14 @@ public final class LatencyRecorder {
      *  no caller can mutate the recorder's live state. */
     public Histogram warmSnapshot() {
         return warm.copy();
+    }
+
+    public long timedOutCountAfterWarmup() {
+        return timedOut.getTotalCount();
+    }
+
+    /** Copy of the post-warmup timed-out histogram (latency_timedout.hlog). */
+    public Histogram timedOutSnapshot() {
+        return timedOut.copy();
     }
 }
