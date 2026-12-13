@@ -175,7 +175,8 @@ public final class RemoteRunner {
         boolean faultRun = spec.scenario() != Scenario.BASELINE;
         EventLog events = faultRun ? new EventLog(eventCapacity(spec)) : null;
 
-        try (ConsensusDriver driver = driverFor(spec.system(), provider.clientEndpoints())) {
+        try (ConsensusDriver driver = driverFor(spec.system(),
+                driverEndpoints(spec.system(), spec.scenario(), provider.clientEndpoints()))) {
             var recorder = new LatencyRecorder();
             var engine = events == null
                     ? new WorkloadEngine(driver, cfg, recorder)
@@ -360,8 +361,8 @@ public final class RemoteRunner {
                         + " — refusing to target a guess"));
     }
 
-    /** A plan row that names its target node is obeyed (Paxos/EPaxos rows
-     *  pin node 2, CometBFT rows rotate); otherwise F13/F19 targeting. */
+    /** A plan row that names its target node is obeyed (Paxos rows pin
+     *  node 1, CometBFT rows rotate); otherwise F13/F19 targeting. */
     static int faultTarget(Spec spec, ConsensusDriver driver) throws Exception {
         if (spec.plan() != null && spec.plan().faultTargetIndex() != null) {
             return spec.plan().faultTargetIndex();
@@ -396,6 +397,25 @@ public final class RemoteRunner {
         f.put("position", t == null ? "null" : String.valueOf(t.position()));
         f.put("rate_pct", t == null ? "null" : String.valueOf(t.ratePct()));
         return f;
+    }
+
+    /**
+     * The endpoints the driver gets, node-ordered except in one case. F9(b):
+     * a Paxos leader_kill kills node 1, the leader that the provider's probe
+     * write elects, and PaxiDriver sends every PAXOS write to endpoint 0. So
+     * the list starts at node 2: the entry survives the kill and forwards to
+     * the dead leader, and the run records the F26 wedge (no commit after
+     * the kill), not the loss of the only entry. Fault targeting is
+     * unaffected: Paxi's leader comes from the Ballot header, by node.
+     */
+    static List<String> driverEndpoints(SystemUnderTest system, Scenario scenario,
+                                        List<String> byNode) {
+        if (system != SystemUnderTest.PAXOS || scenario != Scenario.LEADER_KILL) {
+            return byNode;
+        }
+        var rotated = new java.util.ArrayList<>(byNode);
+        java.util.Collections.rotate(rotated, -1);
+        return List.copyOf(rotated);
     }
 
     static ConsensusDriver driverFor(SystemUnderTest system, List<String> endpoints) {
