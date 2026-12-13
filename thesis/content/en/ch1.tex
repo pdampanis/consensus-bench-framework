@@ -194,7 +194,7 @@ methodology. Four confounds recur in the literature:
   \emph{coordinated omission}. Hardware also varies: Maricq et
   al.~\cite{maricq2018taming} documented substantial performance
   variability across nominally identical servers of a research testbed.
-  Duplyakin et al.~\cite{duplyakin2023ordering}\unver\ collected nearly
+  Duplyakin et al.~\cite{duplyakin2023ordering} collected nearly
   2.3 million measurements of CPU and memory benchmarks on bare-metal testbed
   servers. For the benchmarks they selected, the order in which trials
   ran could bias performance by 50\% or more, and in 72\% of the
@@ -202,7 +202,7 @@ methodology. Four confounds recur in the literature:
   therefore runs every system in each block, in a randomized order.
   Finally, latency distributions need not be normal, so this thesis does
   not assume normality and uses nonparametric confidence intervals
-  (CIs)~\cite{hoefler2015benchmarking}\unver. Percentiles from
+  (CIs)~\cite{hoefler2015benchmarking}. Percentiles from
   different runs are not averaged; the per-run histograms are merged.
 \end{enumerate}
 
@@ -429,7 +429,7 @@ Four boundaries apply throughout the evaluation chapters:
   their normal-case and crash-fault cost (larger quorums, signatures, and
   view or round timeouts), not under active Byzantine attacks, which need
   dedicated adversarial test frameworks such as
-  Twins~\cite{bano2022twins}\unver.
+  Twins~\cite{bano2022twins}.
 \end{enumerate}
 
 %%blk intro.contrib.head
@@ -464,9 +464,9 @@ contributions:
   \item \textbf{A controlled comparison of four implementations
   (Chapters~\ref{ch:method}--\ref{ch:decision}).} Six runs per
   configuration in randomized blocks across
-  systems~\cite{duplyakin2023ordering}\unver, a fresh cluster for every
+  systems~\cite{duplyakin2023ordering}, a fresh cluster for every
   run, a hardware fingerprint of every node, medians with order-statistic
-  confidence intervals~\cite{hoefler2015benchmarking}\unver, Cliff's
+  confidence intervals~\cite{hoefler2015benchmarking}, Cliff's
   delta~\cite{romano2006ordinal}\grey\unver, and predictions registered
   before the campaign. Chapter~\ref{ch:decision} turns the results into a
   decision framework that maps requirements to protocol families.

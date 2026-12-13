@@ -95,7 +95,8 @@ a \emph{relative} order, and not of a global timestamp.
 The model holds only if the sequence of requests fixes the outputs of the
 machine completely, and nothing else affects
 them~\cite{schneider1990implementing}. In practice this constraint is
-easy to break. Buchman calls determinism the most critical caveat for
+easy to break. In his master's thesis, Buchman calls determinism the
+most critical caveat for
 applications that run on Tendermint. He names random numbers, time,
 floating-point precision and the iteration order of hash tables as
 sources of non-determinism. He also requires that the execution of every
@@ -103,7 +104,7 @@ transaction terminates, because termination preserves
 liveness~\cite{buchman2016masc}. Tendermint draws this boundary in
 software. The Application Blockchain Interface (ABCI, originally TMSP)
 separates the ordering of transactions from their deterministic
-execution in the application~\cite{buchman2016masc}.
+execution in the application~\cite{buchman2016masc,cason2021tendermint}.
 
 %%blk background.smr.sub.consensus
 \subsection{Consensus and atomic broadcast}
@@ -139,11 +140,13 @@ broadcast: if two correct processes deliver the messages \(m\) and
 \(m'\), they deliver them in the same order~\cite{buchman2016masc}.
 Chandra and Toueg show that consensus and atomic broadcast are
 equivalent in asynchronous systems with crash
-failures~\cite{chandra1996unreliable}. The two reductions are
-simple~\cite{buchman2016masc}. Consensus reduces to atomic broadcast:
-every process decides the first value that is delivered. Atomic
-broadcast reduces to consensus: the processes run one consensus
+failures~\cite{chandra1996unreliable}. Buchman sketches the two
+reductions~\cite{buchman2016masc}. Consensus reduces to atomic
+broadcast: every process decides the first value that is delivered.
+Atomic broadcast reduces to consensus: the processes run one consensus
 instance after the other, one for each position in the sequence.
+Buchman notes that the second reduction needs care, especially with
+Byzantine faults.
 
 %%blk background.smr.consensus.03
 Practical systems use this equivalence in two ways. Log-based
@@ -376,15 +379,17 @@ The structure of the proof explains why timeouts, leaders and view
 changes dominate practical designs. A configuration is \emph{0-valent}
 if every execution from it decides~0, \emph{1-valent} if every execution
 from it decides~1, and \emph{bivalent} if both decisions can still be
-reached. The proof rests on two lemmas.
+reached. The proof assumes a protocol that is totally correct in spite
+of one fault. It derives a contradiction from two lemmas, Lemmas 2 and 3
+of the paper.
 
 %%blk background.flp.lemmas
 \begin{enumerate}
-  \item Every partially correct protocol has a bivalent initial
-  configuration. Otherwise two adjacent initial configurations, which
-  differ only in the input of one process \(p\), would have different
-  valences. Yet a run in which \(p\) takes no steps cannot tell them
-  apart.
+  \item Such a protocol has a bivalent initial configuration. Otherwise
+  two adjacent initial configurations, which differ only in the input of
+  one process \(p\), would have different valences. The protocol must
+  still decide in a run in which \(p\) takes no steps, and such a run
+  cannot tell the two configurations apart.
   \item Take a bivalent configuration and any pending event \(e\), that
   is, the receipt of a message \(m\) by a process \(p\). Some
   configuration that is reached by delaying \(e\) and then applying it is
@@ -392,9 +397,11 @@ reached. The proof rests on two lemmas.
 \end{enumerate}
 
 %%blk background.flp.construction
-The scheduler of the proof keeps the processes in a queue. At each stage
-it delivers the oldest pending message of the process at the head of the
-queue, and it moves that process to the back. Every process takes
+The scheduler of the proof keeps the processes in a queue. At each
+stage, the second lemma gives a schedule that leaves the configuration
+bivalent. The schedule ends when the process at the head of the queue
+receives its oldest pending message. That process then moves to the back
+of the queue. Every process takes
 infinitely many steps and receives every message, so the run is
 admissible. Yet each stage ends in a bivalent configuration, and no
 process ever decides~\cite[pp.~377--380]{fischer1985impossibility}.
@@ -420,11 +427,15 @@ ongaro2014raft,yin2019hotstuff}, \cite{buchman2018gossip}\prep. They
   timeouts as failure-detector modules that can make
   mistakes~\cite{chandra1996unreliable}. Two properties characterize a
   detector. \emph{Completeness}: every crashed process is eventually
-  suspected. \emph{Accuracy}: correct processes are not suspected,
-  possibly only after some time. Chandra and Toueg show that consensus
-  is solvable with the eventually weak detector \(◊\mathcal{W}\),
-  which can make mistakes for an arbitrary but finite time, if a
-  majority of the processes is correct. A companion paper proves that
+  suspected. \emph{Accuracy}: a limit on the mistakes, that is, on the
+  suspicion of correct processes. The eventually weak detector
+  \(◊\mathcal{W}\) needs only the weakest form of both. Eventually
+  every crashed process is permanently suspected by some correct
+  process, and eventually some correct process is never suspected by any
+  correct process. \(◊\mathcal{W}\) can therefore make an infinite
+  number of mistakes. Chandra and Toueg show that consensus is solvable
+  with \(◊\mathcal{W}\) if a majority of the processes is correct. A
+  companion paper proves that, with a majority of correct processes,
   \(◊\mathcal{W}\) is the weakest failure detector with which
   consensus can be solved~\cite{chandra1996weakest}.
   \item \textbf{Randomization.} A randomized protocol is not
@@ -486,21 +497,21 @@ selectively, delay its replies, collude with other faulty nodes, or say
 different things to different peers.
 
 %%blk background.faults.03
-The behaviour that separates the Byzantine model from the others has a
+The behavior that separates the Byzantine model from the others has a
 name. It is \emph{equivocation}. The same node says different things to
 different receivers, and the receivers cannot detect this on their own.
 Figure~\ref{fig:equivocation} shows it.
 
 %%blk background.faults.fig.equivocation
 \dgfigure{fig:equivocation}%
-{Crash against equivocation: the one behaviour that makes the Byzantine
+{Crash against equivocation: the one behavior that makes the Byzantine
 model expensive.}%
-{Crash against equivocation: the one behaviour that makes the Byzantine
+{Crash against equivocation: the one behavior that makes the Byzantine
 model expensive. On the left, $K_2$ stops. $K_1$ and $K_3$ have less
 information, but not contradictory information. On the right, $K_2$
 sends a different value to each one and continues to work. Neither $K_1$
 nor $K_3$ can detect this alone. Trusted hardware lowers the bound from
-$3f{+}1$ to $2f{+}1$ exactly because it stops this behaviour. The
+$3f{+}1$ to $2f{+}1$ exactly because it stops this behavior. The
 classification comes from the survey \cite{amiri2024bedrock} (App.~A,
 O7). The primary source of the bound is the line of work on trusted
 hardware to which that survey points: TrInc, which it names, and others
@@ -581,7 +592,7 @@ nodes detect the stop \emph{reliably}. The difference decides the
 asynchronous column: reliable detection is a strictly stronger
 assumption than the one this table makes, and the $\infty$ in that column
 belongs to the weaker assumption of the source. The row is therefore
-labelled as the source labels it, and the reader is told which of the
+labeled as the source labels it, and the reader is told which of the
 two meanings is in force. This is the same trap as
 Section~\ref{sec:smr}: one word, two counts.
 \end{minipage}
@@ -705,14 +716,15 @@ of \cite{malkhi2023hotstuff2}\prep, where PBFT appears with two. The two
 countings do not compare with each other.
 
 %%blk background.bounds.14
-Saving one phase cost $5f{+}1$ nodes at first \cite{martin2006fab}\unver.
+Saving one phase cost $5f{+}1$ nodes at first \cite{martin2006fab}.
 With authentication $5f{-}1$ nodes are enough, and that is the lower
-bound \cite{kuznetsov2021optimal,abraham2021goodcase}\unver.
+bound \cite{kuznetsov2021optimal,abraham2021goodcase}.
 
 %%blk background.bounds.15
 The survey \cite{amiri2024bedrock} carries both quantities, and this
-thesis took them from there. The text names the primary sources, but
-this thesis has not checked them independently.
+thesis took them from there. The text names the primary sources. Their
+bibliographic data were checked in Crossref, but this thesis has not
+read them.
 Table~\ref{tab:bounds} states this.
 
 %%blk background.bounds.tab.bounds
@@ -725,8 +737,10 @@ The column \enquote{Documentation} is part of the evidence and has three
 values. \emph{Corpus}: the paper exists and we read it.
 \emph{Index}: the bibliographic data were verified in a DOI or in an
 index, and the content in an open institutional copy, in an authentic
-copy of the author, or in an earlier version. \emph{Unverified}: the
-data come from the reference list of \cite{amiri2024bedrock}. Where the
+copy of the author, or in an earlier version. \emph{Data only}: the
+bibliographic data, first taken from the reference list of
+\cite{amiri2024bedrock}, were verified in Crossref, but the content was
+not read. Where the
 column does not say \emph{corpus}, the text quotes nothing verbatim.}
 \label{tab:bounds}
 \small
@@ -740,9 +754,9 @@ Signatures: the bound collapses (synchronous) &
   \cite{pease1980reaching,lamport1982byzantine} & index \\
 $n \ge 2f+1$ / $3f+1$ in partial synchrony & \cite{dwork1988consensus} & index \\
 $\Omega(t^2)$ messages, deterministic & \cite{dolev1985bounds} & index \\
-$5f{+}1$ for one phase fewer & \cite{martin2006fab}\unver\ & unverified \\
+$5f{+}1$ for one phase fewer & \cite{martin2006fab} & data only \\
 $5f{-}1$ two-step lower bound &
-  \cite{kuznetsov2021optimal,abraham2021goodcase}\unver\ & unverified \\
+  \cite{kuznetsov2021optimal,abraham2021goodcase} & data only \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -822,13 +836,16 @@ primary statement is earlier still, from 1980 \cite{pease1980reaching},
 which \cite{amiri2024bedrock} does \emph{not} cite --- that attribution
 is this thesis's own, and Section~\ref{sec:bounds} gives the argument
 for it. For the remaining bounds the survey attributes $5f{+}1$ to
-\cite{martin2006fab}\unver, $5f{-}1$ to \cite{kuznetsov2021optimal}\unver\
-and \cite{abraham2021goodcase}\unver\ (it cites both), and $4f{+}1$ to
-\cite{kelkar2020orderfairness}\unver. Of these sources, only
+\cite{martin2006fab}, $5f{-}1$ to \cite{kuznetsov2021optimal}
+and \cite{abraham2021goodcase} (it cites both), and $4f{+}1$ to
+\cite{kelkar2020orderfairness}\unver. Of these sources,
 \cite{pease1980reaching} and \cite{lamport1982byzantine} had their
-bibliographic data verified, through an index. The other four were not
-verified, and their data come from the reference list of
-\cite{amiri2024bedrock}. \emph{None of the six is in the corpus.}
+bibliographic data verified through an index, and
+\cite{martin2006fab}, \cite{kuznetsov2021optimal} and
+\cite{abraham2021goodcase} through Crossref. The data of
+\cite{kelkar2020orderfairness}\unver\ were not verified, and they come
+from the reference list of \cite{amiri2024bedrock}. \emph{None of the
+six is in the corpus.}
 \emph{Note on precision.} The work \cite{amiri2024bedrock} separates the
 size of the quorum from the size of the network. In designs with active
 and passive nodes the quorum falls to $2f{+}1$ while $n$ stays
@@ -891,8 +908,8 @@ comparison holds the number of tolerated faults \(f\) constant, not the
 number of nodes. Experiment E3 pairs \(N = 3\) crash-fault nodes with
 \(N = 4\) Byzantine nodes at \(f = 1\), and \(N = 5\) with \(N = 7\) at
 \(f = 2\) (Table~\ref{tab:rqmap}). Its etcd cluster of \(N = 7\)
-(\(f = 3\)) has no Byzantine partner. Experiments E1, E2 and E4 run at
-\(f = 1\).
+(\(f = 3\)) has no Byzantine partner. Experiments E1, E2, E4 and E5 run
+at \(f = 1\).
 
 %%blk background.correctness.head
 \section{Correctness, linearizability and the CAP theorem}
@@ -910,8 +927,9 @@ first. It then places the protocols in the CAP theorem.
 \subsection{Safety and liveness}
 
 %%blk background.correctness.01
-Alpern and Schneider divide every correctness property into safety and
-liveness~\cite{alpern1985defining}. A \emph{safety} property says that
+Alpern and Schneider show that every property of an execution is the
+intersection of a safety property and a liveness
+property~\cite{alpern1985defining}. A \emph{safety} property says that
 something bad never happens. If an execution violates it, a finite
 prefix of the execution already shows the violation. An example is two
 correct replicas that commit different values at the same log position.
@@ -1267,9 +1285,13 @@ not a prediction of the measured values.
   three phases of two message delays each. Chained HotStuff overlaps the
   phases of consecutive blocks. This raises the throughput, but a command
   still commits at the end of the third view after the view that
-  proposes it~\cite{yin2019hotstuff}. With \(N = 3\), an EPaxos replica can
-  always commit after one round trip to its nearest peer, even when the
-  command interferes with others~\cite{moraru2013epaxos}.
+  proposes it~\cite{yin2019hotstuff}. With \(N = 3\), the optimized
+  EPaxos of the paper can always commit after one round trip to its
+  nearest peer, even when the command interferes with
+  others~\cite{moraru2013epaxos}. The EPaxos of Paxi that this thesis
+  measures does not implement this optimization. At \(N = 3\), a
+  conflict can still force its slow path, so \(k = 2\) can apply to it
+  (Chapter~\ref{ch:cft}).
   \item[\(d \cdot t_{\mathrm{fsync}}\)] The cost of a synchronous flush to
   disk, with \(d \in \{0, 1\}\). With \(d = 1\), a replica flushes its
   write-ahead log with \texttt{fdatasync} before it acknowledges. The
@@ -1434,12 +1456,12 @@ a limit that the previous one exposed.
   Dwork, Lynch and Stockmeyer defined partial synchrony and the GST, and
   showed that under partial synchrony \(N \ge 3f+1\) holds even with
   signatures~\cite{dwork1988consensus}. In the same year, Oki and Liskov
-  published Viewstamped Replication, a primary-copy method of
+  published Viewstamped Replication (VR), a primary-copy method of
   replication~\cite{oki1988viewstamped}.
 
 %%blk background.timeline.era2
   \item[Era 2: practical crash-fault and Byzantine replication
-  (1996--2011).] Chandra and Toueg showed that consensus and atomic
+  (1996--2012).] Chandra and Toueg showed that consensus and atomic
   broadcast are equivalent, and they introduced unreliable failure
   detectors~\cite{chandra1996unreliable}. Lamport published
   Paxos~\cite{lamport1998parttime} and later a simpler description of
@@ -1450,7 +1472,8 @@ a limit that the previous one exposed.
   diverged~\cite{howard2015raftrefloated,howard2020paxosraft}. On the
   Byzantine side, Castro and Liskov showed with PBFT that Byzantine SMR is
   practical under partial synchrony~\cite{castro1999pbft}. PBFT orders a
-  request in three phases: pre-prepare, prepare and commit. Its
+  request in three phases: pre-prepare, prepare and commit
+  (Table~\ref{tab:delays} counts only its two voting phases). Its
   authenticator complexity is \(O(n^2)\) per decision with a correct
   leader and \(O(n^3)\) for a view change~\cite{yin2019hotstuff}.
   Junqueira, Reed and Serafini described Zab, the atomic broadcast
@@ -1470,8 +1493,8 @@ a limit that the previous one exposed.
   Buchman described it in his thesis~\cite{buchman2016masc}, and Buchman,
   Kwon and Milosevic gave its later form~\cite{buchman2018gossip}\prep.
   Tendermint, now maintained as CometBFT, uses gossip between peers,
-  rotating proposers, accountability for equivocation and the ABCI
-  interface~\cite{buchman2016masc,cason2021tendermint}.
+  rotating proposers, accountability for equivocation and
+  ABCI~\cite{buchman2016masc,cason2021tendermint}.
 
 %%blk background.timeline.era4
   \item[Era 4: linear responsive BFT and empirical studies (2019--2025).]
@@ -1492,11 +1515,11 @@ a limit that the previous one exposed.
   Aghayev found that EPaxos was about 20\% faster than Multi-Paxos on
   dedicated virtual machines but used CPU less efficiently. With a fixed
   budget of shared resources, Multi-Paxos reached almost twice the
-  throughput of EPaxos~\cite{matte2021wasteful}. Maricq et al.\
-  documented performance variability across nominally identical
-  servers~\cite{maricq2018taming}. Duplyakin et al.\ showed that the
+  throughput of EPaxos~\cite{matte2021wasteful}. Maricq et al.\ had
+  already documented, in 2018, performance variability across nominally
+  identical servers~\cite{maricq2018taming}. Duplyakin et al.\ showed that the
   order of runs can bias benchmark
-  results~\cite{duplyakin2023ordering}\unver. In industry, Apache Kafka
+  results~\cite{duplyakin2023ordering}. In industry, Apache Kafka
   4.0, released in March 2025, is the first major release that operates
   entirely without ZooKeeper~\cite{kafka2025release40}\grey. Its metadata
   quorum is KRaft, which is based on Raft~\cite{kafka2019kip500}\grey.
@@ -1508,7 +1531,9 @@ a limit that the previous one exposed.
 {The protocols of this thesis on one time axis, 1978--2025.
 Crash-fault protocols are above the axis and Byzantine-fault protocols
 below it. Each protocol stands at the year of the source that this
-chapter cites for it. A hollow marker means that the source was not
+chapter cites for it. For Tendermint, this is the 2018 description of
+its current form~\cite{buchman2018gossip}\prep, not Kwon's 2014
+whitepaper. A hollow marker means that the source was not
 refereed (a preprint or grey literature). The line at the top lists
 theoretical milestones, which are not protocols.}%
 {\input{figures/src/fig-timeline}}
