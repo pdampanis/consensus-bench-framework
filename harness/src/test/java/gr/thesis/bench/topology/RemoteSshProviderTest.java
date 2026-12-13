@@ -53,6 +53,30 @@ class RemoteSshProviderTest {
     }
 
     @Test
+    void etcdNoFsyncSize3StartStopMatchesItsGolden() throws Exception {
+        var ssh = healthyRecorder();
+        try (var provider = new RemoteSshProvider(ssh, IPS, Duration.ofSeconds(5))) {
+            provider.start(SystemUnderTest.ETCD, 3, true);
+            provider.stop();
+        }
+        Path golden = Path.of("src/test/resources/goldens/etcd-size3-nofsync-start-stop.txt");
+        List<String> expected = Files.readAllLines(golden).stream()
+                .filter(l -> !l.startsWith("#") && !l.isBlank())
+                .toList();
+        assertEquals(expected, ssh.commands(),
+                "the recorded no-fsync sequence must match the reviewed golden verbatim");
+    }
+
+    @Test
+    void noFsyncIsRefusedForEverySystemButEtcd() {
+        // Never run a system's default under the no-fsync label (E2 is etcd only).
+        var provider = new RemoteSshProvider(new RecordingSshExecutor(), IPS, Duration.ofSeconds(1));
+        var e = assertThrows(UnsupportedOperationException.class,
+                () -> provider.start(SystemUnderTest.PAXOS, 3, true));
+        assertTrue(e.getMessage().contains("PAXOS"), e.getMessage());
+    }
+
+    @Test
     void handlesCarryRealPrivateIpsAndHostNetworkedEndpoints() throws Exception {
         var ssh = healthyRecorder();
         try (var provider = new RemoteSshProvider(ssh, IPS, Duration.ofSeconds(5))) {
@@ -286,25 +310,34 @@ class RemoteSshProviderTest {
 
     private static final List<String> IPS4 =
             List.of("10.0.0.11", "10.0.0.12", "10.0.0.13", "10.0.0.14");
+    private static final List<String> IPS7 = List.of("10.0.0.11", "10.0.0.12", "10.0.0.13",
+            "10.0.0.14", "10.0.0.15", "10.0.0.16", "10.0.0.17");
     private static final String TM_KEYGEN = "/root/thesis-tm-testnet";
     private static final String TM_STATUS_CMD =
             "curl -sf --max-time 2 http://127.0.0.1:26657/status";
     /** The fixture material the canned keygen "generated" — the golden's
      *  printf payloads are exactly these, compacted (they already are). */
-    private static final String TM_GENESIS =
-            "{\"genesis_time\":\"2026-07-17T00:00:00Z\",\"chain_id\":\"chain-thesis\","
-            + "\"initial_height\":\"0\",\"validators\":["
-            + "{\"address\":\"ADDR1\",\"pub_key\":{\"type\":\"tendermint/PubKeyEd25519\",\"value\":\"PUB1\"},\"power\":\"1\",\"name\":\"node0\"},"
-            + "{\"address\":\"ADDR2\",\"pub_key\":{\"type\":\"tendermint/PubKeyEd25519\",\"value\":\"PUB2\"},\"power\":\"1\",\"name\":\"node1\"},"
-            + "{\"address\":\"ADDR3\",\"pub_key\":{\"type\":\"tendermint/PubKeyEd25519\",\"value\":\"PUB3\"},\"power\":\"1\",\"name\":\"node2\"},"
-            + "{\"address\":\"ADDR4\",\"pub_key\":{\"type\":\"tendermint/PubKeyEd25519\",\"value\":\"PUB4\"},\"power\":\"1\",\"name\":\"node3\"}"
-            + "],\"app_hash\":\"\"}";
+    private static String tmGenesis(int n) {
+        StringBuilder validators = new StringBuilder();
+        for (int i = 0; i < n; i++) {
+            if (i > 0) validators.append(',');
+            validators.append("{\"address\":\"ADDR").append(i + 1)
+                    .append("\",\"pub_key\":{\"type\":\"tendermint/PubKeyEd25519\",\"value\":\"PUB")
+                    .append(i + 1).append("\"},\"power\":\"1\",\"name\":\"node").append(i).append("\"}");
+        }
+        return "{\"genesis_time\":\"2026-07-17T00:00:00Z\",\"chain_id\":\"chain-thesis\","
+                + "\"initial_height\":\"0\",\"validators\":[" + validators + "],\"app_hash\":\"\"}";
+    }
 
     private static RecordingSshExecutor tmReadyRecorder() {
+        return tmReadyRecorder(4);
+    }
+
+    private static RecordingSshExecutor tmReadyRecorder(int size) {
         var ssh = new RecordingSshExecutor();
         ssh.respondTo("cat " + TM_KEYGEN + "/node0/config/genesis.json",
-                new SshExecutor.ExecResult(0, TM_GENESIS, ""));
-        for (int i = 0; i < 4; i++) {
+                new SshExecutor.ExecResult(0, tmGenesis(size), ""));
+        for (int i = 0; i < size; i++) {
             int n = i + 1;
             ssh.respondTo("cat " + TM_KEYGEN + "/node" + i + "/config/priv_validator_key.json",
                     new SshExecutor.ExecResult(0,
@@ -343,6 +376,21 @@ class RemoteSshProviderTest {
     }
 
     @Test
+    void tendermintSize7StartStopMatchesTheGoldenCommandSequence() throws Exception {
+        var ssh = tmReadyRecorder(7);
+        try (var provider = new RemoteSshProvider(ssh, IPS7, Duration.ofSeconds(5))) {
+            provider.start(SystemUnderTest.TENDERMINT, 7);
+            provider.stop();
+        }
+        Path golden = Path.of("src/test/resources/goldens/tendermint-size7-start-stop.txt");
+        List<String> expected = Files.readAllLines(golden).stream()
+                .filter(l -> !l.startsWith("#") && !l.isBlank())
+                .toList();
+        assertEquals(expected, ssh.commands(),
+                "the recorded CometBFT n=7 sequence must match the reviewed golden verbatim");
+    }
+
+    @Test
     void tendermintEndpointsAndHandlesAndThesisShapeOnly() throws Exception {
         var ssh = tmReadyRecorder();
         try (var provider = new RemoteSshProvider(ssh, IPS4, Duration.ofSeconds(5))) {
@@ -357,7 +405,11 @@ class RemoteSshProviderTest {
         assertThrows(UnsupportedOperationException.class,
                 () -> new RemoteSshProvider(new RecordingSshExecutor(), IPS4,
                         Duration.ofSeconds(1)).start(SystemUnderTest.TENDERMINT, 3),
-                "BFT n=3f+1 with f=1 is 4 — any other size is not the thesis shape");
+                "BFT n=3f+1: 4 (f=1) or 7 (f=2) — any other size is not a thesis shape");
+        assertThrows(UnsupportedOperationException.class,
+                () -> new RemoteSshProvider(new RecordingSshExecutor(), IPS7,
+                        Duration.ofSeconds(1)).start(SystemUnderTest.TENDERMINT, 5),
+                "n=5 is no 3f+1 shape: refused even with 7 nodes provisioned");
     }
 
     @Test

@@ -1,0 +1,46 @@
+# GOLDEN (G2): every remote command RemoteSshProvider runs for an etcd
+# size-3 start + stop with WAL fsync OFF (E2's durability variant, PLAN
+# 1.8.2, remote-run --etcd-no-fsync), verbatim, in order, as
+# host:port$ command.
+# The sequence is etcd-size3-start-stop.txt line for line (read that
+# header for the full checklist, N-20 included) with ONE difference:
+# each `docker run` ends with --unsafe-no-fsync. etcd then does not fsync
+# its WAL for a write: a write counts as committed when a majority has it
+# in the page cache, not on disk, so a power loss on a majority can lose
+# committed writes. The manifest labels such a run durability=no-fsync (1.8.6).
+# VERIFIED 2026-12-13 on this digest: `etcd --help` prints
+# "--unsafe-no-fsync 'false' Disables fsync, unsafe, will cause data
+# loss."; a local 3-member cluster started with exactly this flag text
+# commits 20 writes, and etcd_disk_wal_fsync_duration_seconds_count does
+# not grow over those writes on any member; with fsync on it grows on
+# every member (EtcdFlagsFormationTest).
+10.0.0.11:22$ docker ps -aq --filter name=thesis- | xargs -r docker rm -f
+10.0.0.12:22$ docker ps -aq --filter name=thesis- | xargs -r docker rm -f
+10.0.0.13:22$ docker ps -aq --filter name=thesis- | xargs -r docker rm -f
+10.0.0.11:22$ sudo tc qdisc del dev $(ip -o route get 10.0.0.12 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}') root
+10.0.0.11:22$ sudo iptables -D INPUT -s 10.0.0.12 -j DROP
+10.0.0.11:22$ sudo iptables -D OUTPUT -d 10.0.0.12 -j DROP
+10.0.0.11:22$ sudo iptables -D INPUT -s 10.0.0.13 -j DROP
+10.0.0.11:22$ sudo iptables -D OUTPUT -d 10.0.0.13 -j DROP
+10.0.0.11:22$ pkill -f 'stress-n[g] --cpu 2'
+10.0.0.12:22$ sudo tc qdisc del dev $(ip -o route get 10.0.0.11 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}') root
+10.0.0.12:22$ sudo iptables -D INPUT -s 10.0.0.11 -j DROP
+10.0.0.12:22$ sudo iptables -D OUTPUT -d 10.0.0.11 -j DROP
+10.0.0.12:22$ sudo iptables -D INPUT -s 10.0.0.13 -j DROP
+10.0.0.12:22$ sudo iptables -D OUTPUT -d 10.0.0.13 -j DROP
+10.0.0.12:22$ pkill -f 'stress-n[g] --cpu 2'
+10.0.0.13:22$ sudo tc qdisc del dev $(ip -o route get 10.0.0.11 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}') root
+10.0.0.13:22$ sudo iptables -D INPUT -s 10.0.0.11 -j DROP
+10.0.0.13:22$ sudo iptables -D OUTPUT -d 10.0.0.11 -j DROP
+10.0.0.13:22$ sudo iptables -D INPUT -s 10.0.0.12 -j DROP
+10.0.0.13:22$ sudo iptables -D OUTPUT -d 10.0.0.12 -j DROP
+10.0.0.13:22$ pkill -f 'stress-n[g] --cpu 2'
+10.0.0.11:22$ docker run -d --name thesis-etcd1 --network host quay.io/coreos/etcd@sha256:5a65b4c67dea6e835c2812cf2fdea064f494c68b509fab939b12c0fa1fa423bb etcd --name etcd1 --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls http://10.0.0.11:2379 --listen-metrics-urls http://0.0.0.0:2381 --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls http://10.0.0.11:2380 --initial-cluster etcd1=http://10.0.0.11:2380,etcd2=http://10.0.0.12:2380,etcd3=http://10.0.0.13:2380 --initial-cluster-state new --initial-cluster-token thesis-bench --quota-backend-bytes 8589934592 --auto-compaction-mode revision --auto-compaction-retention 1000 --unsafe-no-fsync
+10.0.0.12:22$ docker run -d --name thesis-etcd2 --network host quay.io/coreos/etcd@sha256:5a65b4c67dea6e835c2812cf2fdea064f494c68b509fab939b12c0fa1fa423bb etcd --name etcd2 --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls http://10.0.0.12:2379 --listen-metrics-urls http://0.0.0.0:2381 --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls http://10.0.0.12:2380 --initial-cluster etcd1=http://10.0.0.11:2380,etcd2=http://10.0.0.12:2380,etcd3=http://10.0.0.13:2380 --initial-cluster-state new --initial-cluster-token thesis-bench --quota-backend-bytes 8589934592 --auto-compaction-mode revision --auto-compaction-retention 1000 --unsafe-no-fsync
+10.0.0.13:22$ docker run -d --name thesis-etcd3 --network host quay.io/coreos/etcd@sha256:5a65b4c67dea6e835c2812cf2fdea064f494c68b509fab939b12c0fa1fa423bb etcd --name etcd3 --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls http://10.0.0.13:2379 --listen-metrics-urls http://0.0.0.0:2381 --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls http://10.0.0.13:2380 --initial-cluster etcd1=http://10.0.0.11:2380,etcd2=http://10.0.0.12:2380,etcd3=http://10.0.0.13:2380 --initial-cluster-state new --initial-cluster-token thesis-bench --quota-backend-bytes 8589934592 --auto-compaction-mode revision --auto-compaction-retention 1000 --unsafe-no-fsync
+10.0.0.11:22$ curl -sf --max-time 2 http://127.0.0.1:2379/health
+10.0.0.12:22$ curl -sf --max-time 2 http://127.0.0.1:2379/health
+10.0.0.13:22$ curl -sf --max-time 2 http://127.0.0.1:2379/health
+10.0.0.11:22$ docker rm -f thesis-etcd1
+10.0.0.12:22$ docker rm -f thesis-etcd2
+10.0.0.13:22$ docker rm -f thesis-etcd3
