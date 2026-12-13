@@ -127,8 +127,8 @@ public final class ValidityChecker {
                             + " the run's own convergence gate passed before blaming the"
                             + " client")),
             java.util.Map.entry("baseline_error_rate", new GateSpec(
-                    "error_rate < " + BASELINE_ERROR_RATE_MAX + " (PROVISIONAL until M6.2);"
-                            + " fault runs: pre_mark_non_committed_rate", "§4.1 / F52 / R7",
+                    "non_committed_rate < " + BASELINE_ERROR_RATE_MAX + " (PROVISIONAL until"
+                            + " M6.2); fault runs: pre_mark_non_committed_rate", "§4.1 / F52 / R7",
                     "errors concentrated at the very start are connect-time, not"
                             + " steady-state — check firstError in the run log")),
             java.util.Map.entry("window_headroom", new GateSpec(
@@ -352,26 +352,18 @@ public final class ValidityChecker {
     }
 
     /**
-     * Gate 1d (F52): the manifest's own `error_rate`, gated at last. The
-     * writer computed it from the first commit onward and NOTHING consulted
-     * it — `status` tolerates up to 50% failures and `rate_adherence` SKIPs
-     * for saturation runs, so a baseline that failed 49% of its operations
-     * reported `valid: true`.
+     * Gate 1d (F52, R7): the non-committed fraction the writer's status
+     * judges, gated with the same number. A baseline reads
+     * {@code non_committed_rate} (measurement window, UNSENT included); a
+     * fault run reads {@code pre_mark_non_committed_rate} ([warmup, mark)).
+     * Failures after the mark are the fault's own evidence — the paxi wedge
+     * (F26) and DOUBLE_KILL exist to produce them (ledger note N1) — so they
+     * are never judged here.
      *
-     * <p>BASELINE ONLY, by decision (D15/F52). Fault scenarios are SUPPOSED
-     * to error: the preregistered paxi wedge (F26) fails every write at the
-     * 5 s driver bound by design, and DOUBLE_KILL is an intentional
-     * liveness-loss demonstration. Gating those on error rate would throw
-     * away precisely the evidence they exist to produce (ledger note N1).
-     * The fault-side question — are the errors CONCENTRATED around the fault
-     * mark, or spread across the run like a broken client? — is a better
-     * gate and a different one; it needs EventLog analysis and is not in
-     * scope here.
-     *
-     * <p>A missing `error_rate` FAILs rather than passes: an unmeasured
-     * error rate is not a zero one. That is the §4 meta-rule applied to a
-     * manifest field, and the same absent-is-not-zero discipline the writer
-     * follows for the fault fields.
+     * <p>A missing fraction FAILs rather than passes: an unmeasured fraction
+     * is not a zero one. That is the §4 meta-rule applied to a manifest
+     * field, and the same absent-is-not-zero discipline the writer follows
+     * for the fault fields.
      */
     private static GateResult gateBaselineErrorRate(JsonNode m) {
         String scenario = m.path("scenario").asText("");
@@ -394,19 +386,20 @@ public final class ValidityChecker {
                                     + " no steady state when the fault hit",
                             rate * 100, BASELINE_ERROR_RATE_MAX * 100));
         }
-        JsonNode er = m.get("error_rate");
+        // The fraction status judges (R7): measurement window, UNSENT included.
+        JsonNode er = m.get("non_committed_rate");
         if (er == null || er.isNull() || !er.isNumber()) {
             return GateResult.fail("baseline_error_rate",
-                    "manifest carries no numeric error_rate — an unmeasured error rate is"
-                            + " not a zero one (§4 meta-rule)");
+                    "manifest carries no numeric non_committed_rate — an unmeasured fraction"
+                            + " is not a zero one (§4 meta-rule)");
         }
         double rate = er.asDouble();
         return rate < BASELINE_ERROR_RATE_MAX
                 ? GateResult.pass("baseline_error_rate",
-                        String.format("%.2f%% of ops failed (< %.0f%%)",
+                        String.format("%.2f%% of ops did not commit (< %.0f%%)",
                                 rate * 100, BASELINE_ERROR_RATE_MAX * 100))
                 : GateResult.fail("baseline_error_rate",
-                        String.format("%.2f%% of ops failed on a BASELINE run (>= %.0f%%) —"
+                        String.format("%.2f%% of ops did not commit on a BASELINE run (>= %.0f%%) —"
                                         + " this is not a steady-state measurement",
                                 rate * 100, BASELINE_ERROR_RATE_MAX * 100));
     }

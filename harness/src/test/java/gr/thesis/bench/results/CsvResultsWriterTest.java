@@ -302,7 +302,8 @@ class CsvResultsWriterTest {
         writeRun(FAULT_ID, wedgeRun(ind), CFG);
         var m = json(manifest(FAULT_ID));
         assertEquals(0.5010, m.path("error_rate").asDouble(), 1e-9, m.toString());
-        assertEquals(0.5010, m.path("non_committed_rate").asDouble(), 1e-9, m.toString());
+        // Measurement window: 300 commits after warmup + the 502 failures.
+        assertEquals(502 / 802.0, m.path("non_committed_rate").asDouble(), 1e-4, m.toString());
         assertEquals(0.0, m.path("pre_mark_non_committed_rate").asDouble(-1), 1e-9, m.toString());
         assertEquals("complete", m.path("status").asText(), m.toString());
     }
@@ -328,24 +329,51 @@ class CsvResultsWriterTest {
     }
 
     @Test
+    void aBaselineIsJudgedOnItsMeasurementWindow() throws IOException {
+        // Coordinator decision 1 (R7): [warmup, end). 50 failures in a warmup
+        // second (connect time) do not fail the run; 1 after warmup does.
+        long[] ind = new long[15];
+        ind[1] = 50;
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 80; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec,
+                new WorkloadEngine.Outcomes(100, 0, 50, 0, new long[15], ind, null, null),
+                null, null), CFG);
+        var m = json(manifest(ID));
+        assertEquals(0.0, m.path("non_committed_rate").asDouble(-1), 1e-9, m.toString());
+        assertEquals("complete", m.path("status").asText(), m.toString());
+
+        ind = new long[15];
+        ind[5] = 1; // 1 of 80 commits + 1 after warmup
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec,
+                new WorkloadEngine.Outcomes(100, 0, 1, 0, new long[15], ind, null, null),
+                null, null), CFG);
+        m = json(manifest(ID));
+        assertEquals(1 / 81.0, m.path("non_committed_rate").asDouble(), 1e-4, m.toString());
+        assertEquals("failed", m.path("status").asText(), m.toString());
+    }
+
+    @Test
     void unsentCountsAsNonCommitted() throws IOException {
-        // 2 errors in 102: complete under the old rule, failed under R7.
+        // 2 errors (no completion second, so in the window) against 80
+        // commits after warmup: complete under the old rule, failed under R7.
         writeRun(ID, result(tenGoodSeconds(), 2, 100), CFG);
         var m = json(manifest(ID));
         assertEquals("failed", m.path("status").asText(), m.toString());
         assertTrue(m.get("pre_mark_non_committed_rate").isNull(), "a baseline has no mark: " + m);
 
-        // No error at all, but 2 of 102 scheduled ops were never sent.
+        // No error at all, but 2 scheduled ops were never sent: 2 of the
+        // 80 commits after warmup + 2.
         var rec = new LatencyRecorder();
         for (int i = 0; i < 100; i++) rec.record(1_000, true);
         writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec,
                 new WorkloadEngine.Outcomes(100, 0, 0, 2), null, null), CFG);
         m = json(manifest(ID));
         assertEquals(0.0, m.path("error_rate").asDouble(), 1e-9, m.toString());
-        assertEquals(2 / 102.0, m.path("non_committed_rate").asDouble(), 1e-4, m.toString());
+        assertEquals(2 / 82.0, m.path("non_committed_rate").asDouble(), 1e-4, m.toString());
         assertEquals("failed", m.path("status").asText(), m.toString());
 
-        // Under 1 % stays complete: 5 unsent of 1005.
+        // Under 1 % stays complete: 5 unsent against 800 commits after warmup.
         long[] ps = new long[15];
         Arrays.fill(ps, 0, 10, 100L);
         writeRun(ID, new WorkloadEngine.Result(ps, rec,

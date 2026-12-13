@@ -184,12 +184,20 @@ public final class CsvResultsWriter {
         // array is still a commit (one committed total per manifest).
         long attempts = r.outcomes().committed() + r.errors();
         double errorRate = attempts == 0 ? 0.0 : r.errors() / (double) attempts;
-        // R7 (F6): the non-committed fraction of every SCHEDULED op. An op
-        // never sent did not commit either (review-O-M1 finding 7), so a
-        // stall at the end of the run cannot hide in the backlog.
-        long scheduled = o.committed() + o.rejected() + o.indeterminate() + o.unsent();
-        Double nonCommitted = scheduled == 0 ? null
-                : (o.rejected() + o.indeterminate() + o.unsent()) / (double) scheduled;
+        // R7 (F6): the non-committed fraction of the scheduled ops in the
+        // measurement window [warmup, end): every op except those that ended
+        // in a warmup second. An op never sent did not commit either
+        // (review-O-M1 finding 7), so a stall at the end cannot hide in the
+        // backlog; an op with no completion second stays in the window.
+        long warmOk = 0, warmFailed = 0;
+        for (int t = 0; t < warmupSecs; t++) {
+            warmOk += at(ps, t);
+            warmFailed += at(o.rejectedPerSecond(), t) + at(o.indeterminatePerSecond(), t);
+        }
+        long failedInWindow = o.rejected() + o.indeterminate() + o.unsent() - warmFailed;
+        long scheduledInWindow = o.committed() - warmOk + failedInWindow;
+        Double nonCommitted = scheduledInWindow <= 0 ? null
+                : failedInWindow / (double) scheduledInWindow;
 
         // Fault instrumentation (P1.4): explicit nulls for baseline runs —
         // an absent measurement is null, never zero.
