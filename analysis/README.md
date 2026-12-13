@@ -45,7 +45,9 @@ Outputs in `--out` (statistics per D28):
   timed-out values are lower bounds), `timedout_n` and `timedout_share`;
   failover
   counts (`failover_reported_n`, `failover_censored_n`,
-  `failover_unreported_n`), median and p95. A censored failover
+  `failover_unreported_n`), median and p95 (the ⌈q·n⌉-th smallest over
+  all trials, so the median of an even n is the lower middle one; `inf`
+  when that trial never recovered). A censored failover
   (`failover_censored`: no commit within the bound) is never shown as a
   recovery time.
 - `comparisons.csv` — every pair of cells that differs in exactly one of
