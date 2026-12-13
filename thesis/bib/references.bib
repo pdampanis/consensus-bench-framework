@@ -652,40 +652,42 @@
                   (Extended Version)},
   howpublished = {Stanford University},
   year         = {2014},
-  verification = {VERIFIED-PDF (corpus/): τίτλος, συγγραφείς και ίδρυμα
-                  από τη σελίδα 1. 18 σελίδες, έναντι 16 της εκδοχής των
-                  πρακτικών ATC '14 [corpus 6].
-                  ΤΟ ΕΤΟΣ ΔΕΝ ΤΥΠΩΝΕΤΑΙ στη σελίδα 1. Το 2014 προκύπτει
-                  από την κριθείσα εκδοχή ATC '14 [corpus 6], της οποίας
-                  αυτό είναι η εκτεταμένη μορφή με ίδιο τίτλο και ίδιους
-                  συγγραφείς, και συμφωνεί με τη ModDate του αντιτύπου
-                  (Μάιος 2014). Συναγωγή, όχι ανάγνωση -- δηλώνεται.
-                  ΕΛΕΓΧΘΗΚΕ ΡΗΤΑ: τα δύο
-                  χωρία που παραθέτει η εργασία -- το §5.3 "a new entry
-                  can be replicated with a single round of RPCs to a
-                  majority of the cluster" (λεζάντα Πίν. 2.4) και το §2
-                  "a typical cluster of five servers can tolerate the
-                  failure of any two" (πεδίο verification του
-                  ongaro2014raft) -- υπάρχουν ΚΑΙ ΣΤΑ ΔΥΟ αντίτυπα, στην
-                  ίδια ενότητα. ΠΡΟΣΟΧΗ: η σελιδοποίηση ΔΙΑΦΕΡΕΙ.
-                  Χρησιμοποίησέ το μόνο για το §6 (μεταβολή σύνθεσης
-                  συστάδας) και τις αποδείξεις· αλλού κράτα το
-                  ongaro2014raft}
+  url          = {https://raft.github.io/raft.pdf},
+  verification = {VERIFIED-WEB 13 Dec 2026, CORRECTED: the corpus/ file
+                  that this entry used to name is the 16-page ATC '14
+                  paper (same sha256 e6345fcba31cbc74 as
+                  atc14-paper-ongaro.pdf), not the extended version. The
+                  extended version was read at the URL above: 18 pages,
+                  title and authors on page 1, PDF ModDate May 2014. The
+                  year is not printed and is inferred from the ATC '14
+                  version and the ModDate. Section 8 (p. 13) gives the
+                  read-only path: a no-op entry at the start of each term,
+                  heartbeats with a majority before a read, or a lease
+                  that "would rely on timing for safety (it assumes
+                  bounded clock skew)". The earlier note says the 5.3 and
+                  2 passages are in both copies; that check used the
+                  corpus file and was therefore not a check of this
+                  version}
 }
 
 % --- Paxos Made Simple ----------------------------------------------
 % ΗΤΑΝ ΗΔΗ ΣΤΟ corpus/ ΚΑΙ ΔΕΝ ΗΤΑΝ ΚΑΤΑΧΩΡΗΜΕΝΟ.
-@misc{lamport2001simple,
-  author       = {Lamport, Leslie},
-  title        = {Paxos Made Simple},
-  year         = {2001},
-  verification = {VERIFIED-PDF ως προς τίτλο, συγγραφέα και ημερομηνία:
-                  η πρώτη σελίδα τυπώνει ΜΟΝΟ "Paxos Made Simple /
-                  Leslie Lamport / 01 Nov 2001". ΤΟ VENUE ΔΕΝ
-                  ΕΠΑΛΗΘΕΥΤΗΚΕ και γι' αυτό ΔΕΝ συμπληρώθηκε: το
-                  αντίτυπο δεν αναφέρει περιοδικό, τόμο, τεύχος ή
-                  σελίδες. Βρες το σε OpenAlex/DBLP και τότε κάνε το
-                  @article. Ο σκελετός το ζητά για το Κεφ. 4}
+@article{lamport2001simple,
+  author  = {Lamport, Leslie},
+  title   = {Paxos Made Simple},
+  journal = {ACM SIGACT News (Distributed Computing Column)},
+  volume  = {32},
+  number  = {4},
+  pages   = {51--58},
+  year    = {2001},
+  month   = dec,
+  verification = {VERIFIED-PDF for title, author and date: page 1 of the
+                  corpus copy prints only "Paxos Made Simple / Leslie
+                  Lamport / 01 Nov 2001". Venue VERIFIED-WEB 13 Dec 2026
+                  from the author's publication list
+                  (lamport.azurewebsites.net/pubs/pubs.html): "ACM SIGACT
+                  News (Distributed Computing Column) 32, 4 (Whole Number
+                  121, December 2001) 51-58" (review-ch2 M17)}
 }
 
 % --- Tendermint: η ΚΡΙΘΕΙΣΑ πηγή που έλειπε από το Κεφ. 10 ----------
@@ -894,7 +896,14 @@
   note         = {Accessed: Dec.~13, 2026},
   verification = {GREY. VERIFIED-WEB 2026-12-13: the page says "The
                   typical fdatasync latency for a spinning disk is about
-                  10ms. For SSDs, the latency is often lower than 1ms."}
+                  10ms. For SSDs, the latency is often lower than 1ms."
+                  Also read 13 Dec 2026 for Chapter 2: "The minimum time to
+                  finish an etcd request is the network Round Trip Time
+                  (RTT) between members, plus the time fdatasync requires
+                  to commit the data to permanent storage"; "etcd batches
+                  multiple requests together and submits them to Raft";
+                  its benchmark table has linearizable and serializable
+                  read rows}
 }
 
 @inproceedings{maricq2018taming,
@@ -1012,4 +1021,131 @@
   verification = {VERIFIED-DOI (Crossref, 13 Dec 2026): title and
                   subtitle, authors, volume, issue, pages. Not in corpus/.
                   Cited only for the name "total order broadcast"}
+}
+
+% =====================================================================
+%  Chapter 2, second half (13 Dec 2026). Bibliographic data checked in
+%  Crossref at the DOI on 13 Dec 2026. None of these is in corpus/.
+% =====================================================================
+@article{alpern1985defining,
+  author  = {Alpern, Bowen and Schneider, Fred B.},
+  title   = {Defining Liveness},
+  journal = {Information Processing Letters},
+  volume  = {21},
+  number  = {4},
+  pages   = {181--185},
+  year    = {1985},
+  month   = oct,
+  doi     = {10.1016/0020-0190(85)90056-0},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
+                  Cited for the standard division into safety and
+                  liveness; the paper itself was not read}
+}
+
+@article{lamport1979multiprocessor,
+  author  = {Lamport, Leslie},
+  title   = {How to Make a Multiprocessor Computer That Correctly
+             Executes Multiprocess Programs},
+  journal = {IEEE Transactions on Computers},
+  volume  = {C-28},
+  number  = {9},
+  pages   = {690--691},
+  year    = {1979},
+  month   = sep,
+  doi     = {10.1109/TC.1979.1675439},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
+                  Cited for the definition of sequential consistency; the
+                  paper itself was not read}
+}
+
+@article{gilbert2002brewer,
+  author  = {Gilbert, Seth and Lynch, Nancy},
+  title   = {Brewer's Conjecture and the Feasibility of Consistent,
+             Available, Partition-Tolerant Web Services},
+  journal = {ACM SIGACT News},
+  volume  = {33},
+  number  = {2},
+  pages   = {51--59},
+  year    = {2002},
+  month   = jun,
+  doi     = {10.1145/564585.564601},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
+                  Cited for the CAP theorem; the paper itself was not
+                  read}
+}
+
+@article{abadi2012consistency,
+  author  = {Abadi, Daniel},
+  title   = {Consistency Tradeoffs in Modern Distributed Database System
+             Design: {CAP} is Only Part of the Story},
+  journal = {Computer},
+  volume  = {45},
+  number  = {2},
+  pages   = {37--42},
+  year    = {2012},
+  month   = feb,
+  doi     = {10.1109/MC.2012.33},
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
+                  Cited for the PACELC formulation; the paper itself was
+                  not read}
+}
+
+@misc{cometbft0381config,
+  author       = {{CometBFT}},
+  title        = {config.go, {CometBFT} v0.38.17 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/cometbft/cometbft/blob/v0.38.17/config/config.go},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13:
+                  DefaultConsensusConfig sets TimeoutCommit to
+                  1000 * time.Millisecond; the field comment says "How long
+                  we wait after committing a block, before starting on the
+                  new height (this gives us a chance to receive some more
+                  precommits, even though we already have +2/3)". The
+                  harness golden tendermint-size4-start-stop.txt edits
+                  only three other config.toml keys}
+}
+
+@misc{cometbft0381store,
+  author       = {{CometBFT}},
+  title        = {store.go and wal.go, {CometBFT} v0.38.17 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/cometbft/cometbft/tree/v0.38.17},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-13: in
+                  store/store.go, SaveBlock ends in saveStateAndWriteDB,
+                  which calls batch.WriteSync(); in consensus/wal.go,
+                  WriteSync "is called when we receive a msg from
+                  ourselves so that we write to disk before sending signed
+                  messages" and "calls fsync()"}
+}
+
+@misc{etcd34changelog,
+  author       = {{etcd}},
+  title        = {{CHANGELOG-3.4}},
+  howpublished = {GitHub, etcd-io/etcd},
+  url          = {https://github.com/etcd-io/etcd/blob/main/CHANGELOG/CHANGELOG-3.4.md},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13: v3.4.10 (2020-07-16)
+                  "Add --unsafe-no-fsync flag"; v3.4.16 (2021-05-11) "Fix
+                  --unsafe-no-fsync to still write-out data avoiding
+                  corruption (most of the time)". Whether the pinned
+                  v3.4.30 image accepts the flag is plan task 1.8, not
+                  this entry}
+}
+
+@misc{zookeeper384programmers,
+  author       = {{Apache ZooKeeper}},
+  title        = {{ZooKeeper} Programmer's Guide ({ZooKeeper} 3.8.4
+                  Documentation)},
+  howpublished = {Apache ZooKeeper documentation},
+  url          = {https://zookeeper.apache.org/doc/r3.8.4/zookeeperProgrammers.html},
+  note         = {Accessed: Dec.~13, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-13, section "Consistency
+                  Guarantees": "in the case of reads, ZooKeeper can serve
+                  older data"; client B "may read the old value of 0,
+                  depending on which server it is connected to" and
+                  "should call the sync() method ... before it performs its
+                  read". 3.8.4 is the ZooKeeper version in Kafka 3.9.1's
+                  gradle/dependencies.gradle}
 }

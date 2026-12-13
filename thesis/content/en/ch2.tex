@@ -5,7 +5,15 @@
 %  the earlier LaTeX text was better sourced, it stays: the two axes of
 %  synchrony and Table~\ref{tab:dls}, the FLP precision list, the
 %  conditions of the 3f+1 bound, Flexible Paxos, Schneider's counting
-%  trap, the message and two-step bounds, and the phase tables.
+%  trap, the message and two-step bounds, linearizability's locality,
+%  and the phase tables.
+%  Author decisions (confirmed 13 Dec 2026): no "Benchmark Fairness
+%  Rule" (the harness issues no reads); the durability classes point to
+%  Table~\ref{tab:tiers} of Chapter 1 instead of a second tier table;
+%  the L_min model stays as theory, with k = 1.5 for PBFT and
+%  Tendermint, and the chapter promises no residual L_measured - L_min.
+%  The Word figures 2.4 (read history) and 2.5 (latency decomposition)
+%  are not ported: the repo draws figures in TikZ only.
 %  Rules that hold here:
 %   - a primary source for every bound and every definition
 %   - no verbatim quotation from a paper that is not in corpus/
@@ -40,9 +48,13 @@ the FLP result and the three ways in which practical systems avoid it.
 Section~\ref{sec:faults} gives the fault models,
 Section~\ref{sec:bounds} the bounds that no protocol breaks, and
 Section~\ref{sec:quorums} the quorum sizes that follow from them.
-Section~\ref{sec:correctness} defines the criteria of correctness, and
-Section~\ref{sec:performance} defines what performance means for a
-protocol.
+Section~\ref{sec:correctness} defines safety, liveness and
+linearizability, and places the protocols in the CAP theorem.
+Section~\ref{sec:performance} separates phases from time, gives a
+first-order model of the commit latency, defines the durability classes
+of the evaluation and compares live measurement with simulation.
+Section~\ref{sec:timeline} gives a timeline of the protocols from 1978
+to 2025, and Section~\ref{sec:bgsummary} summarizes the chapter.
 
 %%blk background.smr.head
 \section{State machine replication, consensus and atomic broadcast}
@@ -883,34 +895,42 @@ number of nodes. Experiment E3 pairs \(N = 3\) crash-fault nodes with
 \(f = 1\).
 
 %%blk background.correctness.head
-\section{Criteria of correctness}
+\section{Correctness, linearizability and the CAP theorem}
 \label{sec:correctness}
 
 %%blk background.correctness.roadmap
 Two questions decide whether a replicated service is correct, and they
 are separate questions. The first is what the protocol guarantees about
-the order it builds; that is safety and liveness. The second is what a
-client is entitled to observe from outside; that is linearizability.
-This section takes them in that order, because the second is stated in
-terms of the first.
+the order it builds. That is safety and liveness. The second is what a
+client can observe from outside. That is linearizability. This section
+takes them in that order, because the second is stated in terms of the
+first. It then places the protocols in the CAP theorem.
 
 %%blk background.correctness.sub.safety
 \subsection{Safety and liveness}
 
 %%blk background.correctness.01
-Two categories of properties judge a protocol. \emph{Safety} says that
-something bad never happens. \emph{Liveness} says that something good
-happens eventually.
+Alpern and Schneider divide every correctness property into safety and
+liveness~\cite{alpern1985defining}. A \emph{safety} property says that
+something bad never happens. If an execution violates it, a finite
+prefix of the execution already shows the violation. An example is two
+correct replicas that commit different values at the same log position.
+No later step can undo that. A \emph{liveness} property says that
+something good happens eventually, for example that every valid client
+request commits. No finite prefix violates it, because the good event
+can still happen later. Only an infinite execution, in which the system
+waits forever, violates it.
 
 %%blk background.correctness.02
 The asymmetry that governs all the protocols of this thesis is simple.
 Safety holds at all times, even in a complete partition of the network.
-Liveness is sacrificed. The choice is one of design and not an accident.
-A system that stops can be repaired, while a system that wrote two
-different values cannot.
+Liveness waits until the network is stable again, after the GST
+(Section~\ref{sec:partialsync}). The choice is one of design and not an
+accident. A system that stops can be repaired, while a system that
+wrote two different values cannot.
 
 %%blk background.correctness.sub.lin
-\subsection{Linearizability}
+\subsection{Linearizability and sequential consistency}
 
 %%blk background.correctness.03
 Herlihy and Wing define the criterion that the client expects
@@ -921,6 +941,15 @@ not overlap in time keep their order.
 %%blk background.correctness.04
 The second half does all the work. It is a constraint of \emph{real
 time}, and for that reason linearizability costs coordination.
+
+%%blk background.correctness.seq
+Lamport defined a weaker criterion for multiprocessors, \emph{sequential
+consistency}~\cite{lamport1979multiprocessor}. The result of an
+execution must be the same as if the operations of all processes ran in
+one sequential order. In that order, the operations of each process
+must appear as its program issued them. The definition has no constraint
+of real time. A read can therefore return an old value after the write
+of another client has completed.
 
 %%blk background.correctness.05
 Two properties separate it from the serializability of the databases,
@@ -942,13 +971,124 @@ The same authors describe linearizability as a special case of strict
 serializability, where each transaction is restricted to one operation
 on one object.
 
+%%blk background.correctness.sub.read
+\subsection{The read path}
+
+%%blk background.correctness.read.01
+Lamport's Paxos paper already describes the failure that this thesis
+calls the \emph{stale read}~\cite[\S3.3.4]{lamport1998parttime}. A farmer
+obtains decree~77, which permits the sale of black goats. A merchant
+asks a legislator whether such a sale is legal. The legislator was
+absent from the Chamber, and his ledger stops at decree~76. He
+therefore answers that the sale is illegal. The incident leads to a
+\emph{monotonicity condition}. If one inquiry precedes a second one, the
+second cannot reveal an earlier state of the law than the first.
+
+%%blk background.correctness.read.02
+A Raft cluster such as etcd has the same failure. A client can receive
+old data if it reads from a follower that lags. A deposed leader that
+does not yet know about a newer leader can also return old data. The extended Raft
+paper describes how a leader serves a linearizable read without a
+write to the log~\cite[\S8]{ongaro2014raftextended}. The leader must
+know which entries are committed, so it commits a blank entry at the
+start of its term. Before it answers a read, it exchanges heartbeats
+with a majority of the cluster to confirm that it is still the leader.
+The alternative is a lease based on the heartbeats, which makes safety
+depend on a bound on clock skew. The simplest option, which the paper
+avoids, sends each read through the log like a write.
+
+%%blk background.correctness.read.scope
+This thesis measures writes only. The workload of the harness issues
+only writes, and a write completes only when the protocol has committed
+it. Every measured latency therefore contains the full commit path. The
+read path above is background for the reader and not a variable of the
+experiments. Chapter~\ref{ch:method} describes the workload.
+
+%%blk background.correctness.sub.cap
+\subsection{CAP and PACELC}
+
+%%blk background.correctness.cap.01
+Gilbert and Lynch proved the CAP theorem~\cite{gilbert2002brewer}. When
+a network partition (P) separates the nodes of a store, no algorithm can
+give both linearizable consistency (C) and availability (A) on both
+sides. A quorum-based protocol chooses consistency. The side that holds
+a quorum keeps committing. A minority side refuses to commit, so that
+safety holds.
+
+%%blk background.correctness.cap.02
+Abadi extends the trade-off to operation without a
+partition~\cite{abadi2012consistency}. His PACELC formulation reads as
+follows. If there is a partition (P), the system chooses between
+availability (A) and consistency (C). Else (E), it chooses between
+latency (L) and consistency (C). All systems that this thesis measures
+(etcd, Paxos and EPaxos in Paxi, and CometBFT) commit every write
+through a quorum. On the write path they therefore choose consistency
+under a partition (PC) and consistency over latency in normal operation
+(EC). Table~\ref{tab:consistency} summarizes the regimes.
+
+%%blk background.correctness.tab.consistency
+\begin{table}[tbp]
+\centering
+\caption[Consistency and fault regimes: the guarantee, the quorum and
+representative systems.]%
+{Consistency and fault regimes: the guarantee that a client gets, the
+quorum that the guarantee needs, and representative systems.}
+\label{tab:consistency}
+\small
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash}p{2.5cm}
+    >{\raggedright\arraybackslash}X
+    >{\raggedright\arraybackslash}p{2.9cm}
+    >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Regime} & \textbf{Guarantee to the client} &
+\textbf{Quorum} & \textbf{Representative systems} \\
+\midrule
+Crash-fault SMR (PC/EC) & One total order of the writes, which respects
+real time. Safe with \(f\) crashes &
+\(N = 2f+1\), \(Q = f+1\) &
+etcd (Raft, with linearizable reads), Multi-Paxos, EPaxos \\
+\addlinespace
+Byzantine-fault SMR (PC/EC) & One total order of the writes. Safe with
+\(f\) arbitrary nodes &
+\(N = 3f+1\), \(Q = 2f+1\) (signed votes) &
+PBFT, Tendermint/CometBFT, the HotStuff family \\
+\addlinespace
+Local read & The state of one replica: a consistent prefix that can lag
+behind completed writes &
+\(Q = 1\) (no quorum) &
+etcd serializable reads~\cite{etcd34performance}\grey. Not used in this
+thesis, which measures writes only \\
+\addlinespace
+Minority partition (CAP) & No commit. The side cannot collect \(Q\)
+votes, and it refuses writes to stay safe &
+Live nodes \(< Q\) &
+Every quorum-based protocol \\
+\bottomrule
+\end{tabularx}
+
+\vspace{4pt}
+\begin{minipage}{0.94\linewidth}\setstretch{1.08}\small
+\textbf{Note.} ZooKeeper (Zab) and KRaft are not in the first row.
+ZooKeeper serves a read from the server that the client is connected
+to. The read can return an old value unless the client calls
+\texttt{sync()} first~\cite{zookeeper384programmers}\grey. KRaft orders
+only the metadata of Kafka~\cite{kafka2019kip500}\grey.
+\end{minipage}
+\end{table}
+
 %%blk background.performance.head
-\section{What \enquote{performance} means for a protocol}
+\section{Performance, durability and evaluation methods}
 \label{sec:performance}
 
 %%blk background.performance.01
-This section is short and it carries weight. It defines, once, the
-difference between two quantities that are easy to confuse.
+This section separates three quantities that are easy to confuse. It
+then gives a first-order model of the commit latency, defines the
+durability classes of the evaluation, and compares live measurement
+with simulation.
+
+%%blk background.performance.sub.phases
+\subsection{Phases, message delays and real time}
 
 %%blk background.performance.list
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
@@ -963,14 +1103,13 @@ difference between two quantities that are easy to confuse.
   \item[Real time.] How many milliseconds pass. This depends on the
   implementation, the hardware and the topology of the network. It does
   not compare between papers. This thesis reports its own measurements
-  of real time in the evaluation chapter.
+  of real time in Chapter~\ref{ch:results}.
 \end{description}
 
 %%blk background.performance.02
 Table~\ref{tab:delays} gives the first quantity, in \emph{phases}, and
-its note states the conversion into delays. It is the only table of
-performance in the chapter, because it is the only one that does not
-depend on an environment.
+its note states the conversion into delays. Table~\ref{tab:viewchange}
+adds the cost of a view change. Neither table depends on an environment.
 
 %%blk background.performance.tab.viewchange
 \begin{table}[t]
@@ -1073,8 +1212,330 @@ wide-area network.
 \end{table}
 
 %%blk background.performance.03
-The section closes with the rule that every later chapter applies. A
-comparison of protocols compares phases. A comparison of implementations
-compares times --- and only when the environment is stated. The full
-framework of validity, the levels of comparability and the threats to
-validity belong to the methodology chapter, as \S1.4 promises.
+A comparison of protocols therefore compares phases. A comparison of
+implementations compares times, and only when the environment is
+stated. The framework of validity, the levels of comparability and the
+threats to validity belong to Chapter~\ref{ch:method}.
+
+%%blk background.performance.sub.lmin
+\subsection{A first-order model of the commit latency}
+\label{sec:lmin}
+
+%%blk background.lmin.01
+Asymptotic tables describe consensus protocols in message delays and
+message counts. In a real deployment, disk flushes, forwarding between
+replicas, block timers and signature checks can cost as much as the
+network delay or more~\cite{etcd34performance}\grey,
+\cite{cason2021tendermint}. The etcd documentation names the two
+largest terms for etcd. The minimum time to finish a request is the
+round trip between the members plus the time that \texttt{fdatasync}
+needs to commit the data to permanent
+storage~\cite{etcd34performance}\grey.
+
+%%blk background.lmin.02
+As a baseline for reading the measurements, this thesis uses its own
+first-order model of the minimum write latency in the steady state. The
+model is not taken from a source. It adds the terms that lie on the
+commit path of one write and ignores queueing. Some terms overlap in
+real implementations, so the sum is an approximation and not a strict
+lower bound. Equation~\eqref{eq:lmin} gives the model:
+\begin{equation}
+  L_{\min} \approx \mathit{RTT}_{\mathrm{client}}
+  + k \cdot \mathit{RTT}_{\mathrm{peer}}
+  + d \cdot t_{\mathrm{fsync}}
+  + t_{\mathrm{batch}}
+  + t_{\mathrm{crypto}} .
+  \label{eq:lmin}
+\end{equation}
+The model explains which terms a measured latency can contain. It is
+not a prediction of the measured values.
+
+%%blk background.lmin.terms
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[\(\mathit{RTT}_{\mathrm{client}}\)] The round trip between the
+  client and the replica that receives the request. When that replica is
+  not the leader, it forwards the proposal to the leader, which adds one
+  internal hop. With round-robin client routing over \(N\) endpoints,
+  about \((N-1)/N\) of the writes take this hop. Experiment E2 measures
+  its cost on etcd by pinning the client to the leader.
+  \item[\(k \cdot \mathit{RTT}_{\mathrm{peer}}\)] The sequential round
+  trips between replicas on the commit path. One message delay counts as
+  half a round trip. \(k = 1\) for Raft, Multi-Paxos and EPaxos on its
+  fast path. \(k = 2\) for the EPaxos slow path (PreAccept, then Accept).
+  \(k = 1.5\) for PBFT and Tendermint, which have a proposal and then two
+  voting steps (Table~\ref{tab:delays}). \(k = 3\) for HotStuff, which has
+  three phases of two message delays each. Chained HotStuff overlaps the
+  phases of consecutive blocks. This raises the throughput, but a command
+  still commits at the end of the third view after the view that
+  proposes it~\cite{yin2019hotstuff}. With \(N = 3\), an EPaxos replica can
+  always commit after one round trip to its nearest peer, even when the
+  command interferes with others~\cite{moraru2013epaxos}.
+  \item[\(d \cdot t_{\mathrm{fsync}}\)] The cost of a synchronous flush to
+  disk, with \(d \in \{0, 1\}\). With \(d = 1\), a replica flushes its
+  write-ahead log with \texttt{fdatasync} before it acknowledges. The
+  etcd documentation gives a typical \texttt{fdatasync} latency of about
+  10~ms for a spinning disk and often less than 1~ms for an SSD. etcd
+  also batches several requests into one Raft proposal, so one flush can
+  serve several writes~\cite{etcd34performance}\grey.
+  \item[\(t_{\mathrm{batch}}\)] Waiting that a protocol adds on purpose.
+  In Tendermint, \texttt{timeout\_commit} delays the start of the next
+  height after a commit. Cason et al.\ report this artificial delay of
+  1~s. They state that it is intended to collect as many votes as
+  possible for the committed block~\cite{cason2021tendermint}. A transaction that
+  misses a block waits for the next one, so the block interval, and not
+  only the exchange of votes, sets its latency. CometBFT v0.38.17 keeps
+  1~s as the default~\cite{cometbft0381config}\grey, and the deployment of
+  this thesis does not change it.
+  \item[\(t_{\mathrm{crypto}}\)] The CPU time to sign proposals and votes
+  and to verify them. It is zero in the crash-fault systems. Tendermint
+  uses Schnorr signatures over the Ed25519 curve~\cite{buchman2016masc}.
+  The HotStuff paper assumes threshold signatures, but the original
+  implementation of HotStuff uses elliptic-curve signatures (secp256k1)
+  without aggregation~\cite{berger2023simulation}.
+\end{description}
+
+%%blk background.performance.sub.durability
+\subsection{Durability classes}
+\label{sec:durability}
+
+%%blk background.durability.01
+The factor \(d\) in Equation~\eqref{eq:lmin} changes the commit path of
+the same algorithm. It also changes what an acknowledged write
+survives. This thesis therefore uses three durability classes, and it
+never compares two systems of different classes without naming the
+classes.
+
+%%blk background.durability.list
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[Synchronous flush (\(d = 1\)).] The replica flushes the log entry
+  to disk before it acknowledges. An acknowledged write survives the
+  crash of \(f\) nodes. It also survives a power loss of all nodes at the
+  same time, if the disks honor the flush.
+  \item[Page cache (\(d = 0\)).] The replica writes the entry to the page
+  cache of the operating system, and the operating system flushes it
+  later. An acknowledged write survives the crash of \(f\) nodes. It can
+  be lost if every replica that holds it loses power before the flush.
+  \item[Memory only (\(d = 0\)).] The log and the state exist only in the
+  memory of the process. An acknowledged write survives the crash of
+  \(f\) nodes while the other nodes keep running. Nothing survives a
+  restart of all nodes.
+\end{description}
+
+%%blk background.durability.02
+Table~\ref{tab:tiers} in Chapter~\ref{ch:intro} places the systems in
+these classes. etcd with its default settings is in the first class.
+CometBFT is a mixed case. Its consensus layer saves each block with a
+synchronous write and flushes its own consensus messages with
+\texttt{fsync} before it sends them~\cite{cometbft0381store}\grey. The
+built-in \texttt{kvstore} application that this thesis uses, however,
+keeps the application state in memory~\cite{cometbft0381kvstore}\grey.
+Paxos and EPaxos in Paxi are in the third
+class~\cite{ailijiang2019dissecting}. Apache Kafka, which this thesis
+covers from the literature only, is in the second class with its
+default flush policy~\cite{kafka39design}\grey,
+\cite{kafka39flush}\grey.
+
+%%blk background.durability.e2
+Experiment E2 runs etcd with the flag \texttt{-{}-unsafe-no-fsync} on
+the same virtual machines as Experiment E1. Since etcd v3.4.16 the flag
+removes the flush but still writes the data
+out~\cite{etcd34changelog}\grey. The flag therefore moves etcd from the
+first class to the second. The difference between E1 and E2 at the same
+load estimates the share of etcd's write latency that the flush causes.
+It does not make etcd an in-memory system, so the remaining gap to Paxi
+also contains costs of the implementation. The second cell of E2 pins
+the client to the leader and measures the forwarding hop of
+\(\mathit{RTT}_{\mathrm{client}}\).
+
+%%blk background.performance.sub.sim
+\subsection{Live measurement and simulation}
+
+%%blk background.sim.01
+The literature evaluates consensus protocols in two ways: by simulation
+and by deployment on real machines. Howard et al.\ reimplemented Raft in
+OCaml with an event-driven simulator. They validated more than 100,000
+simulation traces against a model of Raft in the Statecall Policy
+Language~\cite{howard2015raftrefloated}. For Byzantine protocols,
+Berger, Ben Toumia and Reiser built a toolchain on the Phantom
+simulator~\cite{berger2023simulation}. It runs implementations of PBFT,
+HotStuff and Kauri as native Linux processes, which reach a simulated
+network through the system-call interface, with up to 256 replicas. The
+authors report that from about 32 replicas on, the network dictates
+most of the performance. They also state that their simulation ignores
+the CPU time of signatures.
+
+%%blk background.sim.02
+Simulation explores large clusters cheaply and checks safety on many
+traces. It can abstract away the tail latency of disk flushes,
+contention in the kernel network stack, garbage-collection pauses and
+the crash of a real process. Live measurement on several virtual
+machines covers the other side. At cluster sizes with a constant \(f\)
+(\(N = 3\) to 7), it measures the end-to-end write latency on real
+storage, kernels and networks. Table~\ref{tab:livesim} compares the two
+methods.
+
+%%blk background.sim.tab.livesim
+\begin{table}[tbp]
+\centering
+\caption[Simulation and live measurement compared.]%
+{Simulation and live measurement compared.}
+\label{tab:livesim}
+\small
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash}p{2.4cm}
+    >{\raggedright\arraybackslash}X
+    >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Dimension} & \textbf{Simulation (for example Raft Refloated,
+Phantom)} & \textbf{Live measurement on several virtual machines (this
+thesis)} \\
+\midrule
+Cluster size \(N\) & Up to hundreds of replicas on one host (256 in
+Berger et al.~\cite{berger2023simulation}) & Bounded by the budget:
+\(f = 1\) and 2 (\(N = 3\) to 7), and etcd also at \(N = 7\)
+(\(f = 3\)) \\
+\addlinespace
+Storage and kernel & Abstracted or idealized, no real disk flush &
+Real disk flushes, page cache and network stacks \\
+\addlinespace
+Faults & Planned schedules of messages and faults, suited to checks of
+safety & Abrupt kill (SIGKILL) of a leader or a validator, and real
+scheduling by the operating system \\
+\addlinespace
+Main role & Limits at large \(N\), and checks of safety on many traces &
+End-to-end write latency, throughput and failover on real disks,
+kernels and networks at constant \(f\) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%%blk background.timeline.head
+\section{A timeline of consensus, 1978--2025}
+\label{sec:timeline}
+
+%%blk background.timeline.01
+The results of this chapter appeared over almost five decades.
+Figure~\ref{fig:timeline} places the protocols of this thesis on one
+axis. The text below groups the work into four eras. Each era addresses
+a limit that the previous one exposed.
+
+%%blk background.timeline.era1
+\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
+  \item[Era 1: theoretical foundations (1978--1990).] Lamport introduced
+  the ordering of events and the replicated state
+  machine~\cite{lamport1978time}, and Schneider described the method in
+  general~\cite{schneider1990implementing}. Pease, Shostak and Lamport,
+  and later Lamport, Shostak and Pease, defined Byzantine agreement. They
+  proved that without message authentication it needs \(N \ge 3f+1\),
+  even in a synchronous system. With signatures, the synchronous problem
+  is solvable for any number of
+  faults~\cite{pease1980reaching,lamport1982byzantine}. Fischer, Lynch
+  and Paterson proved the FLP result~\cite{fischer1985impossibility}.
+  Dwork, Lynch and Stockmeyer defined partial synchrony and the GST, and
+  showed that under partial synchrony \(N \ge 3f+1\) holds even with
+  signatures~\cite{dwork1988consensus}. In the same year, Oki and Liskov
+  published Viewstamped Replication, a primary-copy method of
+  replication~\cite{oki1988viewstamped}.
+
+%%blk background.timeline.era2
+  \item[Era 2: practical crash-fault and Byzantine replication
+  (1996--2011).] Chandra and Toueg showed that consensus and atomic
+  broadcast are equivalent, and they introduced unreliable failure
+  detectors~\cite{chandra1996unreliable}. Lamport published
+  Paxos~\cite{lamport1998parttime} and later a simpler description of
+  it~\cite{lamport2001simple}. Google's Chubby lock
+  service~\cite{burrows2006chubby} and Spanner
+  database~\cite{corbett2012spanner} use Paxos. Its specification left
+  the details of a log of many commands open, and implementations
+  diverged~\cite{howard2015raftrefloated,howard2020paxosraft}. On the
+  Byzantine side, Castro and Liskov showed with PBFT that Byzantine SMR is
+  practical under partial synchrony~\cite{castro1999pbft}. PBFT orders a
+  request in three phases: pre-prepare, prepare and commit. Its
+  authenticator complexity is \(O(n^2)\) per decision with a correct
+  leader and \(O(n^3)\) for a view change~\cite{yin2019hotstuff}.
+  Junqueira, Reed and Serafini described Zab, the atomic broadcast
+  protocol of ZooKeeper~\cite{junqueira2011zab}.
+
+%%blk background.timeline.era3
+  \item[Era 3: understandability, leaderless protocols and blockchains
+  (2013--2018).] Moraru, Andersen and Kaminsky proposed
+  EPaxos~\cite{moraru2013epaxos}. Any replica can commit a command that
+  does not interfere with others in one round trip. A client far from a
+  leader therefore does not pay an extra wide-area hop. Ongaro and Ousterhout
+  designed Raft for understandability~\cite{ongaro2014raft}. Howard et
+  al.\ reimplemented Raft independently and repeated its
+  evaluation~\cite{howard2015raftrefloated}, and etcd implements it.
+  Blockchains renewed the interest in Byzantine protocols. Tendermint
+  started as a whitepaper by Kwon~\cite{kwon2014tendermint}\grey.
+  Buchman described it in his thesis~\cite{buchman2016masc}, and Buchman,
+  Kwon and Milosevic gave its later form~\cite{buchman2018gossip}\prep.
+  Tendermint, now maintained as CometBFT, uses gossip between peers,
+  rotating proposers, accountability for equivocation and the ABCI
+  interface~\cite{buchman2016masc,cason2021tendermint}.
+
+%%blk background.timeline.era4
+  \item[Era 4: linear responsive BFT and empirical studies (2019--2025).]
+  Yin et al.\ introduced HotStuff~\cite{yin2019hotstuff}. It combines a
+  linear view change with optimistic responsiveness, through
+  threshold-signed quorum certificates and a chained three-phase
+  pipeline. Fast-HotStuff~\cite{jalalzai2023fasthotstuff}, first released
+  as a preprint in 2020, and HotStuff-2~\cite{malkhi2023hotstuff2}\prep\
+  then reduced responsive BFT to two phases. HotStuff-2 keeps linear
+  communication in the optimistic case. Fast-HotStuff pays with a
+  quadratic number of messages during a view change. In parallel,
+  empirical studies tested older assumptions. Ailijiang, Charapko and
+  Demirbas built Paxi to compare crash-fault replication protocols side
+  by side~\cite{ailijiang2019dissecting}. Tollman, Park and Ousterhout
+  showed that under highly skewed workloads the dependency chains of
+  EPaxos can grow without bound and delay
+  execution~\cite{tollman2021epaxosrevisited}. Matte, Charapko and
+  Aghayev found that EPaxos was about 20\% faster than Multi-Paxos on
+  dedicated virtual machines but used CPU less efficiently. With a fixed
+  budget of shared resources, Multi-Paxos reached almost twice the
+  throughput of EPaxos~\cite{matte2021wasteful}. Maricq et al.\
+  documented performance variability across nominally identical
+  servers~\cite{maricq2018taming}. Duplyakin et al.\ showed that the
+  order of runs can bias benchmark
+  results~\cite{duplyakin2023ordering}\unver. In industry, Apache Kafka
+  4.0, released in March 2025, is the first major release that operates
+  entirely without ZooKeeper~\cite{kafka2025release40}\grey. Its metadata
+  quorum is KRaft, which is based on Raft~\cite{kafka2019kip500}\grey.
+\end{description}
+
+%%blk background.timeline.fig.timeline
+\dgfigure{fig:timeline}%
+{The protocols of this thesis on one time axis, 1978--2025.}%
+{The protocols of this thesis on one time axis, 1978--2025.
+Crash-fault protocols are above the axis and Byzantine-fault protocols
+below it. Each protocol stands at the year of the source that this
+chapter cites for it. A hollow marker means that the source was not
+refereed (a preprint or grey literature). The line at the top lists
+theoretical milestones, which are not protocols.}%
+{\input{figures/src/fig-timeline}}
+
+%%blk background.summary.head
+\section{Summary}
+\label{sec:bgsummary}
+
+%%blk background.summary.01
+This chapter gave five results that the rest of the thesis uses:
+
+%%blk background.summary.list
+\begin{enumerate}
+  \item Deterministic SMR, and the equivalence of consensus and atomic
+  broadcast.
+  \item Partial synchrony as the practical way around the FLP result:
+  safety at all times, and liveness after the GST.
+  \item The quorum bounds that separate crash faults (\(N \ge 2f+1\),
+  \(Q = f+1\)) from Byzantine faults (\(N \ge 3f+1\), \(Q = 2f+1\)).
+  A fair comparison therefore holds \(f\) constant.
+  \item Linearizability, and the read path that separates a read through
+  consensus from a stale local read.
+  \item A first-order model of the commit latency across three
+  durability classes, which motivates Experiment E2: etcd with and
+  without the flush on the commit path.
+\end{enumerate}
+
+%%blk background.summary.02
+Chapter~\ref{ch:cft} applies these foundations to the crash-fault
+protocols, and Chapter~\ref{ch:bft} to the Byzantine-fault protocols.
