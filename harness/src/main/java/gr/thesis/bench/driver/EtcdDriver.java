@@ -33,6 +33,14 @@ import java.util.concurrent.TimeUnit;
  * list comes from ClusterProvider.clientEndpoints() in node order). This
  * is first-class because v6 regressed to "kill node1 and hope" — half of
  * those leader_kill cells would have measured follower loss.
+ *
+ * Client routing: by default jetcd round-robins every endpoint. E2's
+ * leader-pinned variant (client_routing = leader) finds the leader at
+ * connect() and sends every put to it alone. The pin is chosen once: if
+ * leadership moves during the run, the puts keep going to that node, which
+ * forwards them to the new leader; if that node dies, every put fails (E2
+ * runs this variant on baseline cells only). Leader detection still asks
+ * every endpoint (statusMember opens its own channel to the target).
  */
 public final class EtcdDriver implements ConsensusDriver {
 
@@ -45,13 +53,21 @@ public final class EtcdDriver implements ConsensusDriver {
             "database space exceeded"); // E4: NOSPACE alarm
 
     private final List<String> endpoints; // node order — index IS the node index
+    private final boolean leaderPinned;
     private Client client;
     private KV kv;
     private ByteSequence[] keys;          // per-keyId encodings, built at connect()
 
     public EtcdDriver(List<String> endpoints) {
+        this(endpoints, false);
+    }
+
+    /** {@code leaderPinned}: every put goes to the leader found at connect()
+     *  (E2, client_routing = leader); false = round-robin, the default. */
+    public EtcdDriver(List<String> endpoints, boolean leaderPinned) {
         if (endpoints.isEmpty()) throw new IllegalArgumentException("no endpoints");
         this.endpoints = List.copyOf(endpoints);
+        this.leaderPinned = leaderPinned;
     }
 
     /** SAME key contract as EtcdHttpDriver — G3 cross-validates the two
@@ -67,7 +83,15 @@ public final class EtcdDriver implements ConsensusDriver {
         // Precompute every key encoding: zero string/byte building per op.
         keys = new ByteSequence[KEY_SPACE];
         for (int i = 0; i < KEY_SPACE; i++) keys[i] = ByteSequence.from(encodeKey(i));
-        client = builder().build();
+        client = builder(endpoints).build();
+        if (leaderPinned) {
+            int leader = currentLeaderIndex().orElseThrow(() -> new IllegalStateException(
+                    "leader-pinned routing: no etcd member claims leadership among " + endpoints));
+            client.close();
+            client = builder(List.of(endpoints.get(leader))).build();
+            log.info("leader-pinned routing: every put goes to node {} ({})",
+                    leader, endpoints.get(leader));
+        }
         kv = client.getKVClient();
         // Fail closed HERE, not at the first measured op: a status probe
         // proves the cluster answers before any latency sample is taken.
@@ -81,9 +105,9 @@ public final class EtcdDriver implements ConsensusDriver {
      *  queues a put while no member is READY until our time bound, and the
      *  queued put can still be sent and commit later (E9). Off, the put
      *  fails fast with a connect error. */
-    ClientBuilder builder() {
+    static ClientBuilder builder(List<String> targets) {
         return Client.builder()
-                .endpoints(endpoints.toArray(String[]::new))
+                .endpoints(targets.toArray(String[]::new))
                 .loadBalancerPolicy("round_robin")
                 .waitForReady(false);
     }
