@@ -9,9 +9,11 @@
 #   chrony        - clock discipline (validity gate 6: offsets < 5 ms)
 #   stress-ng     - slow_node fault injection (CPU pressure)
 #   xxd, jq       - CometBFT tx generation + JSON plumbing in smoke checks
+#   openjdk-21    - the loadgen runs the harness jar (same package list on all)
 #
-# Verified: YAML-parses locally; exercised for real at the canary (P3.4) —
-# cloud-init semantics cannot be proven without booting a VM.
+# Verified: shape-checked offline by infra/tests/cloudinit_lint.py; exercised
+# for real at the canary (P3.4) — cloud-init semantics cannot be proven
+# without booting a VM. infra/fakecloud/ runs the packages and runcmd below.
 
 package_update: true
 package_upgrade: false # frozen baseline: no surprise environment drift mid-campaign
@@ -24,10 +26,38 @@ packages:
   - xxd
   - jq
   - curl # P3.3 health gates run `curl` ON the node via SSH — never assume the base image ships it
+  - fio      # hardware provenance: fsync latency probe
+  - iperf3   # hardware provenance: inter-node bandwidth probe
+  - ethtool  # NIC speed/driver, recorded in node facts
+  - rsync    # scripts/collect_block.sh pulls the results tree with rsync
+  - openjdk-21-jre-headless # the harness jar (Java 21) runs on the loadgen
+
+# Docker daemon log ceiling. NOT a tuning knob — a disk-full guard. Docker's
+# default json-file driver has NO size limit; an unbounded log on an 80 GB
+# disk is the one failure that can end a night's run with ENOSPC and no data.
+# 2 GB x 2 files = 4 GB per container is far above any expected log (measure
+# the real figure at the canary) yet cannot fill the disk.
+# TRADE-OFF: rotation drops a log's head, so the collected SUT log of that
+# run is incomplete. Treat ANY rotation as an incident and re-run the cell.
+write_files:
+  - path: /etc/docker/daemon.json
+    permissions: "0644"
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": { "max-size": "2g", "max-file": "2" }
+      }
 
 runcmd:
   # Clock discipline first: every validity window depends on it.
   - systemctl enable --now chrony
+  # Docker must be RUNNING before the first `docker run` below. The package
+  # postinst usually starts it, but "usually" is how a first boot fails
+  # silently and a node comes up without node_exporter. Wait, explicitly.
+  - systemctl enable --now docker
+  - >-
+    for i in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 2; done;
+    docker info >/dev/null 2>&1 || { echo "FATAL: docker never became ready" >&2; exit 1; }
   # node_exporter on the host network so Prometheus (obs VM) scrapes :9100
   # over the private net; the public firewall admits only SSH. Version-pinned;
   # record the resolved digest in the campaign notes at first apply (D2).
