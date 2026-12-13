@@ -1,0 +1,5 @@
+# Optional packages of analyse.py, pinned to the versions the selftest ran
+# with (Python 3.12). Without hdrhistogram the pooled percentiles are refused
+# and --write-meas stops; without matplotlib the PDF figures are skipped.
+hdrhistogram==0.10.8
+matplotlib==3.11.2

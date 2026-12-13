@@ -1,13 +1,16 @@
 # analysis/ — the offline analysis pipeline (M6.4 foundation)
 
-`analyse.py` (Python 3.9+, stdlib only; `pip install hdrhistogram` adds the
-pooled percentiles) turns a collected results tree into per-run and per-cell
-CSV tables. It is the in-repo successor the F15 finding asked for; the
-figures build ON these tables in a later increment.
+`analyse.py` (Python 3.9+, stdlib only; `pip install -r requirements.txt`
+adds the pooled percentiles and the PDF figures) turns a collected results
+tree into per-run and per-cell CSV tables, the thesis figures and the
+values of `thesis/data/measurements.tex`. It is the in-repo successor the
+F15 finding asked for.
 
 ```bash
 python3 analyse.py --selftest                 # end-to-end check, no inputs needed
 python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out
+python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out \
+    --write-meas ../thesis/data/measurements.tex   # plan 3.3 / 7.1
 ```
 
 A run enters the tables only if all of these hold (plan task 3.1):
@@ -71,6 +74,29 @@ Outputs in `--out` (statistics per D28):
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
   silently, ever. Two directories that claim the same `run_id` are both
   excluded ("duplicate run_id").
+- `figures/*.pdf` (needs matplotlib) — `fig-saturation` (throughput in the
+  r_max cells: median, CI, raw points), `fig-failover-ecdf`,
+  `fig-e4-conflict` (per-run p50 against the conflict rate); with
+  hdrhistogram also `fig-tput-latency` (E1 throughput against the pooled
+  all-outcomes p99) and `fig-latency-percentiles` (the pooled E1
+  distribution at 75 % of r_max).
+- `meas.csv` (with `--write-meas`) — one row per register key: `filled`
+  with its value and the cell it came from, `pending` with the reason, or
+  `untouched` (no rule).
+
+`--write-meas FILE` rewrites each `\pendingmeasurement{k}` line of the
+register as `\declaremeasurement{k}{v}` in place (a rerun rewrites the
+value), keeping the rest of the line. It never adds or removes a line, so
+no key is declared twice. Values have 3 significant figures; latency keys
+are the pooled all-outcomes percentiles in ms; `.tput` keys the median of
+the per-run mean throughput in the r_max cell; `delta` keys Cliff's delta
+over the per-run percentiles; `pholm` the Holm-corrected E4 p-value. E1
+keys read only the runs that plan.tsv labels E1 (a cell E4's extra runs
+join keeps its 6 base runs); E4 keys read the whole cell. A key stays
+pending, with its reason in `meas.csv`, when no cell or several cells
+match, R < 6, a percentile lands on an unrecovered trial (`inf`), or the
+rule is undefined (`failover.gap`). It refuses `--include-env` (only
+hetzner runs are thesis data) and needs hdrhistogram.
 
 The committed sample (`../docs/examples/sample-results`) is a laptop run
 with no `validity.json`, `plan.tsv` or `SHA256SUMS`, so the rules above
