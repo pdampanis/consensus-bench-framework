@@ -52,6 +52,7 @@ import math
 import statistics
 import sys
 from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 
 try:   # optional: without it, pooled percentiles are refused, never faked
@@ -289,6 +290,20 @@ def merged_hlogs(paths):
     return merged
 
 
+def percentile(hist, q):
+    """The harness's nearest-rank rule (Java HdrHistogram 2.2.2): the
+    max(1, ceil(q * N / 100))-th smallest recorded value, as its bucket's
+    highest equivalent value. Python hdrh's get_value_at_percentile rounds
+    the rank (int(q * N / 100 + 0.5)) and can land one rank low."""
+    rank = max(1, math.ceil(Fraction(str(q)) * hist.get_total_count() / 100))
+    seen = 0
+    for item in hist.get_recorded_iterator():
+        seen += item.count_added_in_this_iter_step
+        if seen >= rank:
+            return item.value_iterated_to
+    return 0
+
+
 # ---------------------------------------------------------------- stats
 
 def _order_stat(n, alpha=0.05):
@@ -389,14 +404,14 @@ def pooled_latency(runs):
         return {}
     merged = merged_hlogs([r["hlog"] for r in runs])
     committed = merged.get_total_count()
-    row = {f"lat_{m}_us": merged.get_value_at_percentile(q) for m, q in PERCENTILES}
+    row = {f"lat_{m}_us": percentile(merged, q) for m, q in PERCENTILES}
     row["timedout_share"] = None
     if all(r["hlog_timedout"] for r in runs):
         timed_out = merged_hlogs([r["hlog_timedout"] for r in runs])
         row["timedout_share"] = round(
             timed_out.get_total_count() / (committed + timed_out.get_total_count()), 4)
         merged.add(timed_out)
-        row.update({f"lat_all_{m}_us": merged.get_value_at_percentile(q)
+        row.update({f"lat_all_{m}_us": percentile(merged, q)
                     for m, q in PERCENTILES})
     row["pooled_n"] = committed
     return row
@@ -870,6 +885,12 @@ def selftest_stats(td: Path):
         print("NOTE: hdrhistogram not installed — the pooled .hlog and timed-out "
               "share checks were skipped")
         return
+    # Pooled percentiles follow the harness's nearest-rank rule (Java
+    # HdrHistogram 2.2.2): rank max(1, ceil(q*N/100)). 1060 samples, 11 slow:
+    # p99 is the 1050th = a slow one, as the Java side prints (100031).
+    write_hlog(td / "boundary.hlog", [1000] * 1049 + [100_000] * 11)
+    h = merged_hlogs([td / "boundary.hlog"])
+    assert [percentile(h, q) for q in (95, 99, 100)] == [1000, 100031, 100031]
     mean_p99 = statistics.fmean(float(v) for v in px["p99_points_us"].split("|"))
     assert float(px["lat_p99_us"]) == 1050.0 and mean_p99 > 17_000, (px, mean_p99)
     assert px["timedout_share"] == str(round(60 / 6060, 4)), px
