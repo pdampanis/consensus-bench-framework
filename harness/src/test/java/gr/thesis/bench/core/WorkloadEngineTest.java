@@ -352,6 +352,13 @@ class WorkloadEngineTest {
                         + timedOut.getMinValue() + " us");
         assertEquals(o.rejected() + o.indeterminate(), r.errors(),
                 "errors = every issued op that did not commit");
+        // R6: the per-second split adds up, and each class keeps its own cause.
+        assertEquals(o.rejected(), Arrays.stream(o.rejectedPerSecond()).sum());
+        assertEquals(o.indeterminate(), Arrays.stream(o.indeterminatePerSecond()).sum());
+        assertTrue(String.valueOf(o.firstRejected()).contains("connection refused"),
+                "first REJECTED cause: " + o.firstRejected());
+        assertTrue(o.firstIndeterminate() instanceof java.util.concurrent.TimeoutException,
+                "first INDETERMINATE cause is the bound: " + o.firstIndeterminate());
     }
 
     @Test

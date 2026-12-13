@@ -70,6 +70,8 @@ public final class WorkloadEngine {
     private final LatencyRecorder recorder;
     private final EventLog events; // null = event recording off (baseline runs)
     private final AtomicLongArray perSecondCommits;
+    private final AtomicLongArray perSecondRejected;
+    private final AtomicLongArray perSecondIndeterminate;
     // One counter per outcome class (R1); every issued op ends in exactly one.
     private final LongAdder committed = new LongAdder();
     private final LongAdder rejected = new LongAdder();
@@ -84,6 +86,11 @@ public final class WorkloadEngine {
     // from a 551-error run that gave zero clue). One CAS attempt per error,
     // error path only; the success hot path is untouched.
     private final java.util.concurrent.atomic.AtomicReference<Throwable> firstError =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    // R6: the first cause of each failure class, not only of the first failure.
+    private final java.util.concurrent.atomic.AtomicReference<Throwable> firstRejected =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    private final java.util.concurrent.atomic.AtomicReference<Throwable> firstIndeterminate =
             new java.util.concurrent.atomic.AtomicReference<>();
     private volatile long startNanos;
     /** The live window, published for the M5.3 self-metrics gauge. Read by
@@ -114,8 +121,10 @@ public final class WorkloadEngine {
         // op issued in the run's last instant plus timeout-callback slop can
         // complete in second duration+bound, and a commit the drain barrier
         // waited for must never vanish from the buckets (F23). 5 s -> +6.
-        this.perSecondCommits = new AtomicLongArray(
-                cfg.durationSecs() + (int) Math.ceil(boundMillis / 1_000.0) + 1);
+        final int buckets = cfg.durationSecs() + (int) Math.ceil(boundMillis / 1_000.0) + 1;
+        this.perSecondCommits = new AtomicLongArray(buckets);
+        this.perSecondRejected = new AtomicLongArray(buckets);
+        this.perSecondIndeterminate = new AtomicLongArray(buckets);
     }
 
     public Result run() throws Exception {
@@ -181,9 +190,13 @@ public final class WorkloadEngine {
                             firstError.compareAndSet(null, err);
                             if (OpFailure.outcomeOf(err) == WriteOutcome.REJECTED) {
                                 rejected.increment();
+                                firstRejected.compareAndSet(null, err);
+                                countIn(perSecondRejected, second);
                                 return;
                             }
                             indeterminate.increment();
+                            firstIndeterminate.compareAndSet(null, err);
+                            countIn(perSecondIndeterminate, second);
                             // Unanswered for the whole bound, whether our timer
                             // or a driver's equal backstop gave up first: the
                             // op's latency is at least this (R4, censored).
@@ -197,9 +210,7 @@ public final class WorkloadEngine {
                         // INTENDED start, not minus actual send.
                         final long latencyMicros = (completed - intended) / 1_000L;
                         recorder.record(latencyMicros, warm);
-                        if (second >= 0 && second < perSecondCommits.length()) {
-                            perSecondCommits.incrementAndGet(second);
-                        }
+                        countIn(perSecondCommits, second);
                     } finally {
                         // Released LAST: the drain barrier in run() acquires every
                         // permit, so releasing after recording guarantees the
@@ -227,8 +238,10 @@ public final class WorkloadEngine {
         final long unsent = openLoop && nextIntendedNanos < endNanos
                 ? (endNanos - nextIntendedNanos + interArrivalNanos - 1) / interArrivalNanos
                 : 0;
-        var result = new Result(snapshotPerSecond(), recorder,
-                new Outcomes(committed.sum(), rejected.sum(), indeterminate.sum(), unsent),
+        var result = new Result(snapshot(perSecondCommits), recorder,
+                new Outcomes(committed.sum(), rejected.sum(), indeterminate.sum(), unsent,
+                        snapshot(perSecondRejected), snapshot(perSecondIndeterminate),
+                        firstRejected.get(), firstIndeterminate.get()),
                 events, firstError.get());
         log.debug("phase: run complete ({} committed after warmup, {} errors)",
                 recorder.countAfterWarmup(), result.errors());
@@ -327,15 +340,30 @@ public final class WorkloadEngine {
         return 1 + rnd.nextInt(ConsensusDriver.KEY_SPACE - 1);
     }
 
-    private long[] snapshotPerSecond() {
-        long[] out = new long[perSecondCommits.length()];
-        for (int i = 0; i < out.length; i++) out[i] = perSecondCommits.get(i);
+    /** One more op in its completion second; a second past the array is
+     *  dropped (the array is sized so that a bounded op cannot reach it). */
+    private static void countIn(AtomicLongArray perSecond, int second) {
+        if (second >= 0 && second < perSecond.length()) perSecond.incrementAndGet(second);
+    }
+
+    private static long[] snapshot(AtomicLongArray perSecond) {
+        long[] out = new long[perSecond.length()];
+        for (int i = 0; i < out.length; i++) out[i] = perSecond.get(i);
         return out;
     }
 
     /** How the scheduled ops ended (R1): each one in exactly one class.
-     *  {@code unsent}: scheduled, but never issued before the run ended. */
-    public record Outcomes(long committed, long rejected, long indeterminate, long unsent) {
+     *  {@code unsent}: scheduled, but never issued before the run ended. The
+     *  per-second splits use the commits' completion-second buckets; a first
+     *  cause is null while its class is empty (R6). */
+    public record Outcomes(long committed, long rejected, long indeterminate, long unsent,
+                           long[] rejectedPerSecond, long[] indeterminatePerSecond,
+                           Throwable firstRejected, Throwable firstIndeterminate) {
+        /** Counts only: no per-second split, no causes. */
+        public Outcomes(long committed, long rejected, long indeterminate, long unsent) {
+            this(committed, rejected, indeterminate, unsent, new long[0], new long[0],
+                    null, null);
+        }
         /** A failure count with no class (a Result built outside the engine):
          *  every failure counts as INDETERMINATE, the fail-safe default (R2). */
         static Outcomes unclassified(long[] committedPerSecond, long errors) {
