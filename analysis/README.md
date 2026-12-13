@@ -100,10 +100,15 @@ Outputs in `--out` (statistics per D28):
   excluded ("duplicate run_id").
 - `figures/*.pdf` (needs matplotlib) — `fig-saturation` (throughput in the
   r_max cells: median, CI, raw points), `fig-failover-ecdf`,
-  `fig-e4-conflict` (per-run p50 against the conflict rate); with
-  hdrhistogram also `fig-tput-latency` (E1 throughput against the pooled
-  all-outcomes p99) and `fig-latency-percentiles` (the pooled E1
-  distribution at 75 % of r_max).
+  `fig-e4-conflict` (per-run all-outcomes p50 against the conflict rate;
+  a cell is left out, with a NOTE, when a run's value or its lower-bound
+  status is unknown); with hdrhistogram also `fig-tput-latency` (E1
+  throughput against the pooled all-outcomes p99) and
+  `fig-latency-percentiles` (the pooled E1 distribution at 75 % of each
+  system's own r_max). A latency that lands on timed-out operations is an
+  open (white) marker, explained in the legend, and a non-zero timed-out
+  share is in the series label. With `--include-env` every figure carries
+  "NOT THESIS DATA (<env>)".
 - `meas.csv` (with `--write-meas`) — one row per register key: `filled`
   with its value and the cell it came from, `pending` with the reason, or
   `untouched` (no rule).
