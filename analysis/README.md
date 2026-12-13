@@ -1,9 +1,9 @@
 # analysis/ — the offline analysis pipeline (M6.4 foundation)
 
-`analyse.py` (Python 3.9+, stdlib only) turns a collected results tree into
-per-run and per-cell CSV tables. It is the in-repo successor the F15 finding
-asked for; the Holm-corrected pairwise tests, ECDFs, and the eight figures
-build ON these tables in later increments.
+`analyse.py` (Python 3.9+, stdlib only; `pip install hdrhistogram` adds the
+pooled percentiles) turns a collected results tree into per-run and per-cell
+CSV tables. It is the in-repo successor the F15 finding asked for; the
+figures build ON these tables in a later increment.
 
 ```bash
 python3 analyse.py --selftest                 # end-to-end check, no inputs needed
@@ -18,17 +18,28 @@ parent (the archive directory). `--include-env ENV` (repeatable) also admits
 runs of another environment, e.g. `compose` for the dress rehearsal. Never
 use it for thesis figures.
 
-Outputs in `--out`:
-- `runs.csv` — one row per included run (identity, throughput mean + CoV,
-  point latency stats, failover_ms when present).
+Outputs in `--out` (statistics per D28):
+- `runs.csv` — one row per included run: identity, throughput mean + CoV,
+  latency.csv percentiles, `timedout_share`, the manifest's outcome fields
+  when present (`p99_success`, `p99_all`, per-class counts), failover_ms,
+  and for fault runs the longest zero-commit gap and the gap count in
+  [warmup, duration).
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
   conflict, rate, durability, client_routing, warmup, duration): a variant
-  or a different run length is never pooled with the default. Columns:
-  n, throughput median/mean + 95% bootstrap CI (10k resamples, seed 42),
-  mean-latency mean + CI, and **per-run p50/p99 SPREADS** — deliberately
-  not averages (methodology §3: percentiles are pooled via histogram
-  merge, never averaged; pooling needs `pip install hdrhistogram` and
-  lands with the figures increment).
+  or a different run length is never pooled with the default. Columns: n
+  and a `warning` when R < 6; for throughput and per-run p50/p99 the median,
+  its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
+  gives [min, max] at 96.9%) and the raw points; the **pooled** percentiles
+  `lat_*` from the merged `latency.hlog` files (percentiles are never
+  averaged), then `timedout_share` and `lat_all_*` (merged with
+  `latency_timedout.hlog`; timed-out values are lower bounds); failover
+  counts, median and p95.
+- `comparisons.csv` — every pair of cells that differs in exactly one of
+  system, conflict, durability, client_routing: Cliff's delta and the raw
+  points of per-run p50 and p99. Mann–Whitney U with Holm correction only
+  for Paxos vs EPaxos (E4).
+- `failover_ecdf.csv` — the failover ECDF per fault cell; an unrecovered
+  trial counts as +inf, so the curve stops below 1.
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
   silently, ever.
 

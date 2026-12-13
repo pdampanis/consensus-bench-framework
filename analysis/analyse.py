@@ -3,16 +3,25 @@
 
 Walks a collected results tree (the harness's CSV/manifest contract),
 aggregates per-run rows into per-cell summaries, and writes analysis CSVs.
-Estimation-first per the methodology: median/IQR + mean with a bootstrap CI
-(10,000 resamples, fixed seed); Mann-Whitney/Holm and the eight figures
-join later on top of these tables.
+Statistics per D28: per cell the median with a distribution-free
+order-statistic 95 % CI (R = 6 gives [min, max]) and the raw points, a
+warning when R < 6, Cliff's delta for every pair of cells that differs in
+one factor, and Mann-Whitney U with Holm correction ONLY for Paxos vs
+EPaxos (E4 / D17). Failover: an ECDF over all trials (an unrecovered trial
+counts as +inf) with its median and p95. Fault runs: the longest
+zero-commit gap and the gap count in the measured window.
 
 HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
  * percentiles are NEVER averaged across runs — per-run percentiles are
-   reported as a spread; pooled-distribution numbers come only from merging
+   reported as raw points; pooled-distribution numbers come only from merging
    the per-run .hlog histograms, which needs the optional `hdrhistogram`
    package (`pip install hdrhistogram`). Without it this script REFUSES to
    print pooled percentiles rather than fake them.
+ * the timed-out share (C3/R4) stands beside the pooled percentiles: the
+   share of latency_timedout.hlog in the merged histogram. lat_* is
+   committed ops only; lat_all_* merges the timed-out ops, whose values are
+   lower bounds. A run without latency_timedout.hlog (older harness) leaves
+   the share blank — unknown, never 0.
  * a run enters a figure only if environment=hetzner (`--include-env ENV`
    admits another one; laptop numbers are never thesis data), its status is
    complete, its validity.json says valid, plan.tsv lists its run_id and
@@ -33,20 +42,33 @@ from __future__ import annotations
 
 import argparse
 import csv
+import functools
 import hashlib
+import itertools
 import json
-import random
+import math
 import statistics
 import sys
+from collections import Counter
 from pathlib import Path
 
-BOOTSTRAP_N = 10_000
-SEED = 42
+try:   # optional: without it, pooled percentiles are refused, never faked
+    from hdrh.histogram import HdrHistogram
+except ImportError:
+    HdrHistogram = None
+
+ADMITTED_ENV = "hetzner"       # the only thesis environment (plan rule)
+MIN_R = 6                      # D20: every base cell runs once in each of 6 blocks
+MAX_LATENCY_US = 3_600_000_000 # pooled-histogram range: one hour
+PERCENTILES = (("p50", 50.0), ("p95", 95.0), ("p99", 99.0), ("p99_9", 99.9),
+               ("max", 100.0))
+# Manifest fields from the outcome classes (03-error-semantics R4/R6), passed
+# through to runs.csv when present; older manifests lack them.
+OUTCOME_FIELDS = ("p99_success", "p99_all", "committed", "rejected",
+                  "indeterminate", "unsent", "omitted_by_schedule")
 
 
 # ---------------------------------------------------------------- loading
-
-ADMITTED_ENV = "hetzner"     # the only thesis environment (plan rule)
 
 
 def load_runs(root: Path, include_env, plan_ids, sealed):
@@ -82,6 +104,7 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             # not the default variant (F54).
             "durability": m.get("durability"),
             "client_routing": m.get("client_routing"),
+            **{k: m.get(k) for k in OUTCOME_FIELDS},
         }
         if run["status"] != "complete":
             yield run, f"status={run['status']}"
@@ -133,6 +156,14 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
                                       if g.get("state") == "SKIP")
         run["latency_us"] = read_latency(d)
         run["throughput"] = read_throughput(d, run)
+        run["hlog"] = d / "latency.hlog" if (d / "latency.hlog").exists() else None
+        run["hlog_timedout"] = (d / "latency_timedout.hlog"
+                                if (d / "latency_timedout.hlog").exists() else None)
+        run["timedout_share"] = None
+        if HdrHistogram is not None and run["hlog"] and run["hlog_timedout"]:
+            ok = merged_hlogs([run["hlog"]]).get_total_count()
+            to = merged_hlogs([run["hlog_timedout"]]).get_total_count()
+            run["timedout_share"] = round(to / (ok + to), 4)
         yield run, None
 
 
@@ -194,77 +225,232 @@ def read_latency(run_dir: Path):
 
 
 def read_throughput(run_dir: Path, run):
-    """Post-warmup mean ops/s + CoV from throughput.csv; {} when absent."""
+    """Measured-window [warmup, duration) mean ops/s, CoV and zero-commit
+    gaps from throughput.csv; {} when absent. A missing second counts as a
+    zero-commit second (the harness writes every second, zeros included)."""
     f = run_dir / "throughput.csv"
     if not f.exists():
         return {}
     warmup = run.get("warmup_secs") or 0
-    duration = run.get("duration_secs")
-    vals = []
+    per_sec = {}
     with f.open() as fh:
         for line in fh:
             line = line.strip()
-            if not line:
-                continue
-            t, ops = line.split(",")
-            t = int(t)
-            if t >= warmup and (duration is None or t < duration):
-                vals.append(float(ops))
+            if line:
+                t, ops = line.split(",")
+                per_sec[int(t)] = float(ops)
+    vals = [per_sec.get(t, 0.0) for t in range(warmup, run["duration_secs"])]
     if not vals:
         return {}
     mean = statistics.fmean(vals)
     cov = (statistics.pstdev(vals) / mean) if mean > 0 else float("inf")
-    return {"mean_ops_s": mean, "cov": cov, "seconds": len(vals)}
+    longest, count = zero_gaps(vals)
+    return {"mean_ops_s": mean, "cov": cov, "seconds": len(vals),
+            "zero_gap_longest_s": longest, "zero_gap_count": count}
+
+
+def zero_gaps(series):
+    """(longest run of consecutive zero seconds, number of such runs)."""
+    longest = count = current = 0
+    for v in series:
+        current = current + 1 if v == 0 else 0
+        count += current == 1
+        longest = max(longest, current)
+    return longest, count
+
+
+def merged_hlogs(paths):
+    """Merge every interval of the given .hlog files into one histogram."""
+    merged = HdrHistogram(1, MAX_LATENCY_US, 3)
+    for p in paths:
+        for line in p.read_text().splitlines():
+            if line and not line.startswith(("#", '"')):
+                merged.decode_and_add(line.rsplit(",", 1)[1])
+    return merged
 
 
 # ---------------------------------------------------------------- stats
 
-def bootstrap_ci(values, rng=None, n=BOOTSTRAP_N):
-    """95% bootstrap CI of the mean. n<2 -> the honest (v, v) degenerate CI."""
-    if len(values) == 1:
-        return values[0], values[0]
-    rng = rng or random.Random(SEED)
-    means = sorted(
-        statistics.fmean(rng.choices(values, k=len(values))) for _ in range(n))
-    return means[int(0.025 * n)], means[int(0.975 * n)]
+def _order_stat(n, alpha=0.05):
+    """(j, coverage) of the median CI [x_(j), x_(n+1-j)].
+
+    Coverage = 1 - 2 P(B <= j-1) with B ~ Binomial(n, 1/2); j is the largest
+    index whose coverage is still >= 1 - alpha. R = 6 gives j = 1, i.e.
+    [min, max] at 96.9 %. R < 6 has no 95 % interval: j = 1 and the lower
+    coverage is reported, never hidden.
+    """
+    def tail(j):
+        return sum(math.comb(n, k) for k in range(j)) / 2 ** n
+    j = 1
+    while j + 1 <= (n + 1) // 2 and 2 * tail(j + 1) <= alpha:
+        j += 1
+    return j, round(1 - 2 * tail(j), 3)
+
+
+def median_ci(values):
+    """(lo, hi, coverage): the median's distribution-free order-statistic CI."""
+    xs = sorted(values)
+    j, coverage = _order_stat(len(xs))
+    return xs[j - 1], xs[len(xs) - j], coverage
+
+
+def cliffs_delta(a, b):
+    """P(A > B) - P(A < B) over all pairs, in [-1, 1]."""
+    gt = sum(x > y for x in a for y in b)
+    lt = sum(x < y for x in a for y in b)
+    return (gt - lt) / (len(a) * len(b))
+
+
+@functools.lru_cache(maxsize=None)
+def _u_counts(n, m):
+    """Orderings of n a's and m b's with U_a = k, for k = 0..n*m (no ties)."""
+    if n == 0 or m == 0:
+        return (1,)
+    a_last = _u_counts(n - 1, m)   # the largest value is an a: it beats all m b's
+    b_last = _u_counts(n, m - 1)   # the largest value is a b: it adds nothing
+    return tuple((a_last[k - m] if k >= m else 0)
+                 + (b_last[k] if k < len(b_last) else 0) for k in range(n * m + 1))
+
+
+def mann_whitney(a, b):
+    """Two-sided Mann-Whitney U of a vs b -> (U_a, p, method).
+
+    Exact null distribution when the pooled values have no ties; otherwise
+    the normal approximation with tie and continuity correction.
+    """
+    n, m = len(a), len(b)
+    u = sum((x > y) + 0.5 * (x == y) for x in a for y in b)
+    pooled = list(a) + list(b)
+    if len(set(pooled)) == len(pooled):
+        counts = _u_counts(n, m)
+        k, total = int(u), sum(counts)
+        lower, upper = sum(counts[:k + 1]) / total, sum(counts[k:]) / total
+        return u, min(1.0, 2 * min(lower, upper)), "exact"
+    big_n = n + m
+    ties = sum(t ** 3 - t for t in Counter(pooled).values())
+    var = n * m / 12 * ((big_n + 1) - ties / (big_n * (big_n - 1)))
+    if var == 0:
+        return u, 1.0, "normal"
+    z = max(0.0, abs(u - n * m / 2) - 0.5) / math.sqrt(var)
+    return u, math.erfc(z / math.sqrt(2)), "normal"
+
+
+def holm(ps):
+    """Holm-Bonferroni adjusted p-values, in the input order."""
+    adjusted, running = [0.0] * len(ps), 0.0
+    for rank, i in enumerate(sorted(range(len(ps)), key=lambda i: ps[i])):
+        running = max(running, min(1.0, (len(ps) - rank) * ps[i]))
+        adjusted[i] = running
+    return adjusted
+
+
+def ecdf_quantile(reported, n_total, q):
+    """ECDF inverse over n_total trials, the unreported ones counted as +inf:
+    the ceil(q * n)-th smallest, or None when that trial never recovered."""
+    k = max(1, math.ceil(q * n_total))
+    return reported[k - 1] if k <= len(reported) else None
+
+
+def median_summary(name, values, fmt, unit=""):
+    lo, hi, _ = median_ci(values)
+    return {f"{name}_median{unit}": round(statistics.median(values), 1),
+            f"{name}_ci_lo{unit}": fmt(lo), f"{name}_ci_hi{unit}": fmt(hi),
+            f"{name}_points{unit}": "|".join(str(fmt(v)) for v in sorted(values))}
+
+
+def pooled_latency(runs):
+    """Percentiles of the MERGED per-run histograms — never averaged.
+
+    lat_*: committed ops (latency.hlog). timedout_share and lat_all_* only
+    when every run has latency_timedout.hlog; otherwise unknown (blank).
+    {} without hdrhistogram or when a run has no latency.hlog.
+    """
+    if HdrHistogram is None or any(r["hlog"] is None for r in runs):
+        return {}
+    merged = merged_hlogs([r["hlog"] for r in runs])
+    committed = merged.get_total_count()
+    row = {f"lat_{m}_us": merged.get_value_at_percentile(q) for m, q in PERCENTILES}
+    row["timedout_share"] = None
+    if all(r["hlog_timedout"] for r in runs):
+        timed_out = merged_hlogs([r["hlog_timedout"] for r in runs])
+        row["timedout_share"] = round(
+            timed_out.get_total_count() / (committed + timed_out.get_total_count()), 4)
+        merged.add(timed_out)
+        row.update({f"lat_all_{m}_us": merged.get_value_at_percentile(q)
+                    for m, q in PERCENTILES})
+    row["pooled_n"] = committed
+    return row
 
 
 def summarize_cell(runs):
-    """One results row per cell; percentiles reported as a per-run spread."""
+    """One results row per cell (D28)."""
+    n = len(runs)
     tp = [r["throughput"]["mean_ops_s"] for r in runs if r.get("throughput")]
-    lat_mean = [r["latency_us"]["avg"] for r in runs if r.get("latency_us")]
     p50s = [r["latency_us"]["p50"] for r in runs if r.get("latency_us")]
     p99s = [r["latency_us"]["p99"] for r in runs if r.get("latency_us")]
     # F70's downstream half: a fault run whose failover is null was silently
     # dropped from this list, so an ECDF quietly lost exactly the trials that
     # did not recover — or whose evidence was lost. Count them instead.
     fault_runs = [r for r in runs if r.get("scenario") != "baseline"]
-    failovers = [r["failover_ms"] for r in fault_runs if r.get("failover_ms") is not None]
-    unreported = len(fault_runs) - len(failovers)
-    row = {"n": len(runs)}
+    failovers = sorted(r["failover_ms"] for r in fault_runs
+                       if r.get("failover_ms") is not None)
+    row = {"n": n, "warning": f"R={n} < {MIN_R}" if n < MIN_R else "",
+           "ci_coverage": _order_stat(n)[1]}
     if tp:
-        lo, hi = bootstrap_ci(tp)
-        row.update(tp_mean=round(statistics.fmean(tp), 1),
-                   tp_median=round(statistics.median(tp), 1),
-                   tp_ci_lo=round(lo, 1), tp_ci_hi=round(hi, 1))
-    if lat_mean:
-        lo, hi = bootstrap_ci(lat_mean)
-        row.update(lat_mean_us=round(statistics.fmean(lat_mean), 1),
-                   lat_mean_ci_lo=round(lo, 1), lat_mean_ci_hi=round(hi, 1))
+        row.update(median_summary("tp", tp, lambda v: round(v, 1)))
     if p50s:
-        # A SPREAD, deliberately not an average (methodology §3).
-        row.update(p50_spread_us="|".join(str(int(v)) for v in sorted(p50s)),
-                   p99_spread_us="|".join(str(int(v)) for v in sorted(p99s)))
+        # Per-run percentiles are RAW POINTS, never averaged (methodology §3).
+        row.update(median_summary("p50", p50s, int, "_us"))
+        row.update(median_summary("p99", p99s, int, "_us"))
+    row.update(pooled_latency(runs))
     if failovers:
-        row.update(failover_ms_all="|".join(str(int(v)) for v in sorted(failovers)),
-                   failover_median_ms=statistics.median(failovers))
+        row["failover_ms_all"] = "|".join(str(int(v)) for v in failovers)
     if fault_runs:
         # Visible, always: "3 of 5 trials reported a failover" is a different
         # claim from "the median failover was X", and F4's ECDF must not be
         # read as the latter when it is the former.
         row.update(failover_reported_n=len(failovers),
-                   failover_unreported_n=unreported)
+                   failover_unreported_n=len(fault_runs) - len(failovers),
+                   failover_median_ms=ecdf_quantile(failovers, len(fault_runs), 0.5),
+                   failover_p95_ms=ecdf_quantile(failovers, len(fault_runs), 0.95))
     return row
+
+
+FACTORS = ("system", "conflict_ratio", "durability", "client_routing")
+MWU_PAIR = {"paxos", "epaxos"}   # D28: the only significance test (E4, D17)
+
+
+def compare_cells(cells):
+    """Cliff's delta and raw points for every pair of cells that differ in
+    exactly one factor; Mann-Whitney U + Holm (one family) only for Paxos
+    vs EPaxos. Per-run p50/p99 are the samples."""
+    rows = []
+    for (ka, ra), (kb, rb) in itertools.combinations(
+            sorted(cells.items(), key=lambda kv: str(kv[0])), 2):
+        diff = [i for i, (x, y) in enumerate(zip(ka, kb)) if x != y]
+        if len(diff) != 1 or CELL_KEY[diff[0]] not in FACTORS:
+            continue
+        i = diff[0]
+        shared = {c: v for j, (c, v) in enumerate(zip(CELL_COLUMNS, ka)) if j != i}
+        for metric in ("p50", "p99"):
+            xa = [r["latency_us"][metric] for r in ra if metric in r.get("latency_us", {})]
+            xb = [r["latency_us"][metric] for r in rb if metric in r.get("latency_us", {})]
+            if not xa or not xb:
+                continue
+            row = {"factor": CELL_COLUMNS[i], "a": ka[i], "b": kb[i], **shared,
+                   "metric": f"{metric}_us", "n_a": len(xa), "n_b": len(xb),
+                   "median_a": statistics.median(xa), "median_b": statistics.median(xb),
+                   "cliffs_delta": round(cliffs_delta(xa, xb), 4),
+                   "points_a": "|".join(str(int(v)) for v in sorted(xa)),
+                   "points_b": "|".join(str(int(v)) for v in sorted(xb))}
+            if CELL_KEY[i] == "system" and {ka[i], kb[i]} == MWU_PAIR:
+                u, p, method = mann_whitney(xa, xb)
+                row.update(mwu_u=u, mwu_p=p, mwu_method=method)
+            rows.append(row)
+    tested = [r for r in rows if "mwu_p" in r]
+    for r, adjusted in zip(tested, holm([r["mwu_p"] for r in tested])):
+        r["mwu_p"], r["holm_p"] = round(r["mwu_p"], 6), round(adjusted, 6)
+    return rows
 
 
 # ---------------------------------------------------------------- main
@@ -290,33 +476,54 @@ def analyse(root: Path, out: Path, include_env) -> dict:
               [flat_run(r) for r, _ in included])
     write_csv(out / "excluded.csv",
               [{"dir": r.get("dir"), "reason": reason} for r, reason in excluded])
-    cell_rows = []
+    cell_rows, ecdf_rows, warnings = [], [], []
     for key, runs in sorted(cells.items(), key=lambda kv: str(kv[0])):
-        row = dict(zip(CELL_COLUMNS, key))
-        row.update(summarize_cell(runs))
+        ident = dict(zip(CELL_COLUMNS, key))
+        row = {**ident, **summarize_cell(runs)}
         cell_rows.append(row)
+        if row["warning"]:
+            warnings.append("/".join(str(v) for v in key) + ": " + row["warning"])
+        fault_runs = [r for r in runs if r["scenario"] != "baseline"]
+        reported = sorted(r["failover_ms"] for r in fault_runs
+                          if r["failover_ms"] is not None)
+        ecdf_rows += [{**ident, "failover_ms": v, "ecdf": round(k / len(fault_runs), 4)}
+                      for k, v in enumerate(reported, 1)]
     write_csv(out / "cells.csv", cell_rows)
+    write_csv(out / "failover_ecdf.csv", ecdf_rows)
+    write_csv(out / "comparisons.csv", compare_cells(cells))
 
     print(f"analysed {len(included)} runs into {len(cell_rows)} cells "
           f"({len(excluded)} excluded — see excluded.csv)")
-    print("NOTE: pooled-histogram percentiles need `pip install hdrhistogram` "
-          "(refusing to average per-run percentiles; spreads are in cells.csv)")
+    for w in warnings:
+        print("WARNING:", w)
+    if HdrHistogram is None:
+        print("NOTE: pooled-histogram percentiles need `pip install hdrhistogram` "
+              "(refusing to average per-run percentiles; raw points are in cells.csv)")
+    else:
+        blank = sum(1 for r in cell_rows if r.get("timedout_share") is None)
+        if blank:
+            print(f"NOTE: {blank} cell(s) have no pooled timed-out share — a run has no "
+                  "latency.hlog or latency_timedout.hlog, so their tail is unknown")
     return {"included": len(included), "excluded": len(excluded),
-            "cells": len(cell_rows)}
+            "cells": len(cell_rows), "warnings": warnings}
 
 
 def flat_run(r):
     keep = ["dir", "system", "scenario", "cluster_size", "conflict_ratio",
             "rate_ops_s", "durability", "client_routing", "warmup_secs",
             "duration_secs", "run_id", "environment", "error_rate", "failover_ms",
-            "ops_after_warmup"]
+            "ops_after_warmup", *OUTCOME_FIELDS]
     row = {k: r.get(k) for k in keep}
     if r.get("throughput"):
         row["tp_mean_ops_s"] = round(r["throughput"]["mean_ops_s"], 1)
         row["tp_cov"] = round(r["throughput"]["cov"], 4)
+        if r["scenario"] != "baseline":
+            row["zero_gap_longest_s"] = r["throughput"]["zero_gap_longest_s"]
+            row["zero_gap_count"] = r["throughput"]["zero_gap_count"]
     for m in ("avg", "p50", "p95", "p99", "max"):
         if r.get("latency_us", {}).get(m) is not None:
             row[f"lat_{m}_us"] = r["latency_us"][m]
+    row["timedout_share"] = r.get("timedout_share")
     return row
 
 
@@ -338,9 +545,14 @@ def selftest() -> int:
     """Synthetic trees end-to-end: known inputs -> asserted outputs."""
     import tempfile
     with tempfile.TemporaryDirectory() as td:
-        selftest_filter(Path(td))
+        selftest_filter(Path(td) / "filter")
+        selftest_stats(Path(td) / "stats")
     print("selftest OK — one fixture per exclusion reason, --include-env, the "
-          "variant/warmup/duration cell key, and the hand-computed median hold")
+          "variant/warmup/duration cell key, the hand-computed median, the "
+          "order-statistic CI, Cliff's delta, Mann-Whitney + Holm, the R<6 "
+          "warning, the failover ECDF and the zero-commit gaps hold"
+          + ("; pooled .hlog percentiles and the timed-out share hold"
+             if HdrHistogram else ""))
     return 0
 
 
@@ -415,6 +627,116 @@ def selftest_filter(td: Path):
     assert "no SHA256SUMS" in (td / "out-nosums" / "excluded.csv").read_text()
 
 
+def selftest_stats(td: Path):
+    """3.2 (D28): pooled percentiles, order-statistic CIs, Cliff's delta,
+    Mann-Whitney + Holm for Paxos vs EPaxos only, R < 6 warning, failover
+    ECDF, zero-commit gaps and the timed-out share. Hand-computed values."""
+    # The helpers, on values small enough to check by hand.
+    assert median_ci([1, 2, 3, 4, 5, 6]) == (1, 6, 0.969)       # 1 - 2/64
+    assert median_ci(list(range(1, 21))) == (6, 15, 0.959)       # 1 - 2*21700/2^20
+    assert median_ci([1, 2, 3, 4, 5]) == (1, 5, 0.938)           # no 95 % CI at R=5
+    assert cliffs_delta([4, 5, 6], [1, 2, 3]) == 1.0
+    assert cliffs_delta([1, 5], [3]) == 0.0
+    u, p, method = mann_whitney([7, 8, 9, 10, 11], [1, 2, 3, 4, 5, 6])
+    assert (u, round(p, 6), method) == (30, round(2 / 462, 6), "exact"), (u, p, method)
+    assert mann_whitney([1, 1, 2], [2, 3, 3])[2] == "normal"     # ties
+    assert [round(x, 9) for x in holm([0.01, 0.04, 0.03])] == [0.03, 0.06, 0.06]
+
+    root, out = td / "results", td / "out"
+    every = []
+    # Paxos, R=6, skewed: five runs near 1 ms, one with 3 % at 100 ms. Its
+    # per-run p99 is 100 ms, so the MEAN of the six p99s is ~17.5 ms, but
+    # only 30 of the 6000 pooled samples are slow (0.5 %): the pooled p99 is
+    # 1050 us. Each run also timed out 10 ops at 5 s (latency_timedout.hlog).
+    for i in range(6):
+        lat = [1000 + 10 * i] * 1000 if i < 5 else [1050] * 970 + [100_000] * 30
+        d = root / f"paxos/baseline/size3/p{i}"
+        mk_run(d, system="paxos", tps=[300, 300, 300], lat_values=lat,
+               timedout_values=[5_000_000] * 10,
+               extra={"p99_success": pct(lat, 99), "p99_all": 5_000_000})
+        every.append(d)
+    # EPaxos, R=5 (must warn), slower at p50; an old-style run with no
+    # timed-out histogram, so its timed-out share is unknown, not zero.
+    for i in range(5):
+        d = root / f"epaxos/baseline/size3/e{i}"
+        mk_run(d, system="epaxos", tps=[300, 300, 300], lat_values=[2000 + 10 * i] * 1000)
+        every.append(d)
+    # etcd leader_kill, 6 trials, one never recovered; two zero-commit gaps
+    # (2 s and 1 s) in the measured window.
+    for i, fo in enumerate([800, 900, 1000, 1100, 1200, None]):
+        d = root / f"etcd/leader_kill/size3/k{i}"
+        mk_run(d, scenario="leader_kill", tps=[5, 5, 0, 0, 5, 0, 5], failover=fo)
+        every.append(d)
+    seal(root, root, plan=every, sums=every)
+
+    stats = analyse(root, out, include_env=[])
+    assert (stats["included"], stats["cells"]) == (17, 3), stats
+    cells = {c["system"]: c for c in csv.DictReader((out / "cells.csv").open())}
+    px, ep, kill = cells["paxos"], cells["epaxos"], cells["etcd"]
+
+    # R < 6 warns, in the table and on the console.
+    assert "R=5 < 6" in ep["warning"] and px["warning"] == "", (ep, px)
+    assert any("R=5 < 6" in w for w in stats["warnings"]), stats
+    # R=6: the order-statistic 95 % CI of the median is [min, max]; raw points kept.
+    assert (px["p50_ci_lo_us"], px["p50_ci_hi_us"]) == ("1000", "1050"), px
+    assert px["p50_points_us"] == "1000|1010|1020|1030|1040|1050", px
+    assert px["ci_coverage"] == "0.969" and float(px["tp_median"]) == 300.0, px
+
+    # Cliff's delta for every one-factor pair; Mann-Whitney + Holm only for
+    # Paxos vs EPaxos. Family = 2 tests (p50, p99): Holm doubles the smallest p.
+    comps = list(csv.DictReader((out / "comparisons.csv").open()))
+    p50 = [c for c in comps if c["metric"] == "p50_us"]
+    assert len(p50) == 1 and (p50[0]["a"], p50[0]["b"]) == ("epaxos", "paxos"), comps
+    assert float(p50[0]["cliffs_delta"]) == 1.0, p50
+    assert round(float(p50[0]["mwu_p"]), 6) == round(2 / 462, 6), p50
+    assert round(float(p50[0]["holm_p"]), 6) == round(4 / 462, 6), p50
+
+    # Failover: ECDF over all trials, the unrecovered one counted at +inf.
+    assert (kill["failover_reported_n"], kill["failover_unreported_n"]) == ("5", "1"), kill
+    assert float(kill["failover_median_ms"]) == 1000.0, kill     # 3rd of 6
+    assert kill["failover_p95_ms"] == "", kill                   # 6th of 6: never recovered
+    ecdf = list(csv.DictReader((out / "failover_ecdf.csv").open()))
+    assert [(r["failover_ms"], r["ecdf"]) for r in ecdf] == [
+        ("800", "0.1667"), ("900", "0.3333"), ("1000", "0.5"),
+        ("1100", "0.6667"), ("1200", "0.8333")], ecdf
+    # Zero-commit gaps, for every fault run and only for fault runs.
+    runs = list(csv.DictReader((out / "runs.csv").open()))
+    for r in runs:
+        gaps = (r["zero_gap_longest_s"], r["zero_gap_count"])
+        assert gaps == (("2", "2") if r["scenario"] == "leader_kill" else ("", "")), r
+    # The manifest's outcome fields pass through when present.
+    assert {r["p99_success"] for r in runs if r["system"] == "paxos"} >= {"1000", "100000"}
+
+    if HdrHistogram is None:
+        print("NOTE: hdrhistogram not installed — the pooled .hlog and timed-out "
+              "share checks were skipped")
+        return
+    mean_p99 = statistics.fmean(float(v) for v in px["p99_points_us"].split("|"))
+    assert float(px["lat_p99_us"]) == 1050.0 and mean_p99 > 17_000, (px, mean_p99)
+    assert px["timedout_share"] == str(round(60 / 6060, 4)), px
+    assert float(px["lat_all_p99_us"]) > 99_000, px     # the merged tail moves
+    assert ep["timedout_share"] == "" and ep["lat_p50_us"] != "", ep
+    assert {r["timedout_share"] for r in runs if r["system"] == "paxos"} == {
+        str(round(10 / 1010, 4))}, runs
+
+
+def pct(values, q):
+    """Nearest-rank percentile of a list (fixture side only)."""
+    xs = sorted(values)
+    return xs[max(1, math.ceil(q / 100 * len(xs))) - 1]
+
+
+def write_hlog(path: Path, values):
+    """One-interval .hlog in the harness's format (needs hdrhistogram)."""
+    h = HdrHistogram(1, MAX_LATENCY_US, 3)
+    for v, n in sorted(Counter(values).items()):
+        h.record_value(v, n)
+    path.write_text("#[Histogram log format version 1.3]\n"
+                    '"StartTimestamp","Interval_Length","Interval_Max",'
+                    '"Interval_Compressed_Histogram"\n'
+                    f"0.000,1.000,{h.get_max_value() / 1000:.3f},{h.encode().decode()}\n")
+
+
 def seal(root: Path, sums_dir: Path, plan, sums):
     """Write plan.tsv (run_id column) in root and SHA256SUMS in sums_dir."""
     rows = "".join(f"{d.name}\t1\tetcd\n" for d in plan)
@@ -430,7 +752,7 @@ def seal(root: Path, sums_dir: Path, plan, sums):
 def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
            p50=1, avg=1, duration=None, validity="valid", scenario="baseline",
            failover=None, warmup=0, durability=None, client_routing=None,
-           manifest_text=None):
+           manifest_text=None, lat_values=None, timedout_values=None, extra=None):
     d.mkdir(parents=True)
     if validity is not None:
         (d / "validity.json").write_text(json.dumps({
@@ -446,9 +768,19 @@ def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
         "failover_ms": failover, "ops_after_warmup": sum(tps),
         **({} if duration == "MISSING"
            else {"duration_secs": len(tps) if duration is None else duration}),
-        "warmup_secs": warmup, **variant}))
+        "warmup_secs": warmup, **variant, **(extra or {})}))
     (d / "throughput.csv").write_text(
         "".join(f"{i},{v}\n" for i, v in enumerate(tps)))
+    if lat_values is not None:
+        # latency.csv as the harness writes it, from the same samples as the hlog.
+        (d / "latency.csv").write_text("metric,value_us\n" + "".join(
+            f"{m},{pct(lat_values, q)}\n" for m, q in
+            (("p50", 50), ("p95", 95), ("p99", 99), ("p99_9", 99.9), ("max", 100))))
+        if HdrHistogram is not None:
+            write_hlog(d / "latency.hlog", lat_values)
+            if timedout_values is not None:
+                write_hlog(d / "latency_timedout.hlog", timedout_values)
+        return
     (d / "latency.csv").write_text(
         "metric,value_us\n" + f"avg,{avg}\np50,{p50}\np95,{p50 * 2}\n"
         + f"p99,{p50 * 3}\np99_9,{p50 * 4}\nmax,{p50 * 5}\n")
