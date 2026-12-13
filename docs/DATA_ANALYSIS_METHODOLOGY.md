@@ -163,9 +163,11 @@ percentiles are never averaged across runs. Per-run HdrHistograms are
 *merged* into a pooled histogram for the headline distribution (with the
 harness's nearest-rank rule), and per-run p99 values are shown separately
 as a spread to expose inter-run variability. The headline is the
-all-outcomes distribution: operations that timed out at the client's 5 s
-bound are merged in as lower bounds, and the timed-out share stands beside
-every pooled percentile.
+all-outcomes distribution: operations that timed out at the client's
+timeout bound are merged in as lower bounds, and the timed-out share stands
+beside every pooled percentile. A pooled percentile that lands on
+timed-out operations is reported as a lower bound (≥ X), never as a
+latency.
 Distributions are presented whole — CDFs and HDR-style percentile plots —
 not as isolated point percentiles.
 
