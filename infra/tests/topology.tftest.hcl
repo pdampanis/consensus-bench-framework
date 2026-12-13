@@ -13,7 +13,11 @@
 variables {
   hcloud_token        = "0000000000000000000000000000000000000000000000000000000000000000"
   ssh_public_key_path = "./tests/fixtures/id_test.pub"
-  expires_at          = 4102444800 # 2100-01-01T00:00:00Z
+  # Now + 12 h in epoch seconds: no Terraform function returns epoch time.
+  # [Y, M, D, h, m, s] -> days since 1970 (this leap rule holds 1901-2099).
+  expires_at = [for p in [[for v in split(" ", formatdate("YYYY M D h m s", timeadd(timestamp(), "12h"))) : tonumber(v)]] :
+    ((p[0] - 1970) * 365 + floor((p[0] - 1969) / 4) + [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334][p[1] - 1]
+  + (p[1] > 2 && p[0] % 4 == 0 ? 1 : 0) + p[2] - 1) * 86400 + p[3] * 3600 + p[4] * 60 + p[5]][0]
 }
 
 # --- D21: 7 x ccx13 consensus nodes + loadgen ccx13 + obs -----------------
@@ -83,7 +87,7 @@ run "every_server_has_the_campaign_labels" {
   }
 
   assert {
-    condition     = alltrue([for s in values(hcloud_server.vm) : s.labels["expires"] == "4102444800"])
+    condition     = alltrue([for s in values(hcloud_server.vm) : s.labels["expires"] == tostring(var.expires_at)])
     error_message = "expires must be the expires_at epoch seconds"
   }
 
@@ -99,11 +103,11 @@ run "every_server_has_the_campaign_labels" {
   }
 }
 
-# --- expires_at: whole epoch seconds, in the future -----------------------
+# --- expires_at: whole epoch seconds, in the future, at most 72 h ahead ---
 run "rejects_milliseconds" {
   command = plan
   variables {
-    expires_at = 4102444800000
+    expires_at = var.expires_at * 1000
   }
   expect_failures = [var.expires_at]
 }
@@ -119,9 +123,37 @@ run "rejects_a_past_deadline" {
 run "rejects_a_fraction" {
   command = plan
   variables {
-    expires_at = 4102444800.5
+    expires_at = var.expires_at + 0.5
   }
   expect_failures = [var.expires_at]
+}
+
+# A typo such as '+12 days' for '+12 hours' must not keep 9 VMs billing (D25).
+run "rejects_a_deadline_beyond_72h" {
+  command = plan
+  variables {
+    expires_at = var.expires_at + 61 * 3600 # now + 73 h
+  }
+  expect_failures = [var.expires_at]
+}
+
+run "rejects_a_far_future_deadline" {
+  command = plan
+  variables {
+    expires_at = 9000000000 # the year 2255
+  }
+  expect_failures = [var.expires_at]
+}
+
+run "accepts_a_deadline_just_under_72h" {
+  command = plan
+  variables {
+    expires_at = var.expires_at + 59 * 3600 # now + 71 h
+  }
+  assert {
+    condition     = hcloud_server.vm["node1"].labels["expires"] == tostring(var.expires_at)
+    error_message = "A deadline 71 h ahead must plan"
+  }
 }
 
 # --- The cost estimate is part of the contract ----------------------------

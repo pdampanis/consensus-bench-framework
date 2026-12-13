@@ -34,7 +34,10 @@ mock_provider "hcloud" {
 variables {
   hcloud_token        = "0000000000000000000000000000000000000000000000000000000000000000"
   ssh_public_key_path = "./tests/fixtures/id_test.pub"
-  expires_at          = 4102444800
+  # Now + 12 h in epoch seconds (the same expression as topology.tftest.hcl).
+  expires_at = [for p in [[for v in split(" ", formatdate("YYYY M D h m s", timeadd(timestamp(), "12h"))) : tonumber(v)]] :
+    ((p[0] - 1970) * 365 + floor((p[0] - 1969) / 4) + [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334][p[1] - 1]
+  + (p[1] > 2 && p[0] % 4 == 0 ? 1 : 0) + p[2] - 1) * 86400 + p[3] * 3600 + p[4] * 60 + p[5]][0]
 }
 
 run "inventory_has_a_line_per_vm" {
