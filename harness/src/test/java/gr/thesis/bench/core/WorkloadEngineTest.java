@@ -376,6 +376,24 @@ class WorkloadEngineTest {
     }
 
     @Test
+    void warmupIsJudgedByIntendedSendTime() throws Exception {
+        // M6 (F4): 3 s @ 100 ops/s, warmup 2 s. Every write sent in
+        // [1.5, 2.5) s is held until 2.5 s, so the ops intended in
+        // [1.5, 2.0) s complete after the warmup boundary. They are warmup
+        // ops all the same: the boundary is judged by intended send time.
+        var driver = FakeDriver.stalling(1, 1_500, 2_500);
+        var cfg = new WorkloadEngine.Config(3, 2, 100, 1024, 8, 0.0); // window >> held ops
+        var rec = new LatencyRecorder();
+        var r = new WorkloadEngine(driver, cfg, rec).run();
+
+        assertEquals(0, r.errors());
+        // Intended times are exact multiples of 10 ms, so exactly 200 issued
+        // ops (k = 0..199) are intended before 2 s; every other one is warm.
+        assertEquals(driver.issued() - 200, rec.countAfterWarmup(),
+                "post-warmup count = ops intended at >= 2 s (issued " + driver.issued() + ")");
+    }
+
+    @Test
     void selfMetricsExposeOccupancyAndCountersWithoutTouchingTheHotPath() throws Exception {
         // M5.3: the instrument measures itself. The gauge POLLS values the
         // engine already maintains — the per-op path gains one LongAdder
