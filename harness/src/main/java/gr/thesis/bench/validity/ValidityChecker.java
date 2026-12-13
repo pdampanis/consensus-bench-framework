@@ -550,8 +550,8 @@ public final class ValidityChecker {
      * fingerprint differs, was not read, or was not recorded, when the
      * record exists but cannot be read (on any environment), and when a
      * hetzner run has no record (it cannot show its hardware). NA when no
-     * record can exist (Compose) or the manifest predates fingerprints;
-     * State.NA arrives with 1.4, so NA is a SKIP whose detail says "NA:".
+     * record can exist (Compose) or the run has no fingerprints (HotStuff,
+     * older manifests).
      */
     static GateResult gateHwFingerprint(JsonNode m) {
         final String g = "hw_fingerprint";
@@ -562,13 +562,13 @@ public final class ValidityChecker {
         JsonNode run = m.path("hw_fingerprint");
         JsonNode record = m.path("hw_fingerprint_record");
         if (!run.isObject()) {
-            return GateResult.skip(g, "NA: the manifest has no hw_fingerprint");
+            return GateResult.na(g, "the manifest has no hw_fingerprint");
         }
         if (!record.isObject()) {
             return "hetzner".equals(m.path("environment").asText())
                     ? GateResult.fail(g, "no apply-time record: run scripts/node_facts.sh after"
                             + " the apply, before the first run")
-                    : GateResult.skip(g, "NA: no apply-time record in environment "
+                    : GateResult.na(g, "no apply-time record in environment "
                             + m.path("environment").asText("(none)"));
         }
         List<String> bad = new ArrayList<>();

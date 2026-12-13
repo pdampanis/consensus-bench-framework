@@ -12,8 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Gate 12 (PLAN 1.9): a run's nodes must be the hardware that the apply-time
  * record (scripts/node_facts.sh) describes. FAIL on any difference; NA where
- * no record can exist (Compose). Until State.NA exists (1.4), NA is a SKIP
- * whose detail starts with "NA:".
+ * no record can exist (Compose) or the run has no fingerprint (Q3: NA, not
+ * SKIP, so a cell of such runs still grades on its evaluated gates).
  */
 class HwFingerprintGateTest {
 
@@ -51,8 +51,7 @@ class HwFingerprintGateTest {
     @Test
     void noRecordOnComposeIsNa() throws Exception {
         var g = gate("compose", "{\"1\": \"fd11a3b150df\"}", "null");
-        assertEquals(State.SKIP, g.state());
-        assertTrue(g.detail().startsWith("NA:"), g.detail());
+        assertEquals(State.NA, g.state(), g.detail());
     }
 
     @Test
@@ -67,8 +66,7 @@ class HwFingerprintGateTest {
         // Older runs and HotStuff (not measured, D19) carry no fingerprint.
         var g = ValidityChecker.gateHwFingerprint(new ObjectMapper().readTree(
                 "{\"environment\": \"hetzner\"}"));
-        assertEquals(State.SKIP, g.state());
-        assertTrue(g.detail().startsWith("NA:"), g.detail());
+        assertEquals(State.NA, g.state(), g.detail());
     }
 
     @Test
