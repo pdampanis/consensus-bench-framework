@@ -31,3 +31,7 @@ deploy/inventory.env
 
 # Personal documents never go in the repo (purged 2026-12-13).
 corpus/*-signed*
+
+# Python bytecode
+__pycache__/
+*.pyc
