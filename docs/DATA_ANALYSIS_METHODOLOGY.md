@@ -8,70 +8,88 @@ into the thesis methodology chapter with light editing.
 
 ## 1. Experimental design
 
-The experiment is a factorial matrix over six factors: **system** (KRaft,
-Kafka+ZK, etcd, Tendermint/CometBFT, Paxos, EPaxos, HotStuff), **scenario**
-(baseline, leader_kill, double_kill, packet_loss, network_partition,
-slow_node), **fault severity** where the fault has a magnitude — currently
-packet_loss, swept at **5% and 30%** (D14): 5% tests the preregistered
-"modest degradation, continued availability" prediction and 30% probes where
-degradation turns qualitative; severity is part of run identity, so the two
-points are distinct cells with distinct configuration hashes, never merged —
-**load mode** (saturation search; fixed-rate sweep at roughly
-25/50/75% of the measured saturation point), **cluster size** (default
-3 CFT / 4 BFT; a scalability subset {3,5,7} for the Raft implementations,
-run on 7 provisioned nodes), and **command-conflict ratio** (0/2/10%, applied
-to the Paxi pair Paxos/EPaxos — the knob EPaxos's fast path depends on, swept
-by Paxi, Charapko '21, and EPaxos-Revisited). Implementation detail that
-matters for interpretation: fraction *c* of operations is routed to one
-designated conflict key that is *excluded* from the uniform range (uniform
-traffic draws over the remaining 999 keys), so the realized conflict
-fraction equals *c* by construction rather than *c* + (1−*c*)/K — at the
-smallest sweep point (2%) that built-in bias would otherwise be a tenth of
-the effect being measured. The manifest records the configured *c* per run. Every cell is repeated n = 5
-times; failover trials (leader_kill recovery time) are repeated ≥ 30 times
-because a distribution, not a mean, is the object of interest there. The value
-payload is fixed at 1024 B (etcd/Kafka default; HotStuff's p1024 point) over a
-reused K = 1000 keyspace (Paxi Table 3). Consensus nodes use 2 dedicated vCPUs
-(matching Paxi's m5.large and Charapko's m5a.large); the BFT systems run on a
-larger node class, so BFT and CFT results are compared within-family, never as
-a bare cross-family throughput ratio (see §7). Kafka+ZooKeeper runs its ZK
-ensemble colocated on the same three broker nodes, mirroring KRaft's combined
-controller+broker mode, so the ZAB→Raft comparison (F6) holds hardware and
-colocation constant and only the coordination machinery differs (D10); the
-symmetric contention is stated in the figure caption. The load generator
-itself runs on dedicated vCPUs (D11) — it is the instrument, and instrument
-jitter is a validity threat like any other.
+Amended 2026-12-13 to the final plan (decisions D19–D23, D28; the earlier
+seven-system design is in git history).
 
-Three design controls protect against confounds. First, run order is
-randomized within each system block, so time-correlated environmental drift
-does not systematically favor one scenario. Second, every scenario that
-mutates the cluster gets a fresh cluster per repetition — enforced
-STRUCTURALLY rather than by discipline, though not, as this sentence once
-claimed, by the type system: `RemoteRunner` constructs a fresh provider and
-calls `start()` for EVERY cell unconditionally, which is stronger than
-`Scenario.mutatesCluster()` requires (F72, corrected 2026-08-14 — the flag
-itself has no production caller and documents intent rather than enforcing
-it). The guarantee is therefore real, but it lives in the runner's control
-flow, and anyone optimising "skip the recycle for baseline reps" would face
-no compile-time or runtime objection. Third, each run's manifest pins the
-image digests, harness version, and configuration hash, making any cell
-individually reproducible.
+**Systems** (D19): four, measured. etcd v3.4.30 (Raft), Paxos and EPaxos in
+Paxi, and CometBFT v0.38.17. Kafka (KRaft and ZooKeeper) and HotStuff are
+covered from the literature: a Kafka `acks=all` write measures ISR
+replication, not Raft or ZAB, and HotStuff runs its own client. Their
+drivers and goldens stay in the repository, unused. **Scenarios** (D23):
+`baseline` and `leader_kill` only; the other fault families stay in the
+code.
 
-Warmup is 180 s discarded, measurement 300 s, justified empirically in the
-pilot: the last minute of warmup must agree with the first minute of
-measurement within a threshold fixed from pilot variance (a convergence
-check, not an assumption). JVM systems (Kafka) and the JVM-based harness
-itself are the reason the discard is generous.
+**Hardware** (D21): one cloud shape. Seven ccx13 consensus VMs (2 dedicated
+vCPUs each), a ccx13 load generator and an observability VM. The CFT
+systems use nodes 1–3, CometBFT nodes 1–4 (3f + 1 with f = 1), and the
+scaling cells 5 or 7 nodes. CFT and BFT systems therefore run on the same
+hardware class (the former D9 seam is gone). The load generator is the
+instrument, and instrument jitter is a validity threat like any other
+(§4.1).
 
-The load model is uniform across systems: one open-loop generator with a
-bounded in-flight window drives every driver, with latency recorded against
-the *intended* departure time. This corrects coordinated omission — the
-classic error where a blocked closed-loop client stops sampling exactly
-while the system stalls, hiding the tail behavior a failover study exists to
-measure. Saturation is found the way Paxi does it (raise offered concurrency
-until throughput plateaus or latency climbs), and the fixed-rate sweep below
-saturation produces the throughput–latency curves that the HotStuff paper
-treats as the primary comparison artifact.
+**Load** (D22): every run is open loop. One generator with a bounded
+in-flight window drives every driver, and latency is recorded against the
+*intended* send time. This corrects coordinated omission, the classic error
+where a blocked closed-loop client stops sampling exactly while the system
+stalls. `r_max` per system and cluster size is the highest rate in the
+pilot's step test whose achieved rate is ≥ 95 % of the offered rate with 0
+errors. A cell's rate is a percentage of its own system's `r_max`
+(`rate_pct` in the plan and the manifest), so systems are compared at equal
+relative load; the "saturation" cells run at `r_max` itself.
+
+**Run length** (D22). A steady run discards a 60 s warmup and then measures
+max(120 s, 15 000 / rate), so every run measures at least 15 000 operations
+(the floor that gives p99.9 at least 15 samples above it). A failover run
+uses `--warmup 60 --fault-at 120 --duration 240`: 60 s measured before the
+kill and 120 s after it. The convergence gate (§4.5) still checks that the
+end of the warmup agrees with the start of the measurement.
+
+**Campaign matrix** (plan, D20–D23, D28):
+
+| Exp | Question | Base cells (× 6) | Extra runs |
+|---|---|---|---|
+| E1 | Steady state | 4 systems × {25, 75, 100} % of `r_max` (CFT n = 3, CometBFT n = 4) = 12 | — |
+| E2 | Durability and client routing | etcd @ 75 %: no-fsync; leader-pinned = 2 | — |
+| E3 | Scaling | @ `r_max` of that size: etcd n = 5, 7; CometBFT n = 7 = 3 | — |
+| E4 | Conflicts (D17, D28) | Paxos, EPaxos @ 75 %, c = 50 % = 2 | +14 per cell for c = 0 % (E1's cells) and c = 50 % |
+| E5 | Failover | — | `leader_kill` @ 50 %: etcd 30, CometBFT 30, Paxos 3 |
+
+**Repetitions and order** (D20): R = 6. Every base cell runs once in each
+of six blocks, and the order inside a block is a seeded shuffle across ALL
+systems, not a shuffle inside one system's block. This avoids the ordering
+trap (Duplyakin et al., *Avoiding the Ordering Trap in Systems Performance
+Measurement*, USENIX ATC '23): with systems run one after another,
+time-correlated drift in a shared cloud lands on one system and looks like
+a protocol effect. Extra runs (E4's 20 runs per cell, the failover trials)
+are spread over the blocks, at most one apart per block. The plan generator
+(`scripts/gen_plan.py`, plan 1.7) writes the order into `plan.tsv`, and
+each row names the one experiment that asked for it. When E4's c = 0 %
+extra runs join E1's 75 % cell (same identity), the E1 numbers use only the
+six E1 runs, and the E4 numbers use the whole cell.
+
+**Command conflicts** (E4, D28): conflict ratio c ∈ {0 %, 50 %}, applied to
+the Paxi pair Paxos/EPaxos (the knob EPaxos's fast path depends on), to
+test the predicted crossover. Both systems run at ONE absolute rate, 75 % of
+the smaller `r_max` of the two. Implementation detail that matters for
+interpretation: fraction *c* of operations is routed to one designated
+conflict key that is *excluded* from the uniform range (uniform traffic
+draws over the remaining 999 keys), so the realized conflict fraction equals
+*c* by construction rather than *c* + (1−*c*)/K. The manifest records the
+configured *c* per run. The value payload is fixed at 1024 B over a reused
+K = 1000 keyspace (Paxi Table 3).
+
+Two further design controls protect against confounds. First, every
+scenario that mutates the cluster gets a fresh cluster per repetition —
+enforced STRUCTURALLY rather than by discipline, though not, as this
+sentence once claimed, by the type system: `RemoteRunner` constructs a fresh
+provider and calls `start()` for EVERY cell unconditionally, which is
+stronger than `Scenario.mutatesCluster()` requires (F72, corrected
+2026-08-14 — the flag itself has no production caller and documents intent
+rather than enforcing it). The guarantee is therefore real, but it lives in
+the runner's control flow, and anyone optimising "skip the recycle for
+baseline reps" would face no compile-time or runtime objection. Second,
+each run's manifest pins the image digests, harness version, and
+configuration hash, making any cell individually reproducible.
 
 ## 2. Metric definitions and their sources
 
@@ -86,7 +104,7 @@ around the fault, aligned on the injection timestamp.
 
 Secondary metrics come from Prometheus and exist to explain and to verify,
 never to headline: node CPU/memory/disk/network and CPU-steal
-(node_exporter, all six VMs); protocol internals where the system exposes
+(node_exporter, every VM); protocol internals where the system exposes
 them — etcd's proposals committed/pending/failed, leader_changes, WAL fsync
 duration; Kafka's request queue times, ISR shrink/expand,
 under-replicated partitions via JMX; CometBFT's height, rounds, block
@@ -117,20 +135,35 @@ page cache, so its durability comes from replication, not from the disk.
 
 ## 3. Statistical treatment
 
-Estimation is primary; hypothesis testing is secondary. With n = 5 the
-Mann–Whitney U test's smallest attainable p-value is ~0.008, so the analysis
-leans on effect sizes with uncertainty rather than significance stars. Per
-cell we report the median with IQR and the mean with a 95% bootstrap CI
-(10,000 resamples, fixed seed). Pairwise system comparisons report the
-relative difference of means with a bootstrap CI and Cliff's delta;
-Mann–Whitney U p-values are reported alongside with **Holm–Bonferroni
-correction** across the comparison family — an upgrade over the current
-analyse.py, which corrects for nothing.
+Estimation is primary; hypothesis testing is secondary (D28, which
+replaces D17's bootstrap CIs). Per cell we report the median with a
+distribution-free **order-statistic 95 % CI** and the raw per-run points.
+With R = 6 the interval is [min, max] at 96.9 % coverage; a 20-run E4 cell
+gives [x₍₆₎, x₍₁₅₎] at 95.9 %. A cell with R < 6 has no 95 % interval: it is
+reported with a warning and its lower coverage, never hidden. Comparisons
+report **Cliff's δ** over the per-run values of a percentile (p50, p99), with
+the raw points; δ = P(a > b) − P(a < b), so δ > 0 means a has the higher
+latency. **Mann–Whitney U** is computed ONLY for the D17 pair, Paxos vs
+EPaxos in E4, with **Holm–Bonferroni correction** over that pair's two
+tests (p50, p99) at each conflict rate; the null distribution is exact
+when the values have no ties, else the normal approximation with tie and
+continuity correction. A test at R = 6 would add little: the
+smallest two-sided p of 6 against 6 runs is 2/924 ≈ 0.0022, whereas 20
+against 20 can reach 1.45 × 10⁻¹¹. No bootstrap and no mean is a summary:
+the percentile bootstrap undercovers at this n, and the order-statistic
+interval is exact. The per-run p99 of a comparison is the all-outcomes
+value (the manifest's `p99_all`) when every run of both cells has it; the
+manifest has no all-outcomes p50, so p50 comparisons use committed
+operations only, and `comparisons.csv` names the source of each row.
 
 Latency requires special handling that most benchmark reports get wrong:
 percentiles are never averaged across runs. Per-run HdrHistograms are
-*merged* into a pooled histogram for the headline distribution, and per-run
-p99 values are shown separately as a spread to expose inter-run variability.
+*merged* into a pooled histogram for the headline distribution (with the
+harness's nearest-rank rule), and per-run p99 values are shown separately
+as a spread to expose inter-run variability. The headline is the
+all-outcomes distribution: operations that timed out at the client's 5 s
+bound are merged in as lower bounds, and the timed-out share stands beside
+every pooled percentile.
 Distributions are presented whole — CDFs and HDR-style percentile plots —
 not as isolated point percentiles.
 
@@ -142,7 +175,9 @@ ECDF over all n trials as its inverse: the ⌈q·n⌉-th smallest time. For an
 even n the median is therefore the lower of the two middle trials, not their
 mean. A trial that never recovered, or whose recovery was censored by the
 client's 5 s bound (`failover_censored`), counts as +∞, so a quantile that
-lands on it is reported as `inf`, never as a time.
+lands on it is reported as `inf`, never as a time. Every fault run also
+reports its longest zero-commit gap and the number of such gaps in the
+measured window.
 
 The outlier policy is: no silent removal, ever. A run is excluded only by
 failing an automated validity check (§4), and every exclusion is listed with
@@ -167,7 +202,7 @@ before any run). And **Guyatt et al., GRADE, BMJ 2008;336:924–926** — the
 parent scheme for D13's ordinal confidence grade: a body of evidence rated
 on ordinal levels, downgraded for *named* reasons (imprecision,
 inconsistency, indirectness, risk of bias), never a numeric score. GRADE's
-unit is a body of evidence, so the grade attaches to a **cell** (n = 5),
+unit is a body of evidence, so the grade attaches to a **cell** (R = 6),
 never to a single run.
 
 ## 4. Validity checks — automated, per run
@@ -181,7 +216,11 @@ label, dead target), which is exactly when a gate must not pass by default.
 1. **Client-not-bottleneck**: loadgen CPU below 70% and loadgen CPU-steal
    ≈ 0 (dedicated vCPU, D11) for the whole window; for fixed-rate runs,
    achieved rate ≥ 99% of target; the in-flight window not pinned at its
-   ceiling.
+   ceiling; and for a `baseline` run, fewer than 1 % of the operations
+   failed (`baseline_error_rate`, F52; PROVISIONAL until the pilot). A
+   baseline run with no `error_rate` in its manifest fails the gate (an
+   unmeasured error rate is not zero); a fault run skips it, because
+   errors are the observation there.
 2. **Durability**: the per-system correctness probe passes (Kafka end
    offsets vs sent count; etcd key-scan; CometBFT height/tx audit) — a
    consensus benchmark that lost acknowledged data is void, not slow.
@@ -212,13 +251,13 @@ label, dead target), which is exactly when a gate must not pass by default.
 
 | # | Figure | Question it answers | Source |
 |---|--------|--------------------|--------|
-| F1 | Throughput–latency curves per system (rate sweep) | How does each protocol trade latency for load? | harness |
-| F2 | Saturation throughput, bar + bootstrap CI | Who commits most, at what confidence? | harness |
+| F1 | Throughput–latency curves per system (E1: 25, 75, 100 % of `r_max`) | How does each protocol trade latency for load? | harness |
+| F2 | Throughput at `r_max`: median, order-statistic CI, raw points | Who commits most, at what confidence? | harness |
 | F3 | Latency CDFs at a common sub-saturation rate | Fair tail-latency comparison | pooled histograms |
 | F4 | Failover ECDF (≥30 trials) | How fast does each recover from leader loss? | harness |
 | F5 | Throughput timeline ±60 s around fault, leader-change markers overlaid | What does failure *look like*? | harness + Prometheus |
-| F6 | KRaft vs Kafka+ZK paired panels | The ZAB→Raft evolution story | harness |
-| F7 | Scalability (cluster-size subset) | Quorum-size cost for Raft implementations | harness |
+| F6 | (dropped, D19: KRaft vs Kafka+ZK is covered from the literature in ch3) | — | — |
+| F7 | Scalability (E3: etcd n = 3, 5, 7; CometBFT n = 4, 7, each at its own `r_max`) | Quorum-size cost | harness |
 | F8 | Resource utilization at saturation, per node | *Why* the numbers are what they are | Prometheus |
 
 Grafana serves live monitoring during the campaign and appendix
@@ -246,17 +285,38 @@ Claims that clear fewer gates are reported as observations, not conclusions.
 
 ## 7. Threats to validity (drafted for the thesis)
 
-**Internal**: residual cloud variability even on dedicated vCPUs (mitigated
-by steal monitoring, randomized order, n=5); fault injection via docker
-kill is process death, not hardware failure (standard practice, but named);
-the harness JVM shares the loadgen with nothing else, yet its own GC can
-perturb tails (mitigated: HdrHistogram allocation-free recording, generous
-heap, GC logging checked in validity). **Hardware seam (deliberate, D9):** the
-BFT systems run on a larger instance class than the CFT/Paxos systems (to
-approach HotStuff's published 16-vCPU setup rather than floor it), so any
-BFT-vs-CFT absolute comparison is confounded by hardware as well as protocol;
-we therefore make only within-family absolute comparisons and treat
-cross-family differences as directional, argued through the published results.
+The list as of the final plan (2026-12-13, D19–D28). Each item names its
+mitigation; what is left stays in the thesis's validity section.
+
+**Internal**:
+- Residual cloud variability even on dedicated vCPUs. Mitigated by CPU-steal
+  monitoring (§4.4), R = 6, and the seeded cross-system blocks (D20), so
+  drift cannot land on one system (the ordering trap, §1).
+- Fault injection via `docker kill` is process death, not hardware failure
+  (standard practice, but named). Only `leader_kill` is run (D23).
+- The harness JVM shares the loadgen with nothing else, yet its own GC can
+  perturb tails (mitigated: HdrHistogram allocation-free recording, generous
+  heap, loadgen CPU and steal gates §4.1).
+- The client's 5 s bound. A write that does not complete within it ends
+  indeterminate, and its latency enters the all-outcomes histogram as a lower
+  bound; the timed-out share is printed beside every percentile. A recovery
+  longer than the bound is censored (`failover_censored`) and counts as +∞
+  in the failover ECDF, never as a time.
+- `r_max` is a pilot estimate (D22). The 100 % cells run at the edge of
+  sustainable load, so their spread is larger; the 75 % cells are the
+  comparison point (E1, E2, E4 share that load).
+- The CometBFT `leader_kill` target rotates over the validators (D15.5), so
+  the killed validator is the current proposer in some trials only. The
+  CometBFT failover distribution mixes the two cases; the longest
+  zero-commit gap is reported per run.
+- etcd's WAL lives in the container's own filesystem (no volume in the
+  golden), not on a bind mount: a small cost on the fsync path, the same in
+  every etcd run. Changing it would rewrite a FINAL golden.
+
+**Hardware** (D21): one cloud shape for all four systems, so CFT and BFT
+results share a hardware class. The comparison holds the *tolerated
+faults* equal (f = 1: three CFT nodes against four CometBFT validators),
+not the node count; E3's pairs follow the same rule (f = 2: 5 against 7).
 
 **Fault-model seam (Paxi, preregistered — F26, source-verified 2026-07-16;
 mechanism re-read 2026-12-13):** stock Paxi ships **no failure detector** and
@@ -285,18 +345,39 @@ so every Paxi cell would run non-default; Paxi's own `/crash?t=` primitive
 is a socket pause, not process death, a different fault class from the
 other systems' `docker kill`.)
 
-**Construct**: client-observed commit is the measured object — protocol-
-internal consensus latency is inferred, not measured, except where server
-metrics expose it; Paxi's in-memory commit vs etcd's fsync per write
-(Kafka does not fsync per write by default: its acknowledged write is in the
-page cache of the in-sync replicas); CometBFT
-block-interval inclusion; HotStuff mean-dominated latency when log parsing
-falls back.
+**Construct**:
+- Client-observed commit is the measured object — protocol-internal
+  consensus latency is inferred, not measured, except where server metrics
+  expose it.
+- Durability tiers differ: Paxi commits to an in-memory store, etcd fsyncs
+  its WAL before it acknowledges a write. E2's no-fsync etcd cell measures
+  the size of that gap instead of hiding it. CometBFT's built-in `kvstore`
+  application keeps its application state in memory (ch1 cites the v0.38
+  documentation).
+- Client routing differs: jetcd sends writes round-robin over all nodes, so
+  most of them take an extra forward hop to the leader; Paxos enters
+  through one node. E2's leader-pinned etcd cell measures the hop.
+- CometBFT latency includes the wait for block inclusion (§2).
+- The systems are compared at equal *relative* load (`rate_pct`), not at an
+  equal absolute rate, except in E4, where Paxos and EPaxos share one
+  absolute rate.
+- CPU-normalized throughput (§2) is a supporting metric: it explains
+  throughput and is correlational, never a cause.
 
-**External**: one datacenter, one VM class, 3–4 node clusters — results
-generalize to LAN deployments of small clusters, and the thesis says exactly
-that; WAN behavior is discussed via the papers (PaxiBFT's WAN results), not
-claimed from our data.
+**External**:
+- One datacenter, one VM class, 3–7 node clusters — results generalize to
+  LAN deployments of small clusters, and the thesis says exactly that; WAN
+  behavior is discussed via the papers (PaxiBFT's WAN results), not claimed
+  from our data.
+- Four systems are measured (D19). Kafka (KRaft and ZooKeeper) and HotStuff
+  are covered from the literature, so no number of ours speaks for them.
+- One implementation per protocol: a result is about etcd v3.4.30, Paxi's
+  Paxos and EPaxos, and CometBFT v0.38.17, and about the protocol only
+  through them.
+
+**Statistical conclusion**: R = 6 gives wide intervals by design, so the
+claims rest on effect sizes (Cliff's δ) with raw points and order-statistic
+CIs, not on p-values; the only test is E4's, at 20 runs per cell (§3).
 
 ---
 
@@ -306,8 +387,8 @@ Its strongest elements are the ones borrowed from people who got burned
 before us: coordinated-omission correction, histogram pooling instead of
 percentile averaging, automated validity gating with corroborated fault
 ground truth, and estimation-first statistics at small n. Its known
-weaknesses: n = 5 keeps the hypothesis tests nearly decorative even with
-Holm correction (the CIs carry the load — if the pilot shows high variance,
+weaknesses: R = 6 keeps a hypothesis test nearly decorative even with
+Holm correction, so only E4 (20 runs per cell) is tested (the CIs carry the load — if the pilot shows high variance,
 the honest responses are more runs or wider claims, not smaller p-values);
 the saturation-search procedure has a stopping-rule subjectivity that the
 pilot must pin down numerically before the campaign; the fault-ground-truth
