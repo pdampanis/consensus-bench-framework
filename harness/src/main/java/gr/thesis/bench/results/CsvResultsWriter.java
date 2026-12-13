@@ -197,7 +197,7 @@ public final class CsvResultsWriter {
         long failedInWindow = o.rejected() + o.indeterminate() + o.unsent() - warmFailed;
         long scheduledInWindow = o.committed() - warmOk + failedInWindow;
         Double nonCommitted = scheduledInWindow <= 0 ? null
-                : failedInWindow / (double) scheduledInWindow;
+                : round6(failedInWindow / (double) scheduledInWindow);
 
         // Fault instrumentation (P1.4): explicit nulls for baseline runs —
         // an absent measurement is null, never zero.
@@ -310,7 +310,7 @@ public final class CsvResultsWriter {
                               cfg.targetRatePerSec(), cfg.maxInFlight(), cfg.valueSizeBytes(),
                               opsAfterWarmup, r.errors(),
                               String.format(java.util.Locale.ROOT, "%.4f", errorRate),
-                              rate4(nonCommitted), rate4(preMark),
+                              rate6(nonCommitted), rate6(preMark),
                               // R6: whole-run count per outcome class;
                               // omitted_by_schedule is the UNSENT class (M4).
                               // R4: p99 in us, success-only; p50 and p99 merged.
@@ -345,7 +345,7 @@ public final class CsvResultsWriter {
             ok += at(committedPerSecond, t);
             failed += at(o.rejectedPerSecond(), t) + at(o.indeterminatePerSecond(), t);
         }
-        return ok + failed == 0 ? null : failed / (double) (ok + failed);
+        return ok + failed == 0 ? null : round6(failed / (double) (ok + failed));
     }
 
     private static long at(long[] perSecond, int t) {
@@ -359,9 +359,16 @@ public final class CsvResultsWriter {
                 : Long.toString(lat.percentileAllMicros(p));
     }
 
+    /** A fraction rounded to the 6 decimals the manifest writes. Status
+     *  judges this value, so it and the validity gate, which reads the
+     *  manifest, judge the same number (review-B1 S3). */
+    private static double round6(double v) {
+        return Math.round(v * 1e6) / 1e6;
+    }
+
     /** A fraction as the manifest writes it; null stays null (absent, not zero). */
-    private static String rate4(Double v) {
-        return v == null ? "null" : String.format(java.util.Locale.ROOT, "%.4f", v);
+    private static String rate6(Double v) {
+        return v == null ? "null" : String.format(java.util.Locale.ROOT, "%.6f", v);
     }
 
     /** The manifest line of a class's first cause, or "" while it is empty.

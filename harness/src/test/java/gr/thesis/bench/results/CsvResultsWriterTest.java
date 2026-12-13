@@ -368,6 +368,38 @@ class CsvResultsWriterTest {
         assertEquals("failed", m.path("status").asText(), m.toString());
     }
 
+    /** The baseline_error_rate verdict on a run directory the writer wrote. */
+    private gr.thesis.bench.validity.ValidityChecker.State errorGate(
+            CsvResultsWriter.RunIdentity id) throws IOException {
+        return gr.thesis.bench.validity.ValidityChecker.check(id.dir(root)).gates().stream()
+                .filter(g -> g.gate().equals("baseline_error_rate")).findFirst().orElseThrow()
+                .state();
+    }
+
+    @Test
+    void statusAndTheErrorGateJudgeTheSameWrittenNumber() throws IOException {
+        // review-B1 S3: status judged the unrounded fraction, the gate the
+        // rounded one in the manifest; near 1 % they disagreed. One rule: the
+        // fraction is written with 6 decimals and status judges that value.
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        // 200 never sent of 20 100: 0.0099502 -> "0.009950", under 1 %.
+        writeRun(ID, new WorkloadEngine.Result(new long[15], rec,
+                new WorkloadEngine.Outcomes(19_900, 0, 0, 200), null, null), CFG);
+        var m = json(manifest(ID));
+        assertEquals("complete", m.path("status").asText(), m.toString());
+        assertEquals(gr.thesis.bench.validity.ValidityChecker.State.PASS, errorGate(ID),
+                m.toString());
+
+        // 99 996 of 10 000 000: 0.0099996 -> "0.010000", which is 1 %.
+        writeRun(ID, new WorkloadEngine.Result(new long[15], rec,
+                new WorkloadEngine.Outcomes(9_900_004, 0, 0, 99_996), null, null), CFG);
+        m = json(manifest(ID));
+        assertEquals("failed", m.path("status").asText(), m.toString());
+        assertEquals(gr.thesis.bench.validity.ValidityChecker.State.FAIL, errorGate(ID),
+                m.toString());
+    }
+
     @Test
     void unsentCountsAsNonCommitted() throws IOException {
         // 2 errors (no completion second, so in the window) against 80
