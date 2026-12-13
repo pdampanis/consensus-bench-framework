@@ -237,6 +237,24 @@ class CsvResultsWriterTest {
     }
 
     @Test
+    void p50AllIsTheMedianOfCommittedAndTimedOutOpsAbsentWhenBothAreEmpty() throws IOException {
+        // Lane A's E4 test reads per-run p50 and p99 of the all-outcomes
+        // histogram. 40 commits at 1 ms, 60 timed out at 5 s: the success
+        // median is 1 ms, the all-outcomes median is a censored 5 s.
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 40; i++) rec.record(1_000, true);
+        for (int i = 0; i < 60; i++) rec.recordTimedOut(5_000_000, true);
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec,
+                new WorkloadEngine.Outcomes(40, 0, 60, 0), null, null), CFG);
+        var m = json(manifest(ID));
+        assertTrue(m.path("p50_all").asLong(-1) >= 4_990_000, m.toString());
+
+        writeRun(ID, result(new long[15], 0, 0), CFG);
+        m = json(manifest(ID));
+        assertTrue(m.has("p50_all") && m.get("p50_all").isNull(), m.toString());
+    }
+
+    @Test
     void errorRateCountsEveryCommitNotOnlyTheBucketedOnes() throws IOException {
         // review-O-M1 finding 6: one committed total in the manifest. A
         // commit outside the bucket array is still a commit, so error_rate

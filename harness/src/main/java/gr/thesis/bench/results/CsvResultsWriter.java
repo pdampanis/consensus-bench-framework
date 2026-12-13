@@ -277,6 +277,7 @@ public final class CsvResultsWriter {
                   "omitted_by_schedule": %d,
                   "timed_out_after_warmup": %d,
                   "p99_success": %s,
+                  "p50_all": %s,
                   "p99_all": %s,%s
                   "loss_percent": %s,
                   "fault_injected_at_ms": %s,
@@ -302,15 +303,14 @@ public final class CsvResultsWriter {
                               rate4(nonCommitted), rate4(preMark),
                               // R6: whole-run count per outcome class;
                               // omitted_by_schedule is the UNSENT class (M4).
-                              // R4: p99 in us, success-only and merged.
+                              // R4: p99 in us, success-only; p50 and p99 merged.
                               r.outcomes().committed(), r.outcomes().rejected(),
                               r.outcomes().indeterminate(), r.outcomes().unsent(),
                               lat.timedOutCountAfterWarmup(),
                               // Absent, not zero, when the histogram is empty.
                               lat.countAfterWarmup() == 0 ? "null"
                                       : Long.toString(lat.percentileMicros(99.0)),
-                              lat.countAfterWarmup() + lat.timedOutCountAfterWarmup() == 0 ? "null"
-                                      : Long.toString(lat.percentileAllMicros(99.0)),
+                              allPercentile(lat, 50.0), allPercentile(lat, 99.0),
                               // R6: absent, not null, while a class is empty.
                               firstCause("first_cause_rejected", o.firstRejected())
                                       + firstCause("first_cause_indeterminate",
@@ -340,6 +340,13 @@ public final class CsvResultsWriter {
 
     private static long at(long[] perSecond, int t) {
         return t < perSecond.length ? perSecond[t] : 0;
+    }
+
+    /** A percentile of the all-outcomes histogram (committed + timed out,
+     *  R4) in us; null when both are empty (absent, not zero). */
+    private static String allPercentile(gr.thesis.bench.core.LatencyRecorder lat, double p) {
+        return lat.countAfterWarmup() + lat.timedOutCountAfterWarmup() == 0 ? "null"
+                : Long.toString(lat.percentileAllMicros(p));
     }
 
     /** A fraction as the manifest writes it; null stays null (absent, not zero). */
