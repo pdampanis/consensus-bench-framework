@@ -53,6 +53,30 @@ class RemoteSshProviderTest {
     }
 
     @Test
+    void etcdNoFsyncSize3StartStopMatchesItsGolden() throws Exception {
+        var ssh = healthyRecorder();
+        try (var provider = new RemoteSshProvider(ssh, IPS, Duration.ofSeconds(5))) {
+            provider.start(SystemUnderTest.ETCD, 3, true);
+            provider.stop();
+        }
+        Path golden = Path.of("src/test/resources/goldens/etcd-size3-nofsync-start-stop.txt");
+        List<String> expected = Files.readAllLines(golden).stream()
+                .filter(l -> !l.startsWith("#") && !l.isBlank())
+                .toList();
+        assertEquals(expected, ssh.commands(),
+                "the recorded no-fsync sequence must match the reviewed golden verbatim");
+    }
+
+    @Test
+    void noFsyncIsRefusedForEverySystemButEtcd() {
+        // Never run a system's default under the no-fsync label (E2 is etcd only).
+        var provider = new RemoteSshProvider(new RecordingSshExecutor(), IPS, Duration.ofSeconds(1));
+        var e = assertThrows(UnsupportedOperationException.class,
+                () -> provider.start(SystemUnderTest.PAXOS, 3, true));
+        assertTrue(e.getMessage().contains("PAXOS"), e.getMessage());
+    }
+
+    @Test
     void handlesCarryRealPrivateIpsAndHostNetworkedEndpoints() throws Exception {
         var ssh = healthyRecorder();
         try (var provider = new RemoteSshProvider(ssh, IPS, Duration.ofSeconds(5))) {

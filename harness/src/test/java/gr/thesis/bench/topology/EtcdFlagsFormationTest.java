@@ -21,6 +21,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The flags the etcd goldens add, verified on the pinned digest BEFORE they
@@ -33,20 +34,41 @@ class EtcdFlagsFormationTest {
 
     private static final int N = 3;
     private static final int WRITES = 20;
+    private static final String WAL_FSYNCS = "etcd_disk_wal_fsync_duration_seconds_count";
 
     @Test
     void n20QuotaAndCompactionFlagsFormACommittingClusterWithThe8GiBQuota() throws Exception {
-        List<String> metrics = formCommitAndScrape(RemoteSshProvider.ETCD_N20_FLAGS);
-        for (String m : metrics) {
-            assertEquals(8_589_934_592d, value(m, "etcd_server_quota_backend_bytes"),
+        for (Scrape s : formCommitAndScrape(RemoteSshProvider.ETCD_N20_FLAGS)) {
+            assertEquals(8_589_934_592d, value(s.after(), "etcd_server_quota_backend_bytes"),
                     "N-20: every member must run with the 8 GiB backend quota");
+            // The control for the no-fsync test: the same writes, fsync on.
+            assertTrue(s.walFsyncsDuringWrites() > 0,
+                    "with fsync on, the writes must fsync every member's WAL");
+        }
+    }
+
+    @Test
+    void noFsyncClusterCommitsWithoutOneWalFsync() throws Exception {
+        // Measured: a no-fsync member already shows 2 WAL fsyncs at start,
+        // so the check is on the writes, not on the total.
+        for (Scrape s : formCommitAndScrape(
+                RemoteSshProvider.ETCD_N20_FLAGS + RemoteSshProvider.ETCD_NO_FSYNC_FLAG)) {
+            assertEquals(0d, s.walFsyncsDuringWrites(),
+                    "E2 no-fsync: the writes must not fsync any member's WAL");
+        }
+    }
+
+    /** One member's /metrics text before and after the committed writes. */
+    private record Scrape(String before, String after) {
+        double walFsyncsDuringWrites() {
+            return value(after, WAL_FSYNCS) - value(before, WAL_FSYNCS);
         }
     }
 
     /** Starts N members with the given extra flags, writes WRITES values
-     *  through EtcdDriver (each must commit), then returns every member's
-     *  /metrics text. */
-    private static List<String> formCommitAndScrape(String extraFlags) throws Exception {
+     *  through EtcdDriver (each must commit), and scrapes every member's
+     *  /metrics before and after the writes. */
+    private static List<Scrape> formCommitAndScrape(String extraFlags) throws Exception {
         String suffix = Integer.toHexString(ThreadLocalRandom.current().nextInt(0x10000));
         String initialCluster = String.join(",",
                 List.of("etcd1=http://etcd1:2380", "etcd2=http://etcd2:2380", "etcd3=http://etcd3:2380"));
@@ -78,26 +100,34 @@ class EtcdFlagsFormationTest {
                 Startables.deepStart(members).join();
                 List<String> endpoints = members.stream()
                         .map(c -> "http://" + c.getHost() + ":" + c.getMappedPort(2379)).toList();
+                List<String> before = scrapeAll(endpoints);
                 try (var driver = new EtcdDriver(endpoints)) {
                     driver.connect();
                     for (int k = 0; k < WRITES; k++) {
                         driver.write(k, new byte[1024]).toCompletableFuture().get(10, TimeUnit.SECONDS);
                     }
                 }
-                HttpClient http = HttpClient.newHttpClient();
-                List<String> metrics = new ArrayList<>(N);
-                for (String ep : endpoints) {
-                    HttpResponse<String> r = http.send(
-                            HttpRequest.newBuilder(URI.create(ep + "/metrics")).GET().build(),
-                            HttpResponse.BodyHandlers.ofString());
-                    assertEquals(200, r.statusCode(), ep + "/metrics");
-                    metrics.add(r.body());
-                }
-                return metrics;
+                List<String> after = scrapeAll(endpoints);
+                List<Scrape> scrapes = new ArrayList<>(N);
+                for (int i = 0; i < N; i++) scrapes.add(new Scrape(before.get(i), after.get(i)));
+                return scrapes;
             } finally {
                 members.forEach(GenericContainer::stop);
             }
         }
+    }
+
+    private static List<String> scrapeAll(List<String> endpoints) throws Exception {
+        HttpClient http = HttpClient.newHttpClient();
+        List<String> metrics = new ArrayList<>(endpoints.size());
+        for (String ep : endpoints) {
+            HttpResponse<String> r = http.send(
+                    HttpRequest.newBuilder(URI.create(ep + "/metrics")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, r.statusCode(), ep + "/metrics");
+            metrics.add(r.body());
+        }
+        return metrics;
     }
 
     /** The value of an unlabelled sample in Prometheus text format. */
