@@ -57,4 +57,20 @@ class RunIdentityTest {
                     SystemUnderTest.ETCD, Scenario.BASELINE, 3, 0.0, 0, "r1", bad), bad);
         }
     }
+
+    @Test
+    void theConfigHashTellsVariantsApartAndTheDefaultKeepsItsHash() {
+        // Q2: two variants of one cell are two experiments, so two hashes.
+        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(180, 60, 7500, 400, 1024, 0.0);
+        String image = "quay.io/coreos/etcd@sha256:x";
+        java.util.function.Function<String, String> hash = variant -> CsvResultsWriter
+                .configHash(new CsvResultsWriter.RunIdentity(SystemUnderTest.ETCD,
+                        Scenario.BASELINE, 3, 0.0, 0, "r1", variant), cfg, image);
+
+        assertEquals(3, java.util.stream.Stream.of(null, "no-fsync-round_robin", "fsync-leader")
+                .map(hash).distinct().count());
+        // The default run keeps the hash it had before variants existed:
+        // sha256("ETCD|BASELINE|3|0.0|0|180|60|7500|400|1024|<image>")[:12].
+        assertEquals("04c0c8452a91", hash.apply(null));
+    }
 }
