@@ -280,11 +280,15 @@ class CsvResultsWriterTest {
     /** 10 s, warmup 2 s, kill marked at 5 s: 100 commits a second before
      *  it, none after (the Paxos wedge); INDETERMINATE ops per second. */
     private static WorkloadEngine.Result wedgeRun(long[] indeterminate) {
+        return wedgeRun(indeterminate, 5_000_000_000L);
+    }
+
+    private static WorkloadEngine.Result wedgeRun(long[] indeterminate, long markNanos) {
         long[] ps = new long[15];
         Arrays.fill(ps, 0, 5, 100L);
         var events = new EventLog(16);
         events.start(0);
-        events.faultInjectedAt(5_000_000_000L);
+        events.faultInjectedAt(markNanos);
         var rec = new LatencyRecorder();
         for (int i = 0; i < 300; i++) rec.record(1_000, true);
         var outcomes = new WorkloadEngine.Outcomes(500, 0, Arrays.stream(indeterminate).sum(), 0,
@@ -350,6 +354,17 @@ class CsvResultsWriterTest {
                 null, null), CFG);
         m = json(manifest(ID));
         assertEquals(1 / 81.0, m.path("non_committed_rate").asDouble(), 1e-4, m.toString());
+        assertEquals("failed", m.path("status").asText(), m.toString());
+    }
+
+    @Test
+    void aFaultRunWithNoOpBeforeTheMarkIsFailed() throws IOException {
+        // Coordinator decision 2: the kill at 2 s = the warmup end leaves
+        // [warmup, mark) empty. No pre-fault evidence is not clean data.
+        writeRun(FAULT_ID, wedgeRun(new long[15], 2_000_000_000L), CFG);
+        var m = json(manifest(FAULT_ID));
+        assertTrue(m.has("pre_mark_non_committed_rate")
+                && m.get("pre_mark_non_committed_rate").isNull(), m.toString());
         assertEquals("failed", m.path("status").asText(), m.toString());
     }
 
@@ -593,12 +608,13 @@ class CsvResultsWriterTest {
     @Test
     void faultScenarioWithAMarkStillCompletes() throws IOException {
         // The guard against over-correcting: a fault that DID fire is a
-        // perfectly good fault result.
+        // perfectly good fault result. The kill is after the warmup (2 s), so
+        // [warmup, mark) holds ops (decision 2).
         var events = new EventLog(16);
         events.start(0);
         events.append(10_000_000L, true);
-        events.faultInjectedAt(25_000_000L);
-        events.append(95_000_000L, true);
+        events.faultInjectedAt(5_025_000_000L);
+        events.append(5_095_000_000L, true);
         var rec = new LatencyRecorder();
         for (int i = 0; i < 100; i++) rec.record(1_000, true);
         writeRun(FAULT_ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0, events), CFG);
@@ -755,11 +771,11 @@ class CsvResultsWriterTest {
         var events = new EventLog(4);
         events.start(0);
         events.append(1_000_000L, true);
-        events.faultInjectedAt(25_000_000L);
-        events.append(95_000_000L, true);         // recovery, captured
-        events.append(96_000_000L, true);
-        events.append(97_000_000L, true);
-        events.append(98_000_000L, true);         // dropped
+        events.faultInjectedAt(5_025_000_000L);     // after the warmup (decision 2)
+        events.append(5_095_000_000L, true);        // recovery, captured
+        events.append(5_096_000_000L, true);
+        events.append(5_097_000_000L, true);
+        events.append(5_098_000_000L, true);        // dropped
 
         var rec = new LatencyRecorder();
         for (int i = 0; i < 100; i++) rec.record(1_000, true);
