@@ -21,6 +21,10 @@ cd "$(dirname "$0")/.."
 STRICT=${1:-}
 rc=0
 
+echo "=== 0. goldens vs .goldens.sha256 ========================="
+sha256sum -c --quiet .goldens.sha256 && echo "goldens: OK" || rc=1
+
+echo
 echo "=== 1. corpus vs thesis/bib ==============================="
 python3 scripts/corpus.py verify || rc=1
 
