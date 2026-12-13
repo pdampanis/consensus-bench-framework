@@ -502,8 +502,10 @@ public final class RemoteRunner {
         }
     }
 
-    /** Shipped beside the jar on the loadgen (collect_block.sh stages the
-     *  repo there); the runbook §5 set the exporter executes verbatim. */
+    /** Read from the working directory on the loadgen, where
+     *  scripts/bootstrap_loadgen.sh stages it beside the jar
+     *  (/root/observability/); scripts/collect.sh later collects the
+     *  results. The runbook §5 set the exporter executes verbatim. */
     static final Path EXPORT_QUERIES = Path.of("observability/export_queries.txt");
 
     /**
