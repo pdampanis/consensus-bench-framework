@@ -57,7 +57,8 @@ Outputs in `--out` (statistics per D28):
 - `failover_ecdf.csv` — the failover ECDF per fault cell; an unrecovered
   or censored trial counts as +inf, so the curve stops below 1.
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
-  silently, ever.
+  silently, ever. Two directories that claim the same `run_id` are both
+  excluded ("duplicate run_id").
 
 The committed sample (`../docs/examples/sample-results`) is a laptop run
 with no `validity.json`, `plan.tsv` or `SHA256SUMS`, so the rules above
