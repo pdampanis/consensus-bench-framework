@@ -217,6 +217,40 @@ class CsvResultsWriterTest {
         }
     }
 
+    @Test
+    void aP99OfAnEmptyHistogramIsAbsentNotZero() throws IOException {
+        // review-O-M1 finding 5. No op at all: neither p99 has a value.
+        writeRun(ID, result(new long[15], 0, 0), CFG);
+        var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(manifest(ID));
+        assertTrue(m.has("p99_success") && m.get("p99_success").isNull(), m.toString());
+        assertTrue(m.has("p99_all") && m.get("p99_all").isNull(), m.toString());
+
+        // Timed-out ops only: no commit gives p99_success a value, but the
+        // merged tail has the censored ones.
+        var rec = new LatencyRecorder();
+        rec.recordTimedOut(5_000_000, true);
+        writeRun(ID, new WorkloadEngine.Result(new long[15], rec,
+                new WorkloadEngine.Outcomes(0, 0, 1, 0), null, null), CFG);
+        m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(manifest(ID));
+        assertTrue(m.has("p99_success") && m.get("p99_success").isNull(), m.toString());
+        assertTrue(m.path("p99_all").asLong(-1) >= 4_990_000, m.toString());
+    }
+
+    @Test
+    void errorRateCountsEveryCommitNotOnlyTheBucketedOnes() throws IOException {
+        // review-O-M1 finding 6: one committed total in the manifest. A
+        // commit outside the bucket array is still a commit, so error_rate
+        // uses the outcome count (100), not the bucket sum (50).
+        long[] ps = new long[15];
+        Arrays.fill(ps, 0, 10, 5L);
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 100; i++) rec.record(1_000, true);
+        writeRun(ID, new WorkloadEngine.Result(ps, rec,
+                new WorkloadEngine.Outcomes(100, 0, 100, 0), null, null), CFG);
+        assertTrue(manifest(ID).contains("\"error_rate\": 0.5000"),
+                "100 failed of 200 issued: " + manifest(ID));
+    }
+
     // ---- R6: per-second class counts and the first cause of each class ----
 
     @Test
