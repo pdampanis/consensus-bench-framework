@@ -126,7 +126,9 @@ public final class MatrixRunner {
         void run(RemoteRunner.Spec spec) throws Exception;
     }
 
-    /** @param aborted the breaker stopped the block before its last cell. */
+    /** @param aborted the breaker tripped. Usually that leaves cells not
+     *  attempted, but it is also true when it trips on the block's last
+     *  cell: the ceiling was crossed either way, and the exit code says so. */
     public record Summary(int ran, int skipped, int failed, boolean aborted) {
         /** The process exit code: 2 when the breaker stopped the block, so a
          *  wrapper or a watchdog learns it from {@code $?} alone. */
@@ -149,6 +151,11 @@ public final class MatrixRunner {
      * and the block would cycle clusters for hours, billing and producing
      * nothing. Stopping loses no data: every completed cell is on disk, and
      * rerunning the same command resumes past it.
+     *
+     * <p>Only a thrown exception is a failure here. A run whose manifest
+     * says {@code "status": "failed"} (for example the Paxi wedge) returned
+     * normally, so it counts as "ran": its data is honest, only its verdict
+     * is negative.
      *
      * @return the reason the block must stop, or null when it may go on
      */
