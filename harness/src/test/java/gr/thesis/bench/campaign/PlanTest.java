@@ -121,6 +121,16 @@ class PlanTest {
     }
 
     @Test
+    void aLeaderPinnedClientWithAKillIsRefused(@TempDir Path dir) throws Exception {
+        // One endpoint: killing it fails every write. E2 pins on baseline only.
+        String pinnedKill = HEADER + ROWS.lines().toList().get(1)
+                .replace("\tfsync\tround_robin\t", "\tfsync\tleader\t") + "\n";
+        var e = assertThrows(IllegalArgumentException.class,
+                () -> Plan.parse(write(dir, pinnedKill)));
+        assertTrue(e.getMessage().contains("leader-pinned"), e.getMessage());
+    }
+
+    @Test
     void aTargetMustFitTheScenarioAndTheCluster(@TempDir Path dir) throws Exception {
         String baselineWithTarget = HEADER + ROWS.lines().findFirst().orElseThrow()
                 .replaceFirst("\t-\t-$", "\t-\t2") + "\n";

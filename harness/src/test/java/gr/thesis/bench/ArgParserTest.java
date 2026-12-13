@@ -5,6 +5,7 @@ import gr.thesis.bench.core.SystemUnderTest;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -125,5 +126,17 @@ class ArgParserTest {
         assertTrue(e.getMessage().contains("--etcd-no-fsync"), e.getMessage());
         assertThrows(IllegalArgumentException.class, () -> Main.remoteSpec(
                 Main.parse(new String[]{"--system", "etcd", "--routing", "nearest"})));
+    }
+
+    @Test
+    void aLeaderPinnedClientIsRefusedWithAFault() {
+        // One endpoint: a kill fails every write. E2 pins on baseline only.
+        for (String scenario : List.of("leader_kill", "double_kill")) {
+            var e = assertThrows(IllegalArgumentException.class, () -> Main.remoteSpec(
+                    Main.parse(new String[]{"--system", "etcd", "--scenario", scenario,
+                            "--routing", "leader"})), scenario);
+            assertTrue(e.getMessage().contains("leader-pinned"), e.getMessage());
+        }
+        Main.remoteSpec(Main.parse(new String[]{"--system", "etcd", "--routing", "leader"}));
     }
 }
