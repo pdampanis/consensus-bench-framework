@@ -97,9 +97,13 @@ and every figure that touches them says so.
 One definitional caveat carries through all reporting: CometBFT latency
 structurally includes block-interval wait, so its latency is compared in
 absolute terms only alongside that explanation; and Paxi commits to an
-in-memory store while Kafka and etcd fsync — a durability asymmetry the Paxi
-authors resolved by disabling etcd's persistence, which we refuse to do; we
-document it instead.
+in-memory store while etcd fsyncs its WAL before it acknowledges a write — a
+durability asymmetry the Paxi authors resolved by disabling etcd's
+persistence, which we refuse to do; we document it instead.
+Kafka does not fsync per write by default (`log.flush.interval.messages`
+defaults to Long.MAX_VALUE, and no recipe here sets `log.flush.*`): an
+`acks=all` write is acknowledged when the in-sync replicas have it in the
+page cache, so its durability comes from replication, not from the disk.
 
 ## 3. Statistical treatment
 
@@ -239,16 +243,25 @@ BFT-vs-CFT absolute comparison is confounded by hardware as well as protocol;
 we therefore make only within-family absolute comparisons and treat
 cross-family differences as directional, argued through the published results.
 
-**Fault-model seam (Paxi, preregistered — F26, source-verified 2026-07-16):**
-stock Paxi ships **no failure detector** — a follower forwards client
-requests to the last-known leader indefinitely, so a hard leader kill
-(`docker kill`, the same fault the CFT/BFT systems get) produces a
-LIVENESS WEDGE, not a failover. We run Paxi in its default adaptive mode
-and report this honestly: the *expected* observation for Paxi `leader_kill`
-is that writes wedge (fail at the client's 5 s bound) with **no recovery**,
-which is an implementation property of this research framework, not a
-property of the Paxos protocol — the contrast with etcd/KRaft's sub-second
-Raft re-election is itself a result. Consequence for reporting: Paxi
+**Fault-model seam (Paxi, preregistered — F26, source-verified 2026-07-16;
+mechanism re-read 2026-12-13):** stock Paxi ships **no failure detector** and
+no timers — a follower forwards client requests to the last-known leader
+indefinitely. When the leader dies, the follower only logs the send error,
+and its HTTP handler waits for the reply with no timeout. So a hard leader
+kill (`docker kill`, the same fault the CFT/BFT systems get) produces a
+LIVENESS WEDGE, not a failover — **when the client enters through a
+follower**. When the client enters through the leader, the kill removes the
+client's only entry node instead: new writes fail at once with a connection
+refusal (never sent), which measures "the only entry is dead", not the
+wedge. The default setup is the second case (the provider's probe write
+makes the entry node the leader), so the campaign's Paxos `leader_kill` runs
+enter through node 2, a follower (plan F9(b)). We run Paxi in its default
+adaptive mode and report this honestly: the *expected* observation for Paxi
+`leader_kill` is that writes wedge (each write hangs until the client's 5 s
+bound and ends indeterminate) with **no recovery**, which is an
+implementation property of this research framework, not a property of the
+Paxos protocol — the contrast with etcd's Raft re-election (election timeout
+1 s, randomized over [1, 2) s) is itself a result. Consequence for reporting: Paxi
 contributes no point to the failover ECDF (F4) — a documented absence,
 never a fabricated recovery time — and its recovery-profile timeline (F5)
 shows the wedge. (Rejected alternatives, recorded: `-ephemeral_leader`
@@ -259,7 +272,9 @@ other systems' `docker kill`.)
 
 **Construct**: client-observed commit is the measured object — protocol-
 internal consensus latency is inferred, not measured, except where server
-metrics expose it; Paxi's in-memory commit vs fsync-backed systems; CometBFT
+metrics expose it; Paxi's in-memory commit vs etcd's fsync per write
+(Kafka does not fsync per write by default: its acknowledged write is in the
+page cache of the in-sync replicas); CometBFT
 block-interval inclusion; HotStuff mean-dominated latency when log parsing
 falls back.
 
@@ -282,8 +297,12 @@ the honest responses are more runs or wider claims, not smaller p-values);
 the saturation-search procedure has a stopping-rule subjectivity that the
 pilot must pin down numerically before the campaign; the fault-ground-truth
 check depends on scrape intervals (5 s), so failover *validation* is coarse
-even though failover *measurement* (client-side, 20 ms probe resolution) is
-fine — the two roles must not be conflated when writing; and F8's
+even though failover *measurement* is client-side and finer — it is the time
+from the fault mark to the first commit after it, so its resolution is the
+open-loop inter-arrival time 1/rate (there is no separate probe lane), and
+when hung writes fill the in-flight window it is set by our own 5 s client
+bound, not by the system (plan R8 records this as `failover_censored`) — the
+two roles must not be conflated when writing; and F8's
 explanatory story is correlational — the thesis may say "consistent with a
 leader CPU bottleneck," not "caused by," unless a targeted follow-up run
 (e.g., leader pinned to a smaller instance) is added. Finally, this document
