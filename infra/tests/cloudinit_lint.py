@@ -139,6 +139,14 @@ def lint(path: str) -> int:
             "`packages` lacks openjdk-21-jre-headless — the loadgen runs the "
             "harness jar, which needs Java 21")
     runcmd_text = yaml.safe_dump(doc.get("runcmd", []))
+    # D19: the measured registry images are pre-pulled (a first pull could
+    # trip the harness's 30 s SSH bound); the unmeasured ones are not.
+    for image in ("quay.io/coreos/etcd@sha256:", "cometbft/cometbft@sha256:"):
+        if f"docker pull {image}" not in runcmd_text:
+            errors.append(f"runcmd does not pre-pull {image}")
+    for image in ("apache/kafka", "zookeeper"):
+        if f"docker pull {image}" in runcmd_text:
+            errors.append(f"runcmd pulls {image}, which D19 does not measure")
     if "docker run" in runcmd_text and "systemctl enable --now docker" not in runcmd_text:
         warnings.append(
             "runcmd calls `docker run` but never ensures the daemon is up — "
