@@ -416,11 +416,24 @@ stage completes**.
   pinned source): committed write; leader corroborated through an
   independent stack AND entry; follower-kill → commits continue on 2/3.
   Paxi's own benchmarker returns at G3 as the cross-validation oracle (D4).
-- **Fault caveat (F26, source-verified)**: stock paxi has NO failure
-  detector — followers forward to the last-known leader forever, and a
-  hard leader kill wedges writes (silent drop at the transport; our F18
-  5 s bound turns that into honest errors). The paxi leader_kill design is
-  preregistered at P3.3 (adaptive-wedge vs ephemeral_leader vs Crash(t)).
+- **Fault caveat (F26, source-verified; mechanism re-read 2026-12-13 at
+  paxi 6823d0b)**: stock paxi has NO failure detector and no timers. What a
+  leader kill does depends on the client's entry node:
+  - entry = a **follower** (the F26 wedge): the follower keeps forwarding
+    to the dead leader. The send error is only logged (`transport.go:105-116`)
+    and the HTTP handler waits for the reply with no timeout
+    (`http.go:99-101`, `node.go:165-172`). Every write hangs until our 5 s
+    client bound and ends INDETERMINATE, with no recovery.
+  - entry = the **leader** (today's default: the probe write makes the
+    entry node the leader): the kill removes the client's only entry. New
+    writes fail at once with a connection refusal (REJECTED, never sent).
+    This measures "the only entry is dead", not the wedge.
+
+  So the campaign's Paxos leader_kill runs enter through node 2, a
+  follower, and every PUT carries a unique command id, so that concurrent
+  forwards cannot share one reply slot in the follower's forward map
+  (plan F9(b)). The paxi leader_kill design is preregistered at P3.3
+  (adaptive-wedge vs ephemeral_leader vs Crash(t)).
 - **Caveats**: in-memory commit — no disk in the path (the Paxi authors
   compared against etcd by DISABLING its persistence; we refuse and
   document instead). Absolute numbers are compared with that asymmetry

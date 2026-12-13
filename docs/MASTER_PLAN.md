@@ -52,7 +52,10 @@ final thesis figures render from exported CSVs (matplotlib) for consistency,
 with Grafana panels available for the appendix and the defense demo.
 
 **D6 — Durability asymmetry is documented, not hidden.** Paxi commits to an
-in-memory store; Kafka and etcd fsync. The Paxi authors handled this by
+in-memory store; etcd fsyncs its WAL on every write.
+Kafka does not fsync per write by default (`log.flush.interval.messages`
+defaults to Long.MAX_VALUE): an `acks=all` write is durable by replication to
+the page cache of the in-sync replicas, not by the disk. The Paxi authors handled this by
 *disabling etcd's persistence* for their comparison — we will not weaken the
 production systems; we will document that Paxi/PaxiBFT-style implementations
 pay no disk cost, and interpret accordingly (construct-validity threat,

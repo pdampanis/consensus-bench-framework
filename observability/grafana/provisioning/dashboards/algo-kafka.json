@@ -44,7 +44,7 @@
       "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\",role=\"consensus\"}[30s]))", "legendFormat": "{{instance}}", "refId": "A"}]
     },
     {
-      "id": 6, "type": "timeseries", "title": "Disk write throughput (acks=all fsync path; compare modes at equal rate)",
+      "id": 6, "type": "timeseries", "title": "Disk write throughput (page-cache writeback: Kafka does not fsync per write by default, log.flush.interval.messages = Long.MAX_VALUE; compare modes at equal rate)",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
       "fieldConfig": {"defaults": {"unit": "Bps", "min": 0}, "overrides": []},
