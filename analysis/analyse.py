@@ -13,19 +13,27 @@ HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
    the per-run .hlog histograms, which needs the optional `hdrhistogram`
    package (`pip install hdrhistogram`). Without it this script REFUSES to
    print pooled percentiles rather than fake them.
- * environment=local runs are EXCLUDED by default (laptop numbers are never
-   thesis data) — every exclusion is listed with its reason in excluded.csv,
-   never silent (the no-silent-outlier-removal rule).
- * a run with status != complete is excluded and listed, never averaged in.
+ * a run enters a figure only if environment=hetzner (`--include-env ENV`
+   admits another one; laptop numbers are never thesis data), its status is
+   complete, its validity.json says valid, plan.tsv lists its run_id and
+   SHA256SUMS lists its manifest.json (plan task 3.1). plan.tsv and
+   SHA256SUMS are looked up beside the results tree, then one level up
+   (collect_block.sh puts the tree in <archive>/results/).
+ * every exclusion is listed with its reason in excluded.csv, never silent
+   (the no-silent-outlier-removal rule).
+ * a cell is (system, scenario, size, conflict, rate, durability,
+   client_routing, warmup, duration): a variant or a different run length
+   is a different cell, never pooled with the default.
 
 Usage:
-  python3 analyse.py <results_root> [--out DIR] [--include-local]
+  python3 analyse.py <results_root> [--out DIR] [--include-env ENV ...]
   python3 analyse.py --selftest        # synthetic tree end-to-end check
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import random
 import statistics
@@ -38,8 +46,16 @@ SEED = 42
 
 # ---------------------------------------------------------------- loading
 
-def load_runs(root: Path, include_local: bool):
-    """Yield (run_dict, excluded_reason|None) for every manifest under root."""
+ADMITTED_ENV = "hetzner"     # the only thesis environment (plan rule)
+
+
+def load_runs(root: Path, include_env, plan_ids, sealed):
+    """Yield (run_dict, excluded_reason|None) for every manifest under root.
+
+    plan_ids: run_ids listed in plan.tsv, or None when there is no plan.tsv.
+    sealed: resolved paths listed in SHA256SUMS, or None when it is absent.
+    """
+    admitted = {ADMITTED_ENV, *include_env}
     for manifest in sorted(root.rglob("manifest.json")):
         d = manifest.parent
         try:
@@ -62,6 +78,10 @@ def load_runs(root: Path, include_local: bool):
             "ops_after_warmup": m.get("ops_after_warmup"),
             "duration_secs": m.get("duration_secs"),
             "warmup_secs": m.get("warmup_secs"),
+            # Absent in older manifests: then None, its own cell — absence is
+            # not the default variant (F54).
+            "durability": m.get("durability"),
+            "client_routing": m.get("client_routing"),
         }
         if run["status"] != "complete":
             yield run, f"status={run['status']}"
@@ -73,8 +93,9 @@ def load_runs(root: Path, include_local: bool):
             yield run, ("manifest declares no environment — cannot confirm this is not "
                         "laptop data, and laptop numbers are never thesis data")
             continue
-        if run["environment"] == "local" and not include_local:
-            yield run, "environment=local (laptop numbers are never thesis data)"
+        if run["environment"] not in admitted:
+            yield run, (f"environment={run['environment']} — only {ADMITTED_ENV} runs are "
+                        f"thesis data (--include-env {run['environment']} admits it)")
             continue
         # Same rule for the run window: without duration_secs the drain tail
         # is kept, which understates throughput (measured: 229.9 ops/s
@@ -94,11 +115,59 @@ def load_runs(root: Path, include_local: bool):
                       if g.get("state") == "FAIL"]
             yield run, "validity.json: invalid (" + ", ".join(failed) + ")"
             continue
+        # 3.1: only what the plan scheduled and the seal covers is thesis
+        # data. A stray rerun or a hand-copied directory is neither.
+        if plan_ids is None:
+            yield run, "no plan.tsv beside the results tree — cannot show the run was planned"
+            continue
+        if run["run_id"] not in plan_ids:
+            yield run, f"run_id {run['run_id']} not in plan.tsv"
+            continue
+        if sealed is None:
+            yield run, "no SHA256SUMS beside the results tree — the archive is not sealed"
+            continue
+        if manifest.resolve() not in sealed:
+            yield run, "manifest.json not in SHA256SUMS — not part of the sealed archive"
+            continue
         run["validity_skipped"] = sum(1 for g in verdict.get("gates", [])
                                       if g.get("state") == "SKIP")
         run["latency_us"] = read_latency(d)
         run["throughput"] = read_throughput(d, run)
         yield run, None
+
+
+def find_archive_file(root: Path, name: str):
+    """plan.tsv / SHA256SUMS: beside the results tree, else one level up."""
+    for d in (root, root.parent):
+        if (d / name).is_file():
+            return d / name
+    return None
+
+
+def read_plan(root: Path):
+    """plan.tsv -> set of run_ids, or None when there is no plan.tsv."""
+    f = find_archive_file(root, "plan.tsv")
+    if f is None:
+        return None
+    with f.open(newline="") as fh:
+        return {row.get("run_id") for row in csv.DictReader(fh, delimiter="\t")}
+
+
+def read_sealed(root: Path):
+    """SHA256SUMS -> set of resolved listed paths, or None when absent.
+
+    Lines are `sha256sum` output: "<hash>  <path>" ("*<path>" in binary
+    mode), the path relative to the directory that holds SHA256SUMS.
+    """
+    f = find_archive_file(root, "SHA256SUMS")
+    if f is None:
+        return None
+    sealed = set()
+    for line in f.read_text().splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2:
+            sealed.add((f.parent / parts[1].lstrip("*")).resolve())
+    return sealed
 
 
 def read_validity(run_dir: Path):
@@ -200,16 +269,21 @@ def summarize_cell(runs):
 
 # ---------------------------------------------------------------- main
 
-def analyse(root: Path, out: Path, include_local: bool) -> dict:
+CELL_KEY = ("system", "scenario", "cluster_size", "conflict_ratio", "rate_ops_s",
+            "durability", "client_routing", "warmup_secs", "duration_secs")
+CELL_COLUMNS = ("system", "scenario", "size", "conflict", "rate",
+                "durability", "client_routing", "warmup", "duration")
+
+
+def analyse(root: Path, out: Path, include_env) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     included, excluded = [], []
-    for run, reason in load_runs(root, include_local):
+    for run, reason in load_runs(root, include_env, read_plan(root), read_sealed(root)):
         (excluded if reason else included).append((run, reason))
 
     cells = {}
     for run, _ in included:
-        key = (run["system"], run["scenario"], run["cluster_size"],
-               run["conflict_ratio"], run["rate_ops_s"])
+        key = tuple(run[k] for k in CELL_KEY)
         cells.setdefault(key, []).append(run)
 
     write_csv(out / "runs.csv",
@@ -218,8 +292,7 @@ def analyse(root: Path, out: Path, include_local: bool) -> dict:
               [{"dir": r.get("dir"), "reason": reason} for r, reason in excluded])
     cell_rows = []
     for key, runs in sorted(cells.items(), key=lambda kv: str(kv[0])):
-        row = {"system": key[0], "scenario": key[1], "size": key[2],
-               "conflict": key[3], "rate": key[4]}
+        row = dict(zip(CELL_COLUMNS, key))
         row.update(summarize_cell(runs))
         cell_rows.append(row)
     write_csv(out / "cells.csv", cell_rows)
@@ -234,7 +307,8 @@ def analyse(root: Path, out: Path, include_local: bool) -> dict:
 
 def flat_run(r):
     keep = ["dir", "system", "scenario", "cluster_size", "conflict_ratio",
-            "rate_ops_s", "run_id", "environment", "error_rate", "failover_ms",
+            "rate_ops_s", "durability", "client_routing", "warmup_secs",
+            "duration_secs", "run_id", "environment", "error_rate", "failover_ms",
             "ops_after_warmup"]
     row = {k: r.get(k) for k in keep}
     if r.get("throughput"):
@@ -261,66 +335,118 @@ def write_csv(path: Path, rows):
 # ---------------------------------------------------------------- selftest
 
 def selftest() -> int:
-    """Synthetic tree end-to-end: known inputs -> asserted outputs."""
+    """Synthetic trees end-to-end: known inputs -> asserted outputs."""
     import tempfile
     with tempfile.TemporaryDirectory() as td:
-        root, out = Path(td) / "results", Path(td) / "out"
-        mk_run(root / "etcd/baseline/size3/r01", "etcd", "hetzner", "complete",
-               tps=[300, 305, 295], p50=2000, avg=2500)
-        mk_run(root / "etcd/baseline/size3/r02", "etcd", "hetzner", "complete",
-               tps=[310, 300, 290], p50=2100, avg=2600)
-        mk_run(root / "etcd/baseline/size3/r03", "etcd", "local", "complete",
-               tps=[999], p50=1, avg=1)      # laptop — must be excluded
-        mk_run(root / "etcd/baseline/size3/r04", "etcd", "hetzner", "failed",
-               tps=[1], p50=1, avg=1)        # failed — must be excluded
-        # F54: absence is not permission — a manifest that never recorded
-        # its environment cannot be shown to be cluster data, and one with no
-        # duration keeps its drain tail (measured: 229.9 reported for 306.5).
-        mk_run(root / "etcd/baseline/size3/r05", "etcd", None, "complete",
-               tps=[300], p50=1, avg=1)
-        mk_run(root / "etcd/baseline/size3/r06", "etcd", "hetzner", "complete",
-               tps=[300], p50=1, avg=1, duration="MISSING")
-        # S5.2: a run nobody checked against §4 cannot headline a figure.
-        mk_run(root / "etcd/baseline/size3/r07", "etcd", "hetzner", "complete",
-               tps=[300], p50=1, avg=1, validity=None)
-        mk_run(root / "etcd/baseline/size3/r08", "etcd", "hetzner", "complete",
-               tps=[300], p50=1, avg=1, validity="invalid")
-
-        stats = analyse(root, out, include_local=False)
-        assert stats == {"included": 2, "excluded": 6, "cells": 1}, stats
-        excl = (out / "excluded.csv").read_text()
-        for expected in ("no environment", "no duration_secs",
-                         "never checked", "validity.json: invalid"):
-            assert expected in excl, (expected, excl)
-        cells = list(csv.DictReader((out / "cells.csv").open()))
-        assert len(cells) == 1 and cells[0]["n"] == "2"
-        assert cells[0]["p50_spread_us"] == "2000|2100", cells[0]
-        tp_mean = float(cells[0]["tp_mean_us"] if "tp_mean_us" in cells[0]
-                        else cells[0]["tp_mean"])
-        assert abs(tp_mean - 300.0) < 1.0, tp_mean  # hand-computed
-        excluded = (out / "excluded.csv").read_text()
-        assert "environment=local" in excluded and "status=failed" in excluded
-        print("selftest OK — exclusion rules, cell grouping, spreads, and the "
-              "hand-computed mean all hold")
+        selftest_filter(Path(td))
+    print("selftest OK — one fixture per exclusion reason, --include-env, the "
+          "variant/warmup/duration cell key, and the hand-computed median hold")
     return 0
 
 
-def mk_run(d: Path, system, env, status, tps, p50, avg,
-           duration=None, validity="valid", scenario="baseline", failover=None):
+def selftest_filter(td: Path):
+    """3.1: a run enters only if hetzner + complete + valid + planned + sealed."""
+    root, out = td / "results", td / "out"
+
+    def run(name, **kw):
+        d = root / "etcd/baseline/size3" / name
+        mk_run(d, **kw)
+        return d
+
+    kept = [run("r01", tps=[300, 305, 295], p50=2000),
+            run("r02", tps=[310, 300, 290], p50=2100),
+            # The variant, the warmup and the duration are cell identity:
+            # each run below differs from r01/r02 in one of them only.
+            run("r03", tps=[300, 300, 300], p50=2000, durability="no-fsync"),
+            run("r04", tps=[300, 300, 300], p50=2000, client_routing="leader"),
+            run("r05", tps=[0, 300, 300], p50=2000, warmup=1),
+            run("r06", tps=[300, 300, 300, 300], p50=2000)]
+    # One fixture per exclusion reason: the substring its reason must carry.
+    excluded = {
+        "environment=local": run("x01", env="local"),
+        "environment=compose": run("x02", env="compose"),
+        "status=failed": run("x03", status="failed"),
+        # F54: absence is not permission — a manifest that never recorded
+        # its environment cannot be shown to be cluster data, and one with no
+        # duration keeps its drain tail (measured: 229.9 reported for 306.5).
+        "no environment": run("x04", env=None),
+        "no duration_secs": run("x05", duration="MISSING"),
+        # S5.2: a run nobody checked against §4 cannot headline a figure.
+        "never checked": run("x06", validity=None),
+        "validity.json: invalid": run("x07", validity="invalid"),
+        "not in plan.tsv": run("x08"),
+        "not in SHA256SUMS": run("x09"),
+        "unreadable manifest": run("x10", manifest_text="{broken"),
+    }
+    every = kept + list(excluded.values())
+    # collect_block.sh layout: plan.tsv beside the tree, SHA256SUMS one up.
+    seal(root, td, plan=[d for d in every if d.name != "x08"],
+         sums=[d for d in every if d.name != "x09"])
+
+    stats = analyse(root, out, include_env=[])
+    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 10, 5), stats
+    reasons = {r["dir"]: r["reason"] for r in csv.DictReader((out / "excluded.csv").open())}
+    for expected, d in excluded.items():
+        assert expected in reasons.get(str(d), ""), (expected, reasons.get(str(d)))
+    cells = list(csv.DictReader((out / "cells.csv").open()))
+    base = [c for c in cells if c["n"] == "2"]
+    assert len(base) == 1, cells
+    assert float(base[0]["tp_median"]) == 300.0, base[0]   # hand-computed
+    assert {(c["durability"], c["client_routing"], c["warmup"], c["duration"])
+            for c in cells} == {("", "", "0", "3"), ("no-fsync", "", "0", "3"),
+                                ("", "leader", "0", "3"), ("", "", "1", "3"),
+                                ("", "", "0", "4")}, cells
+
+    # --include-env admits another environment, and only that one.
+    stats = analyse(root, td / "out-compose", include_env=["compose"])
+    assert stats["included"] == 7, stats
+    excl = (td / "out-compose" / "excluded.csv").read_text()
+    assert "environment=compose" not in excl and "environment=local" in excl, excl
+
+    # No plan.tsv or no SHA256SUMS: nothing is planned or sealed, so nothing enters.
+    (root / "plan.tsv").unlink()
+    stats = analyse(root, td / "out-noplan", include_env=[])
+    assert stats["included"] == 0, stats
+    assert "no plan.tsv" in (td / "out-noplan" / "excluded.csv").read_text()
+    seal(root, td, plan=every, sums=[])
+    (td / "SHA256SUMS").unlink()
+    stats = analyse(root, td / "out-nosums", include_env=[])
+    assert stats["included"] == 0, stats
+    assert "no SHA256SUMS" in (td / "out-nosums" / "excluded.csv").read_text()
+
+
+def seal(root: Path, sums_dir: Path, plan, sums):
+    """Write plan.tsv (run_id column) in root and SHA256SUMS in sums_dir."""
+    rows = "".join(f"{d.name}\t1\tetcd\n" for d in plan)
+    (root / "plan.tsv").write_text("run_id\tblock\tsystem\n" + rows)
+    lines = []
+    for d in sums:
+        for f in sorted(d.iterdir()):
+            digest = hashlib.sha256(f.read_bytes()).hexdigest()
+            lines.append(f"{digest}  ./{f.relative_to(sums_dir)}\n")
+    (sums_dir / "SHA256SUMS").write_text("".join(lines))
+
+
+def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
+           p50=1, avg=1, duration=None, validity="valid", scenario="baseline",
+           failover=None, warmup=0, durability=None, client_routing=None,
+           manifest_text=None):
     d.mkdir(parents=True)
     if validity is not None:
         (d / "validity.json").write_text(json.dumps({
             "valid": validity == "valid",
             "gates": [{"gate": "rate_adherence", "state":
                        "PASS" if validity == "valid" else "FAIL"}]}))
-    (d / "manifest.json").write_text(json.dumps({
+    variant = {k: v for k, v in (("durability", durability),
+                                 ("client_routing", client_routing)) if v is not None}
+    (d / "manifest.json").write_text(manifest_text or json.dumps({
         "system": system, "scenario": scenario, "cluster_size": 3,
         "conflict_ratio": 0.0, "rate_ops_s": 300, "run_id": d.name,
         "environment": env, "status": status, "error_rate": 0.0,
         "failover_ms": failover, "ops_after_warmup": sum(tps),
         **({} if duration == "MISSING"
            else {"duration_secs": len(tps) if duration is None else duration}),
-        "warmup_secs": 0}))
+        "warmup_secs": warmup, **variant}))
     (d / "throughput.csv").write_text(
         "".join(f"{i},{v}\n" for i, v in enumerate(tps)))
     (d / "latency.csv").write_text(
@@ -333,15 +459,16 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("root", nargs="?", help="collected results tree")
     ap.add_argument("--out", default="analysis-out")
-    ap.add_argument("--include-local", action="store_true",
-                    help="include environment=local runs (NEVER for thesis figures)")
+    ap.add_argument("--include-env", action="append", default=[], metavar="ENV",
+                    help="also admit runs of this environment, e.g. compose or local "
+                         "(NEVER for thesis figures; repeatable)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         sys.exit(selftest())
     if not a.root:
         ap.error("results_root is required (or use --selftest)")
-    analyse(Path(a.root), Path(a.out), a.include_local)
+    analyse(Path(a.root), Path(a.out), a.include_env)
 
 
 if __name__ == "__main__":
