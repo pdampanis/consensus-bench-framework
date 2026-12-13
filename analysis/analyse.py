@@ -990,18 +990,60 @@ def decl_end(line, m):
     return i
 
 
+def strip_comment(line):
+    """The line up to its LaTeX comment, honouring \\% (thesis data-check)."""
+    esc = False
+    for i, ch in enumerate(line):
+        if esc:
+            esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == "%":
+            return line[:i]
+    return line
+
+
+def parse_register(text):
+    """[(line index, key, regex match)] of the declarations of a register,
+    read as thesis/tools/data-check.py reads them: every match in every
+    line, comments stripped. Fails closed (SystemExit) on anything the
+    line-by-line rewrite could get wrong: a declaration not at column 0,
+    two on one line, a value whose braces do not close on its line, a key
+    declared twice."""
+    found, seen = [], {}
+    for i, line in enumerate(text.split("\n")):
+        code = strip_comment(line)
+        ms = list(MEAS_LINE.finditer(code))
+        where = f"line {i + 1}: {line.strip()[:60]}"
+        if not ms:
+            continue
+        if len(ms) > 1:
+            raise SystemExit(f"error: register: two declarations on one {where}")
+        m = ms[0]
+        if m.start() != 0:
+            raise SystemExit(f"error: register: a declaration not at column 0 on {where}")
+        body = code[m.end():decl_end(code, m)]
+        if m[1] == "declaremeasurement" and (not body or body.count("{") != body.count("}")):
+            raise SystemExit(f"error: register: a value with unbalanced braces (split "
+                             f"over lines?) on {where}")
+        if m[2] in seen:
+            raise SystemExit(f"error: register: {m[2]} declared twice (lines "
+                             f"{seen[m[2]] + 1} and {i + 1})")
+        seen[m[2]] = i
+        found.append((i, m[2], m))
+    return found
+
+
 def write_meas_file(path: Path, cells, comps, out: Path):
     """3.3: rewrite the measurement lines of `path` in place, one per line.
     A key this analysis resolves becomes \\declaremeasurement{k}{v}; a key it
     cannot resolve becomes (or stays) \\pendingmeasurement{k}, the reason in
     meas.csv; a key no rule covers is left as it is. Never adds or removes
     a line, so no key is ever declared twice."""
-    lines, rows = path.read_text().split("\n"), []
-    for i, line in enumerate(lines):
-        m = MEAS_LINE.match(line)
-        if not m:
-            continue
-        key, rest = m[2], line[decl_end(line, m):]
+    text, rows = path.read_text(), []
+    lines = text.split("\n")
+    for i, key, m in parse_register(text):
+        rest = lines[i][decl_end(lines[i], m):]
         try:
             got = resolve(key, cells, comps)
         except Pending as e:
@@ -1130,11 +1172,12 @@ def analyse(root: Path, out: Path, include_env, write_meas=None) -> dict:
         if include_env:
             raise SystemExit("error: --write-meas refuses --include-env: only "
                              f"{ADMITTED_ENV} runs are thesis data")
+        if not write_meas.is_file():
+            raise SystemExit(f"error: {write_meas} does not exist")
+        parse_register(write_meas.read_text())    # a misreadable register: refused
         if HdrHistogram is None:
             raise SystemExit("error: --write-meas needs hdrhistogram for the pooled "
                              "percentiles: pip install -r analysis/requirements.txt")
-        if not write_meas.is_file():
-            raise SystemExit(f"error: {write_meas} does not exist")
     out.mkdir(parents=True, exist_ok=True)
     included, excluded = [], []
     for run, reason in load_runs(root, include_env, read_plan(root), read_sealed(root)):
@@ -1722,6 +1765,24 @@ def selftest_outputs(td: Path):
         except SystemExit as e:
             assert why in str(e), e
     assert meas.read_text() == MEAS_FIXTURE and not (td / "out-refused").exists()
+    # A register this parser might misread is refused, untouched (thesis
+    # data-check's rule: every declaration, comments stripped, honouring \%).
+    good = "% e.g. \\pendingmeasurement{x} in a comment, 50\\% sure\n"
+    for text, why in (
+            ("  \\pendingmeasurement{etcd.p50.n3}\n", "column 0"),
+            ("\\pendingmeasurement{etcd.p50.n3} \\pendingmeasurement{etcd.p99.n3}\n",
+             "two declarations"),
+            ("\\declaremeasurement{etcd.p99.n3}{9\n9}\n", "unbalanced"),
+            ("\\pendingmeasurement{etcd.p50.n3}\n\\declaremeasurement{etcd.p50.n3}{1}\n",
+             "declared twice")):
+        bad = td / "bad.tex"
+        bad.write_text(good + text)
+        try:
+            analyse(root, td / "out-bad", include_env=[], write_meas=bad)
+            raise AssertionError(f"--write-meas ran ({why})")
+        except SystemExit as e:
+            assert why in str(e), (why, e)
+        assert bad.read_text() == good + text and not (td / "out-bad").exists()
 
     # The E4 figure needs every E4 run's all-outcomes p50: these manifests
     # have no p50_all, so without hdrhistogram it is skipped, never drawn

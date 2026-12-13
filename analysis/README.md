@@ -107,7 +107,11 @@ Outputs in `--out` (statistics per D28):
 `--write-meas FILE` rewrites each `\pendingmeasurement{k}` line of the
 register as `\declaremeasurement{k}{v}` in place (a rerun rewrites the
 value), keeping the rest of the line. It never adds or removes a line, so
-no key is declared twice. Values have 3 significant figures; latency keys
+no key is declared twice. It reads the register as `thesis/tools/data-check.py`
+does (every declaration on every line, comments stripped, `\%` kept) and
+refuses, with the file untouched, a declaration not at column 0, two on
+one line, a value whose braces do not close on its line, or a key
+declared twice. Values have 3 significant figures; latency keys
 are the pooled all-outcomes percentiles in ms, printed as a lower bound
 `\ensuremath{\geq}X` when the percentile lands on timed-out operations
 (at or above the smallest timed-out value); `.timedout` keys the timed-out
