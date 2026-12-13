@@ -355,6 +355,27 @@ class WorkloadEngineTest {
     }
 
     @Test
+    void backlogAtLoopExitIsCountedAsOmittedBySchedule() throws Exception {
+        // M4 (F3): 5 s @ 200 ops/s schedules 1000 ops. Every write sent in
+        // [3, 5) s is held until 5 s, so the window (10) fills at ~3.05 s and
+        // the schedule backs up behind it. What was never sent by the end is
+        // the backlog: counted as omitted_by_schedule (UNSENT), never dropped
+        // silently, and never sent late after the run has ended.
+        var driver = FakeDriver.stalling(1, 3_000, 5_000);
+        var cfg = new WorkloadEngine.Config(5, 0, 200, 10, 8, 0.0);
+        var engine = new WorkloadEngine(driver, cfg, new LatencyRecorder());
+        var r = engine.run();
+
+        long submitted = engine.submittedCount();
+        long omitted = r.outcomes().unsent();
+        assertTrue(omitted > 0, "the backlog at loop exit must be counted, got " + omitted);
+        assertTrue(Math.abs(submitted + omitted - 1_000) <= 1,
+                "submitted + omitted = the 1000 scheduled ops: " + submitted + " + " + omitted);
+        assertTrue(driver.lastIssueMillis() < 5_000,
+                "no op is sent after the run ends, last at " + driver.lastIssueMillis() + " ms");
+    }
+
+    @Test
     void selfMetricsExposeOccupancyAndCountersWithoutTouchingTheHotPath() throws Exception {
         // M5.3: the instrument measures itself. The gauge POLLS values the
         // engine already maintains — the per-op path gains one LongAdder

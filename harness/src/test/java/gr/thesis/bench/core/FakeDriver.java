@@ -34,6 +34,7 @@ final class FakeDriver implements ConsensusDriver {
     private final AtomicLong blackholed = new AtomicLong();
     private final AtomicLong refused = new AtomicLong();
     private volatile long connectNanos;
+    private volatile long lastIssueMillis = -1;
     private final ScheduledExecutorService exec =
             Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "fake-driver");
@@ -96,6 +97,11 @@ final class FakeDriver implements ConsensusDriver {
         return refused.get();
     }
 
+    /** When the last write was sent, in ms after connect; -1 = none. */
+    long lastIssueMillis() {
+        return lastIssueMillis;
+    }
+
     /** Per-keyId write counts — pins the K=1000 reuse contract (P1.1). */
     private final java.util.concurrent.atomic.AtomicLongArray keyCounts =
             new java.util.concurrent.atomic.AtomicLongArray(ConsensusDriver.KEY_SPACE);
@@ -125,6 +131,7 @@ final class FakeDriver implements ConsensusDriver {
             return f;
         }
         long nowMillis = (System.nanoTime() - connectNanos) / 1_000_000L;
+        lastIssueMillis = nowMillis;
         if (nowMillis >= rejectStartMillis && nowMillis < rejectEndMillis) {
             refused.incrementAndGet();
             f.completeExceptionally(new OpFailure(WriteOutcome.REJECTED,

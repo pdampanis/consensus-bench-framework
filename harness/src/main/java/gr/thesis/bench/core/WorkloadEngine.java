@@ -151,6 +151,12 @@ public final class WorkloadEngine {
                     }
                 }
                 inFlight.acquire();                       // bounded window
+                if (System.nanoTime() >= endNanos) {
+                    // The run ended while we waited for a permit: this op is
+                    // part of the backlog (M4), counted below, never sent late.
+                    inFlight.release();
+                    break;
+                }
                 submitted.increment();
                 final long intended = openLoop ? nextIntendedNanos : System.nanoTime();
                 nextIntendedNanos += interArrivalNanos;
@@ -212,8 +218,13 @@ public final class WorkloadEngine {
         } finally {
             if (reporter != null) reporter.interrupt();
         }
+        // M4: the scheduled slots in [nextIntended, end) were never sent.
+        // They are UNSENT (omitted_by_schedule), not silently dropped.
+        final long unsent = openLoop && nextIntendedNanos < endNanos
+                ? (endNanos - nextIntendedNanos + interArrivalNanos - 1) / interArrivalNanos
+                : 0;
         var result = new Result(snapshotPerSecond(), recorder,
-                new Outcomes(committed.sum(), rejected.sum(), indeterminate.sum(), 0),
+                new Outcomes(committed.sum(), rejected.sum(), indeterminate.sum(), unsent),
                 events, firstError.get());
         log.debug("phase: run complete ({} committed after warmup, {} errors)",
                 recorder.countAfterWarmup(), result.errors());
