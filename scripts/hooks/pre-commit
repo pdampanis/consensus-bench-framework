@@ -5,7 +5,7 @@
 # 1. Never commit Terraform state, a .env or .tfvars file, a key or token file
 #    (*.pem, *.key, extensionless id_* SSH keys, *token*), or a line with a
 #    private key armor (-----BEGIN ... PRIVATE KEY).
-# 2. The seven goldens are the spec for RemoteSshProvider and FINAL text for
+# 2. The goldens are the spec for RemoteSshProvider and FINAL text for
 #    the author's G2 read-through. The staged goldens must match the staged
 #    .goldens.sha256. A commit that changes a golden or the lock needs
 #    ALLOW_GOLDEN_UPDATE=1, and the same commit must update the lock:
