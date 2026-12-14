@@ -21,7 +21,8 @@ A run enters the tables only if all of these hold (plan task 3.1):
 `"valid": true`, `plan.tsv` lists its `run_id`, the run has `latency.csv`,
 `throughput.csv` and `latency.hlog`, and `SHA256SUMS` lists every file the
 analysis reads from the run (manifest, validity, latency, throughput and
-both .hlog files, `metrics/node_cpu.csv` and the names in `events/`) with a
+both .hlog files, `metrics/node_cpu.csv`, `outcomes.csv` and the names in
+`events/`) with a
 matching sha256. A `plan.tsv` without a `run_id`
 column is an error.
 `plan.tsv` and `SHA256SUMS` are read from the results root, else from its
@@ -37,8 +38,14 @@ Outputs in `--out` (statistics per D28):
   `timed_out_after_warmup`, `p99_success`, `p99_all`, `non_committed_rate`,
   `first_cause_*`, `failover_censored`; blank = not measured), failover_ms,
   and for fault runs the longest zero-commit gap, the gap count in
-  [warmup, duration) and `zero_gap_censored` (the window ends inside a
-  zero run, so the longest gap is only a lower bound). `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
+  [warmup, duration), `zero_gap_censored` (the window ends inside a
+  zero run, so the longest gap is only a lower bound), `zero_gaps_s`
+  (every gap in time order, a censored last one marked `>=`) and, from
+  `outcomes.csv` with the manifest's `fault_injected_at_ms`,
+  `post_mark_committed` / `_rejected` / `_indeterminate` (completion
+  seconds from the mark's second to the end of the file, drain tail
+  included: the complement of R7's pre-mark window; blank without
+  `outcomes.csv`). `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
   metric): the aggregate CPU % of the cluster's consensus nodes from
   `metrics/node_cpu.csv` (per node the busy fraction averaged over its own
   vCPUs, so 100 % = one whole node; summed over nodes), using only the
@@ -74,7 +81,9 @@ Outputs in `--out` (statistics per D28):
   `zero_gap_median_s` (the ⌈n/2⌉-th smallest), `zero_gap_ci_lo_s` /
   `_hi_s` (the order-statistic 95 % CI, blank when R gives none),
   `zero_gap_points_s` and `zero_gap_censored_n`; a value that is only a
-  lower bound is marked `>=`. A fault cell has its planned trial count
+  lower bound is marked `>=`. `zero_gaps_all_s` / `zero_gaps_all_n`: the
+  whole gap distribution, every gap of every trial, sorted (CometBFT stalls
+  at each turn of the dead proposer, not once). A fault cell has its planned trial count
   (E5 Paxos: 3), so it gets no R < 6 warning.
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
