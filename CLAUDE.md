@@ -41,7 +41,8 @@ PROJECT_STATE > other docs > docs/archive (history only).
   are fine.
 - Laptop numbers are functional evidence only, never thesis data
   (`environment=local` runs are excluded by `analyse.py`).
-- The seven goldens in `harness/src/test/resources/goldens/` are the spec for
+- The goldens in `harness/src/test/resources/goldens/` (nine, locked in
+  `.goldens.sha256`) are the spec for
   `RemoteSshProvider`: written first, matched verbatim. They are FINAL text
   for the author's G2 read-through, so a change to any golden must be called
   out explicitly.
@@ -117,7 +118,8 @@ it; a run that lost quorum or had mostly errors reports `failed`, never data.
 
 Around the harness: `infra/` (Terraform `main.tf`, `cloud-init.yaml`, pinned
 Dockerfiles for paxi and hotstuff), `observability/` (Prometheus + Grafana as
-code, offline replay), `scripts/collect_block.sh`, `corpus/` (source papers).
+code, offline replay), `scripts/` (bootstrap, deploy, `collect.sh` +
+`verify.sh`, watchdog, dead-man switch), `corpus/` (source papers).
 
 ## Thesis (`thesis/`)
 ```bash
