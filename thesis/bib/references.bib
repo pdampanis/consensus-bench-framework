@@ -69,7 +69,12 @@
                   τον SM(m) και η ρήτρα "The problem is vacuous if there are
                   fewer than m+2 generals") διαβάστηκε από το αντίτυπο του
                   ίδιου του συγγραφέα lamport.azurewebsites.net/pubs/byz.pdf.
-                  Δεν παρατίθεται τίποτα αυτούσιο}
+                  Δεν παρατίθεται τίποτα αυτούσιο. 14 Dec 2026: the same
+                  copy was read for the three-generals argument that
+                  Chapter 2 retells (Sec. 3, Figs. 1-2, pp. 384-385: the
+                  loyal lieutenant cannot tell a traitorous commander from
+                  a traitorous lieutenant; no solution with fewer than
+                  3m+1 generals copes with m traitors)}
 }
 
 @article{dwork1988consensus,
@@ -959,8 +964,14 @@
   verification = {VERIFIED-IDX (OpenAlex W1992479210, 13 Dec 2026): Mike
                   Burrows, OSDI 2006, pp. 335-350. Not in corpus/.
                   VERIFIED-PDF (14 Dec 2026): the open copy
-                  research.google.com/archive/chubby-osdi06.pdf was read;
-                  it states that Chubby uses the Paxos protocol}
+                  research.google.com/archive/chubby-osdi06.pdf was read.
+                  Sec. 1 says that asynchronous consensus is solved by the
+                  Paxos protocol and that every working protocol for it
+                  that the authors know has Paxos at its core; Sec. 2.2
+                  says that the replicas of a cell use a distributed
+                  consensus protocol to elect the master and to copy its
+                  updates. The paper does not name Paxos for Chubby in
+                  one sentence (review of 14 Dec 2026)}
 }
 
 @misc{cometbft0381kvstore,
