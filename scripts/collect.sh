@@ -8,6 +8,11 @@
 #                          first: run dirs, plan.tsv, journal.jsonl,
 #                          heartbeat.json, grades.csv, campaign-log.jsonl,
 #                          and SHA256SUMS (built ON the loadgen)
+#   failed-attempts/       only when the loadgen has one: run dirs of failed
+#                          attempts that a retry or resume moved aside
+#                          (<out>/../failed-attempts/<run_id>-<n>), kept as
+#                          evidence outside the tree analyse.py reads, with
+#                          their own SHA256SUMS. verify.sh does not need it.
 #   prometheus-snapshot/   a TSDB snapshot from obs
 #   provenance/            inventory.env, node_facts.tsv, the preflight
 #                          report if any, provenance.txt (git, jar, versions,
@@ -24,17 +29,28 @@ set -euo pipefail
 DEST=$(realpath -m "${2:?usage: collect.sh <inventory.env> <dest_root>}")/$(date -u +%Y-%m-%dT%H%M%SZ)
 RESULTS=${REMOTE_RESULTS:-results}
 LG=$PUBLIC_LOADGEN O=$PUBLIC_OBS SNAP=collect-snapshot
+FA=$(dirname "$RESULTS")/failed-attempts FSNAP=collect-failed-attempts
+SUMS='find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS'
 RSYNC=(rsync -a -e "ssh ${SSH_OPTS[*]}")
 mkdir -p "$DEST/provenance"
 
 echo "== 1/4 freeze $RESULTS on the loadgen, SHA256SUMS there"
 # A copy, so a running campaign cannot change a file between sum and pull.
 on "$LG" "set -e; [ -d $RESULTS ]; rm -rf $SNAP; cp -a $RESULTS $SNAP; cd $SNAP
-  find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS
+  $SUMS
   echo \"   \$(wc -l < SHA256SUMS) files, \$(find . -name manifest.json | wc -l) manifests\""
 "${RSYNC[@]}" "root@$LG:$SNAP/" "$DEST/results/"
 remote_n=$(on "$LG" "find $SNAP -name manifest.json | wc -l")
 on "$LG" "rm -rf $SNAP"
+# After results/: a run dir moved aside between the two copies is in one.
+# An ssh failure stops the script here; it never reads as "none".
+has_fa=$(on "$LG" "if [ -d $FA ]; then echo yes; else echo no; fi")
+if [ "$has_fa" = yes ]; then
+  on "$LG" "set -e; rm -rf $FSNAP; cp -a $FA $FSNAP; cd $FSNAP; $SUMS
+    echo \"   and $FA: \$(ls | grep -vx SHA256SUMS | wc -l) failed attempts\""
+  "${RSYNC[@]}" "root@$LG:$FSNAP/" "$DEST/failed-attempts/"
+  on "$LG" "rm -rf $FSNAP"
+fi
 
 echo "== 2/4 Prometheus snapshot on obs"
 name=$(on "$O" 'curl -sf -XPOST localhost:9090/api/v1/admin/tsdb/snapshot' | jq -r .data.name)
@@ -66,6 +82,8 @@ cp "$INV" "$DEST/provenance/inventory.env"
 
 echo "== 4/4 check on the laptop"
 (cd "$DEST/results" && sha256sum -c --quiet SHA256SUMS) || { echo "SHA256SUMS does not check: rerun collect.sh" >&2; exit 1; }
+[ ! -d "$DEST/failed-attempts" ] || (cd "$DEST/failed-attempts" && sha256sum -c --quiet SHA256SUMS) \
+  || { echo "failed-attempts/SHA256SUMS does not check: rerun collect.sh" >&2; exit 1; }
 local_n=$(find "$DEST/results" -name manifest.json | wc -l)
 [ "$remote_n" = "$local_n" ] || { echo "manifests: loadgen $remote_n, laptop $local_n: rerun collect.sh" >&2; exit 1; }
 echo "   $(wc -l < "$DEST/results/SHA256SUMS") files check, $local_n manifests on both ends"
