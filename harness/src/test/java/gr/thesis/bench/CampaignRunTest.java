@@ -76,6 +76,21 @@ class CampaignRunTest {
     }
 
     @Test
+    void aPlanDryRunRefusesAVariantTheHarnessCannotRun(@TempDir Path dir) throws Exception {
+        // review-B2 S2: the preflight must not pass a row that every real
+        // attempt would refuse (and retry at the end of its block).
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        Path plan = dir.resolve("plan.tsv");
+        Files.writeString(plan, PLAN.replace("\tetcd\t1\tbaseline\t75\t7500\t0.0\tfsync\tround_robin",
+                "\tpaxos\t1\tbaseline\t75\t7500\t0.0\tin-memory\tleader"));
+        var e = assertThrows(IllegalArgumentException.class, () -> campaignRun("--plan",
+                plan.toString(), "--dry-run", "--inventory", inv.toString(),
+                "--out", dir.resolve("out").toString()));
+        assertTrue(e.getMessage().contains("not implemented"), e.getMessage());
+    }
+
+    @Test
     void aPlanIsCopiedIntoItsResultsTreeAndAnotherPlanThereIsRefused(@TempDir Path dir)
             throws Exception {
         // analyse.py and collect.sh find plan.tsv beside the results tree.

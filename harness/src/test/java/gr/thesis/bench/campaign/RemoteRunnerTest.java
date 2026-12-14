@@ -609,6 +609,18 @@ class RemoteRunnerTest {
         }
     }
 
+    @Test
+    void runRefusesAnUnsupportedVariantBeforeItReadsTheInventory() {
+        // review-B2 S2: the refusal is pinned on run() itself, not only on
+        // requireImplemented: the inventory path does not exist, so any
+        // other first step would throw something else.
+        var spec = new RemoteRunner.Spec(SystemUnderTest.PAXOS, Scenario.BASELINE, 3, 100, 6, 2,
+                64, 1024, 0.0, 3, 0, 0, Path.of("r"), "paxos-n3-r75-leader-b1",
+                Path.of("no/such/inventory.env"), "root", new RunOptions("in-memory", "leader"),
+                null);
+        assertThrows(UnsupportedOperationException.class, () -> RemoteRunner.run(spec));
+    }
+
     private static RemoteRunner.Spec etcdSpec(RunOptions options) {
         return planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, Path.of("r"), "etcd-n3-r75-b1",
                 options, new Plan.Tag(42, 1, 1, 75, null));

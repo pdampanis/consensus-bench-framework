@@ -165,6 +165,9 @@ public final class Plan {
                 targetIndex == null ? 0 : targetIndex, Path.of("."), runId, Path.of("."), "root",
                 new RunOptions(v.apply("durability"), v.apply("routing")), tag);
         spec.identity();   // the run_id and variant checks, at load time
+        // review-B2 S2: a variant the harness cannot run is refused here, so
+        // the dry run (preflight) refuses it too, not only every attempt.
+        RemoteRunner.requireImplemented(spec);
         return new Row(runId, v.apply("exp"), spec);
     }
 }
