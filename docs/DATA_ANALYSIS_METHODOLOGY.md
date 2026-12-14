@@ -191,8 +191,11 @@ even n the median is therefore the lower of the two middle trials, not their
 mean. A trial that never recovered, or whose recovery was censored by the
 client's 5 s bound (`failover_censored`), counts as +∞, so a quantile that
 lands on it is reported as `inf`, never as a time. Every fault run also
-reports its longest zero-commit gap and the number of such gaps in the
-measured window. Per fault cell the gap is the median over trials of each
+reports every zero-commit gap in the measured window (in time order, with
+the longest and their count) and, from `outcomes.csv`, its rejected and
+indeterminate operations after the fault mark. Per fault cell the whole
+gap distribution (every gap of every trial) stands beside the summary
+below. Per fault cell the gap is the median over trials of each
 trial's longest gap (the ⌈n/2⌉-th smallest), with its order-statistic CI
 where R allows and the raw points; a gap that reaches the end of the
 window is censored, and a median that lands on censored trials is reported
@@ -341,8 +344,24 @@ mitigation; what is left stays in the thesis's validity section.
   one absolute rate, 75 % of the smaller `r_max`).
 - The CometBFT `leader_kill` target rotates over the validators (D15.5), so
   the killed validator is the current proposer in some trials only. The
-  CometBFT failover distribution mixes the two cases; the longest
-  zero-commit gap is reported per run.
+  CometBFT failover distribution mixes the two cases.
+- CometBFT E5 has client-side artifacts; the driver is not changed for them
+  (decision, 13 Dec). The B2 review measured them with the real
+  `CometBftDriver` against four local fake RPC servers, not a real CometBFT
+  cluster. About rate × latency / n writes in flight on the killed node end
+  INDETERMINATE at once (a POST is never re-sent; some may still commit,
+  because they were gossiped). After that, about 1–5 writes per second
+  probe the dead node when its 1 s endpoint ejection ends, and each ends
+  REJECTED within milliseconds (connection refused, never retried).
+  Together they are about 0.2–0.5 % of the post-kill writes. The stall is
+  CometBFT's own and it recurs: each time the dead validator's turn to
+  propose comes (about every n heights), round 0 waits for
+  `timeout_propose` (3 s by default) for the rest of the run, so the first
+  or the longest gap is not the whole story. The analysis therefore
+  reports each fault run's rejected and indeterminate counts after the
+  mark, every zero-commit gap per run, and the whole gap distribution per
+  cell. The recurrence is from CometBFT's design and the B2 review; the
+  canary and pilot runs are its first measurement on real CometBFT.
 - etcd's WAL lives in the container's own filesystem (no volume in the
   golden), not on a bind mount: a small cost on the fsync path, the same in
   every etcd run. Changing it would rewrite a FINAL golden.
