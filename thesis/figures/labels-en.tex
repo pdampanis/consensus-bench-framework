@@ -23,46 +23,41 @@
 \deflabel{quorum.ylabel}{nodes required}
 \deflabel{quote.close}{\textquotedblright}
 \deflabel{quote.open}{\textquotedblleft}
-% rqmap.*: Figure 1.1. The chapter numbers are typed, because chapters 3-5
-% do not exist yet; replace them with \ref when they do.
+% rqmap.*: Figure 1.1. The chapter numbers are typed, not \ref: the .docx
+% renders each figure on its own, without the thesis .aux.
 \deflabel{rqmap.col.evidence}{Evidence}
 \deflabel{rqmap.col.rq}{Research questions}
 \deflabel{rqmap.col.systems}{Systems}
 \deflabel{rqmap.e1}{steady state}
 \deflabel{rqmap.e2}{etcd: fsync vs no-fsync;\\round-robin vs leader-pinned}
-\deflabel{rqmap.e3}{scaling}
+\deflabel{rqmap.e3}{scaling at constant $f$}
 \deflabel{rqmap.e4}{conflicts\\(Paxos vs EPaxos)}
 \deflabel{rqmap.e5}{node kill}
-\deflabel{rqmap.instrument.blocks}{6 randomized blocks across systems}
-\deflabel{rqmap.instrument.load}{open-loop load, latency from the intended send time}
-\deflabel{rqmap.instrument.stats}{medians, order-statistic CIs, Cliff's \(\delta\)}
-\deflabel{rqmap.instrument.title}{Instrument (Chapter 5)}
-\deflabel{rqmap.instrument.vms}{dedicated-vCPU cloud VMs}
-\deflabel{rqmap.legend.bft}{vermilion = Byzantine}
-\deflabel{rqmap.legend.cft}{blue = crash-fault}
+\deflabel{rqmap.instrument}{\textbf{Instrument (Chapter 5)}\\
+  writes only, open-loop load, latency from the intended send time\\
+  dedicated-vCPU cloud VMs\, ·\, 6 randomized blocks across systems\\
+  medians, order-statistic CIs, Cliff's~\(\delta\)}
 \deflabel{rqmap.literature}{Literature only}
 \deflabel{rqmap.measured}{Measured}
 \deflabel{rqmap.measured.four}{(four implementations)}
-\deflabel{rqmap.paxi}{Paxos and EPaxos\\in Paxi (6823d0b)}
-\deflabel{rqmap.plusliterature}{+ literature}
-\deflabel{rqmap.rq.behavior}{Empirical\\behavior}
+\deflabel{rqmap.plusliterature}{+ literature for large $n$}
+\deflabel{rqmap.rq.behavior}{Measured\\behavior}
 \deflabel{rqmap.rq.comparability}{Comparability}
 \deflabel{rqmap.rq.evolution}{Evolution}
 \deflabel{rqmap.rq.scaling}{Scaling}
-\deflabel{rqmap.rq.structure}{Common\\structure}
+\deflabel{rqmap.rq.structure}{Structure}
 \deflabel{rqmap.simstudies}{simulation studies}
-\deflabel{rqmap.sources}{Analysis of the primary\\sources (Chapters 2--4)\\no measurement}
+\deflabel{rqmap.sources}{\textbf{Primary-source analysis}\\Chapters 2--4\\no measurement}
+\deflabel{rqmap.withe1}{(with E1)}
 \deflabel{scaling.legend.geo}{geo-distributed}
 \deflabel{scaling.panel.geo}{(b) LAN versus geo-distributed}
 \deflabel{scaling.panel.lan}{(a) one datacenter (LAN)}
 \deflabel{scaling.ylabel}{throughput reduction}
 \deflabel{smr.agreement.order}{agreement $+$ order}
 \deflabel{smr.clients}{clients}
-\deflabel{smr.consensus}{Consensus /\\atomic broadcast}
-\deflabel{smr.deterministic}{Deterministic}
-\deflabel{smr.here.live}{in this box:}
-\deflabel{smr.machine}{machine}
-\deflabel{smr.same.io}{same input $\Rightarrow$ same output}
+\deflabel{smr.consensus}{Consensus / atomic broadcast}
+\deflabel{smr.log}{log}
+\deflabel{smr.state}{state}
 \deflabel{sync.liveness.guaranteed}{liveness guaranteed}
 \deflabel{sync.liveness.none}{liveness: no guarantee}
 \deflabel{sync.model.asynchronous}{Asynchronous}
