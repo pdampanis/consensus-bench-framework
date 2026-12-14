@@ -339,4 +339,177 @@ class MatrixRunnerTest {
         // F50/F70 principle at cell scope.
         assertTrue(grades.contains("VOID"), grades);
     }
+
+    // ---- 1.7: campaign-run --plan ----
+
+    private static String planRow(String runId, int block, int position, String durability) {
+        return runId + "\t42\t" + block + "\t" + position + "\tE1\tetcd\t3\tbaseline\t75\t7500"
+                + "\t0.0\t" + durability + "\tround_robin\t400\t60\t180\t-\t-\n";
+    }
+
+    private static List<Plan.Row> plan(Path dir, String... rows) throws Exception {
+        Path f = dir.resolve("plan.tsv");
+        Files.writeString(f, PlanTest.HEADER + String.join("", rows));
+        return Plan.parse(f);
+    }
+
+    /** A cell that "succeeds" the way production does: a complete manifest. */
+    private static void writeComplete(RemoteRunner.Spec spec) throws Exception {
+        Path dir = spec.identity().dir(spec.out());
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
+    }
+
+    private static MatrixRunner.Summary runPlan(List<Plan.Row> rows, Path out,
+                                                MatrixRunner.CellRunner runner) throws Exception {
+        return MatrixRunner.runPlan(rows, runner, false, out, Path.of("inv"), "root");
+    }
+
+    @Test
+    void aPlanRunsItsRowsInOrderAndSkipsTheCompleteOnes(@TempDir Path out) throws Exception {
+        var rows = plan(out, planRow("a-b1", 1, 1, "fsync"), planRow("b-b1", 1, 2, "fsync"),
+                planRow("c-b1", 1, 3, "fsync"));
+        writeComplete(rows.get(1).toSpec(out, Path.of("inv"), "root"));
+
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.Summary s = runPlan(rows, out, spec -> {
+            executed.add(spec.runId());
+            writeComplete(spec);
+        });
+
+        assertEquals(List.of("a-b1", "c-b1"), executed);
+        assertEquals(1, s.skipped());
+        assertEquals(2, s.ran());
+    }
+
+    @Test
+    void aFailedRowIsRetriedOnceAtTheEndOfItsBlock(@TempDir Path out) throws Exception {
+        var rows = plan(out, planRow("a-b1", 1, 1, "fsync"), planRow("b-b1", 1, 2, "fsync"),
+                planRow("c-b1", 1, 3, "fsync"), planRow("d-b2", 2, 1, "fsync"));
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.Summary s = runPlan(rows, out, spec -> {
+            executed.add(spec.runId());
+            boolean firstTryOfA = spec.runId().equals("a-b1") && executed.indexOf("a-b1")
+                    == executed.size() - 1;
+            if (firstTryOfA || spec.runId().equals("b-b1")) {
+                throw new IllegalStateException("simulated failure of " + spec.runId());
+            }
+            writeComplete(spec);
+        });
+
+        // a fails once and passes on retry; b fails twice and is not tried a third time.
+        assertEquals(List.of("a-b1", "b-b1", "c-b1", "a-b1", "b-b1", "d-b2"), executed);
+        assertEquals(3, s.ran());
+        assertEquals(3, s.failed());
+        assertFalse(s.aborted());
+        List<String> journal = Files.readAllLines(out.resolve("journal.jsonl"));
+        assertEquals(2, journal.stream().filter(l -> l.contains("\"retry\":true")).count(),
+                String.join("\n", journal));
+    }
+
+    @Test
+    void aRowWhoseManifestSaysFailedIsRetriedButIsNoBreakerFailure(@TempDir Path tmp)
+            throws Exception {
+        Path out = tmp.resolve("out");   // the retry sets attempt 1 aside in out/..
+        var rows = plan(tmp, planRow("a-b1", 1, 1, "fsync"));
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.Summary s = runPlan(rows, out, spec -> {
+            executed.add(spec.runId());
+            Path dir = spec.identity().dir(spec.out());
+            Files.createDirectories(dir);
+            Files.writeString(dir.resolve("manifest.json"), "{\n  \"status\": \"failed\"\n}");
+        });
+
+        // A `failed` row is retried once at the end of its block; it returned
+        // normally, so for the breaker it "ran" (only thrown runs count).
+        assertEquals(List.of("a-b1", "a-b1"), executed);
+        assertEquals(0, s.failed());
+        assertEquals(2, s.ran());
+        assertTrue(Files.readString(out.resolve("journal.jsonl")).contains("\"outcome\":\"incomplete\""));
+    }
+
+    @Test
+    void aRetryNeverWritesIntoTheFailedAttemptsDirectory(@TempDir Path dir) throws Exception {
+        // review-B2 S1: attempt 1's best-effort files (metrics/, validity.json)
+        // must never sit beside the retry's manifest. Before any attempt, an
+        // earlier attempt's directory moves OUTSIDE <out> (analyse.py reads
+        // only <out>), to <out>/../failed-attempts/<run_id>-<n>, as evidence.
+        Path out = dir.resolve("out");
+        var rows = plan(dir, planRow("a-b1", 1, 1, "fsync"));
+        List<Boolean> foundOldFiles = new ArrayList<>();
+        MatrixRunner.CellRunner failedThenComplete = spec -> {
+            Path run = spec.identity().dir(spec.out());
+            foundOldFiles.add(Files.exists(run));
+            Files.createDirectories(run);
+            boolean first = foundOldFiles.size() == 1;
+            Files.writeString(run.resolve("manifest.json"),
+                    "{\n  \"status\": \"" + (first ? "failed" : "complete") + "\"\n}");
+            if (first) {   // validity.json is no marker: the plan's grading writes one
+                Files.createDirectories(run.resolve("metrics"));
+                Files.writeString(run.resolve("metrics/up.csv"), "attempt 1");
+            }
+        };
+        runPlan(rows, out, failedThenComplete);
+
+        assertEquals(List.of(false, false), foundOldFiles, "the retry starts from nothing");
+        Path run = rows.get(0).toSpec(out, Path.of("inv"), "root").identity().dir(out);
+        assertTrue(Files.readString(run.resolve("manifest.json")).contains("complete"));
+        assertFalse(Files.exists(run.resolve("metrics")), "attempt 1's metrics stay out");
+        Path aside = dir.resolve("failed-attempts/a-b1-1");
+        assertTrue(Files.readString(aside.resolve("manifest.json")).contains("failed"));
+        assertTrue(Files.exists(aside.resolve("metrics/up.csv")));
+
+        // A resume sets aside again, never over an earlier one.
+        Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"failed\"\n}");
+        runPlan(rows, out, spec -> writeComplete(spec));
+        assertTrue(Files.isDirectory(dir.resolve("failed-attempts/a-b1-2")));
+        assertTrue(Files.exists(aside.resolve("metrics/up.csv")), "a-b1-1 is kept");
+    }
+
+    @Test
+    void aFailedRetryCountsForTheBreaker(@TempDir Path out) throws Exception {
+        var rows = plan(out, planRow("a-b1", 1, 1, "fsync"), planRow("b-b1", 1, 2, "fsync"),
+                planRow("c-b2", 2, 1, "fsync"));
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.Summary s = runPlan(rows, out, spec -> {
+            executed.add(spec.runId());
+            throw new IllegalStateException("systemic");
+        });
+
+        // a, b, then a's retry: 3 consecutive failures stop the plan there.
+        assertEquals(List.of("a-b1", "b-b1", "a-b1"), executed);
+        assertTrue(s.aborted());
+        assertEquals(2, s.exitCode());
+    }
+
+    @Test
+    void twoVariantsOfOneCellGetTwoDirectoriesAndTheJournalCarriesThePlanTags(@TempDir Path out)
+            throws Exception {
+        var rows = plan(out, planRow("etcd-n3-r75-b1", 1, 1, "fsync"),
+                planRow("etcd-n3-r75-nofsync-b1", 1, 2, "no-fsync"));
+        List<Path> dirs = new ArrayList<>();
+        runPlan(rows, out, spec -> {
+            dirs.add(spec.identity().dir(spec.out()));
+            writeComplete(spec);
+        });
+
+        assertEquals(2, dirs.stream().distinct().count(), dirs.toString());
+        String journal = Files.readString(out.resolve("journal.jsonl"));
+        assertTrue(journal.contains("\"run_id\":\"etcd-n3-r75-nofsync-b1\",\"seed\":42,"
+                + "\"block\":1,\"position\":2"), journal);
+    }
+
+    @Test
+    void thePlanIsGradedByCellVariantIncluded(@TempDir Path out) throws Exception {
+        var rows = plan(out, planRow("etcd-n3-r75-b1", 1, 1, "fsync"),
+                planRow("etcd-n3-r75-nofsync-b1", 1, 2, "no-fsync"),
+                planRow("etcd-n3-r75-b2", 2, 1, "fsync"));
+        runPlan(rows, out, spec -> { });
+
+        List<String> grades = Files.readAllLines(out.resolve("grades.csv"));
+        assertEquals("cell,grade,n_valid,n_void,reasons", grades.get(0));
+        assertEquals(3, grades.size(), "two cells: fsync (2 runs) and no-fsync (1 run)");
+        assertTrue(grades.stream().anyMatch(l -> l.contains("no-fsync|round_robin")),
+                grades.toString());
+    }
 }

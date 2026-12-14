@@ -42,9 +42,11 @@ import java.util.concurrent.atomic.AtomicReference;
  * failure modes lives behind tests here.
  *
  * Fault flow (scenario != BASELINE): a companion thread sleeps until
- * {@code faultAtSecs} into the run, resolves the target (the DETECTED
- * leader at injection time — F13/F19; deterministic replica 0 only for
- * the two systems with no stable leader BY DESIGN, EPaxos and CometBFT),
+ * {@code faultAtSecs} into the run, resolves the target (a plan row's
+ * named node: Paxos node 1, CometBFT rotating over nodes 1-4; otherwise
+ * the DETECTED leader at injection time — F13/F19 — or, for the two
+ * systems with no stable leader BY DESIGN, EPaxos and CometBFT, the
+ * spec's leaderless index), see {@link #faultTarget},
  * applies through {@link SshFaultInjector}, and stamps the {@link EventLog}
  * mark. heal() runs in finally, always. An injection failure is rethrown
  * after the run — a "fault run" whose fault never fired must fail loudly,
@@ -90,8 +92,28 @@ public final class RemoteRunner {
                        long ratePerSec, int durationSecs, int warmupSecs, int window,
                        int valueSizeBytes, double conflictRatio, int faultAtSecs,
                        int packetLossPercent, int leaderlessTargetIndex, Path out, String runId,
-                       Path inventoryFile, String sshUser) {
+                       Path inventoryFile, String sshUser, RunOptions options, Plan.Tag plan) {
+        /** A run outside a plan, with the system's default options. */
+        public Spec(SystemUnderTest system, Scenario scenario, int clusterSize,
+                    long ratePerSec, int durationSecs, int warmupSecs, int window,
+                    int valueSizeBytes, double conflictRatio, int faultAtSecs,
+                    int packetLossPercent, int leaderlessTargetIndex, Path out, String runId,
+                    Path inventoryFile, String sshUser) {
+            this(system, scenario, clusterSize, ratePerSec, durationSecs, warmupSecs, window,
+                    valueSizeBytes, conflictRatio, faultAtSecs, packetLossPercent,
+                    leaderlessTargetIndex, out, runId, inventoryFile, sshUser,
+                    RunOptions.defaultsFor(system), null);
+        }
+
+        /** Where the run's results live: its cell, plus the variant segment
+         *  when its options are not the system's defaults. */
+        public CsvResultsWriter.RunIdentity identity() {
+            return new CsvResultsWriter.RunIdentity(system, scenario, clusterSize, conflictRatio,
+                    packetLossPercent, runId, options.variantSegment(system));
+        }
+
         public Spec {
+            java.util.Objects.requireNonNull(options, "options");
             // Fault scenarios only (F48): BASELINE never starts a fault
             // thread, and Main DEFAULTS fault-at to warmup+60 — rejecting a
             // short baseline over an input it never reads is fail-closed on
@@ -116,6 +138,14 @@ public final class RemoteRunner {
                 throw new IllegalArgumentException(
                         scenario + " takes no --loss, got " + packetLossPercent);
             }
+            // A leader-pinned client has ONE endpoint: a fault that kills
+            // or cuts it fails every write. E2 pins on baseline cells only.
+            // Here, so plan.tsv (Plan) and remote-run (Main) both refuse it.
+            if (options.routing().equals("leader") && scenario != Scenario.BASELINE) {
+                throw new IllegalArgumentException("a leader-pinned client (routing leader)"
+                        + " runs baseline only, got " + scenario
+                        + ": its one endpoint is what the fault hits");
+            }
             if (leaderlessTargetIndex < 0 || leaderlessTargetIndex >= clusterSize) {
                 throw new IllegalArgumentException("leaderlessTargetIndex "
                         + leaderlessTargetIndex + " is outside the cluster (size "
@@ -127,7 +157,9 @@ public final class RemoteRunner {
     private RemoteRunner() { }
 
     public static void run(Spec spec) throws Exception {
+        requireImplemented(spec);
         Inventory inv = Inventory.parse(spec.inventoryFile());
+        requireExportQueries(inv, EXPORT_QUERIES);
         log.info("remote-run {} {} size={} on nodes {} (loadgen {})", spec.system(),
                 spec.scenario(), spec.clusterSize(), inv.nodePrivateIps(), inv.loadgenPrivateIp());
         try (SshjExecutor ssh = new SshjExecutor(spec.sshUser(), inv.sshKey());
@@ -147,16 +179,16 @@ public final class RemoteRunner {
 
     private static void runDriverSystem(Spec spec, Inventory inv, SshExecutor ssh,
                                         RemoteSshProvider provider) throws Exception {
-        List<NodeHandle> nodes = provider.start(spec.system(), spec.clusterSize());
+        List<NodeHandle> nodes = startCluster(provider, spec);
         var cfg = new WorkloadEngine.Config(spec.durationSecs(), spec.warmupSecs(),
                 spec.ratePerSec(), spec.window(), spec.valueSizeBytes(), spec.conflictRatio());
-        var id = new CsvResultsWriter.RunIdentity(spec.system(), spec.scenario(),
-                spec.clusterSize(), spec.conflictRatio(), spec.packetLossPercent(),
-                spec.runId());
+        var id = spec.identity();
         boolean faultRun = spec.scenario() != Scenario.BASELINE;
         EventLog events = faultRun ? new EventLog(eventCapacity(spec)) : null;
 
-        try (ConsensusDriver driver = driverFor(spec.system(), provider.clientEndpoints())) {
+        try (ConsensusDriver driver = driverFor(spec.system(),
+                driverEndpoints(spec.system(), spec.scenario(), provider.clientEndpoints()),
+                spec.options().routing())) {
             var recorder = new LatencyRecorder();
             var engine = events == null
                     ? new WorkloadEngine(driver, cfg, recorder)
@@ -237,6 +269,10 @@ public final class RemoteRunner {
         // true when they run, not merely intended.
         new CsvResultsWriter().write(spec.out(), id, result, cfg, inv.environment(),
                 imageFor(spec.system()), started, ended);
+        ManifestFields.add(runDir.resolve("manifest.json"), campaignFields(spec));
+        // 1.9: the run's hardware beside the apply-time record, for gate 12.
+        ManifestFields.add(runDir.resolve("manifest.json"), HwFingerprint.manifestFields(ssh,
+                nodes, spec.inventoryFile().resolveSibling(HwFingerprint.RECORD_FILE)));
         // Forensics (P4.5) for EVERY run, baseline included (1.6): the
         // provider removes the containers afterwards, so logs not taken now
         // are gone, and a baseline is where an unexpected error would hide.
@@ -272,8 +308,7 @@ public final class RemoteRunner {
             try {
                 awaitEngineStart(events, ENGINE_START_WAIT);
                 Thread.sleep(spec.faultAtSecs() * 1000L);
-                int target = faultTargetIndex(spec.system(), driver,
-                        spec.leaderlessTargetIndex());
+                int target = faultTarget(spec, driver);
                 log.info("phase: fault inject — {} on node index {} ({})",
                         spec.scenario(), target, nodes.get(target).containerName());
                 injector.apply(spec.scenario(), nodes, target, spec.packetLossPercent());
@@ -316,9 +351,11 @@ public final class RemoteRunner {
     /**
      * F13/F19 targeting: leader-sensitive faults hit the leader DETECTED at
      * injection time. EPaxos (leaderless by design) and CometBFT (proposer
-     * rotates every height) have no stable leader to detect — replica 0 is
-     * the DOCUMENTED deterministic choice there, equivalent by symmetry,
-     * never a guess. Every other system must name its leader or the
+     * rotates every height) have no stable leader to detect — there the
+     * caller's leaderless index is the DOCUMENTED deterministic choice
+     * (replica 0 in this overload; a block rotates it, D15.5; a plan row
+     * names its node instead, see {@link #faultTarget}), equivalent by
+     * symmetry, never a guess. Every other system must name its leader or the
      * injection fails loudly (an election in progress is not a license to
      * kill an arbitrary node — the v6 class).
      */
@@ -338,9 +375,86 @@ public final class RemoteRunner {
                         + " — refusing to target a guess"));
     }
 
-    static ConsensusDriver driverFor(SystemUnderTest system, List<String> endpoints) {
+    /** A plan row that names its target node is obeyed (Paxos rows pin
+     *  node 1, CometBFT rows rotate); otherwise F13/F19 targeting. */
+    static int faultTarget(Spec spec, ConsensusDriver driver) throws Exception {
+        if (spec.plan() != null && spec.plan().faultTargetIndex() != null) {
+            return spec.plan().faultTargetIndex();
+        }
+        return faultTargetIndex(spec.system(), driver, spec.leaderlessTargetIndex());
+    }
+
+    /**
+     * Fail closed on a variant the harness cannot start: running the
+     * default under a variant's name would put default numbers in the
+     * variant's cell. E2's variants are etcd's: durability fsync or
+     * no-fsync, routing round_robin or leader. Every other system runs its
+     * defaults only. Checked before any SSH, so it costs nothing.
+     */
+    static void requireImplemented(Spec spec) {
+        RunOptions o = spec.options();
+        boolean etcdVariant = spec.system() == SystemUnderTest.ETCD
+                && List.of("fsync", "no-fsync").contains(o.durability())
+                && List.of("round_robin", "leader").contains(o.routing());
+        if (!etcdVariant && !o.equals(RunOptions.defaultsFor(spec.system()))) {
+            throw new UnsupportedOperationException(spec.system() + " with durability "
+                    + o.durability() + " and routing " + o.routing() + " is not implemented"
+                    + " (E2 has etcd no-fsync and leader routing only);"
+                    + " refusing to run the default under its name");
+        }
+    }
+
+    /** Starts the cluster with the spec's durability. no-fsync is an etcd
+     *  start option (E2); KRaft and HotStuff default to no-fsync as well,
+     *  and the provider refuses the flag for them, hence the ETCD guard. */
+    static List<NodeHandle> startCluster(RemoteSshProvider provider, Spec spec) throws Exception {
+        return provider.start(spec.system(), spec.clusterSize(),
+                spec.system() == SystemUnderTest.ETCD
+                        && spec.options().durability().equals("no-fsync"));
+    }
+
+    /** The campaign's fields in every manifest: durability and client
+     *  routing (1.8.6; closed vocabularies, so quoting is enough), and the
+     *  plan tags (null outside a plan, never a made-up 0). */
+    static java.util.Map<String, String> campaignFields(Spec spec) {
+        Plan.Tag t = spec.plan();
+        var f = new java.util.LinkedHashMap<String, String>();
+        f.put("durability", "\"" + spec.options().durability() + "\"");
+        f.put("client_routing", "\"" + spec.options().routing() + "\"");
+        f.put("seed", t == null ? "null" : String.valueOf(t.seed()));
+        f.put("block", t == null ? "null" : String.valueOf(t.block()));
+        f.put("position", t == null ? "null" : String.valueOf(t.position()));
+        f.put("rate_pct", t == null ? "null"
+                : java.math.BigDecimal.valueOf(t.ratePct()).stripTrailingZeros().toPlainString());
+        return f;
+    }
+
+    /**
+     * The endpoints the driver gets, node-ordered except in one case. F9(b):
+     * a Paxos leader_kill kills node 1, the leader that the provider's probe
+     * write elects, and PaxiDriver sends every PAXOS write to endpoint 0. So
+     * the list starts at node 2: the entry survives the kill and forwards to
+     * the dead leader, and the run records the F26 wedge (no commit after
+     * the kill), not the loss of the only entry. Fault targeting is
+     * unaffected: Paxi's leader comes from the Ballot header, by node.
+     */
+    static List<String> driverEndpoints(SystemUnderTest system, Scenario scenario,
+                                        List<String> byNode) {
+        if (system != SystemUnderTest.PAXOS || scenario != Scenario.LEADER_KILL) {
+            return byNode;
+        }
+        var rotated = new java.util.ArrayList<>(byNode);
+        java.util.Collections.rotate(rotated, -1);
+        return List.copyOf(rotated);
+    }
+
+    /** @param routing the spec's client routing; "leader" pins etcd's
+     *         client to the leader found at connect (E2). Other systems
+     *         run their default routing (requireImplemented). */
+    static ConsensusDriver driverFor(SystemUnderTest system, List<String> endpoints,
+                                     String routing) {
         return switch (system) {
-            case ETCD -> new EtcdDriver(endpoints);
+            case ETCD -> new EtcdDriver(endpoints, "leader".equals(routing));
             case KRAFT, KAFKA_ZK -> new KafkaDriver(system, endpoints);
             case TENDERMINT -> new CometBftDriver(endpoints);
             case PAXOS, EPAXOS -> new PaxiDriver(system, endpoints);
@@ -413,9 +527,24 @@ public final class RemoteRunner {
         }
     }
 
-    /** Shipped beside the jar on the loadgen (collect_block.sh stages the
-     *  repo there); the runbook §5 set the exporter executes verbatim. */
+    /** Read from the working directory on the loadgen, where
+     *  scripts/bootstrap_loadgen.sh stages it beside the jar
+     *  (/root/observability/); scripts/collect.sh later collects the
+     *  results. The runbook §5 set the exporter executes verbatim. */
     static final Path EXPORT_QUERIES = Path.of("observability/export_queries.txt");
+
+    /** review-B2 nit: the query set is a relative path, so a jar started
+     *  from the wrong directory would only fail the export AFTER the
+     *  measurement (a logged error, every run). Fail before the run
+     *  instead. Without an obs VM there is no export and no need. */
+    static void requireExportQueries(Inventory inv, Path queries) {
+        if (inv.obsPrivateIp().isPresent() && !Files.isRegularFile(queries)) {
+            throw new IllegalStateException("the metrics export query set " + queries
+                    + " is missing; it is read relative to the working directory ("
+                    + Path.of("").toAbsolutePath() + "): start the harness where"
+                    + " observability/export_queries.txt exists (on the loadgen: /root)");
+        }
+    }
 
     /**
      * Write the run's numbers, then JUDGE them (S3.2). Until this existed,
@@ -646,9 +775,7 @@ public final class RemoteRunner {
                                      List<String> nodeLogs, List<NodeHandle> nodes,
                                      Instant started, Instant ended, String environment)
             throws Exception {
-        var id = new CsvResultsWriter.RunIdentity(spec.system(), spec.scenario(),
-                spec.clusterSize(), spec.conflictRatio(), spec.packetLossPercent(),
-                spec.runId());
+        var id = spec.identity();
         Path dir = id.dir(spec.out());
         Files.createDirectories(dir.resolve("logs"));
         Files.writeString(dir.resolve("summary.txt"), summary);
@@ -692,6 +819,7 @@ public final class RemoteRunner {
                         spec.window(), spec.valueSizeBytes(), spec.conflictRatio()),
                         LocalDockerProvider.HOTSTUFF_IMAGE));
         Files.writeString(dir.resolve("manifest.json"), manifest);
+        ManifestFields.add(dir.resolve("manifest.json"), campaignFields(spec));
         // S3.2 applies here too: HotStuff's gates are mostly honest SKIPs
         // (no throughput.csv BY DESIGN — F42), but "mostly SKIP" is a
         // verdict the run should carry rather than one a reader has to

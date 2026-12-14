@@ -200,8 +200,9 @@ class ValidityCheckerTest {
         ValidityChecker.check(dir);
         var v = new com.fasterxml.jackson.databind.ObjectMapper()
                 .readTree(Files.readString(dir.resolve("validity.json")));
-        assertEquals(3, v.path("not_applicable").asInt(-1),
-                "fault_ground_truth, event_log and durability do not apply: " + v);
+        assertEquals(4, v.path("not_applicable").asInt(-1),
+                "fault_ground_truth, event_log, hw_fingerprint (no fingerprint in the"
+                        + " manifest) and durability do not apply: " + v);
     }
 
     @Test

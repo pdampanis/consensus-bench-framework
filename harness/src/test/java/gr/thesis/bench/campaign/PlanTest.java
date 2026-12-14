@@ -1,0 +1,142 @@
+package gr.thesis.bench.campaign;
+
+import gr.thesis.bench.core.Scenario;
+import gr.thesis.bench.core.SystemUnderTest;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 1.7: plan.tsv, as scripts/gen_plan.py writes it, read fail-closed into
+ * the specs the runner executes.
+ */
+class PlanTest {
+
+    static final String HEADER = "run_id\tseed\tblock\tposition\texp\tsystem\tsize\tscenario"
+            + "\trate_pct\trate_ops_s\tconflict\tdurability\trouting\twindow\twarmup\tduration"
+            + "\tfault_at\ttarget\n";
+    /** Rows copied from a real gen_plan.py output (seed 42). */
+    static final String ROWS = ""
+            + "etcd-n3-r75-b1\t42\t1\t1\tE1\tetcd\t3\tbaseline\t75\t7500\t0.0\tfsync\tround_robin\t400\t60\t180\t-\t-\n"
+            + "etcd-n3-lk-r50-b1-1\t42\t1\t2\tE5\tetcd\t3\tleader_kill\t50\t5000\t0.0\tfsync\tround_robin\t30000\t60\t240\t120\tleader\n"
+            + "etcd-n3-r75-nofsync-b1\t42\t1\t3\tE2\tetcd\t3\tbaseline\t75\t7500\t0.0\tno-fsync\tround_robin\t400\t60\t180\t-\t-\n"
+            + "paxos-n3-lk-r50-b2\t42\t2\t1\tE5\tpaxos\t3\tleader_kill\t50\t2000\t0.0\tin-memory\tsingle-entry\t12000\t60\t240\t120\t2\n";
+
+    private static Path write(Path dir, String text) throws Exception {
+        Path f = dir.resolve("plan.tsv");
+        Files.writeString(f, text);
+        return f;
+    }
+
+    private static RemoteRunner.Spec spec(Plan.Row row, Path out) {
+        return row.toSpec(out, Path.of("deploy/inventory.env"), "root");
+    }
+
+    @Test
+    void eachRowBecomesTheSpecItDescribes(@TempDir Path dir) throws Exception {
+        List<Plan.Row> rows = Plan.parse(write(dir, HEADER + ROWS));
+        assertEquals(4, rows.size());
+
+        RemoteRunner.Spec base = spec(rows.get(0), dir);
+        assertEquals(SystemUnderTest.ETCD, base.system());
+        assertEquals(Scenario.BASELINE, base.scenario());
+        assertEquals(7500, base.ratePerSec());
+        assertEquals(400, base.window());
+        assertEquals(180, base.durationSecs());
+        assertEquals(60, base.warmupSecs());
+        assertEquals(1024, base.valueSizeBytes());
+        assertEquals("etcd-n3-r75-b1", base.runId());
+        assertEquals(new Plan.Tag(42, 1, 1, 75, null), base.plan());
+
+        RemoteRunner.Spec kill = spec(rows.get(1), dir);
+        assertEquals(120, kill.faultAtSecs());
+        assertNull(kill.plan().faultTargetIndex(), "leader = detected at injection time");
+
+        RemoteRunner.Spec paxosKill = spec(rows.get(3), dir);
+        assertEquals(1, paxosKill.plan().faultTargetIndex(), "node 2 is index 1");
+        assertEquals(new RunOptions("in-memory", "single-entry"), paxosKill.options());
+    }
+
+    @Test
+    void anE4RowCarriesItsTrueRatePct(@TempDir Path dir) throws Exception {
+        // E4: EPaxos runs at the shared 3000 ops/s, 56.3 % of its own r_max.
+        String e4 = HEADER + "epaxos-n3-r56-b1-1\t42\t1\t1\tE4\tepaxos\t3\tbaseline\t56.3\t3000"
+                + "\t0.0\tin-memory\tround_robin\t200\t60\t180\t-\t-\n";
+        RemoteRunner.Spec spec = spec(Plan.parse(write(dir, e4)).get(0), dir);
+        assertEquals(3000, spec.ratePerSec());
+        assertEquals(56.3, spec.plan().ratePct());
+
+        // Fail closed at load time, not at the manifest after the run.
+        for (String bad : List.of("NaN", "0", "100.1")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> Plan.parse(write(dir, e4.replace("\t56.3\t", "\t" + bad + "\t"))), bad);
+        }
+        // A plan from before the rename names its absolute rate "rate": refused.
+        var e = assertThrows(IllegalArgumentException.class,
+                () -> Plan.parse(write(dir, e4.replace("\trate_ops_s\t", "\trate\t"))));
+        assertTrue(e.getMessage().contains("rate_ops_s"), e.getMessage());
+    }
+
+    @Test
+    void aVariantRowLandsInItsOwnDirectory(@TempDir Path dir) throws Exception {
+        List<Plan.Row> rows = Plan.parse(write(dir, HEADER + ROWS));
+        Path plain = spec(rows.get(0), dir).identity().dir(dir);
+        Path nofsync = spec(rows.get(2), dir).identity().dir(dir);
+        assertEquals(dir.resolve("etcd/baseline/size3/etcd-n3-r75-b1"), plain);
+        assertEquals(dir.resolve("etcd/baseline/size3/no-fsync-round_robin/etcd-n3-r75-nofsync-b1"),
+                nofsync);
+    }
+
+    @Test
+    void aMissingColumnIsRefused(@TempDir Path dir) throws Exception {
+        String noTarget = (HEADER + ROWS).lines()
+                .map(l -> l.substring(0, l.lastIndexOf('\t')))
+                .reduce("", (a, b) -> a + b + "\n");
+        var e = assertThrows(IllegalArgumentException.class, () -> Plan.parse(write(dir, noTarget)));
+        assertTrue(e.getMessage().contains("target"), e.getMessage());
+    }
+
+    @Test
+    void aDuplicateRunIdIsRefused(@TempDir Path dir) throws Exception {
+        String dup = HEADER + ROWS + ROWS.lines().findFirst().orElseThrow()
+                .replace("\t1\t1\t", "\t2\t2\t") + "\n";
+        var e = assertThrows(IllegalArgumentException.class, () -> Plan.parse(write(dir, dup)));
+        assertTrue(e.getMessage().contains("etcd-n3-r75-b1"), e.getMessage());
+    }
+
+    @Test
+    void rowsOutOfBlockAndPositionOrderAreRefused(@TempDir Path dir) throws Exception {
+        List<String> lines = ROWS.lines().toList();
+        String swapped = HEADER + lines.get(1) + "\n" + lines.get(0) + "\n";
+        assertThrows(IllegalArgumentException.class, () -> Plan.parse(write(dir, swapped)));
+    }
+
+    @Test
+    void aLeaderPinnedClientWithAKillIsRefused(@TempDir Path dir) throws Exception {
+        // One endpoint: killing it fails every write. E2 pins on baseline only.
+        String pinnedKill = HEADER + ROWS.lines().toList().get(1)
+                .replace("\tfsync\tround_robin\t", "\tfsync\tleader\t") + "\n";
+        var e = assertThrows(IllegalArgumentException.class,
+                () -> Plan.parse(write(dir, pinnedKill)));
+        assertTrue(e.getMessage().contains("leader-pinned"), e.getMessage());
+    }
+
+    @Test
+    void aTargetMustFitTheScenarioAndTheCluster(@TempDir Path dir) throws Exception {
+        String baselineWithTarget = HEADER + ROWS.lines().findFirst().orElseThrow()
+                .replaceFirst("\t-\t-$", "\t-\t2") + "\n";
+        assertThrows(IllegalArgumentException.class,
+                () -> Plan.parse(write(dir, baselineWithTarget)));
+        String outside = HEADER + ROWS.lines().toList().get(3).replaceFirst("\t2$", "\t4") + "\n";
+        assertThrows(IllegalArgumentException.class, () -> Plan.parse(write(dir, outside)));
+    }
+}
