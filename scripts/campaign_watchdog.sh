@@ -8,10 +8,11 @@
 #   - "abort_reason" is set (the circuit breaker stopped the block; the
 #     cluster is STILL BILLING);
 #   - disk_guard.sh fails.
-# When the heartbeat names a new block (block, system, cluster_size), or a block
-# reaches cells_done == cells_total, and COLLECT_DEST is set, it runs
-# collect.sh into COLLECT_DEST. It never deletes anything: the dead-man switch
-# (deadman.sh) and the author do that. From the handoff pack, adapted.
+# When the heartbeat names a new block (the plan's block number, else system
+# and cluster_size), or cells_done reaches cells_total, and COLLECT_DEST is
+# set, it runs collect.sh into COLLECT_DEST. It never deletes anything: the
+# dead-man switch (deadman.sh) and the author do that. From the handoff
+# pack, adapted.
 #
 # Usage: scripts/campaign_watchdog.sh <inventory.env> [interval_s] [stale_s]
 #   defaults 300 and 1800 (a cell plus its cluster recycle stays under 30 min)
@@ -75,7 +76,9 @@ while :; do
       rearm stale
     fi
     [ -n "$abort" ] && alert "abort-$sys-$size" urgent "BLOCK ABORTED" "$sys n=$size after $done_n/$total cells: $abort — the cluster is STILL BILLING"
-    block="b$blk-$sys-n$size"
+    # A plan heartbeat names each ROW's system and size; its block number is
+    # the block. Without a plan (block null) the system and size are.
+    if [[ $blk =~ ^[0-9]+$ ]]; then block="b$blk"; else block="$sys-n$size"; fi
     [ -n "$last_block" ] && [ "$block" != "$last_block" ] && collect "$last_block"
     [ "$done_n" = "$total" ] && collect "$block"
     last_block=$block
