@@ -159,6 +159,7 @@ public final class RemoteRunner {
     public static void run(Spec spec) throws Exception {
         requireImplemented(spec);
         Inventory inv = Inventory.parse(spec.inventoryFile());
+        requireExportQueries(inv, EXPORT_QUERIES);
         log.info("remote-run {} {} size={} on nodes {} (loadgen {})", spec.system(),
                 spec.scenario(), spec.clusterSize(), inv.nodePrivateIps(), inv.loadgenPrivateIp());
         try (SshjExecutor ssh = new SshjExecutor(spec.sshUser(), inv.sshKey());
@@ -531,6 +532,19 @@ public final class RemoteRunner {
      *  (/root/observability/); scripts/collect.sh later collects the
      *  results. The runbook §5 set the exporter executes verbatim. */
     static final Path EXPORT_QUERIES = Path.of("observability/export_queries.txt");
+
+    /** review-B2 nit: the query set is a relative path, so a jar started
+     *  from the wrong directory would only fail the export AFTER the
+     *  measurement (a logged error, every run). Fail before the run
+     *  instead. Without an obs VM there is no export and no need. */
+    static void requireExportQueries(Inventory inv, Path queries) {
+        if (inv.obsPrivateIp().isPresent() && !Files.isRegularFile(queries)) {
+            throw new IllegalStateException("the metrics export query set " + queries
+                    + " is missing; it is read relative to the working directory ("
+                    + Path.of("").toAbsolutePath() + "): start the harness where"
+                    + " observability/export_queries.txt exists (on the loadgen: /root)");
+        }
+    }
 
     /**
      * Write the run's numbers, then JUDGE them (S3.2). Until this existed,
