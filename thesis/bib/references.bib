@@ -69,7 +69,12 @@
                   τον SM(m) και η ρήτρα "The problem is vacuous if there are
                   fewer than m+2 generals") διαβάστηκε από το αντίτυπο του
                   ίδιου του συγγραφέα lamport.azurewebsites.net/pubs/byz.pdf.
-                  Δεν παρατίθεται τίποτα αυτούσιο}
+                  Δεν παρατίθεται τίποτα αυτούσιο. 14 Dec 2026: the same
+                  copy was read for the three-generals argument that
+                  Chapter 2 retells (Sec. 3, Figs. 1-2, pp. 384-385: the
+                  loyal lieutenant cannot tell a traitorous commander from
+                  a traitorous lieutenant; no solution with fewer than
+                  3m+1 generals copes with m traitors)}
 }
 
 @article{dwork1988consensus,
@@ -616,8 +621,12 @@
                   pages were 73:1--73:12 from the Chapter 1 v3 reference
                   list; Crossref and the DOI BibTeX give no article number,
                   so the pages now follow Crossref. Not in corpus/,
-                  although the repo docs/ list it as present. Content not
-                  read}
+                  although the repo docs/ list it as present. VERIFIED-PDF
+                  (14 Dec 2026): the author's copy
+                  htor.inf.ethz.ch/publications/img/hoefler-scientific-benchmarking.pdf
+                  was read. Rule 6: do not assume normality; nonparametric
+                  confidence intervals of the median are computed from
+                  ranks (order statistics)}
 }
 
 @inproceedings{abraham2021goodcase,
@@ -953,8 +962,16 @@
   pages     = {335--350},
   year      = {2006},
   verification = {VERIFIED-IDX (OpenAlex W1992479210, 13 Dec 2026): Mike
-                  Burrows, OSDI 2006, pp. 335-350. Not in corpus/; the
-                  content (Chubby uses Paxos) was not re-read in the paper}
+                  Burrows, OSDI 2006, pp. 335-350. Not in corpus/.
+                  VERIFIED-PDF (14 Dec 2026): the open copy
+                  research.google.com/archive/chubby-osdi06.pdf was read.
+                  Sec. 1 says that asynchronous consensus is solved by the
+                  Paxos protocol and that every working protocol for it
+                  that the authors know has Paxos at its core; Sec. 2.2
+                  says that the replicas of a cell use a distributed
+                  consensus protocol to elect the master and to copy its
+                  updates. The paper does not name Paxos for Chubby in
+                  one sentence (review of 14 Dec 2026)}
 }
 
 @misc{cometbft0381kvstore,
@@ -981,8 +998,11 @@
   year      = {2012},
   verification = {VERIFIED-IDX (OpenAlex W2013409485, 13 Dec 2026): OSDI
                   2012, pp. 251-264, first author James C. Corbett, 26
-                  authors (printed as et al.). Not in corpus/; the content
-                  (Spanner uses Paxos) was not re-read in the paper}
+                  authors (printed as et al.). Not in corpus/.
+                  VERIFIED-PDF (14 Dec 2026): the open copy
+                  research.google.com/archive/spanner-osdi2012.pdf was read;
+                  it states that data are replicated across many sets of
+                  Paxos state machines}
 }
 
 @inproceedings{duplyakin2023ordering,
@@ -1106,7 +1126,16 @@
                   broadcast, pp. 225 and 230; the four properties, p. 239;
                   eventually weak detector with a majority of correct
                   processes, p. 230) was read by the Chapter 2 reviewer in
-                  a course copy, not re-read here}
+                  a course copy. VERIFIED-PDF (14 Dec 2026): re-read in the
+                  open course copy
+                  cs.nyu.edu/~apanda/classes/sp25/papers/chandra-toueg.pdf.
+                  The abstract names the companion paper [Chandra et al.
+                  1992] that shows one of these detectors to be the weakest
+                  for Consensus; Sec. 1 states that the weakest detector of
+                  the class eventually-W is the weakest for Consensus with a
+                  majority of correct processes. Chapter 2 cites this paper
+                  for that companion result, so chandra1996weakest is no
+                  longer cited}
 }
 
 @article{chandra1996weakest,
@@ -1172,9 +1201,15 @@
   year    = {1985},
   month   = oct,
   doi     = {10.1016/0020-0190(85)90056-0},
-  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
-                  Cited for the standard division into safety and
-                  liveness; the paper itself was not read}
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). VERIFIED-PDF (14
+                  Dec 2026): the open author copy
+                  www.cs.cornell.edu/fbs/publications/DefLiveness.pdf was
+                  read. Abstract: every property is the intersection of a
+                  safety property and a liveness property; Sec. 2: a
+                  violated safety property has an identifiable point after
+                  which the bad thing is irremediable; Sec. 3: no partial
+                  execution is irremediable for a liveness property. Not
+                  in corpus/}
 }
 
 @article{lamport1979multiprocessor,
@@ -1188,9 +1223,12 @@
   year    = {1979},
   month   = sep,
   doi     = {10.1109/TC.1979.1675439},
-  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
-                  Cited for the definition of sequential consistency; the
-                  paper itself was not read}
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). VERIFIED-PDF (14
+                  Dec 2026): the author's copy
+                  lamport.azurewebsites.net/pubs/multi.pdf was read for the
+                  definition of sequential consistency (one sequential
+                  order, each processor's operations in program order). Not
+                  in corpus/}
 }
 
 @article{gilbert2002brewer,
@@ -1204,9 +1242,13 @@
   year    = {2002},
   month   = jun,
   doi     = {10.1145/564585.564601},
-  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
-                  Cited for the CAP theorem; the paper itself was not
-                  read}
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). VERIFIED-PDF (14
+                  Dec 2026): the author's copy
+                  www.comp.nus.edu.sg/~gilbert/pubs/BrewersConjecture-SigAct.pdf
+                  was read. Theorem 1: in the asynchronous network model no
+                  read/write object guarantees availability and atomic
+                  consistency in all fair executions, including those with
+                  lost messages. Not in corpus/}
 }
 
 @article{abadi2012consistency,
@@ -1220,9 +1262,12 @@
   year    = {2012},
   month   = feb,
   doi     = {10.1109/MC.2012.33},
-  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
-                  Cited for the PACELC formulation; the paper itself was
-                  not read}
+  verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). VERIFIED-PDF (14
+                  Dec 2026): the author's copy
+                  www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf was read for
+                  the PACELC formulation (if partition, availability or
+                  consistency; else latency or consistency). Not in
+                  corpus/}
 }
 
 @misc{cometbft0381config,
