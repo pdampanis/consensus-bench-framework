@@ -40,7 +40,8 @@ Refusals (the whole plan is refused, every reason listed, exit 2):
 - a leader_kill row with window < rate x (bound + 1 s) (F7: hung ops would
   pin the window and censor the failover time);
 - a CometBFT row with more than 899 in-flight ops per node (F7/T12: the
-  node accepts at most 900 connections, one per in-flight call);
+  node accepts at most 900 connections, one per in-flight call); on a
+  leader_kill row the window spreads over the size - 1 live nodes;
 - an EPaxos leader_kill entry (leaderless; E5 has no EPaxos cells);
 - a leader-pinned (routing leader) entry with a fault: its one endpoint is
   what the kill hits, so every write fails.
@@ -281,10 +282,13 @@ def check_row(row, environment):
     if row["scenario"] == "leader_kill" and row["window"] < row["rate_ops_s"] * (BOUND_S + 1):
         out.append(f"{rid}: window {row['window']} < rate {row['rate_ops_s']} x"
                    f" (bound {BOUND_S} s + 1 s) (F7)")
+    # After a kill only the live nodes take the window (review-B2 S3).
+    killed = row["scenario"] == "leader_kill"
+    nodes = max(row["size"] - 1, 1) if killed else row["size"]
     if row["system"] == "tendermint" \
-            and math.ceil(row["window"] / row["size"]) >= COMETBFT_MAX_PER_NODE:
-        out.append(f"{rid}: window {row['window']} over {row['size']} nodes is"
-                   f" >= {COMETBFT_MAX_PER_NODE} in flight per node (T12)")
+            and math.ceil(row["window"] / nodes) >= COMETBFT_MAX_PER_NODE:
+        out.append(f"{rid}: window {row['window']} over {nodes}{' live' if killed else ''}"
+                   f" nodes is >= {COMETBFT_MAX_PER_NODE} in flight per node (T12)")
     return out
 
 
@@ -345,7 +349,7 @@ def selftest():
     rates = {
         "etcd": {"3": {"r_max": 10000, "window": 400}, "5": {"r_max": 8000, "window": 400},
                  "7": {"r_max": 7000, "window": 400}},
-        "tendermint": {"4": {"r_max": 1000, "window": 200},
+        "tendermint": {"4": {"r_max": 800, "window": 200},   # E5 50 %: 2400 / 3 live
                        "7": {"r_max": 800, "window": 300}},
         "paxos": {"3": {"r_max": 4000, "window": 200}},
         "epaxos": {"3": {"r_max": 5333, "window": 200}},
@@ -440,6 +444,18 @@ def selftest():
         {"exp": "S", "system": "tendermint", "size": 4, "scenario": "leader_kill",
          "rate_pct": 100, "reps": 1}]}
     refused(lambda: generate(cmt, rates, 1, "hetzner"), "(T12)")   # 6000 / 4 nodes
+    #    T12 after the kill: the window spreads over the size - 1 live
+    #    nodes (review-B2 S3). r_max 1000 at 50 %: window 3000 is 750 per
+    #    node over 4 nodes, but 1000 over the 3 live ones.
+    cmt_lk = {"blocks": 1, "cells": [
+        {"exp": "S", "system": "tendermint", "size": 4, "scenario": "leader_kill",
+         "rate_pct": 50, "reps": 1}]}
+    hot = json.loads(json.dumps(rates))
+    hot["tendermint"]["4"]["r_max"] = 1000
+    refused(lambda: generate(cmt_lk, hot, 1, "hetzner"), "over 3 live nodes")
+    hot["tendermint"]["4"]["window"] = 3000   # the same window without a kill
+    assert generate({"blocks": 1, "cells": [dict(cmt_lk["cells"][0], scenario="baseline")]},
+                    hot, 1, "hetzner")
 
     variant = {"blocks": 1, "cells": [
         {"exp": "S", "system": "paxos", "size": 3, "scenario": "baseline",
