@@ -71,4 +71,32 @@ check "zero: a server left is refused" refuses 'servers left' env PATH="$T/bin:$
 : > "$T/server.list"; echo "7  primary_ip-7  ipv4" > "$T/primary-ip.list"
 check "zero: a primary IP left is refused" refuses 'primary IPs left' env PATH="$T/bin:$PATH" "$S/zero.sh"
 
+# --- stub ssh/scp: the remote command runs HERE, remote-side stubs first ---
+# RLOG gets "<host> <command>" per ssh call. The inventory is a throwaway.
+L=$T/lbin RB=$T/rbin RLOG=$T/remote.log; mkdir -p "$L" "$RB"
+printf '#!/usr/bin/env bash\necho "${@: -2:1} ${!#}" >> "%s"\nPATH="%s:$PATH" bash -c "${!#}"\n' "$RLOG" "$RB" > "$L/ssh"
+printf '#!/bin/sh\nexit 0\n' > "$L/scp"
+printf '#!/bin/sh\nexit 0\n' > "$RB/chmod"
+printf '#!/bin/sh\n[ "$1" = "${FAIL_SYSTEMCTL:-}" ] && exit 1; [ "$1" = show ] && echo now; [ "$1" = is-active ] && echo active; exit 0\n' > "$RB/systemctl"
+printf '#!/bin/sh\n[ -n "${DEADMAN_401:-}" ] && { echo "curl: (22) The requested URL returned error: 401" >&2; exit 22; }; exit 0\n' > "$RB/thesis-deadman"
+chmod +x "$L"/* "$RB"/*
+printf 'PUBLIC_LOADGEN=192.0.2.20\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n' > "$T/inv.env"
+remote() { PATH="$L:$PATH" "$@"; }
+
+# --- install_deadman.sh (this laptop has systemd, so the systemd branch runs)
+installs() { remote "$S/install_deadman.sh" "$T/inv.env" 2>&1 | grep -q 'live dry run: ok'; }
+check "install_deadman: timer and live dry run ok" installs
+check "install_deadman: a failing systemctl enable fails the install" \
+  refuses 'LOADGEN' env FAIL_SYSTEMCTL=enable PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
+check "install_deadman: an inactive timer fails the install" \
+  refuses 'LOADGEN' env FAIL_SYSTEMCTL=is-active PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
+check "install_deadman: a 401 from the API fails the install" \
+  refuses '401' env DEADMAN_401=1 PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
+
+# --- preflight.sh: on hetzner, every VM's dead-man dry run must reach the API
+printf 'PUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=hetzner\n' > "$T/hz.env"
+dryrun() { env "$@" PATH="$L:$PATH" "$S/preflight.sh" "$T/hz.env" 2>&1 | grep 'LOADGEN: dead-man dry run'; }
+check "preflight: hetzner dead-man dry run passes" sh -c "$(declare -f dryrun); S='$S' T='$T' L='$L'; dryrun X=1 | grep -q '^PASS'"
+check "preflight: a 401 from the API is a FAIL" sh -c "$(declare -f dryrun); S='$S' T='$T' L='$L'; dryrun DEADMAN_401=1 | grep -q '^FAIL'"
+
 [ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }
