@@ -42,9 +42,11 @@ import java.util.concurrent.atomic.AtomicReference;
  * failure modes lives behind tests here.
  *
  * Fault flow (scenario != BASELINE): a companion thread sleeps until
- * {@code faultAtSecs} into the run, resolves the target (the DETECTED
- * leader at injection time — F13/F19; deterministic replica 0 only for
- * the two systems with no stable leader BY DESIGN, EPaxos and CometBFT),
+ * {@code faultAtSecs} into the run, resolves the target (a plan row's
+ * named node: Paxos node 1, CometBFT rotating over nodes 1-4; otherwise
+ * the DETECTED leader at injection time — F13/F19 — or, for the two
+ * systems with no stable leader BY DESIGN, EPaxos and CometBFT, the
+ * spec's leaderless index), see {@link #faultTarget},
  * applies through {@link SshFaultInjector}, and stamps the {@link EventLog}
  * mark. heal() runs in finally, always. An injection failure is rethrown
  * after the run — a "fault run" whose fault never fired must fail loudly,
@@ -348,9 +350,11 @@ public final class RemoteRunner {
     /**
      * F13/F19 targeting: leader-sensitive faults hit the leader DETECTED at
      * injection time. EPaxos (leaderless by design) and CometBFT (proposer
-     * rotates every height) have no stable leader to detect — replica 0 is
-     * the DOCUMENTED deterministic choice there, equivalent by symmetry,
-     * never a guess. Every other system must name its leader or the
+     * rotates every height) have no stable leader to detect — there the
+     * caller's leaderless index is the DOCUMENTED deterministic choice
+     * (replica 0 in this overload; a block rotates it, D15.5; a plan row
+     * names its node instead, see {@link #faultTarget}), equivalent by
+     * symmetry, never a guess. Every other system must name its leader or the
      * injection fails loudly (an election in progress is not a license to
      * kill an arbitrary node — the v6 class).
      */
