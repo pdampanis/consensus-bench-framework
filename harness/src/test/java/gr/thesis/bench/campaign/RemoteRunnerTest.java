@@ -72,15 +72,20 @@ class RemoteRunnerTest {
     @Test
     void driverDispatchMatchesSystem() {
         assertInstanceOf(EtcdDriver.class,
-                RemoteRunner.driverFor(SystemUnderTest.ETCD, List.of("http://10.0.0.11:2379")));
+                RemoteRunner.driverFor(SystemUnderTest.ETCD, List.of("http://10.0.0.11:2379"),
+                        RunOptions.defaultsFor(SystemUnderTest.ETCD).routing()));
         assertInstanceOf(KafkaDriver.class,
-                RemoteRunner.driverFor(SystemUnderTest.KRAFT, List.of("10.0.0.11:9092")));
+                RemoteRunner.driverFor(SystemUnderTest.KRAFT, List.of("10.0.0.11:9092"),
+                        RunOptions.defaultsFor(SystemUnderTest.KRAFT).routing()));
         assertInstanceOf(KafkaDriver.class,
-                RemoteRunner.driverFor(SystemUnderTest.KAFKA_ZK, List.of("10.0.0.11:9092")));
+                RemoteRunner.driverFor(SystemUnderTest.KAFKA_ZK, List.of("10.0.0.11:9092"),
+                        RunOptions.defaultsFor(SystemUnderTest.KAFKA_ZK).routing()));
         assertInstanceOf(PaxiDriver.class,
-                RemoteRunner.driverFor(SystemUnderTest.EPAXOS, List.of("http://10.0.0.11:8080")));
+                RemoteRunner.driverFor(SystemUnderTest.EPAXOS, List.of("http://10.0.0.11:8080"),
+                        RunOptions.defaultsFor(SystemUnderTest.EPAXOS).routing()));
         assertThrows(IllegalArgumentException.class,
-                () -> RemoteRunner.driverFor(SystemUnderTest.HOTSTUFF, List.of("10.0.0.11:26001")),
+                () -> RemoteRunner.driverFor(SystemUnderTest.HOTSTUFF, List.of("10.0.0.11:26001"),
+                        RunOptions.defaultsFor(SystemUnderTest.HOTSTUFF).routing()),
                 "HOTSTUFF has no ConsensusDriver — its own client is the boundary");
     }
 
@@ -588,15 +593,87 @@ class RemoteRunnerTest {
 
     @Test
     void aVariantTheHarnessCannotRunYetIsRefusedNotRunAsTheDefault() {
-        var nofsync = planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, Path.of("r"),
-                "etcd-n3-r75-nofsync-b1", new RunOptions("no-fsync", "round_robin"),
+        // E2's variants exist for etcd only: no-fsync and leader routing.
+        var paxosLeader = planSpec(SystemUnderTest.PAXOS, Scenario.BASELINE, Path.of("r"),
+                "paxos-n3-r75-leader-b1", new RunOptions("in-memory", "leader"),
                 new Plan.Tag(42, 1, 1, 75, null));
         var e = assertThrows(UnsupportedOperationException.class,
-                () -> RemoteRunner.requireImplemented(nofsync));
-        assertTrue(e.getMessage().contains("no-fsync"), e.getMessage());
-        RemoteRunner.requireImplemented(planSpec(SystemUnderTest.ETCD, Scenario.BASELINE,
-                Path.of("r"), "etcd-n3-r75-b1", RunOptions.defaultsFor(SystemUnderTest.ETCD),
-                null));   // the default must not throw
+                () -> RemoteRunner.requireImplemented(paxosLeader));
+        assertTrue(e.getMessage().contains("leader"), e.getMessage());
+        assertThrows(UnsupportedOperationException.class, () -> RemoteRunner.requireImplemented(
+                etcdSpec(new RunOptions("in-memory", "round_robin"))));
+        for (String durability : List.of("fsync", "no-fsync")) {
+            for (String routing : List.of("round_robin", "leader")) {
+                RemoteRunner.requireImplemented(etcdSpec(new RunOptions(durability, routing)));
+            }
+        }
+    }
+
+    private static RemoteRunner.Spec etcdSpec(RunOptions options) {
+        return planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, Path.of("r"), "etcd-n3-r75-b1",
+                options, new Plan.Tag(42, 1, 1, 75, null));
+    }
+
+    // ---- E2 wiring: the variant reaches the provider and the driver ----
+
+    /** Records every command; answers etcd's health probe as healthy. */
+    private static final class Recorder implements gr.thesis.bench.topology.SshExecutor {
+        final List<String> commands = new java.util.ArrayList<>();
+        @Override public ExecResult exec(String host, int port, String command) {
+            commands.add(command);
+            return new ExecResult(0, command.contains(":2379/health")
+                    ? "{\"health\":\"true\",\"reason\":\"\"}" : "", "");
+        }
+        @Override public void close() { }
+    }
+
+    private static List<String> startCommands(RemoteRunner.Spec spec) throws Exception {
+        var ssh = new Recorder();
+        try (var provider = new gr.thesis.bench.topology.RemoteSshProvider(ssh,
+                List.of("10.0.0.11", "10.0.0.12", "10.0.0.13"), java.time.Duration.ofSeconds(5))) {
+            RemoteRunner.startCluster(provider, spec);
+        }
+        return ssh.commands;
+    }
+
+    @Test
+    void aNoFsyncEtcdSpecStartsEtcdWithoutFsync() throws Exception {
+        assertTrue(startCommands(etcdSpec(new RunOptions("no-fsync", "round_robin"))).stream()
+                .anyMatch(c -> c.contains("--unsafe-no-fsync")));
+        assertTrue(startCommands(etcdSpec(RunOptions.defaultsFor(SystemUnderTest.ETCD))).stream()
+                .noneMatch(c -> c.contains("--unsafe-no-fsync")));
+    }
+
+    @Test
+    void noFsyncAsAKraftDefaultIsNotEtcdsStartOption() {
+        // KRaft's default durability is no-fsync too; the provider refuses
+        // the flag for any system but etcd, so the runner must not pass it.
+        var kraft = new RemoteRunner.Spec(SystemUnderTest.KRAFT, Scenario.BASELINE, 3, 100, 6, 2,
+                64, 1024, 0.0, 3, 0, 0, Path.of("r"), "r1", Path.of("deploy/inventory.env"),
+                "root");
+        var stop = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command) {
+                throw new IllegalStateException("past the start option");
+            }
+            @Override public void close() { }
+        };
+        var provider = new gr.thesis.bench.topology.RemoteSshProvider(stop,
+                List.of("10.0.0.11", "10.0.0.12", "10.0.0.13"), java.time.Duration.ofSeconds(1));
+        var e = assertThrows(IllegalStateException.class,
+                () -> RemoteRunner.startCluster(provider, kraft));
+        assertEquals("past the start option", e.getMessage());
+    }
+
+    @Test
+    void aLeaderRoutingSpecBuildsALeaderPinnedEtcdDriver() throws Exception {
+        // EtcdDriver (lane D) has no accessor for the flag: read the field.
+        var pinned = java.util.Objects.requireNonNull(EtcdDriver.class.getDeclaredField("leaderPinned"));
+        pinned.setAccessible(true);
+        List<String> endpoints = List.of("http://10.0.0.11:2379");
+        assertEquals(true, pinned.get(RemoteRunner.driverFor(SystemUnderTest.ETCD, endpoints,
+                "leader")));
+        assertEquals(false, pinned.get(RemoteRunner.driverFor(SystemUnderTest.ETCD, endpoints,
+                "round_robin")));
     }
 
     // ---- 1.8.6: every manifest names its durability and client routing ----
