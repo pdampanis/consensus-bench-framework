@@ -20,9 +20,9 @@ deletes() { "$S/deadman.sh" --dry-run --servers "$FIX" --now "$1" 2>&1 | sed -n 
 
 # --- deadman.sh ------------------------------------------------------------
 check "deadman: before expires, deletes nothing" test -z "$(deletes 1799999999)"
-check "deadman: past expires, deletes every thesis server but the loadgen" \
-  test "$(deletes 1800000001)" = "101 102 103 104 105 106 107 121 "
-check "deadman: past expires + 86400, deletes the loadgen too" \
+check "deadman: past expires, deletes the nodes, not the loadgen or obs" \
+  test "$(deletes 1800000001)" = "101 102 103 104 105 106 107 "
+check "deadman: past expires + 86400, deletes the loadgen and obs too" \
   test "$(deletes 1800086401)" = "101 102 103 104 105 106 107 120 121 "
 check "deadman: a thesis server without expires is reported, not deleted" \
   sh -c "'$S/deadman.sh' --dry-run --servers '$FIX' --now 1800086401 2>&1 | grep -q 'WARNING: thesis-manual'"
