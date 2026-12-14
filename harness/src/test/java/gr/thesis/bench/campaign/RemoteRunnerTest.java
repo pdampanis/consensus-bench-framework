@@ -621,6 +621,54 @@ class RemoteRunnerTest {
         assertThrows(UnsupportedOperationException.class, () -> RemoteRunner.run(spec));
     }
 
+    // ---- review-B2 nit: the export query set is checked before the run ----
+
+    private static final String OBS_INVENTORY = """
+            CONSENSUS_NODE_COUNT=3
+            PRIVATE_NODE1=10.0.0.11
+            PRIVATE_NODE2=10.0.0.12
+            PRIVATE_NODE3=10.0.0.13
+            PRIVATE_LOADGEN=10.0.0.20
+            PRIVATE_OBS=10.0.0.30
+            SSH_KEY=/no/such/key
+            ENVIRONMENT=hetzner
+            """;
+
+    @Test
+    void aMissingExportQuerySetFailsBeforeTheRunNotAfterIt(@TempDir Path dir) throws Exception {
+        // EXPORT_QUERIES is relative to the working directory. Missing, the
+        // export used to fail after the measurement, as a logged error.
+        Path inv = dir.resolve("inventory.env");
+        java.nio.file.Files.writeString(inv, OBS_INVENTORY);
+        Path missing = dir.resolve("observability/export_queries.txt");
+        var e = assertThrows(IllegalStateException.class, () -> RemoteRunner.requireExportQueries(
+                Inventory.parse(inv), missing));
+        assertTrue(e.getMessage().contains(missing.toString())
+                && e.getMessage().contains("working directory"), e.getMessage());
+
+        java.nio.file.Files.createDirectories(missing.getParent());
+        java.nio.file.Files.writeString(missing, "up\tup\n");
+        RemoteRunner.requireExportQueries(Inventory.parse(inv), missing);   // present: fine
+        java.nio.file.Files.writeString(inv, OBS_INVENTORY.replace("PRIVATE_OBS=10.0.0.30\n", ""));
+        RemoteRunner.requireExportQueries(Inventory.parse(inv), dir.resolve("none.txt"));
+        // no obs VM: no export, so no query set needed (the canary shape)
+    }
+
+    @Test
+    void runChecksTheExportQuerySetBeforeAnySsh(@TempDir Path dir) throws Exception {
+        // Maven runs the tests in harness/, where the relative path does not
+        // resolve (the set lives in ../observability). The key does not
+        // exist either, so without the check run() fails in SSH instead.
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                java.nio.file.Files.notExists(RemoteRunner.EXPORT_QUERIES));
+        Path inv = dir.resolve("inventory.env");
+        java.nio.file.Files.writeString(inv, OBS_INVENTORY);
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 3, 100, 6, 2,
+                64, 1024, 0.0, 3, 0, 0, dir.resolve("r"), "r1", inv, "root");
+        var e = assertThrows(IllegalStateException.class, () -> RemoteRunner.run(spec));
+        assertTrue(e.getMessage().contains("export_queries.txt"), e.getMessage());
+    }
+
     private static RemoteRunner.Spec etcdSpec(RunOptions options) {
         return planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, Path.of("r"), "etcd-n3-r75-b1",
                 options, new Plan.Tag(42, 1, 1, 75, null));
