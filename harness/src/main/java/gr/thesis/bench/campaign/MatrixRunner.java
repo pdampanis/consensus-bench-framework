@@ -288,10 +288,17 @@ public final class MatrixRunner {
      * fault does not leave a hole in the design, and the retry stays in the
      * block it belongs to. The breaker counts every attempt, retries
      * included; as in block mode, only a thrown exception is a failure.
+     * Every attempt starts from an empty run directory: an earlier
+     * attempt's directory is moved out of the tree first (see
+     * {@link #setAsideEarlierAttempt}).
      */
-    public static Summary runPlan(List<Plan.Row> rows, CellRunner runner, boolean dryRun,
+    public static Summary runPlan(List<Plan.Row> rows, CellRunner cellRunner, boolean dryRun,
                                   Path out, Path inventory, String sshUser) {
         log.info("plan: {} runs{}", rows.size(), dryRun ? " — DRY RUN, executing nothing" : "");
+        CellRunner runner = spec -> {
+            setAsideEarlierAttempt(spec, out);   // inside the attempt: a failed move is a failure
+            cellRunner.run(spec);
+        };
         Tally t = new Tally();
         List<RemoteRunner.Spec> retries = new ArrayList<>();
         for (int i = 0; i < rows.size() && t.abortReason == null; i++) {
@@ -337,6 +344,30 @@ public final class MatrixRunner {
                 t.ran, t.skipped, t.failed, t.retries,
                 t.abortReason != null ? " — ABORTED: " + t.abortReason : "");
         return new Summary(t.ran, t.skipped, t.failed, t.abortReason != null);
+    }
+
+    /**
+     * review-B2 S1: a retry (or a resume) never writes into an earlier
+     * attempt's run directory, so that attempt's best-effort files
+     * (metrics/, validity.json) cannot sit beside the new manifest. The old
+     * directory moves to {@code <out>/../failed-attempts/<run_id>-<n>}
+     * (the first free n): outside the tree analyse.py reads, kept as
+     * evidence. A complete run is never here: it is skipped before.
+     */
+    static void setAsideEarlierAttempt(RemoteRunner.Spec spec, Path out) throws IOException {
+        Path dir = spec.identity().dir(spec.out());
+        if (!Files.exists(dir)) {
+            return;
+        }
+        Path aside = out.toAbsolutePath().normalize().resolveSibling("failed-attempts");
+        Files.createDirectories(aside);
+        int n = 1;
+        while (Files.exists(aside.resolve(spec.runId() + "-" + n))) {
+            n++;
+        }
+        Path target = aside.resolve(spec.runId() + "-" + n);
+        Files.move(dir, target);
+        log.info("earlier attempt of {} moved out of the results tree to {}", spec.runId(), target);
     }
 
     /** The counters the breaker and the heartbeat read, in either mode. */
