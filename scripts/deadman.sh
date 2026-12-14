@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # deadman.sh — the dead-man switch (D25). Hetzner bills every server that
 # EXISTS, powered off or not, so this DELETES servers through the API:
-#   now > expires          every campaign=thesis server except the loadgen
-#   now > expires + 86400  the loadgen too (it holds the only uncollected copy
-#                          of the results, so it gets one more day)
+#   now > expires          every campaign=thesis server except loadgen and obs
+#   now > expires + 86400  the loadgen and obs too (they hold the only
+#                          uncollected results and Prometheus TSDB, and
+#                          collect.sh needs both, so they get one more day)
 # `expires` is each server's own label (epoch seconds, set by main.tf from
 # expires_at); to extend, relabel the servers. A campaign=thesis server
 # without a valid expires label is reported and left alone.
@@ -48,7 +49,7 @@ while IFS=$'\t' read -r id name role expires; do
   if [ "$expires" = - ]; then
     echo "WARNING: $name has no valid expires label; not deleting" >&2; continue
   fi
-  grace=0; [ "$role" = loadgen ] && grace=86400
+  grace=0; case $role in loadgen | obs) grace=86400 ;; esac
   [ "$now" -gt $((expires + grace)) ] || continue
   line="DELETE /v1/servers/$id $name role=$role expires=$expires"
   if [ "$dry" = 1 ]; then echo "dry-run: $line"
