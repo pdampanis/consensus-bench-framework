@@ -99,4 +99,52 @@ dryrun() { env "$@" PATH="$L:$PATH" "$S/preflight.sh" "$T/hz.env" 2>&1 | grep 'L
 check "preflight: hetzner dead-man dry run passes" sh -c "$(declare -f dryrun); S='$S' T='$T' L='$L'; dryrun X=1 | grep -q '^PASS'"
 check "preflight: a 401 from the API is a FAIL" sh -c "$(declare -f dryrun); S='$S' T='$T' L='$L'; dryrun DEADMAN_401=1 | grep -q '^FAIL'"
 
+# --- campaign_watchdog.sh: plan mode collects once per block (review B2 M2) -
+# runPlan's heartbeat names each ROW's system and size, so they change inside
+# a block. Rows of blocks 1-2 from gen_plan.py (seed 7, its selftest rates);
+# cells_total = 84, so block 2 completes at the last heartbeat. Stub ssh
+# serves one heartbeat per poll; the stub collect.sh logs the heartbeat it
+# was called at.
+W=$T/wd; mkdir -p "$W/scripts" "$W/bin"
+cp "$S/campaign_watchdog.sh" "$S/inv.sh" "$S/disk_guard.sh" "$W/scripts/"
+printf '#!/bin/sh\necho $(( $(cat "%s/n") - 1 )) >> "%s/collects"\n' "$W" "$W" > "$W/scripts/collect.sh"
+cat > "$W/bin/ssh" <<'STUB'
+#!/usr/bin/env bash
+case "${!#}" in
+  *heartbeat.json*) n=$(cat "$WD/n")
+    if [ -f "$WD/hb.$n" ]; then cat "$WD/hb.$n"; echo $((n + 1)) > "$WD/n"
+    else touch "$WD/done"; cat "$WD/hb.$((n - 1))"; fi ;;
+  df*) echo 999999999 ;;
+esac
+STUB
+chmod +x "$W/scripts/collect.sh" "$W/bin/ssh"
+b1="tendermint:4 tendermint:4 etcd:7 epaxos:3 tendermint:4 etcd:3 paxos:3 epaxos:3 epaxos:3 \
+  epaxos:3 paxos:3 tendermint:7 paxos:3 epaxos:3 etcd:3 etcd:3 paxos:3 tendermint:4 \
+  epaxos:3 etcd:3 etcd:3 paxos:3 tendermint:4 etcd:3 tendermint:4 paxos:3 epaxos:3 paxos:3 \
+  paxos:3 epaxos:3 tendermint:4 etcd:3 etcd:3 etcd:5 tendermint:4 etcd:3 paxos:3 epaxos:3 \
+  paxos:3 etcd:3 epaxos:3"
+b2="tendermint:4 epaxos:3 etcd:3 tendermint:4 tendermint:4 paxos:3 paxos:3 paxos:3 paxos:3 \
+  epaxos:3 etcd:3 tendermint:4 epaxos:3 etcd:3 epaxos:3 epaxos:3 tendermint:4 etcd:3 \
+  tendermint:4 etcd:3 tendermint:4 paxos:3 epaxos:3 epaxos:3 etcd:3 paxos:3 epaxos:3 \
+  paxos:3 paxos:3 etcd:5 etcd:7 paxos:3 epaxos:3 etcd:3 tendermint:4 paxos:3 paxos:3 \
+  epaxos:3 tendermint:7 etcd:3 epaxos:3 etcd:3 etcd:3"
+i=0
+for b in 1 2; do
+  rows=$b1; [ "$b" = 2 ] && rows=$b2
+  for r in $rows; do
+    i=$((i + 1))
+    printf '{"t": "2099-01-01T00:00:00Z", "system": "%s", "cluster_size": %s, "block": %s, "cells_total": 84, "cells_done": %s, "failed": 0, "abort_reason": null}\n' \
+      "${r%:*}" "${r#*:}" "$b" "$i" > "$W/hb.$i"
+  done
+done
+echo 1 > "$W/n"
+printf 'PUBLIC_LOADGEN=192.0.2.20\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n' > "$W/inv.env"
+WD=$W PATH="$W/bin:$PATH" COLLECT_DEST=$T/dest "$W/scripts/campaign_watchdog.sh" "$W/inv.env" 0 1800 > "$W/out" 2>&1 &
+wpid=$!
+for _ in $(seq 1 600); do [ -e "$W/done" ] && break; sleep 0.1; done
+kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+collected=$(tr '\n' ' ' < "$W/collects" 2>/dev/null)
+check "watchdog: plan blocks 1-2 -> 2 collections, at heartbeats 42 and 84 (got: ${collected:-none})" \
+  test "$collected" = "42 84 "
+
 [ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }
