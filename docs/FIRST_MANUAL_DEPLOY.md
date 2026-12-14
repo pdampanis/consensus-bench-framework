@@ -52,7 +52,7 @@ terraform version && hcloud version
 ## S1 — SSH key (free)
 
 `~/.ssh/hetzner_thesis` does not exist yet. It is referenced by `main.tf:43`,
-by `collect_block.sh:25`, and by the generated inventory.
+and by the generated inventory (`SSH_KEY`), which the deploy scripts read.
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/hetzner_thesis -N ""
@@ -61,7 +61,9 @@ ssh-keygen -t ed25519 -f ~/.ssh/hetzner_thesis -N ""
 ## S2 — API token (free)
 
 Hetzner Console → your project → **Security → API tokens** → *Generate*,
-**Read & Write**. Shown once.
+**Read & Write**. Shown once. The dead-man switch (`scripts/install_deadman.sh`,
+D25) DELETEs servers with it: a read-only token passes the dry run (a GET) at
+install and in preflight, but cannot delete anything at the deadline.
 
 ```bash
 export TF_VAR_hcloud_token='<paste>'
@@ -164,7 +166,7 @@ laptop cannot reach. Three things it needs are provisioned by nothing —
 and no script ever copies the jar.
 
 ```bash
-# 1. a Java 21 runtime (plus rsync, which collect_block.sh needs)
+# 1. a Java 21 runtime (plus rsync, which scripts/collect.sh needs)
 $SSH root@$PUBLIC_LOADGEN 'apt-get update -qq && \
   apt-get install -y -qq openjdk-21-jre-headless rsync && java -version'
 
@@ -181,8 +183,8 @@ scp -i $K $REPO/observability/export_queries.txt root@$PUBLIC_LOADGEN:/root/obse
 
 `RemoteRunner.java:412` reads `observability/export_queries.txt` **relative to
 the working directory**, so the harness must be started from `/root`.
-(Its javadoc says `collect_block.sh` stages the repo there; it does not —
-that script only copies results *back*.)
+(Its javadoc says `collect_block.sh` stages it there; that script is gone.
+`scripts/bootstrap_loadgen.sh` puts it at `/root/observability/export_queries.txt`.)
 
 Sanity: the private key works from loadgen to a node.
 
@@ -333,12 +335,15 @@ gate that FAILs means S8 is broken, not that etcd is.
 ```bash
 # on the laptop
 cd ~/Downloads/cbt-main
-scripts/collect_block.sh $PUBLIC_LOADGEN $PUBLIC_OBS ~/thesis-data ~/.ssh/hetzner_thesis
+scripts/collect.sh deploy/inventory.env ~/thesis-data
+scripts/verify.sh ~/thesis-data/<UTC timestamp>
 ```
 
-It rsyncs `results/`, takes a Prometheus TSDB snapshot, and **count-verifies
-manifests remote vs local**. It exits non-zero on a mismatch — that exit code
-is the pre-destroy gate. Do not destroy until it is 0.
+`collect.sh` freezes a copy of `results/` on the loadgen, seals it with
+`SHA256SUMS` there, takes a Prometheus TSDB snapshot and the provenance
+files, then **checks `SHA256SUMS` and the manifest counts on the laptop**. It
+exits non-zero on a mismatch. `verify.sh` is the pre-destroy gate: do not
+destroy until it prints SAFE TO DESTROY.
 
 Also grab, by hand, the things that expire with the hardware:
 

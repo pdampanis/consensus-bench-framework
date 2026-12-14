@@ -1,0 +1,15 @@
+{
+  "servers": [
+    { "id": 101, "name": "thesis-node1", "labels": { "campaign": "thesis", "role": "node", "expires": "1800000000" } },
+    { "id": 102, "name": "thesis-node2", "labels": { "campaign": "thesis", "role": "node", "expires": "1800000000" } },
+    { "id": 103, "name": "thesis-node3", "labels": { "campaign": "thesis", "role": "node", "expires": "1800000000" } },
+    { "id": 104, "name": "thesis-node4", "labels": { "campaign": "thesis", "role": "node", "expires": "1800000000" } },
+    { "id": 105, "name": "thesis-node5", "labels": { "campaign": "thesis", "role": "node", "expires": "1800000000" } },
+    { "id": 106, "name": "thesis-node6", "labels": { "campaign": "thesis", "role": "node", "expires": "1800000000" } },
+    { "id": 107, "name": "thesis-node7", "labels": { "campaign": "thesis", "role": "node", "expires": "1800000000" } },
+    { "id": 120, "name": "thesis-loadgen", "labels": { "campaign": "thesis", "role": "loadgen", "expires": "1800000000" } },
+    { "id": 121, "name": "thesis-obs", "labels": { "campaign": "thesis", "role": "obs", "expires": "1800000000" } },
+    { "id": 130, "name": "thesis-manual", "labels": { "campaign": "thesis", "role": "node" } },
+    { "id": 200, "name": "someone-else", "labels": { "campaign": "other", "role": "node", "expires": "1" } }
+  ]
+}
