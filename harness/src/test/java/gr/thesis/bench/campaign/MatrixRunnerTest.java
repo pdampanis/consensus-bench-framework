@@ -408,9 +408,10 @@ class MatrixRunnerTest {
     }
 
     @Test
-    void aRowWhoseManifestSaysFailedIsRetriedButIsNoBreakerFailure(@TempDir Path out)
+    void aRowWhoseManifestSaysFailedIsRetriedButIsNoBreakerFailure(@TempDir Path tmp)
             throws Exception {
-        var rows = plan(out, planRow("a-b1", 1, 1, "fsync"));
+        Path out = tmp.resolve("out");   // the retry sets attempt 1 aside in out/..
+        var rows = plan(tmp, planRow("a-b1", 1, 1, "fsync"));
         List<String> executed = new ArrayList<>();
         MatrixRunner.Summary s = runPlan(rows, out, spec -> {
             executed.add(spec.runId());
@@ -425,6 +426,44 @@ class MatrixRunnerTest {
         assertEquals(0, s.failed());
         assertEquals(2, s.ran());
         assertTrue(Files.readString(out.resolve("journal.jsonl")).contains("\"outcome\":\"incomplete\""));
+    }
+
+    @Test
+    void aRetryNeverWritesIntoTheFailedAttemptsDirectory(@TempDir Path dir) throws Exception {
+        // review-B2 S1: attempt 1's best-effort files (metrics/, validity.json)
+        // must never sit beside the retry's manifest. Before any attempt, an
+        // earlier attempt's directory moves OUTSIDE <out> (analyse.py reads
+        // only <out>), to <out>/../failed-attempts/<run_id>-<n>, as evidence.
+        Path out = dir.resolve("out");
+        var rows = plan(dir, planRow("a-b1", 1, 1, "fsync"));
+        List<Boolean> foundOldFiles = new ArrayList<>();
+        MatrixRunner.CellRunner failedThenComplete = spec -> {
+            Path run = spec.identity().dir(spec.out());
+            foundOldFiles.add(Files.exists(run));
+            Files.createDirectories(run);
+            boolean first = foundOldFiles.size() == 1;
+            Files.writeString(run.resolve("manifest.json"),
+                    "{\n  \"status\": \"" + (first ? "failed" : "complete") + "\"\n}");
+            if (first) {   // validity.json is no marker: the plan's grading writes one
+                Files.createDirectories(run.resolve("metrics"));
+                Files.writeString(run.resolve("metrics/up.csv"), "attempt 1");
+            }
+        };
+        runPlan(rows, out, failedThenComplete);
+
+        assertEquals(List.of(false, false), foundOldFiles, "the retry starts from nothing");
+        Path run = rows.get(0).toSpec(out, Path.of("inv"), "root").identity().dir(out);
+        assertTrue(Files.readString(run.resolve("manifest.json")).contains("complete"));
+        assertFalse(Files.exists(run.resolve("metrics")), "attempt 1's metrics stay out");
+        Path aside = dir.resolve("failed-attempts/a-b1-1");
+        assertTrue(Files.readString(aside.resolve("manifest.json")).contains("failed"));
+        assertTrue(Files.exists(aside.resolve("metrics/up.csv")));
+
+        // A resume sets aside again, never over an earlier one.
+        Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"failed\"\n}");
+        runPlan(rows, out, spec -> writeComplete(spec));
+        assertTrue(Files.isDirectory(dir.resolve("failed-attempts/a-b1-2")));
+        assertTrue(Files.exists(aside.resolve("metrics/up.csv")), "a-b1-1 is kept");
     }
 
     @Test
