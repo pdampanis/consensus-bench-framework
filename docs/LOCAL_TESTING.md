@@ -29,14 +29,15 @@ cd $REPO/harness
 mvn21 clean verify
 ```
 
-**Expect** (counts as of 2026-09-03 — counts only grow):
+**Expect** (counts as of 2026-12-14 — counts only grow):
 
 ```
-Tests run: 248, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 377, Failures: 0, Errors: 0, Skipped: 1
 BUILD SUCCESS
 ```
 
-and a ~77 MB shaded jar at `target/consensus-bench-0.1.0-SNAPSHOT.jar`.
+The one skip is the opt-in Ctrl-Z calibration test (task 1.11), which runs
+only when asked for. And a ~77 MB shaded jar at `target/consensus-bench-0.1.0-SNAPSHOT.jar`.
 The provider tests need Docker plus BOTH local image builds
 (`docker build -t paxi:6823d0b infra/paxi` and
 `docker build -t hotstuff:dc01ac8 infra/hotstuff`); the first ever run
