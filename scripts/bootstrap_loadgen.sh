@@ -52,6 +52,9 @@ else
   echo "token: none (ENVIRONMENT=$ENVIRONMENT)"
 fi
 echo "== node facts (hardware provenance, gate 12)"
+# fsync and RTT measured while a node's cloud-init still installs and pulls
+# would be the wrong numbers: every node finishes first boot first.
+for ip in $(node_ips); do wait_ready "$ip"; done
 on "$LG" 'mkdir -p /root/scripts'
 put scripts/node_facts.sh "$LG:/root/scripts/node_facts.sh"
 on "$LG" "cd /root && scripts/node_facts.sh --inventory deploy/inventory.env --server-type $CONSENSUS_NODE_TYPE"
