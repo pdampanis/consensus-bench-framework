@@ -1,0 +1,10 @@
+# The dead-man switch (D25): delete the campaign=thesis servers past their
+# `expires` label. Installed on every VM by scripts/install_deadman.sh.
+[Unit]
+Description=Thesis dead-man switch: delete expired campaign=thesis servers
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/thesis-deadman

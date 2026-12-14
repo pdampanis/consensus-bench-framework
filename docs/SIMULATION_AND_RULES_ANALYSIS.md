@@ -195,7 +195,7 @@ score.
 `analysis/analyse.py` does per-cell bootstrap CIs, percentile *spreads*
 (never averaged — methodology §3), listed exclusions, `--selftest` green.
 `observability/offline/` replays a Prometheus snapshot on the same
-dashboards; `scripts/collect_block.sh` collects and count-verifies
+dashboards; `scripts/collect.sh` collects and count-verifies
 pre-destroy.
 
 But **F54**: the honesty rules fail *open* on fields a v1 manifest lacks.

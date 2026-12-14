@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# test_ops.sh — offline checks of the campaign guard scripts (plan 2.4):
+# deadman.sh (dry run on infra/tests/fixtures/servers.json), verify.sh (on a
+# throwaway archive) and zero.sh (against a stub hcloud). No network, no
+# Docker, no token.
+# Usage: scripts/test_ops.sh
+set -uo pipefail
+S=$(cd "$(dirname "$0")" && pwd)
+FIX=$S/../infra/tests/fixtures/servers.json
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+fails=0
+check() {  # check <name> <command...>: the command must succeed
+  local name=$1; shift
+  if "$@" >/dev/null 2>&1; then echo "ok    $name"; else echo "FAIL  $name"; fails=$((fails + 1)); fi
+}
+refuses() {  # refuses <text> <command...>: exits non-zero AND prints <text>
+  local text=$1 out; shift; out=$("$@" 2>&1) && return 1; grep -q "$text" <<<"$out"; }
+deletes() { "$S/deadman.sh" --dry-run --servers "$FIX" --now "$1" 2>&1 | sed -n 's/^dry-run: DELETE \/v1\/servers\/\([0-9]*\) .*/\1/p' | sort | tr '\n' ' '; }
+
+# --- deadman.sh ------------------------------------------------------------
+check "deadman: before expires, deletes nothing" test -z "$(deletes 1799999999)"
+check "deadman: past expires, deletes the nodes, not the loadgen or obs" \
+  test "$(deletes 1800000001)" = "101 102 103 104 105 106 107 "
+check "deadman: past expires + 86400, deletes the loadgen and obs too" \
+  test "$(deletes 1800086401)" = "101 102 103 104 105 106 107 120 121 "
+check "deadman: a thesis server without expires is reported, not deleted" \
+  sh -c "'$S/deadman.sh' --dry-run --servers '$FIX' --now 1800086401 2>&1 | grep -q 'WARNING: thesis-manual'"
+check "deadman: --servers without --dry-run is refused" \
+  refuses 'for --dry-run only' "$S/deadman.sh" --servers "$FIX" --now 1800086401
+
+# --- verify.sh -------------------------------------------------------------
+A=$T/archive
+run() {  # run <run_id>: a complete run directory
+  local d=$A/results/etcd/baseline/size3/$1
+  mkdir -p "$d/metrics" "$d/logs"
+  echo '{"status": "complete"}' > "$d/manifest.json"
+  echo hlog > "$d/latency.hlog"; echo '{}' > "$d/validity.json"
+  echo cpu > "$d/metrics/node_cpu.csv"; echo log > "$d/logs/node1.log"
+}
+run etcd-r75-b1; run etcd-r75-b2
+# Lane C: campaign-run copies the plan to <out>/plan.tsv = results/plan.tsv.
+printf 'run_id\tseed\tblock\tsystem\netcd-r75-b1\t7\t1\tetcd\netcd-r75-b2\t7\t2\tetcd\netcd-r75-b3\t7\t3\tetcd\n' > "$A/results/plan.tsv"
+printf 'etcd-r75-b3 node 2 lost its disk; rerun did not fit the window\n' > "$A/accepted-missing.txt"
+mkdir -p "$A/prometheus-snapshot/01ABC" && echo chunk > "$A/prometheus-snapshot/01ABC/index"
+(cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+safe() { "$S/verify.sh" "$A" 2>&1 | tail -1 | grep -qx 'SAFE TO DESTROY'; }
+refused() { refuses "$1" "$S/verify.sh" "$A"; }
+
+check "verify: a complete archive is SAFE" safe
+mv "$A/results/etcd/baseline/size3/etcd-r75-b2/validity.json" "$T/v.json"
+check "verify: a deleted validity.json is refused" refused 'FAIL  etcd-r75-b2: no complete run directory'
+mv "$T/v.json" "$A/results/etcd/baseline/size3/etcd-r75-b2/validity.json"
+check "verify: restored, SAFE again" safe
+printf 'x' >> "$A/results/etcd/baseline/size3/etcd-r75-b1/latency.hlog"
+check "verify: a changed byte fails sha256sum -c" refused 'FAIL  checksums differ'
+(cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+echo 'etcd-r75-b3' > "$A/accepted-missing.txt"
+check "verify: an accepted-missing line without a reason is refused" refused 'etcd-r75-b3 has no reason'
+printf 'etcd-r75-b3 lost\n' > "$A/accepted-missing.txt"
+rm -rf "$A/prometheus-snapshot/01ABC"
+check "verify: an empty TSDB snapshot is refused" refused 'snapshot is empty'
+
+# --- zero.sh (stub hcloud on PATH) -----------------------------------------
+mkdir -p "$T/bin"
+printf '#!/bin/sh\ncat "%s/$1.list" 2>/dev/null\n' "$T" > "$T/bin/hcloud"; chmod +x "$T/bin/hcloud"
+: > "$T/server.list"; : > "$T/primary-ip.list"
+check "zero: empty lists pass" env HCLOUD_TOKEN=dummy PATH="$T/bin:$PATH" "$S/zero.sh"
+echo "42  thesis-loadgen  running" > "$T/server.list"
+check "zero: a server left is refused" refuses 'servers left' env HCLOUD_TOKEN=dummy PATH="$T/bin:$PATH" "$S/zero.sh"
+: > "$T/server.list"; echo "7  primary_ip-7  ipv4" > "$T/primary-ip.list"
+check "zero: a primary IP left is refused" refuses 'primary IPs left' env HCLOUD_TOKEN=dummy PATH="$T/bin:$PATH" "$S/zero.sh"
+check "zero: no HCLOUD_TOKEN is refused (never the CLI's active project)" \
+  refuses 'HCLOUD_TOKEN' env -u HCLOUD_TOKEN PATH="$T/bin:$PATH" "$S/zero.sh"
+
+# --- stub ssh/scp: the remote command runs HERE, remote-side stubs first ---
+# RLOG gets "<host> <command>" per ssh call. The inventory is a throwaway.
+L=$T/lbin RB=$T/rbin RLOG=$T/remote.log; mkdir -p "$L" "$RB"
+printf '#!/usr/bin/env bash\necho "${@: -2:1} ${!#}" >> "%s"\nPATH="%s:$PATH" bash -c "${!#}"\n' "$RLOG" "$RB" > "$L/ssh"
+printf '#!/bin/sh\nexit 0\n' > "$L/scp"
+printf '#!/bin/sh\nexit 0\n' > "$RB/chmod"
+printf '#!/bin/sh\n[ "$1" = "${FAIL_SYSTEMCTL:-}" ] && exit 1; [ "$1" = show ] && echo now; [ "$1" = is-active ] && echo active; exit 0\n' > "$RB/systemctl"
+printf '#!/bin/sh\n[ -n "${DEADMAN_401:-}" ] && { echo "curl: (22) The requested URL returned error: 401" >&2; exit 22; }; exit 0\n' > "$RB/thesis-deadman"
+chmod +x "$L"/* "$RB"/*
+printf 'PUBLIC_LOADGEN=192.0.2.20\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n' > "$T/inv.env"
+remote() { PATH="$L:$PATH" "$@"; }
+
+# --- install_deadman.sh (this laptop has systemd, so the systemd branch runs)
+installs() { remote "$S/install_deadman.sh" "$T/inv.env" 2>&1 | grep -q 'live dry run: ok'; }
+check "install_deadman: timer and live dry run ok" installs
+check "install_deadman: a failing systemctl enable fails the install" \
+  refuses 'LOADGEN' env FAIL_SYSTEMCTL=enable PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
+check "install_deadman: an inactive timer fails the install" \
+  refuses 'LOADGEN' env FAIL_SYSTEMCTL=is-active PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
+check "install_deadman: a 401 from the API fails the install" \
+  refuses '401' env DEADMAN_401=1 PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
+
+# --- preflight.sh: on hetzner, every VM's dead-man dry run must reach the API
+printf 'PUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=hetzner\n' > "$T/hz.env"
+dryrun() { env "$@" PATH="$L:$PATH" "$S/preflight.sh" "$T/hz.env" 2>&1 | grep 'LOADGEN: dead-man dry run'; }
+check "preflight: hetzner dead-man dry run passes" sh -c "$(declare -f dryrun); S='$S' T='$T' L='$L'; dryrun X=1 | grep -q '^PASS'"
+check "preflight: a 401 from the API is a FAIL" sh -c "$(declare -f dryrun); S='$S' T='$T' L='$L'; dryrun DEADMAN_401=1 | grep -q '^FAIL'"
+
+# --- campaign_watchdog.sh: plan mode collects once per block (review B2 M2) -
+# runPlan's heartbeat names each ROW's system and size, so they change inside
+# a block. Rows of blocks 1-2 from gen_plan.py (seed 7, its selftest rates);
+# cells_total = 84, so block 2 completes at the last heartbeat. Stub ssh
+# serves one heartbeat per poll; the stub collect.sh logs the heartbeat it
+# was called at.
+W=$T/wd; mkdir -p "$W/scripts" "$W/bin"
+cp "$S/campaign_watchdog.sh" "$S/inv.sh" "$S/disk_guard.sh" "$W/scripts/"
+printf '#!/bin/sh\necho $(( $(cat "%s/n") - 1 )) >> "%s/collects"\n' "$W" "$W" > "$W/scripts/collect.sh"
+cat > "$W/bin/ssh" <<'STUB'
+#!/usr/bin/env bash
+case "${!#}" in
+  *heartbeat.json*) n=$(cat "$WD/n")
+    if [ -f "$WD/hb.$n" ]; then cat "$WD/hb.$n"; echo $((n + 1)) > "$WD/n"
+    else touch "$WD/done"; cat "$WD/hb.$((n - 1))"; fi ;;
+  df*) echo 999999999 ;;
+esac
+STUB
+chmod +x "$W/scripts/collect.sh" "$W/bin/ssh"
+b1="tendermint:4 tendermint:4 etcd:7 epaxos:3 tendermint:4 etcd:3 paxos:3 epaxos:3 epaxos:3 \
+  epaxos:3 paxos:3 tendermint:7 paxos:3 epaxos:3 etcd:3 etcd:3 paxos:3 tendermint:4 \
+  epaxos:3 etcd:3 etcd:3 paxos:3 tendermint:4 etcd:3 tendermint:4 paxos:3 epaxos:3 paxos:3 \
+  paxos:3 epaxos:3 tendermint:4 etcd:3 etcd:3 etcd:5 tendermint:4 etcd:3 paxos:3 epaxos:3 \
+  paxos:3 etcd:3 epaxos:3"
+b2="tendermint:4 epaxos:3 etcd:3 tendermint:4 tendermint:4 paxos:3 paxos:3 paxos:3 paxos:3 \
+  epaxos:3 etcd:3 tendermint:4 epaxos:3 etcd:3 epaxos:3 epaxos:3 tendermint:4 etcd:3 \
+  tendermint:4 etcd:3 tendermint:4 paxos:3 epaxos:3 epaxos:3 etcd:3 paxos:3 epaxos:3 \
+  paxos:3 paxos:3 etcd:5 etcd:7 paxos:3 epaxos:3 etcd:3 tendermint:4 paxos:3 paxos:3 \
+  epaxos:3 tendermint:7 etcd:3 epaxos:3 etcd:3 etcd:3"
+i=0
+for b in 1 2; do
+  rows=$b1; [ "$b" = 2 ] && rows=$b2
+  for r in $rows; do
+    i=$((i + 1))
+    printf '{"t": "2099-01-01T00:00:00Z", "system": "%s", "cluster_size": %s, "block": %s, "cells_total": 84, "cells_done": %s, "failed": 0, "abort_reason": null}\n' \
+      "${r%:*}" "${r#*:}" "$b" "$i" > "$W/hb.$i"
+  done
+done
+echo 1 > "$W/n"
+printf 'PUBLIC_LOADGEN=192.0.2.20\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n' > "$W/inv.env"
+WD=$W PATH="$W/bin:$PATH" COLLECT_DEST=$T/dest "$W/scripts/campaign_watchdog.sh" "$W/inv.env" 0 1800 > "$W/out" 2>&1 &
+wpid=$!
+for _ in $(seq 1 600); do [ -e "$W/done" ] && break; sleep 0.1; done
+kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+collected=$(tr '\n' ' ' < "$W/collects" 2>/dev/null)
+check "watchdog: plan blocks 1-2 -> 2 collections, at heartbeats 42 and 84 (got: ${collected:-none})" \
+  test "$collected" = "42 84 "
+
+# --- bootstrap_loadgen.sh: every node's first boot before node_facts (B2 S5)
+# Log-only stub ssh: one line "root@<ip> <command>" per call; it answers java
+# and sha256sum and runs nothing here.
+B=$T/boot; mkdir -p "$B/bin"
+printf 'jar' > "$B/fake.jar"
+printf '#!/usr/bin/env bash\necho "${@: -2:1} $(tr "\\n" " " <<<"${!#}")" >> "%s/log"\ncase "${!#}" in\n  *sha256sum*) sha256sum "%s/fake.jar" | cut -d" " -f1 ;;\n  *java*) echo "openjdk version \\"21.0.1\\"" ;;\nesac\nexit 0\n' "$B" "$B" > "$B/bin/ssh"
+printf '#!/bin/sh\nexit 0\n' > "$B/bin/scp"
+chmod +x "$B/bin/ssh" "$B/bin/scp"
+{ for i in 1 2 3; do echo "PUBLIC_NODE$i=192.0.2.1$i"; echo "PRIVATE_NODE$i=10.0.0.1$i"; done
+  printf 'PUBLIC_LOADGEN=192.0.2.20\nCONSENSUS_NODE_COUNT=3\nCONSENSUS_NODE_TYPE=compose\n'
+  printf 'SSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n'; } > "$B/inv.env"
+PATH="$B/bin:$PATH" "$S/bootstrap_loadgen.sh" "$B/inv.env" "$B/fake.jar" > "$B/out" 2>&1
+nf=$(grep -n 'node_facts.sh --inventory' "$B/log" | head -1 | cut -d: -f1)
+booted=0
+for i in 1 2 3; do
+  w=$(grep -n "^root@192.0.2.1$i .*fc-ready" "$B/log" | head -1 | cut -d: -f1)
+  [ -n "$w" ] && [ -n "$nf" ] && [ "$w" -lt "$nf" ] && booted=$((booted + 1))
+done
+check "bootstrap: nodes 1-3 finish first boot before node_facts (got $booted of 3)" test "$booted" = 3
+
+[ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }

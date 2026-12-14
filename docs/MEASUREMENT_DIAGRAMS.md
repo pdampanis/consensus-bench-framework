@@ -213,7 +213,7 @@ than average-in broken runs (no silent outlier removal, ever).
 
 ```
  LAPTOP: terraform apply/destroy · docker save|ssh load (paxi, hotstuff)
-         · rsync results · scripts/collect_block.sh    — never measures
+         · rsync results · scripts/collect.sh          — never measures
 ────────────────────────────────────────────────────────────────────────────
  Hetzner private net 10.0.0.0/24 · spread placement · public FW: SSH only
 ┌─ loadgen .20 (ccx13, D11) ────────────────────────────────────────────────┐

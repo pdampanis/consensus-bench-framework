@@ -12,8 +12,9 @@
 # target), which is exactly when a validity gate must not wave a run through.
 #
 # Selectors use the role labels prometheus.yml attaches per target group;
-# the auto-generated instance label is an IP:port and must never be matched
-# by name (rev1 matched instance=~".*LOADGEN.*", which can never fire).
+# the instance label is the target's private IP (render_obs_config.sh drops
+# the port) and must never be matched by name (rev1 matched
+# instance=~".*LOADGEN.*", which can never fire).
 
 # --- validity: client-not-bottleneck & environment stationarity ------------
 loadgen_cpu       | 1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle",role="loadgen"}[30s]))

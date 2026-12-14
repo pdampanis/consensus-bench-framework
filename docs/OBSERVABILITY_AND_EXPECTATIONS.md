@@ -190,13 +190,13 @@ under `/root/thesis-*` are overwritten per run and die with `terraform
 destroy`; `RemoteLogs` deletes its snapshot files after transfer. The
 only durable VM state you must collect BEFORE destroy is the results
 tree on the loadgen and the obs Prometheus snapshot — `scripts/
-collect_block.sh` does both (see §8). After destroy:
+collect.sh` does both (see §8). After destroy:
 `hcloud server list` MUST be empty (billing stops only by absence).
 
 ## 8. Getting everything onto the laptop, viewable offline
 
-Per system block: `scripts/collect_block.sh <loadgen_public_ip>
-<obs_public_ip> <dest_dir>` rsyncs the loadgen's `results/` tree
+Per system block: `scripts/collect.sh <inventory.env> <dest_dir>`
+freezes and seals (SHA256SUMS) the loadgen's `results/` tree
 (CSVs + hlog + manifests + per-run `logs/`) and takes + downloads a
 Prometheus TSDB snapshot from obs, into one dated directory. Offline
 viewing: `observability/offline/docker-compose.yml` mounts that snapshot

@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# verify.sh — the pre-destroy gate, run on the laptop against a collected
+# archive (scripts/collect.sh). It prints SAFE TO DESTROY only if EVERY check
+# passes:
+#   1. results/SHA256SUMS (built on the loadgen) checks: sha256sum -c;
+#   2. every row of results/plan.tsv (campaign-run copies the plan to
+#      <out>/plan.tsv; column run_id) has a run directory with
+#      manifest.json, latency.hlog, validity.json, metrics/ and logs/, or is
+#      listed in accepted-missing.txt as "<run_id> <reason>";
+#   3. the Prometheus snapshot is not empty.
+# Usage: scripts/verify.sh <archive_dir>
+set -uo pipefail
+A=${1:?usage: verify.sh <archive_dir>}
+bad=0
+no() { echo "FAIL  $*"; bad=1; }
+
+echo "== 1. sha256sum -c results/SHA256SUMS"
+if [ -s "$A/results/SHA256SUMS" ]; then
+  (cd "$A/results" && sha256sum -c --quiet SHA256SUMS) \
+    && echo "ok    $(wc -l < "$A/results/SHA256SUMS") files match" || no "checksums differ"
+else
+  no "no results/SHA256SUMS"
+fi
+
+echo "== 2. every plan.tsv row has its run, or an accepted reason"
+P=$A/results/plan.tsv
+if [ -s "$P" ]; then
+  col=$(head -1 "$P" | tr '\t' '\n' | grep -nx run_id | cut -d: -f1)
+  [ -n "$col" ] || no "plan.tsv has no run_id column"
+  declare -A accepted=()
+  if [ -f "$A/accepted-missing.txt" ]; then
+    while read -r id reason; do
+      [ -n "$id" ] || continue
+      if [ -n "$reason" ]; then accepted[$id]=1; else no "accepted-missing.txt: $id has no reason"; fi
+    done < "$A/accepted-missing.txt"
+  fi
+  rows=0 found=0 missing=0
+  for id in $(tail -n +2 "$P" | cut -f"${col:-1}"); do
+    rows=$((rows + 1))
+    dirs=$(find "$A/results" -type d -name "$id")
+    if [ "$(wc -w <<<"$dirs")" = 1 ] && [ -s "$dirs/manifest.json" ] && [ -s "$dirs/latency.hlog" ] \
+       && [ -s "$dirs/validity.json" ] && [ -d "$dirs/metrics" ] && [ -d "$dirs/logs" ]; then
+      found=$((found + 1))
+    elif [ -n "${accepted[$id]:-}" ]; then
+      missing=$((missing + 1))
+    else
+      no "$id: no complete run directory (manifest.json, latency.hlog, validity.json, metrics/, logs/)"
+    fi
+  done
+  echo "      plan rows $rows: $found complete, $missing accepted as missing"
+else
+  no "no results/plan.tsv in $A"
+fi
+
+echo "== 3. Prometheus snapshot"
+blocks=$(find "$A/prometheus-snapshot" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+[ "$blocks" -gt 0 ] && echo "ok    $blocks TSDB block(s)" || no "the Prometheus snapshot is empty or missing"
+
+echo
+if [ "$bad" = 0 ]; then echo "SAFE TO DESTROY"; else echo "NOT SAFE: fix the FAIL lines above"; exit 1; fi

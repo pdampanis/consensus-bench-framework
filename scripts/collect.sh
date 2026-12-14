@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# collect.sh — everything the campaign produced so far, into ONE new dated
+# directory on the laptop (it replaces collect_block.sh). Nothing on a VM
+# may be the only copy of anything when billing stops.
+#
+# Produces <dest_root>/<UTC timestamp>/
+#   results/               the campaign's --out tree, frozen on the loadgen
+#                          first: run dirs, plan.tsv, journal.jsonl,
+#                          heartbeat.json, grades.csv, campaign-log.jsonl,
+#                          and SHA256SUMS (built ON the loadgen)
+#   prometheus-snapshot/   a TSDB snapshot from obs
+#   provenance/            inventory.env, node_facts.tsv, the preflight
+#                          report if any, provenance.txt (git, jar, versions,
+#                          image IDs)
+# It fails when SHA256SUMS does not check on the laptop or a manifest count
+# differs. Then run scripts/verify.sh on the archive before any destroy.
+#
+# Usage: scripts/collect.sh <inventory.env> <dest_root>
+#   REMOTE_RESULTS: the campaign's --out on the loadgen (default results,
+#   relative to /root).
+set -euo pipefail
+. "$(dirname "$0")/inv.sh" "$1"
+: "${PUBLIC_OBS:?$INV has no PUBLIC_OBS}"
+DEST=$(realpath -m "${2:?usage: collect.sh <inventory.env> <dest_root>}")/$(date -u +%Y-%m-%dT%H%M%SZ)
+RESULTS=${REMOTE_RESULTS:-results}
+LG=$PUBLIC_LOADGEN O=$PUBLIC_OBS SNAP=collect-snapshot
+RSYNC=(rsync -a -e "ssh ${SSH_OPTS[*]}")
+mkdir -p "$DEST/provenance"
+
+echo "== 1/4 freeze $RESULTS on the loadgen, SHA256SUMS there"
+# A copy, so a running campaign cannot change a file between sum and pull.
+on "$LG" "set -e; [ -d $RESULTS ]; rm -rf $SNAP; cp -a $RESULTS $SNAP; cd $SNAP
+  find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS
+  echo \"   \$(wc -l < SHA256SUMS) files, \$(find . -name manifest.json | wc -l) manifests\""
+"${RSYNC[@]}" "root@$LG:$SNAP/" "$DEST/results/"
+remote_n=$(on "$LG" "find $SNAP -name manifest.json | wc -l")
+on "$LG" "rm -rf $SNAP"
+
+echo "== 2/4 Prometheus snapshot on obs"
+name=$(on "$O" 'curl -sf -XPOST localhost:9090/api/v1/admin/tsdb/snapshot' | jq -r .data.name)
+[ -n "$name" ] && [ "$name" != null ] || { echo "the snapshot API returned nothing (admin API off?)" >&2; exit 1; }
+# The TSDB is under the image's /prometheus volume: /prometheus/data when the
+# compose command drops the image's --storage.tsdb.path (it does), else
+# /prometheus. Find the snapshot instead of assuming either.
+on "$O" "set -e; rm -rf /root/prom-snapshot; P=\$(docker ps -q --filter name=prometheus | head -1); [ -n \"\$P\" ]
+  d=\$(docker exec \$P find /prometheus -maxdepth 3 -type d -name $name); [ -n \"\$d\" ]
+  docker cp \"\$P:\$d\" /root/prom-snapshot"
+"${RSYNC[@]}" "root@$O:/root/prom-snapshot/" "$DEST/prometheus-snapshot/"
+on "$O" "rm -rf /root/prom-snapshot"
+
+echo "== 3/4 provenance"
+cp "$INV" "$DEST/provenance/inventory.env"
+"${RSYNC[@]}" "root@$LG:/root/deploy/node_facts.tsv" "$DEST/provenance/" \
+  || echo "   no node_facts.tsv on the loadgen (gate 12 FAILs hetzner runs without it)" >&2
+[ -f "${INV%.env}.preflight.txt" ] && cp "${INV%.env}.preflight.txt" "$DEST/provenance/preflight.txt"
+{
+  echo "collected_at $(date -u +%FT%TZ)  environment $ENVIRONMENT"
+  echo "git $(git rev-parse HEAD)$(git diff --quiet HEAD || echo ' (dirty)')"
+  echo "jar $(on "$LG" 'sha256sum /root/consensus-bench.jar')"
+  echo "java $(on "$LG" 'java -version 2>&1 | head -1')"
+  for var in $(compgen -A variable | grep '^PUBLIC_' | sort); do
+    echo "${var#PUBLIC_} $(on "${!var}" 'echo "kernel $(uname -r) docker $(docker version -f "{{.Server.Version}}")"')"
+    on "${!var}" "docker images --digests --format '  {{.Repository}}:{{.Tag}} {{.Digest}} {{.ID}}'"
+  done
+} > "$DEST/provenance/provenance.txt"
+
+echo "== 4/4 check on the laptop"
+(cd "$DEST/results" && sha256sum -c --quiet SHA256SUMS) || { echo "SHA256SUMS does not check: rerun collect.sh" >&2; exit 1; }
+local_n=$(find "$DEST/results" -name manifest.json | wc -l)
+[ "$remote_n" = "$local_n" ] || { echo "manifests: loadgen $remote_n, laptop $local_n: rerun collect.sh" >&2; exit 1; }
+echo "   $(wc -l < "$DEST/results/SHA256SUMS") files check, $local_n manifests on both ends"
+echo "collected -> $DEST"
+echo "next: scripts/verify.sh '$DEST'   (prints SAFE TO DESTROY or why not)"
