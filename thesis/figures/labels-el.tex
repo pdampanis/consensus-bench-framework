@@ -23,46 +23,43 @@
 \deflabel{quorum.ylabel}{απαιτούμενοι κόμβοι}
 \deflabel{quote.close}{\guillemotright}
 \deflabel{quote.open}{\guillemotleft}
-% rqmap.* (Σχήμα 1.1): ΑΜΕΤΑΦΡΑΣΤΑ — αγγλικό κείμενο ώσπου να
-% ακολουθήσει η ελληνική έκδοση (απόφαση D26). UNTRANSLATED (D26).
-\deflabel{rqmap.col.evidence}{Evidence}
-\deflabel{rqmap.col.rq}{Research questions}
-\deflabel{rqmap.col.systems}{Systems}
-\deflabel{rqmap.e1}{steady state}
-\deflabel{rqmap.e2}{etcd: fsync vs no-fsync;\\round-robin vs leader-pinned}
-\deflabel{rqmap.e3}{scaling}
-\deflabel{rqmap.e4}{conflicts\\(Paxos vs EPaxos)}
-\deflabel{rqmap.e5}{node kill}
-\deflabel{rqmap.instrument.blocks}{6 randomized blocks across systems}
-\deflabel{rqmap.instrument.load}{open-loop load, latency from the intended send time}
-\deflabel{rqmap.instrument.stats}{medians, order-statistic CIs, Cliff's \(\delta\)}
-\deflabel{rqmap.instrument.title}{Instrument (Chapter 5)}
-\deflabel{rqmap.instrument.vms}{dedicated-vCPU cloud VMs}
-\deflabel{rqmap.legend.bft}{vermilion = Byzantine}
-\deflabel{rqmap.legend.cft}{blue = crash-fault}
-\deflabel{rqmap.literature}{Literature only}
-\deflabel{rqmap.measured}{Measured}
-\deflabel{rqmap.measured.four}{(four implementations)}
-\deflabel{rqmap.paxi}{Paxos and EPaxos\\in Paxi (6823d0b)}
-\deflabel{rqmap.plusliterature}{+ literature}
-\deflabel{rqmap.rq.behavior}{Empirical\\behavior}
-\deflabel{rqmap.rq.comparability}{Comparability}
-\deflabel{rqmap.rq.evolution}{Evolution}
-\deflabel{rqmap.rq.scaling}{Scaling}
-\deflabel{rqmap.rq.structure}{Common\\structure}
-\deflabel{rqmap.simstudies}{simulation studies}
-\deflabel{rqmap.sources}{Analysis of the primary\\sources (Chapters 2--4)\\no measurement}
+% rqmap.* (Σχήμα 1.1). Οι αριθμοί κεφαλαίων γράφονται, όχι \ref: το .docx
+% αποδίδει κάθε σχήμα μόνο του, χωρίς το .aux της εργασίας.
+\deflabel{rqmap.col.evidence}{Τεκμήρια}
+\deflabel{rqmap.col.rq}{Ερευνητικά ερωτήματα}
+\deflabel{rqmap.col.systems}{Συστήματα}
+\deflabel{rqmap.e1}{σταθερή κατάσταση}
+\deflabel{rqmap.e2}{etcd: με ή χωρίς fsync·\\πελάτες: round-robin ή\\απευθείας στον ηγέτη}
+\deflabel{rqmap.e3}{κλιμάκωση με σταθερό $f$}
+\deflabel{rqmap.e4}{συγκρούσεις\\(Paxos έναντι EPaxos)}
+\deflabel{rqmap.e5}{τερματισμός κόμβου}
+\deflabel{rqmap.instrument}{\textbf{Όργανο μέτρησης (Κεφάλαιο 5)}\\
+  μόνο εγγραφές, φόρτος ανοιχτού βρόχου,\\
+  καθυστέρηση από τον προγραμματισμένο χρόνο αποστολής\\
+  εικονικές μηχανές νέφους με αποκλειστικούς πυρήνες\\
+  6 μπλοκ με τυχαία σειρά μεταξύ συστημάτων\\
+  διάμεσες τιμές, διαστήματα εμπιστοσύνης από στατιστικές διάταξης, \(\delta\) του Cliff}
+\deflabel{rqmap.literature}{Μόνο βιβλιογραφικά}
+\deflabel{rqmap.measured}{Μετρημένα}
+\deflabel{rqmap.measured.four}{(τέσσερις υλοποιήσεις)}
+\deflabel{rqmap.plusliterature}{+ βιβλιογραφία για μεγάλο $n$}
+\deflabel{rqmap.rq.behavior}{Μετρημένη\\συμπεριφορά}
+\deflabel{rqmap.rq.comparability}{Συγκρισιμότητα}
+\deflabel{rqmap.rq.evolution}{Εξέλιξη}
+\deflabel{rqmap.rq.scaling}{Κλιμάκωση}
+\deflabel{rqmap.rq.structure}{Δομή}
+\deflabel{rqmap.simstudies}{μελέτες προσομοίωσης}
+\deflabel{rqmap.sources}{\textbf{Ανάλυση}\\\textbf{πρωτογενών πηγών}\\Κεφάλαια 2--4\\χωρίς μέτρηση}
+\deflabel{rqmap.withe1}{(με το E1)}
 \deflabel{scaling.legend.geo}{γεωκατανεμημένο}
 \deflabel{scaling.panel.geo}{(β) LAN έναντι γεωκατανεμημένου}
 \deflabel{scaling.panel.lan}{(α) ένα \en{datacenter} (LAN)}
 \deflabel{scaling.ylabel}{μείωση \en{throughput}}
 \deflabel{smr.agreement.order}{συμφωνία $+$ διάταξη}
 \deflabel{smr.clients}{πελάτες}
-\deflabel{smr.consensus}{ΣΥΝΑΙΝΕΣΗ /\\ΑΤΟΜΙΚΗ ΕΚΠΟΜΠΗ}
-\deflabel{smr.deterministic}{ΝΤΕΤΕΡΜΙΝΙΣΤΙΚΕΣ}
-\deflabel{smr.here.live}{εδώ ζουν}
-\deflabel{smr.machine}{μηχανή}
-\deflabel{smr.same.io}{ίδια είσοδος $\Rightarrow$ ίδια έξοδος}
+\deflabel{smr.consensus}{Συναίνεση / ατομική εκπομπή}
+\deflabel{smr.log}{\enup{log}}
+\deflabel{smr.state}{κατάσταση}
 \deflabel{sync.liveness.guaranteed}{ζωτικότητα εγγυημένη}
 \deflabel{sync.liveness.none}{ζωτικότητα: καμία εγγύηση}
 \deflabel{sync.model.asynchronous}{Ασύγχρονο}
