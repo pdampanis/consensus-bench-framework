@@ -391,11 +391,13 @@ The FLP result turns the dilemma of Chapter~\ref{ch:intro} into a
 theorem. A replica that hears nothing from a peer cannot tell whether the
 peer has crashed or whether its messages are only delayed. In the
 running example, suppose that \(A\) and \(B\) have proposed different
-commands for the same position and that \(C\) is silent. Whatever rule
-the protocol follows, a scheduler that controls the message delays can
-always choose an order of delivery that leaves the decision open, and
-it can keep doing so forever while every message is still delivered
-eventually. In 1985 Fischer, Lynch and Paterson proved that no
+commands for the same position and that \(C\) is silent. The protocol
+must be able to decide without \(C\), because \(C\) may have crashed,
+yet \(C\) may only be slow. The proof shows that, whatever rule the
+protocol follows, a scheduler that controls the message delays can,
+from some starting state, choose an order of delivery that leaves the
+decision open forever, although no process crashes and every message is
+delivered eventually. In 1985 Fischer, Lynch and Paterson proved that no
 completely asynchronous consensus protocol tolerates even one
 unannounced process crash. In their own words, \enquote{No consensus
 protocol is totally correct in spite of one
@@ -638,8 +640,9 @@ certificate that it knows of. It also uses threshold signatures to
 combine the \(n - f\) votes of a phase into one quorum certificate of
 constant size. Together, these two steps reduce the authenticators of a
 view change from \(O(n^3)\) in PBFT to \(O(n)\) while HotStuff stays
-responsive~\cite{yin2019hotstuff}. Fast-HotStuff uses aggregated
-signatures instead. Its view change still sends a quadratic number of
+responsive~\cite{yin2019hotstuff}, provided that the new leader is
+correct and the network is stable (Section~\ref{sec:bounds}).
+Fast-HotStuff uses aggregated signatures instead. Its view change still sends a quadratic number of
 messages, but each replica verifies only two aggregated
 signatures~\cite{jalalzai2023fasthotstuff}. Chapter~\ref{ch:bft}
 describes each of these view changes, and Table~\ref{tab:viewchange}
@@ -848,8 +851,10 @@ survey both results~\cite{amiri2024bedrock}.
 CometBFT, the only Byzantine protocol that this thesis measures, does
 not take such a two-step path. The bound matters here as one example of
 a general trade-off between nodes and phases. HotStuff-2 and
-Fast-HotStuff keep \(3f{+}1\) nodes and return to two phases by other
-means, which Chapter~\ref{ch:bft} describes.
+Fast-HotStuff keep \(3f{+}1\) nodes and shorten the three phases of
+HotStuff to two phases of votes, as many as PBFT has
+(Table~\ref{tab:delays}). That is not the two-step path, and
+Chapter~\ref{ch:bft} describes how they do it.
 
 %%blk background.bounds.tab.bounds
 \begin{table}[t]
@@ -917,8 +922,9 @@ inclusion--exclusion, two quorums of size \(Q\) overlap in at least
 %%blk background.quorums.cft
 In the crash model a faulty node never lies, so one common node is
 enough. In the running example, once \(A\) and \(B\) have accepted
-\texttt{PUT(x=5)}, any later quorum, such as \(\{B, C\}\) after \(A\)
-has crashed, contains \(B\), and \(B\) carries the value forward. In
+\texttt{PUT(x=5)}, every later quorum of two contains \(A\) or \(B\).
+After \(A\) has crashed, for example, the only quorum left is
+\(\{B, C\}\), and \(B\) carries the value forward. In
 general~\cite{lamport1998parttime,howard2020paxosraft}:
 \begin{equation}
   2Q - n \ge 1 \;\wedge\; Q \le n - f
@@ -1185,8 +1191,9 @@ Consider a five-node store that a network partition splits into a group
 of three nodes and a group of two. The group of three still holds a
 quorum and keeps committing. The group of two cannot collect a quorum
 and refuses writes, so a client on that side sees an unavailable
-service but never a wrong value. Gilbert and Lynch proved that this choice
-cannot be avoided, in the result known as the CAP
+service, but the two groups never commit different values. Gilbert and
+Lynch proved that this choice cannot be avoided, in the result known as
+the CAP
 theorem~\cite{gilbert2002brewer}. When a network partition (P)
 separates the nodes of a store, no algorithm can give both linearizable
 consistency (C) and availability (A) on both sides. A quorum-based protocol chooses consistency, as the

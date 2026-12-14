@@ -84,9 +84,10 @@ cannot guarantee termination if even one process can crash.
 Practical distributed systems do not violate this theorem. Instead, they
 adopt the \emph{partially synchronous model} formalized by Dwork, Lynch
 and Stockmeyer~\cite{dwork1988consensus}, in which the network may delay
-messages without limit for a while but eventually delivers them within a
-bound~\(\Delta\). The moment from which the bound holds is unknown to the
-nodes and is called the Global Stabilization Time (GST). Under partial
+or lose messages for a while but, from some moment on, delivers every
+message within a bound~\(\Delta\). The moment from which the bound holds
+is unknown to the nodes and is called the Global Stabilization Time
+(GST). Under partial
 synchrony, a consensus protocol guarantees \emph{safety} (no two correct
 replicas ever commit conflicting values at the same log position) during
 arbitrary network delays. It guarantees \emph{liveness} (submitted
@@ -95,7 +96,7 @@ the GST. In the store above, a long network partition can therefore stop
 every commit, but it can never make \(A\) and \(B\) commit different
 commands at the same position of the log. Chapter~\ref{ch:background}
 defines these models, and Experiment~E5 (Chapter~\ref{ch:results})
-measures how long liveness takes to return after a node is killed.
+measures how long commits take to resume after a node is killed.
 
 %%blk intro.context.03
 Within this framework, consensus protocols branched along two major fault
@@ -137,15 +138,16 @@ between them in a command dependency graph, so that every replica
 executes the two in the same order, while a write to a different key
 has no dependency on either of them. Chapter~\ref{ch:cft} describes the
 crash-fault family in detail, and Experiment~E4 compares EPaxos with
-Paxos when 0\% and 50\% of the commands conflict.
+Paxos when 0\% and 50\% of the writes go to one shared key.
 
 %%blk intro.context.04
 Under \emph{Byzantine-fault tolerance} (BFT), up to \(f\) replicas may
-behave arbitrarily. A faulty replica can, for example, tell one peer that
-the first position of the log holds \texttt{PUT(x=5)} and tell another
-that it holds \texttt{PUT(x=7)}, so a majority of three no longer
-protects the honest replicas. Without message authentication, agreement
-then needs at least \(n = 3f + 1\)
+behave arbitrarily. A faulty replica \(C\) can, for example, tell \(A\)
+that the first position of the log holds \texttt{PUT(x=5)} and tell
+\(B\) that it holds \texttt{PUT(x=7)}. The majorities \(\{A, C\}\) and
+\(\{B, C\}\) then overlap only in the faulty replica, so majority
+quorums no longer protect the honest replicas. Without message
+authentication, agreement then needs at least \(n = 3f + 1\)
 replicas~\cite{pease1980reaching,lamport1982byzantine}. The partially
 synchronous protocols in this thesis need \(n = 3f + 1\) even with
 signatures~\cite{dwork1988consensus}, and Chapter~\ref{ch:background}
@@ -202,8 +204,8 @@ and benchmarking methodology. Four confounds recur in the literature:
   Paxi keep their state in memory~\cite{ailijiang2019dissecting}, and
   the built-in \texttt{kvstore} application of CometBFT also keeps its
   application state in memory~\cite{cometbft0381kvstore}\grey. Suppose
-  that all three machines of a cluster lose power just after they
-  acknowledge \texttt{PUT(x=5)}. After the restart, etcd still finds the
+  that all three machines of a cluster lose power just after the cluster
+  acknowledges \texttt{PUT(x=5)}. After the restart, etcd still finds the
   write on its disks, provided that the disks honor the flush, while an
   in-memory prototype has lost it. A comparison of a disk-durable production
   system with an in-memory prototype therefore measures storage as well
@@ -356,7 +358,9 @@ etcd~\cite{etcd34performance}\grey \\
 \textbf{RQ4} Empirical behavior\newline E1, E4, E5 &
 E1: etcd, Paxos, EPaxos (\(n = 3\)) and CometBFT v0.38.17 (\(n = 4\)) at
 25, 75 and 100\% of each system's maximum sustainable rate. E4: Paxos vs
-EPaxos at 75\%, command conflict 0\% and 50\%, 20 runs per cell. E5: kill
+EPaxos at one shared rate, 75\% of the smaller of their two maximum
+sustainable rates, command conflict 0\% and 50\%, 20 runs per cell.
+E5: kill
 (SIGKILL) at 50\% load: etcd leader (30 trials), one CometBFT validator
 (30 trials; the proposer rotates), Paxos leader (3 trials; no failure
 detector). &
