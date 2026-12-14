@@ -51,4 +51,79 @@ class CampaignRunTest {
         assertTrue(Files.readString(dir.resolve("out/heartbeat.json"))
                 .contains("consecutive cells failed"));
     }
+
+    // ---- 1.7: campaign-run --plan ----
+
+    private static final String PLAN = "run_id\tseed\tblock\tposition\texp\tsystem\tsize"
+            + "\tscenario\trate_pct\trate_ops_s\tconflict\tdurability\trouting\twindow\twarmup"
+            + "\tduration\tfault_at\ttarget\n"
+            + "etcd-n1-r75-b1\t42\t1\t1\tE1\tetcd\t1\tbaseline\t75\t7500\t0.0\tfsync"
+            + "\tround_robin\t400\t60\t180\t-\t-\n";
+
+    @Test
+    void aPlanDryRunReadsThePlanAndRunsNothing(@TempDir Path dir) throws Exception {
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        Path plan = dir.resolve("plan.tsv");
+        Files.writeString(plan, PLAN);
+        assertEquals(0, campaignRun("--plan", plan.toString(), "--dry-run",
+                "--inventory", inv.toString(), "--out", dir.resolve("out").toString()));
+        assertTrue(Files.notExists(dir.resolve("out/journal.jsonl")));
+
+        Files.writeString(plan, PLAN.replace("\t-\t-\n", "\t-\t2\n"));   // a bad row
+        assertThrows(IllegalArgumentException.class, () -> campaignRun("--plan",
+                plan.toString(), "--dry-run", "--inventory", inv.toString()));
+    }
+
+    @Test
+    void aPlanDryRunRefusesAVariantTheHarnessCannotRun(@TempDir Path dir) throws Exception {
+        // review-B2 S2: the preflight must not pass a row that every real
+        // attempt would refuse (and retry at the end of its block).
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        Path plan = dir.resolve("plan.tsv");
+        Files.writeString(plan, PLAN.replace("\tetcd\t1\tbaseline\t75\t7500\t0.0\tfsync\tround_robin",
+                "\tpaxos\t1\tbaseline\t75\t7500\t0.0\tin-memory\tleader"));
+        var e = assertThrows(IllegalArgumentException.class, () -> campaignRun("--plan",
+                plan.toString(), "--dry-run", "--inventory", inv.toString(),
+                "--out", dir.resolve("out").toString()));
+        assertTrue(e.getMessage().contains("not implemented"), e.getMessage());
+    }
+
+    @Test
+    void aPlanIsCopiedIntoItsResultsTreeAndAnotherPlanThereIsRefused(@TempDir Path dir)
+            throws Exception {
+        // analyse.py and collect.sh find plan.tsv beside the results tree.
+        // One tree holds one plan: a resume with a changed plan would mix
+        // two designs in one archive. (Size 3 on a 1-node inventory fails
+        // each attempt in the provider, before any SSH.)
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        Path plan = dir.resolve("plan.tsv");
+        Files.writeString(plan, PLAN.replace("\tetcd\t1\t", "\tetcd\t3\t"));
+        Path out = dir.resolve("out");
+        campaignRun("--plan", plan.toString(), "--inventory", inv.toString(),
+                "--out", out.toString());
+        assertEquals(Files.readString(plan), Files.readString(out.resolve("plan.tsv")));
+
+        campaignRun("--plan", plan.toString(), "--inventory", inv.toString(),
+                "--out", out.toString());   // the same plan resumes
+
+        Files.writeString(plan, Files.readString(plan).replace("\t42\t", "\t43\t"));
+        var e = assertThrows(IllegalArgumentException.class, () -> campaignRun("--plan",
+                plan.toString(), "--inventory", inv.toString(), "--out", out.toString()));
+        assertTrue(e.getMessage().contains("plan.tsv"), e.getMessage());
+    }
+
+    @Test
+    void aPlanRefusesTheBlockFlags(@TempDir Path dir) throws Exception {
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        Path plan = dir.resolve("plan.tsv");
+        Files.writeString(plan, PLAN);
+        var e = assertThrows(IllegalArgumentException.class, () -> campaignRun("--plan",
+                plan.toString(), "--system", "etcd", "--inventory", inv.toString()));
+        assertTrue(e.getMessage().contains("--system") && e.getMessage().contains("--plan"),
+                e.getMessage());
+    }
 }

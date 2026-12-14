@@ -1,0 +1,46 @@
+# The campaign matrix (PLAN.md "Campaign matrix"; D19-D23, D28).
+# One entry per cell. scripts/gen_plan.py turns it into plan.tsv:
+#   scripts/gen_plan.py --matrix campaign/matrix.yaml --rates rates.json \
+#       --seed N --out plan.tsv --inventory deploy/inventory.env
+# rate_pct is a percentage of r_max(system, size) from the pilot's rates.json.
+# durability and routing default to the system's own (RunOptions.defaultsFor).
+# reps = 6 is a base cell: once in every block. Other counts are spread over
+# the blocks, at most 1 apart. Entries with the same identity are merged.
+blocks: 6
+cells:
+  # E1 steady state: 4 systems x {25, 75, 100} % of r_max (CFT n=3, CometBFT n=4).
+  - {exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 25, reps: 6}
+  - {exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6}
+  - {exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 100, reps: 6}
+  - {exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 25, reps: 6}
+  - {exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 75, reps: 6}
+  - {exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 100, reps: 6}
+  - {exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 25, reps: 6}
+  - {exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, reps: 6}
+  - {exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 100, reps: 6}
+  - {exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 25, reps: 6}
+  - {exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6}
+  - {exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 100, reps: 6}
+
+  # E2 durability and client routing: etcd @ 75 %.
+  - {exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6}
+  - {exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, routing: leader, reps: 6}
+
+  # E3 scaling: @ r_max of that size.
+  - {exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6}
+  - {exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 6}
+  - {exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6}
+
+  # E4 conflicts (D17, D28): Paxos and EPaxos at ONE absolute rate, 75 % of
+  # the smaller r_max. Every E4 cell has 20 runs of its own, labelled E4
+  # (6 base + 14 extra); none counts on E1's runs. gen_plan writes each
+  # row's true rate_pct: below 75 for the system with the larger r_max.
+  - {exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20}
+  - {exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20}
+  - {exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20}
+  - {exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20}
+
+  # E5 failover: leader_kill @ 50 %.
+  - {exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30}
+  - {exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30}
+  - {exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3}

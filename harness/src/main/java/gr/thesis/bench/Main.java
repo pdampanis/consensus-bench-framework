@@ -13,6 +13,7 @@ import gr.thesis.bench.topology.LocalDockerProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
@@ -35,6 +36,8 @@ import java.util.Map;
  *               scenarios x rates x conflicts x reps, seeded shuffle,
  *               manifest-resume, failure-continues. --dry-run previews the
  *               ordered cell list — the operator's preflight.
+ *               With --plan plan.tsv (scripts/gen_plan.py) it runs the
+ *               interleaved campaign instead, row by row (PLAN 1.7).
  */
 public final class Main {
 
@@ -87,6 +90,9 @@ public final class Main {
      *  are their own block (--scenarios leader_kill --reps 30).
      *  @return the process exit code (2 when the N-7 breaker tripped) */
     static int campaignRun(Map<String, String> a) throws Exception {   // package-private: tested
+        if (a.containsKey("plan")) {
+            return planRun(a);
+        }
         requireKnownKeys(a, java.util.Set.of("inventory", "system", "size", "scenarios",
                 "rates", "conflicts", "reps", "seed", "out", "ssh-user", "dry-run", "verbose",
                 "simulation"));
@@ -140,15 +146,59 @@ public final class Main {
                 .exitCode();
     }
 
+    /** 1.7: campaign-run --plan plan.tsv — the interleaved campaign (D20),
+     *  row by row. The plan fixes every factor of every run, so a block flag
+     *  beside it is refused, never silently ignored. */
+    private static int planRun(Map<String, String> a) throws Exception {
+        var allowed = java.util.Set.of("plan", "inventory", "out", "ssh-user", "dry-run",
+                "verbose");
+        for (String k : a.keySet()) {
+            if (!allowed.contains(k)) {
+                throw new IllegalArgumentException("--" + k + " is not allowed with --plan:"
+                        + " the plan fixes every run (allowed: --inventory, --out, --ssh-user,"
+                        + " --dry-run, --verbose)");
+            }
+        }
+        Path planFile = Path.of(a.get("plan"));
+        Path out = Path.of(a.getOrDefault("out", "results"));
+        Path inventory = Path.of(a.getOrDefault("inventory", "deploy/inventory.env"));
+        gr.thesis.bench.campaign.Inventory.parse(inventory);   // preflight, as in block mode
+        var rows = gr.thesis.bench.campaign.Plan.parse(planFile);
+        boolean dryRun = a.containsKey("dry-run");
+        if (!dryRun) {
+            // The archive carries its plan (analyse.py and collect.sh look
+            // beside the results tree), and one tree holds one plan.
+            Path copy = out.resolve("plan.tsv");
+            String text = Files.readString(planFile);
+            if (Files.exists(copy) && !Files.readString(copy).equals(text)) {
+                throw new IllegalArgumentException(copy + " holds another plan: resume with"
+                        + " that plan, or use another --out");
+            }
+            Files.createDirectories(out);
+            Files.writeString(copy, text);
+        }
+        return gr.thesis.bench.campaign.MatrixRunner.runPlan(rows,
+                gr.thesis.bench.campaign.RemoteRunner::run, dryRun, out, inventory,
+                a.getOrDefault("ssh-user", "root")).exitCode();
+    }
+
     /** M3.3 session mode: one campaign cell on the real VMs. Everything
      *  here is arg plumbing — the orchestration (and its tests) live in
      *  campaign.RemoteRunner. Campaign defaults: valsize 1024 (the
      *  cross-system contract, F21), duration 480 = 180 warmup + 300
      *  measurement (runbook §3), fault at warmup+60. */
     private static void remoteRun(Map<String, String> a) throws Exception {
+        gr.thesis.bench.campaign.RemoteRunner.run(remoteSpec(a));
+    }
+
+    /** remote-run's arguments as the Spec it runs. E2's variants (1.8.7):
+     *  {@code --etcd-no-fsync} and {@code --routing}; without them the run
+     *  has its system's default durability and routing. */
+    static gr.thesis.bench.campaign.RemoteRunner.Spec remoteSpec(Map<String, String> a) {
         requireKnownKeys(a, java.util.Set.of("inventory", "system", "scenario", "size",
                 "rate", "duration", "warmup", "window", "valsize", "out", "run",
-                "conflict", "fault-at", "loss", "ssh-user", "verbose"));
+                "conflict", "fault-at", "loss", "ssh-user", "verbose", "etcd-no-fsync",
+                "routing"));
         String systemArg = a.get("system");
         if (systemArg == null) {
             throw new IllegalArgumentException("--system is required (one of: "
@@ -160,13 +210,22 @@ public final class Main {
         int duration = Integer.parseInt(a.getOrDefault("duration", "480"));
         int warmup   = Integer.parseInt(a.getOrDefault("warmup", "180"));
         String runId = a.getOrDefault("run", "r001");
-        if (!runId.matches("[a-z0-9]+")) {
+        if (!runId.matches("[a-z0-9]+(-[a-z0-9]+)*")) {
             // F21: the manifest JSON does not escape runId — constrain it
-            // here rather than emit broken JSON.
-            throw new IllegalArgumentException("--run must be [a-z0-9]+, got: " + runId);
+            // here rather than emit broken JSON (the same rule as RunIdentity).
+            throw new IllegalArgumentException(
+                    "--run must be [a-z0-9]+(-[a-z0-9]+)*, got: " + runId);
         }
         requireDurationExceedsWarmup(duration, warmup);
-        var spec = new gr.thesis.bench.campaign.RemoteRunner.Spec(
+        var defaults = gr.thesis.bench.campaign.RunOptions.defaultsFor(system);
+        if (a.containsKey("etcd-no-fsync") && system != SystemUnderTest.ETCD) {
+            throw new IllegalArgumentException("--etcd-no-fsync is for --system etcd only, got "
+                    + systemArg);
+        }
+        var options = new gr.thesis.bench.campaign.RunOptions(
+                a.containsKey("etcd-no-fsync") ? "no-fsync" : defaults.durability(),
+                a.getOrDefault("routing", defaults.routing()));
+        return new gr.thesis.bench.campaign.RemoteRunner.Spec(
                 system, scenario,
                 Integer.parseInt(a.getOrDefault("size",
                         String.valueOf(system.defaultClusterSize()))),
@@ -188,8 +247,7 @@ public final class Main {
                 Path.of(a.getOrDefault("out", "results")),
                 runId,
                 Path.of(a.getOrDefault("inventory", "deploy/inventory.env")),
-                a.getOrDefault("ssh-user", "root"));
-        gr.thesis.bench.campaign.RemoteRunner.run(spec);
+                a.getOrDefault("ssh-user", "root"), options, null);
     }
 
     /** M0 behavior: measure an etcd that someone else already runs. */
@@ -328,6 +386,8 @@ public final class Main {
                 m.put("verbose", "true");           // boolean flag: consumes no value
             } else if (args[i].equals("--dry-run")) {
                 m.put("dry-run", "true");           // boolean flag (campaign-run preflight)
+            } else if (args[i].equals("--etcd-no-fsync")) {
+                m.put("etcd-no-fsync", "true");     // boolean flag (remote-run, E2)
             } else if (i + 1 < args.length) {
                 m.put(args[i].replaceFirst("^--", ""), args[++i]);
             } else {
