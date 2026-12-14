@@ -7,6 +7,54 @@ the thing you plan from. If this file and a reference file disagree about
 what to DO, this file wins; if they disagree about a METHOD, the reference
 wins (see §8).
 
+## 0. State on 2026-12-14 (read this first; §§2–6 below predate it)
+
+**Last verified: 2026-12-14.** `mvn21 clean verify` on `main` at `35e3480` (all lanes merged): **`Tests run: 377, Failures: 0, Errors: 0, Skipped: 1`** (the skip is the opt-in Ctrl-Z calibration test of task 1.11), BUILD SUCCESS, 07:18, 48 test classes, shaded jar built. Count read from Maven's own summary line (F76). The later merge `7388aee` changed only `scripts/` and `docs/`.
+
+Since 13 Dec the work follows a lean execution plan kept with the author
+(outside the repo). Its decisions are D19–D33 in §4. Sections 2, 5 and 6
+below describe the September state and the six-phase route; where they
+disagree with this section, this section and `git log` win.
+
+**On `main` (all merged, reviewed in batches before each merge):**
+- **B1, every write gets one honest outcome** (lane outcomes + drivers):
+  engine-level bound, outcome classes committed / rejected / indeterminate /
+  unsent, per-second outcomes, `p50_all`/`p99_all`, status and validity gate
+  on one 6-decimal non-committed fraction, CometBFT writes as POST.
+- **B2, a campaign runs end to end:** interleaved plan (`gen_plan.py`,
+  `plan.tsv`, `campaign-run --plan`, 245 runs), durability and routing in
+  every manifest, E2 variants wired (etcd no-fsync, leader-pinned),
+  hardware provenance (validity gate 12), etcd N-20 quota and compaction,
+  CometBFT n = 7, fail-fast cloud-init, the fake cloud, bootstrap, obs
+  deploy, image shipping, `collect.sh` + `verify.sh`, preflight, watchdog,
+  disk guard, `zero.sh` and the dead-man switch (D25).
+- **B3, measured numbers reach the thesis:** `analyse.py --write-meas`,
+  PDF figures, lower bounds and timed-out shares, failover gaps with
+  censoring, E4 on its own runs, the E5 post-mark counts and every gap;
+  methodology amended to R = 6.
+- **Thesis:** Chapters 1–4 (English) with review fixes and proofreading;
+  Chapter 4 is a draft for the author's read-through. Greek follows after
+  15 Jan (D26).
+
+**Goldens:** nine, locked in `.goldens.sha256`. Three are new or changed
+since the last read-through: `etcd-size3-start-stop.txt` (N-20 flags),
+`etcd-size3-nofsync-start-stop.txt` and `tendermint-size7-start-stop.txt`
+(new). G2 (the author's read-through) is due 19–20 Dec.
+
+**Known red check:** `check_alignment.sh --strict` fails at the bilingual
+parity step only, because the Greek chapters lag the English (D26).
+
+**Next:** the Compose smoke test (Phase 2.5) and the dress rehearsal; then
+G2, the Hetzner canary, G3 and the pilot (the author runs `terraform
+apply`); the predictions freeze 23–24 Dec; the campaign on 26 Dec.
+
+**Open, decided at the pilot:** if CometBFT's measured `r_max` at n = 4 is
+900 ops/s or more, its E5 cell at 50 % fails the window check after the
+kill (`gen_plan.py` T12 with n − 1 live nodes): lower that cell's rate or
+raise CometBFT's RPC connection limit (a golden change).
+
+### September state (history)
+
 **Last verified: 2026-09-03.** `mvn21 clean verify` → **`Tests run: 248,
 Failures: 0, Errors: 0`, BUILD SUCCESS, 05:24**, on `fbf51fe` in
 `~/Downloads/cbt-main`. 243 was the count on the merge commit `38eb11f`; the
@@ -232,6 +280,21 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D16** | **The campaign runs the runbook's shape, NOT `--simulation standard`.** `Simulations.standard` emits a full Cartesian product — measured, **120 runs** at four rates — while `EXECUTION_AND_COST_MODEL` §"per-system budget" plans **76 runs ≈ 12.0 h** (sat-search 30 min + sat 5×10 + rate-sweep 15×10 + faults 25×10 + failover 30×8). **The cost model is right and the code does not implement it.** The saving is modest (≈12 h → ≈11.5 h); the point is *correctness of shape*, not budget — `standard` spends 60 extra runs on fault×rate combinations no planned figure consumes. Beware the units: 120 **runs** = 24 **cells** at n=5, and the "71 h" in the cost model is *hours*, not runs (handoff N-1/D-6; evidence in `HANDOFF_REVIEW_2026-09-02.md` §6) |
 | **D17** | **n=20 for Paxos vs EPaxos at TWO conflict rates**, n=5 everywhere else. The registered prediction is a *crossover*, so one rate tests neither end; at n=5 Mann–Whitney bottoms out at p≈0.008 and is decorative. Marginal ≈10 machine-hours, ≈€3–6. Elsewhere: effect sizes, bootstrap CIs and printed raw points, **no significance tests** (Kalibera & Jones). The load memo's original n=10 request and its reduction to n=5 are recorded in Appendix Δ rather than silently declined |
 | **D18** | **Any change to golden text lands BEFORE the G2 read-through.** The signature is given once, against final text. **Exactly one open item touches golden text: N-20** (the etcd quota). C4 does **not** — `RemoteSshProvider.java:352` already computes `rf = Math.min(3, clusterSize)` and `txnMinIsr`, which at size 3 is byte-identical to `kraft-size3-start-stop.txt`; the partition count is client-side in `KafkaDriver`. Everything else in Phase 0 is there for the older rule — *do first whatever cannot be fixed after the VMs are billed* |
+| **D19** | Measure etcd, Paxos, EPaxos and CometBFT. Kafka (KRaft, ZK) and HotStuff are covered from the literature: Kafka `acks=all` measures ISR replication, not Raft/ZAB; HotStuff runs its own client. Their code and goldens stay, unused |
+| **D20** | R = 6. A base cell runs once in each of 6 blocks, in a seeded order across systems. Extra runs (E4, failover trials) are spread over the blocks |
+| **D21** | One cloud shape: 7 × ccx13 + loadgen ccx13 + obs. CFT uses nodes 1–3, CometBFT 1–4, scaling cells 5 or 7 |
+| **D22** | Every run is open loop. `r_max` per system and size = the highest pilot step-test rate with achieved ≥ 95 % of offered and 0 errors. Steady run: warmup 60 s, measure `max(120 s, 15000 / rate)`. Failover run: warmup 60, fault at 120, duration 240 |
+| **D23** | Only `baseline` and `leader_kill` are run; the other faults stay in the code |
+| **D24** | A Docker Compose fake cloud runs every deploy script before any apply |
+| **D25** | A dead-man switch on every VM deletes the cluster through the Hetzner API at a deadline; the watchdog only alerts |
+| **D26** | English edition first; Greek after 15 Jan. Until then `check-en` replaces `check-strict` |
+| **D27** | The downloaded review kit is not installed; only its golden checksum lock and a pre-commit guard are taken |
+| **D28** | Statistics: medians with order-statistic CIs, Cliff's δ and raw points; Mann-Whitney U with Holm only for the Paxos–EPaxos pair. E4 uses conflict {0 %, 50 %} |
+| **D29** | Every write ends in one class: committed, rejected (never sent), indeterminate or unsent; only a commit is a success. A run's status judges the non-committed fraction (unsent included) over [warmup, end) for a baseline and [warmup, mark) for a fault run, at < 1 %, with the validity gate on the same written number. The engine's 5 s bound governs; the drivers' 6 s backstop is a safety net |
+| **D30** | E4: each of its four cells (Paxos, EPaxos × c = 0 %, 50 %) has 20 runs of its own at one shared absolute rate (75 % of the smaller `r_max`), never pooled with E1; the test uses each run's all-outcomes p50/p99. The plan has 245 runs |
+| **D31** | `failover.gap` = the median of each trial's longest zero-commit gap, with its order-statistic CI and the raw points; a gap that reaches the window's end is censored and printed as ≥. A pooled percentile that falls in timed-out values prints as ≥X with the timed-out share |
+| **D32** | Claim rule (to be confirmed by the author at the predictions freeze): a direction is claimed only when the order-statistic CIs do not overlap, with Cliff's δ beside it; E4 also needs Holm-adjusted p < 0.05 |
+| **D33** | Fault targets: Paxos `leader_kill` kills node 1 and the client enters via node 2; EPaxos `leader_kill` is refused; a leader-pinned client runs baseline only. CometBFT E5 keeps round-robin routing: the 0.2–0.5 % of post-kill writes sent to the stopped validator are reported, not avoided |
 
 ---
 
