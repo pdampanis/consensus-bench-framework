@@ -364,14 +364,14 @@ goes without a commit after a node is killed.
 The FLP result turns the dilemma of Chapter~\ref{ch:intro} into a
 theorem. A replica that hears nothing from a peer cannot tell whether the
 peer has crashed or whether its messages are only delayed. In the
-running example, suppose that \(A\) and \(B\) have proposed different
-commands for the same position and that \(C\) is silent. The protocol
-must be able to decide without \(C\), because \(C\) may have crashed,
-yet \(C\) may only be slow. The proof shows that, whatever rule the
-protocol follows, a scheduler that controls the message delays can,
-from some starting state, choose an order of delivery that leaves the
-decision open forever, although no process crashes and every message is
-delivered eventually.\footnote{The
+running example, suppose that \(A\) has proposed \texttt{PUT(x=5)} and
+\(B\) has proposed \texttt{PUT(x=7)} for the same position of the log,
+and that \(C\) is silent. The protocol must be able to decide without
+\(C\), because \(C\) may have crashed, yet \(C\) may only be slow. The
+proof shows that, whatever rule the protocol follows, a scheduler that
+controls the message delays can, from some starting state, choose an
+order of delivery that leaves the decision open forever, although no
+process crashes and every message is delivered eventually.\footnote{The
 proof calls a configuration \emph{bivalent} if both decisions can still
 be reached from it. It shows that some initial configuration is
 bivalent, and that from any bivalent configuration any pending message
@@ -448,6 +448,11 @@ ongaro2014raft,yin2019hotstuff}, \cite{buchman2018gossip}\prep. They
   way: its election timeouts are random, for example between 150 and
   300~ms, so that repeated split votes are unlikely~\cite{ongaro2014raft}.
 \end{enumerate}
+
+%%blk background.escape.02
+The protocols of Chapters~\ref{ch:cft} and~\ref{ch:bft} take the first
+route, and the timeouts of the second route decide whether, and how
+quickly, each of them recovers from the node kills of Experiment~E5.
 
 %%blk background.faults.head
 \section{Fault models}
@@ -568,8 +573,8 @@ the maximum network delay, and so it gives up
 responsiveness~\cite{yin2019hotstuff}. HotStuff adds a third phase so
 that a new leader can simply continue from the highest quorum
 certificate that it knows of. It also uses threshold signatures to
-combine the \(n - f\) votes of a phase into one quorum certificate of
-constant size. Together, these two steps reduce the authenticators of a
+combine the votes of \(n - f\) replicas in a phase into one quorum
+certificate of constant size. Together, these two steps reduce the authenticators of a
 view change from \(O(n^3)\) in PBFT to \(O(n)\) while HotStuff stays
 responsive~\cite{yin2019hotstuff}, provided that the new leader is
 correct and the network is stable (Section~\ref{sec:bounds}).
@@ -584,7 +589,10 @@ Table~\ref{tab:dls} combines the two axes. It is the most compressed
 result of the chapter, and it explains why partial synchrony is not
 free. Read for one fault, it says that a partially synchronous system
 needs three nodes against crash faults and four against Byzantine
-faults, whether or not the messages are signed.
+faults, whether or not the messages are signed. These are the cluster
+sizes of every experiment at \(f = 1\): three nodes for the crash-fault
+systems of Chapter~\ref{ch:cft} and four for CometBFT
+(Chapter~\ref{ch:bft}).
 
 %%blk background.faults.tab.dls
 \begin{table}[t]
@@ -761,7 +769,8 @@ Signatures: the bound collapses (synchronous) &
 
 %%blk background.bounds.16
 Table~\ref{tab:bounds} collects the bounds of this section together with
-their sources.
+their sources, and Chapter~\ref{ch:bft} reads the claims of PBFT,
+Tendermint and HotStuff about nodes, messages and phases against them.
 
 %%blk background.quorums.head
 \section{Quorums: the one property that does the work}
@@ -772,10 +781,10 @@ A cluster cannot wait for every node, because a crashed node never
 answers. It therefore treats a decision as final once a large enough
 group has accepted it. That group is a \emph{quorum}, the smallest set of
 nodes whose agreement makes a decision final. The danger is that two
-quorums that do not overlap decide differently. If a four-node store
-accepted any two nodes as a quorum, \(\{A, B\}\) could commit
-\texttt{PUT(x=5)} at the first position of the log while \(\{C, D\}\)
-commits \texttt{PUT(x=7)} at the same position. The only property that a
+quorums that do not overlap decide differently. If the store of the
+running example accepted a single replica as a quorum, \(A\) alone could
+commit \texttt{PUT(x=5)} at the first position of the log while \(C\)
+alone commits \texttt{PUT(x=7)} at the same position. The only property that a
 quorum needs is therefore intersection. The cluster size \(n\) and the
 quorum size \(Q\) that tolerate \(f\) faults follow from two
 constraints. \emph{Liveness}: the cluster must commit while \(f\) nodes
@@ -810,12 +819,14 @@ Raft use in Chapter~\ref{ch:cft}.
 %%blk background.quorums.bft
 In the Byzantine model one common node is not enough, because that node
 can be Byzantine and equivocate (Figure~\ref{fig:equivocation}). Buchman
-gives the smallest example~\cite{buchman2016masc}. Take the three nodes
-\(A\), \(B\) and \(C\), where \(A\) and \(B\) are honest and propose 0
-and 1, and \(C\) is Byzantine. \(C\) sends 0 to \(A\) and 1 to \(B\).
-\(A\) collects \(\{0, 1, 0\}\), a majority for 0, and decides 0, while
-\(B\) collects \(\{0, 1, 1\}\), a majority for 1, and decides 1. The two
-honest nodes now disagree. The intersection must therefore hold at least
+gives the smallest example~\cite{buchman2016masc}, shown here with the
+commands of the running example. The honest replicas \(A\) and \(B\)
+propose \texttt{PUT(x=5)} and \texttt{PUT(x=7)}, and \(C\) is Byzantine:
+it sends \texttt{PUT(x=5)} to \(A\) and \texttt{PUT(x=7)} to \(B\).
+\(A\) collects \(\{5, 7, 5\}\), a majority for 5, and decides
+\(x = 5\), while \(B\) collects \(\{5, 7, 7\}\), a majority for 7, and
+decides \(x = 7\). The two honest replicas now disagree. The
+intersection must therefore hold at least
 \(f + 1\) nodes, so that one honest witness remains even when all \(f\)
 Byzantine nodes sit in it~\cite{castro1999pbft},
 \cite{buchman2018gossip}\prep:
@@ -902,7 +913,12 @@ For \(n = 3\) (\(f = 1\)) the optimized fast-path quorum is
 \(Q_{\mathrm{fast}} = 2\), a simple majority, and for \(n = 5\)
 (\(f = 2\)) it is \(Q_{\mathrm{fast}} = 3\), again a majority.
 Experiment~E4 (Chapter~\ref{ch:results}) compares EPaxos with Paxos at
-0\% and 50\% command conflict.
+0\% and 50\% command conflict. It measures the EPaxos of Paxi, which
+executes the committed commands of each command leader in slot order
+and builds no dependency graph~\cite{paxi6823d0b}\grey, so the
+execution delays that Tollman et al.\ report for the dependency graph of
+the original protocol~\cite{tollman2021epaxosrevisited} cannot appear
+in E4 (Section~\ref{sec:scope}).
 
 %%blk background.quorums.constantf
 Equations~\eqref{eq:cftquorum} and~\eqref{eq:bftquorum} give the rule
@@ -1052,6 +1068,11 @@ between availability (A) and consistency (C), and else (E), it chooses
 between latency (L) and consistency (C). On the write path the measured
 systems are PC/EC, which is how Table~\ref{tab:consistency} labels the
 first two rows.} Table~\ref{tab:consistency} summarizes the regimes.
+For the measurements of Chapter~\ref{ch:results}, this means that every
+write counts only once a quorum has committed it, so no measured
+difference comes from a weaker consistency guarantee. Durability, which
+does differ between the systems, is the subject of
+Section~\ref{sec:durability}.
 
 %%blk background.correctness.tab.consistency
 \begin{table}[tbp]
@@ -1428,7 +1449,8 @@ the crash of a real process. Live measurement on several virtual
 machines covers the other side. At cluster sizes with a constant \(f\)
 (\(n = 3\) to 7), it measures the end-to-end write latency on real
 storage, kernels and networks. Table~\ref{tab:livesim} compares the two
-methods.
+methods. This thesis takes the second approach, and
+Chapter~\ref{ch:method} describes its testbed.
 
 %%blk background.sim.tab.livesim
 \begin{table}[tbp]
@@ -1560,6 +1582,12 @@ addresses a limit that the previous one exposed.
   entirely without ZooKeeper~\cite{kafka2025release40}\grey. Its metadata
   quorum is KRaft, which is based on Raft~\cite{kafka2019kip500}\grey.
 \end{description}
+
+%%blk background.timeline.02
+Chapters~\ref{ch:cft} and~\ref{ch:bft} follow these protocols one family
+at a time, the crash-fault protocols first and the Byzantine ones
+second, and Chapter~\ref{ch:results} measures four of their
+implementations.
 
 %%blk background.timeline.fig.timeline
 \dgfigure{fig:timeline}%

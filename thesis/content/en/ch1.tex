@@ -17,6 +17,12 @@
 %
 %  §1.4 boundary 3 follows the v3 PDF, which has two sentences on
 %  Paxi's EPaxos that apply_v3.py P[44] lacks (coordinator, 13 Dec).
+%  14 Dec 2026 (final fixes): boundary 3 now cites the Paxi source for
+%  each fact (execute() runs each command leader's committed instances
+%  in slot order and never reads the dependencies; ReplyWhenCommit
+%  defaults to false), Table 1.1 points to it from E4, and §1.6 states
+%  the reasons for its two structural choices (new block
+%  intro.structure.why).
 %
 %  ENGLISH IS THE MASTER. content/el/ch1.tex follows this file, block
 %  for block. See docs/SYNC.md.
@@ -359,7 +365,9 @@ etcd~\cite{etcd34performance}\grey \\
 E1: etcd, Paxos, EPaxos (\(n = 3\)) and CometBFT v0.38.17 (\(n = 4\)) at
 25, 75 and 100\% of each system's maximum sustainable rate. E4: Paxos vs
 EPaxos at one shared rate, 75\% of the smaller of their two maximum
-sustainable rates, command conflict 0\% and 50\%, 20 runs per cell.
+sustainable rates, command conflict 0\% and 50\%, 20 runs per cell;
+Paxi's EPaxos executes without the dependency graph
+(Section~\ref{sec:scope}).
 E5: kill
 (SIGKILL) at 50\% load: etcd leader (30 trials), one CometBFT validator
 (30 trials; the proposer rotates), Paxos leader (3 trials; no failure
@@ -496,17 +504,20 @@ Four boundaries apply throughout the evaluation chapters:
 
 %%blk intro.scope.prototype
   \item \textbf{A prototype limit.} In its default configuration, Paxi at
-  commit 6823d0b has no failure detector. After the leader is killed,
-  followers keep forwarding requests to it, and no new leader is
-  elected. Paxi is therefore measured in steady state (E1) and under
-  command conflicts (E4), and three leader-kill runs (E5) record the
-  stall instead of a recovery time. This is a property of the
+  commit 6823d0b has no failure detector~\cite{paxi6823d0b}\grey. After
+  the leader is killed, followers keep forwarding requests to it, and no
+  new leader is elected. Paxi is therefore measured in steady state (E1)
+  and under command conflicts (E4), and three leader-kill runs (E5)
+  record the stall instead of a recovery time. This is a property of the
   implementation, not of Multi-Paxos. Paxi's EPaxos is also simpler than
-  the published protocol: it executes committed commands in slot order
-  for each command leader, without the dependency graph, and it has no
-  recovery phase. The execution delay described by Tollman, Park and
-  Ousterhout~\cite{tollman2021epaxosrevisited} therefore cannot appear in
-  these measurements.
+  the published protocol~\cite{moraru2013epaxos}: it executes the
+  committed commands of each command leader in slot order, without the
+  dependency graph, it has no recovery phase, and by default it replies
+  to the client only after execution~\cite{paxi6823d0b}\grey. The
+  latencies of Experiment~E4 therefore include this simple execution
+  step, but the execution delays that Tollman, Park and
+  Ousterhout~\cite{tollman2021epaxosrevisited} report for the dependency
+  graph of the original protocol cannot appear in them.
 
 %%blk intro.scope.bft
   \item \textbf{Crash faults only for BFT.} BFT clusters are evaluated for
@@ -592,8 +603,15 @@ presents the measurements and reads them against the predictions
 registered before the campaign. Chapter~\ref{ch:decision} gives a
 decision framework that maps requirements to protocol families, and
 Chapter~\ref{ch:conclusions} gives the conclusions, the limitations and
-future work. Two choices in this structure are proposed to the
-supervisor explicitly. The first is two paths by fault model instead of
-one chronological order. The second is one results chapter instead of a
-measurements section for each protocol, because most experiments
-compare several systems with each other.
+future work.
+
+%%blk intro.structure.why
+Two choices in this structure need a reason. The two paths by fault
+model keep together the protocols that share a fault model, and with it
+the same quorum bounds (Section~\ref{sec:quorums}), so that each protocol
+is read against its own family, while the timeline of
+Section~\ref{sec:timeline} keeps the chronological view. The single
+results chapter, instead of a measurements section for each protocol,
+follows from the experiments themselves: most of them compare several
+systems under the same load, and a section for each protocol would
+split every such comparison across chapters.
