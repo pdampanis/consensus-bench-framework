@@ -169,4 +169,58 @@ for i in 1 2 3; do
 done
 check "bootstrap: nodes 1-3 finish first boot before node_facts (got $booted of 3)" test "$booted" = 3
 
+# --- collect.sh: failed attempts kept as evidence, outside results/ --------
+# A fake loadgen and obs as folders: stub ssh runs each remote command in
+# $T/hosts/<ip> (/root/ mapped there), stub rsync maps root@<ip>:<path> the
+# same way and calls the real rsync. Lane C moves a failed attempt's run dir
+# to <out>/../failed-attempts/<run_id>-<n>.
+C=$T/col H=$T/col/hosts; LGD=$H/192.0.2.20 OBD=$H/192.0.2.21
+mkdir -p "$C/bin" "$C/rbin" "$OBD"
+REAL_RSYNC=$(command -v rsync)
+cat > "$C/bin/ssh" <<'STUB'
+#!/usr/bin/env bash
+ip=${@: -2:1}; ip=${ip#root@}; h=$HOSTS/$ip; cmd=${!#}; cmd=${cmd//\/root\//$h/}
+case "$cmd" in
+  *admin/tsdb/snapshot*) echo '{"data": {"name": "snap1"}}'; exit 0 ;;
+  *"docker cp"*) mkdir -p "$h/prom-snapshot/01ABC" && echo chunk > "$h/prom-snapshot/01ABC/index"; exit 0 ;;
+esac
+cd "$h" && PATH="$RBIN:$PATH" bash -c "$cmd"
+STUB
+cat > "$C/bin/rsync" <<'STUB'
+#!/usr/bin/env bash
+args=()
+for a in "$@"; do
+  case "$a" in root@*:*) ip=${a#root@}; ip=${ip%%:*}; p=${a#*:}; a=$HOSTS/$ip/${p#/root/} ;; esac
+  args+=("$a")
+done
+exec "$REAL_RSYNC" "${args[@]}"
+STUB
+printf '#!/bin/sh\n[ "$1" = version ] && echo 29.0\nexit 0\n' > "$C/rbin/docker"
+printf '#!/bin/sh\necho "openjdk version \\"21.0.1\\"" >&2\n' > "$C/rbin/java"
+chmod +x "$C/bin"/* "$C/rbin"/*
+mkrun() {  # mkrun <dir> <status>
+  mkdir -p "$1/metrics" "$1/logs"; echo "{\"status\": \"$2\"}" > "$1/manifest.json"
+  echo hlog > "$1/latency.hlog"; echo '{}' > "$1/validity.json"; echo t,v > "$1/metrics/node_cpu.csv"; echo log > "$1/logs/client.log"
+}
+mkrun "$LGD/results/etcd/baseline/size3/etcd-n3-r75-b1" complete
+mkrun "$LGD/results/etcd/baseline/size3/etcd-n3-r75-b2" complete
+printf 'run_id\tseed\tblock\netcd-n3-r75-b1\t7\t1\netcd-n3-r75-b2\t7\t2\n' > "$LGD/results/plan.tsv"
+mkrun "$LGD/failed-attempts/etcd-n3-r75-b1-1" failed
+mkdir -p "$LGD/deploy"; echo "node	ip" > "$LGD/deploy/node_facts.tsv"; echo jar > "$LGD/consensus-bench.jar"
+printf 'PUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n' > "$C/inv.env"
+collect() {  # collect <dest_root>: prints the archive dir
+  HOSTS=$H RBIN=$C/rbin REAL_RSYNC=$REAL_RSYNC PATH="$C/bin:$PATH" "$S/collect.sh" "$C/inv.env" "$1" > "$C/out" 2>&1 \
+    && ls -d "$1"/*Z
+}
+A1=$(collect "$C/dest1")
+check "collect: failed-attempts/ beside results/, with its own SHA256SUMS" \
+  sh -c "test -s '$A1/failed-attempts/etcd-n3-r75-b1-1/manifest.json' && cd '$A1/failed-attempts' && sha256sum -c --quiet SHA256SUMS"
+check "collect: nothing of failed-attempts/ inside results/" \
+  sh -c "test -s '$A1/results/SHA256SUMS' && ! grep -q 'failed-attempts\|b1-1' '$A1/results/SHA256SUMS'"
+check "verify: SAFE with failed attempts in the archive" sh -c "'$S/verify.sh' '$A1' | tail -1 | grep -qx 'SAFE TO DESTROY'"
+mv "$LGD/failed-attempts" "$C/fa-aside"
+A2=$(collect "$C/dest2")
+check "collect: no failed-attempts/ on the loadgen -> none in the archive, SAFE" \
+  sh -c "test -n '$A2' && test ! -e '$A2/failed-attempts' && '$S/verify.sh' '$A2' | tail -1 | grep -qx 'SAFE TO DESTROY'"
+
 [ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }
