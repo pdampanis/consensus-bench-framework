@@ -106,10 +106,10 @@ OUTCOME_FIELDS = ("committed", "rejected", "indeterminate", "omitted_by_schedule
 # A run's evidence: without any of these it cannot enter a table.
 RUN_FILES = ("latency.csv", "throughput.csv", "latency.hlog")
 # Every file the analysis reads from a run directory: each must be listed in
-# SHA256SUMS with a matching hash (latency_timedout.hlog and node_cpu.csv
-# when present; seal_problem adds the events/*.txt whose names it reads).
+# SHA256SUMS with a matching hash (latency_timedout.hlog, node_cpu.csv and
+# outcomes.csv when present; seal_problem adds the events/*.txt whose names it reads).
 SEALED_FILES = ("manifest.json", "validity.json", *RUN_FILES, "latency_timedout.hlog",
-                "metrics/node_cpu.csv")
+                "metrics/node_cpu.csv", "outcomes.csv")
 # The manifest's all-outcomes per-run percentile, per comparison metric; a
 # manifest without it falls back to the run's two merged .hlog files.
 ALL_OUTCOMES = {"p50": "p50_all", "p99": "p99_all"}
@@ -148,6 +148,8 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             "status": m.get("status"),
             "error_rate": m.get("error_rate"),
             "failover_ms": m.get("failover_ms"),
+            # ms from the engine's origin, the origin of the per-second buckets
+            "fault_injected_at_ms": m.get("fault_injected_at_ms"),
             "ops_after_warmup": m.get("ops_after_warmup"),
             "duration_secs": m.get("duration_secs"),
             "warmup_secs": m.get("warmup_secs"),
@@ -232,6 +234,7 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             yield run, "latency.csv has no p50 or no p99 row"
             continue
         run["throughput"] = read_throughput(d, run)
+        run["post_mark"] = read_post_mark(d, run) if run["scenario"] != "baseline" else {}
         if not run["throughput"]:
             yield run, "throughput.csv has no second in [warmup, duration)"
             continue
@@ -356,10 +359,27 @@ def read_throughput(run_dir: Path, run):
         return {}
     mean = statistics.fmean(vals)
     cov = (statistics.pstdev(vals) / mean) if mean > 0 else float("inf")
-    longest, count, censored = zero_gaps(vals)
+    gaps, censored = zero_gaps(vals)
     return {"mean_ops_s": mean, "cov": cov, "seconds": len(vals),
-            "zero_gap_longest_s": longest, "zero_gap_count": count,
-            "zero_gap_censored": censored}
+            "zero_gaps_s": gaps, "zero_gap_longest_s": max(gaps, default=0),
+            "zero_gap_count": len(gaps), "zero_gap_censored": censored}
+
+
+def read_post_mark(run_dir: Path, run):
+    """E5: the outcome classes of a fault run after the fault mark, from
+    outcomes.csv (completion seconds, t_off,committed,rejected,indeterminate):
+    every second from the mark's second to the end of the file, drain tail
+    included, i.e. the complement of R7's pre-mark window [warmup, mark
+    second). {} (unknown, never 0) without outcomes.csv or a mark."""
+    f, mark = run_dir / "outcomes.csv", run.get("fault_injected_at_ms")
+    if not f.exists() or not isinstance(mark, (int, float)):
+        return {}
+    total = Counter()
+    with f.open(newline="") as fh:
+        for row in csv.DictReader(fh):
+            if int(row["t_off"]) >= mark // 1000:
+                total.update({k: int(row[k]) for k in ("committed", "rejected", "indeterminate")})
+    return {f"post_mark_{k}": total[k] for k in ("committed", "rejected", "indeterminate")}
 
 
 # metrics/node_cpu.csv: a busy fraction per node every CPU_STEP s, each a
@@ -405,15 +425,17 @@ def read_cpu(run_dir: Path, run):
 
 
 def zero_gaps(series):
-    """(longest run of consecutive zero seconds, number of such runs,
-    censored). Censored: the window ends inside a zero run, so the true
-    longest gap is unknown and the observed one only a lower bound."""
-    longest = count = current = 0
-    for v in series:
-        current = current + 1 if v == 0 else 0
-        count += current == 1
-        longest = max(longest, current)
-    return longest, count, current > 0
+    """([length of every run of consecutive zero seconds, in time order],
+    censored). Censored: the window ends inside a zero run, so the last gap
+    (and the longest) is only a lower bound."""
+    gaps, current = [], 0
+    for v in series + [1]:          # a sentinel closes a trailing gap
+        if v == 0:
+            current += 1
+        elif current:
+            gaps.append(current)
+            current = 0
+    return gaps, bool(series) and series[-1] == 0
 
 
 def censored_order_stat(obs, k):
@@ -441,11 +463,20 @@ def gap_summary(fault_runs):
     n = len(obs)
     j, coverage = _order_stat(n)
     ok = coverage >= 0.95
+    # The whole distribution: every gap of every trial (CometBFT stalls at
+    # each turn of the dead proposer, not once); a censored last gap is >=.
+    every = sorted((g, censored and k == len(gaps) - 1)
+                   for gaps, censored in ((r["throughput"]["zero_gaps_s"],
+                                           r["throughput"]["zero_gap_censored"])
+                                          for r in fault_runs if r.get("throughput"))
+                   for k, g in enumerate(gaps))
     return {"zero_gap_median_s": show(math.ceil(n / 2)),
             "zero_gap_ci_lo_s": show(j) if ok else "",
             "zero_gap_ci_hi_s": show(n - j + 1) if ok else "",
             "zero_gap_points_s": "|".join(f">={o}" if c else str(o) for o, c in sorted(obs)),
-            "zero_gap_censored_n": sum(c for _, c in obs)}
+            "zero_gap_censored_n": sum(c for _, c in obs),
+            "zero_gaps_all_s": "|".join(f">={g}" if c else str(g) for g, c in every),
+            "zero_gaps_all_n": len(every)}
 
 
 def merged_hlogs(paths):
@@ -1341,6 +1372,12 @@ def flat_run(r):
             row["zero_gap_longest_s"] = r["throughput"]["zero_gap_longest_s"]
             row["zero_gap_count"] = r["throughput"]["zero_gap_count"]
             row["zero_gap_censored"] = r["throughput"]["zero_gap_censored"]
+            gaps = r["throughput"]["zero_gaps_s"]
+            row["zero_gaps_s"] = "|".join(
+                f">={g}" if r["throughput"]["zero_gap_censored"] and k == len(gaps) - 1
+                else str(g) for k, g in enumerate(gaps))
+    if r["scenario"] != "baseline":
+        row.update(r.get("post_mark", {}))
     for m in ("avg", "p50", "p95", "p99", "max"):
         if r.get("latency_us", {}).get(m) is not None:
             row[f"lat_{m}_us"] = r["latency_us"][m]
@@ -1475,7 +1512,11 @@ def selftest_filter(td: Path):
         # 3.4 reads metrics/node_cpu.csv and the names in events/.
         "events/10.0.0.11.txt not in SHA256SUMS": run("x20", events=["10.0.0.11"]),
         "metrics/node_cpu.csv sha256 mismatch": run("x21", cpu={"10.0.0.11": 0.5}),
+        # E5 reads the per-second outcome classes.
+        "outcomes.csv sha256 mismatch": run("x22"),
     }
+    (excluded["outcomes.csv sha256 mismatch"] / "outcomes.csv").write_text(
+        "t_off,committed,rejected,indeterminate\n0,300,0,0\n")
     for name, d in (("latency.csv", excluded["no latency.csv"]),
                     ("throughput.csv", excluded["no throughput.csv"]),
                     ("latency.hlog", excluded["no latency.hlog"])):
@@ -1492,13 +1533,15 @@ def selftest_filter(td: Path):
     with (excluded["metrics/node_cpu.csv sha256 mismatch"] / "metrics/node_cpu.csv").open(
             "a") as fh:
         fh.write("0,-,instance=10.0.0.11:9100,0.0\n")
+    with (excluded["outcomes.csv sha256 mismatch"] / "outcomes.csv").open("a") as fh:
+        fh.write("1,300,0,0\n")
     sums = (td / "SHA256SUMS").read_text().splitlines(keepends=True)
     (td / "SHA256SUMS").write_text("".join(
         ln for ln in sums if not ln.rstrip().endswith(("x19/latency.csv",
                                                        "x20/events/10.0.0.11.txt"))))
 
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 23, 5), stats
+    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 24, 5), stats
     reasons = {r["dir"]: r["reason"] for r in csv.DictReader((out / "excluded.csv").open())}
     for expected, d in excluded.items():
         assert expected in reasons.get(str(d), ""), (expected, reasons.get(str(d)))
@@ -1582,8 +1625,9 @@ def selftest_stats(td: Path):
     assert censored_order_stat([(2, False), (3, False), (10, True)], 2) == (3, True)
     assert censored_order_stat([(2, False), (1, True), (5, False)], 2) == (2, False)
     assert censored_order_stat([(10, True), (12, True), (11, True)], 2) == (11, False)
-    assert zero_gaps([5, 0, 0, 5, 0]) == (2, 2, True)
-    assert zero_gaps([5, 0, 0, 5]) == (2, 1, False)
+    assert zero_gaps([5, 0, 0, 5, 0]) == ([2, 1], True)
+    assert zero_gaps([5, 0, 0, 5, 0, 0, 0, 5]) == ([2, 3], False)
+    assert zero_gaps([5, 5]) == ([], False)
 
     root, out = td / "results", td / "out"
     every, e4_runs = [], []
@@ -1650,10 +1694,22 @@ def selftest_stats(td: Path):
     # etcd leader_kill, 6 trials: one never recovered, one censored at the
     # 5 s bound (its failover_ms is the bound, not a recovery time); two
     # zero-commit gaps (2 s and 1 s) in the measured window.
+    # E5 after the mark (2.5 s, so from second 2 on): outcomes.csv splits each
+    # second by class. Before it one write is REJECTED (pre-mark, not
+    # counted); after it 4 in-flight writes end INDETERMINATE at the kill,
+    # 1 + i probes of the dead node end REJECTED, and 1 more INDETERMINATE
+    # lands in the drain tail (t = 7). Run 4 ends inside a gap (censored);
+    # run 5 has no outcomes.csv (an older harness): unknown, never 0.
     for i, fo in enumerate([800, 900, 1000, 1100, 5000, None]):
         d = root / f"etcd/leader_kill/size3/k{i}"
-        mk_run(d, scenario="leader_kill", tps=[5, 5, 0, 0, 5, 0, 5], failover=fo,
-               extra={"failover_censored": fo == 5000})
+        tps = [5, 5, 0, 0, 5, 0, 0 if i == 4 else 5]
+        mk_run(d, scenario="leader_kill", tps=tps, failover=fo,
+               extra={"failover_censored": fo == 5000, "fault_injected_at_ms": 2500})
+        if i < 5:
+            rows = [(c, {1: 1, 3: 1, 5: i}.get(t, 0), 4 if t == 2 else 0)
+                    for t, c in enumerate(tps)] + [(0, 0, 1)]
+            (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n" + "".join(
+                f"{t},{c},{r},{x}\n" for t, (c, r, x) in enumerate(rows)))
         every.append(d)
     seal(root, root, plan=every, sums=every,
          exp={**{d.name: "E4" for d in e4_runs}, **{f"k{i}": "E5" for i in range(6)}})
@@ -1728,17 +1784,31 @@ def selftest_stats(td: Path):
     ecdf = list(csv.DictReader((out / "failover_ecdf.csv").open()))
     assert [(r["failover_ms"], r["ecdf"]) for r in ecdf] == [
         ("800", "0.1667"), ("900", "0.3333"), ("1000", "0.5"), ("1100", "0.6667")], ecdf
-    # Zero-commit gaps, for every fault run and only for fault runs.
+    # Zero-commit gaps, for every fault run and only for fault runs: every
+    # gap in time order (a censored last one marked >=), the longest, the
+    # count; and the outcome classes after the mark.
     runs = list(csv.DictReader((out / "runs.csv").open()))
+    fault = {Path(r["dir"]).name: r for r in runs if r["scenario"] == "leader_kill"}
     for r in runs:
-        gaps = (r["zero_gap_longest_s"], r["zero_gap_count"], r["zero_gap_censored"])
-        assert gaps == (("2", "2", "False") if r["scenario"] == "leader_kill"
-                        else ("", "", "")), r
+        if r["scenario"] != "leader_kill":
+            assert (r["zero_gaps_s"], r["zero_gap_longest_s"], r["post_mark_rejected"]) == (
+                "", "", ""), r
+    assert {name: (r["zero_gaps_s"], r["zero_gap_longest_s"], r["zero_gap_count"],
+                   r["zero_gap_censored"]) for name, r in fault.items()} == {
+        **{f"k{i}": ("2|1", "2", "2", "False") for i in (0, 1, 2, 3, 5)},
+        "k4": ("2|>=2", "2", "2", "True")}, fault
+    assert [(fault[f"k{i}"]["post_mark_committed"], fault[f"k{i}"]["post_mark_rejected"],
+             fault[f"k{i}"]["post_mark_indeterminate"]) for i in range(6)] == [
+        ("10", "1", "5"), ("10", "2", "5"), ("10", "3", "5"), ("10", "4", "5"),
+        ("5", "5", "5"), ("", "", "")], fault
     # Per cell: the lower median (failover's ECDF rule), its order-statistic
-    # CI, the raw points (a censored one marked >=) and the censored count.
+    # CI, the raw points (a censored one marked >=) and the censored count;
+    # and the whole gap distribution, every gap of every trial.
     assert (kill["zero_gap_median_s"], kill["zero_gap_ci_lo_s"], kill["zero_gap_ci_hi_s"],
             kill["zero_gap_points_s"], kill["zero_gap_censored_n"]) == (
-        "2", "2", "2", "2|2|2|2|2|2", "0"), kill
+        "2", "2", ">=2", "2|2|2|2|2|>=2", "1"), kill
+    assert (kill["zero_gaps_all_s"], kill["zero_gaps_all_n"]) == (
+        "1|1|1|1|1|2|2|2|2|2|2|>=2", "12"), kill
     # The manifest's outcome fields (lane O's names) pass through when
     # present; absent ones stay blank ("not measured").
     assert {r["p99_success"] for r in runs if r["system"] == "paxos"} >= {"1000", "100000"}
