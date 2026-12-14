@@ -65,11 +65,13 @@ check "verify: an empty TSDB snapshot is refused" refused 'snapshot is empty'
 mkdir -p "$T/bin"
 printf '#!/bin/sh\ncat "%s/$1.list" 2>/dev/null\n' "$T" > "$T/bin/hcloud"; chmod +x "$T/bin/hcloud"
 : > "$T/server.list"; : > "$T/primary-ip.list"
-check "zero: empty lists pass" env PATH="$T/bin:$PATH" "$S/zero.sh"
+check "zero: empty lists pass" env HCLOUD_TOKEN=dummy PATH="$T/bin:$PATH" "$S/zero.sh"
 echo "42  thesis-loadgen  running" > "$T/server.list"
-check "zero: a server left is refused" refuses 'servers left' env PATH="$T/bin:$PATH" "$S/zero.sh"
+check "zero: a server left is refused" refuses 'servers left' env HCLOUD_TOKEN=dummy PATH="$T/bin:$PATH" "$S/zero.sh"
 : > "$T/server.list"; echo "7  primary_ip-7  ipv4" > "$T/primary-ip.list"
-check "zero: a primary IP left is refused" refuses 'primary IPs left' env PATH="$T/bin:$PATH" "$S/zero.sh"
+check "zero: a primary IP left is refused" refuses 'primary IPs left' env HCLOUD_TOKEN=dummy PATH="$T/bin:$PATH" "$S/zero.sh"
+check "zero: no HCLOUD_TOKEN is refused (never the CLI's active project)" \
+  refuses 'HCLOUD_TOKEN' env -u HCLOUD_TOKEN PATH="$T/bin:$PATH" "$S/zero.sh"
 
 # --- stub ssh/scp: the remote command runs HERE, remote-side stubs first ---
 # RLOG gets "<host> <command>" per ssh call. The inventory is a throwaway.
