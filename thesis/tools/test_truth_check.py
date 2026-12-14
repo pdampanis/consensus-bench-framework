@@ -10,7 +10,6 @@ check must report its own code.
     python3 -m unittest discover -s tools -p 'test_truth_check.py'   (from thesis/)
 """
 import importlib.util
-import io
 import os
 import re
 import shutil
@@ -19,7 +18,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
-from contextlib import redirect_stdout
+import warnings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, 'truth-check.py')
@@ -224,6 +223,10 @@ def warn_codes(findings):
 class TruthCheckTest(unittest.TestCase):
 
     def setUp(self):
+        # The reused tools (sync.py, cite-check.py, data-check.py) read
+        # files with open(...).read() and leave them to the collector.
+        # That is theirs, not a defect of the code under test.
+        warnings.simplefilter('ignore', ResourceWarning)
         self.t = Tree()
 
     def tearDown(self):
