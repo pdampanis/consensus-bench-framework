@@ -176,7 +176,7 @@ public final class RemoteRunner {
 
     private static void runDriverSystem(Spec spec, Inventory inv, SshExecutor ssh,
                                         RemoteSshProvider provider) throws Exception {
-        List<NodeHandle> nodes = provider.start(spec.system(), spec.clusterSize());
+        List<NodeHandle> nodes = startCluster(provider, spec);
         var cfg = new WorkloadEngine.Config(spec.durationSecs(), spec.warmupSecs(),
                 spec.ratePerSec(), spec.window(), spec.valueSizeBytes(), spec.conflictRatio());
         var id = spec.identity();
@@ -184,7 +184,8 @@ public final class RemoteRunner {
         EventLog events = faultRun ? new EventLog(eventCapacity(spec)) : null;
 
         try (ConsensusDriver driver = driverFor(spec.system(),
-                driverEndpoints(spec.system(), spec.scenario(), provider.clientEndpoints()))) {
+                driverEndpoints(spec.system(), spec.scenario(), provider.clientEndpoints()),
+                spec.options().routing())) {
             var recorder = new LatencyRecorder();
             var engine = events == null
                     ? new WorkloadEngine(driver, cfg, recorder)
@@ -379,17 +380,32 @@ public final class RemoteRunner {
     }
 
     /**
-     * Fail closed on a variant the harness cannot start yet: running the
+     * Fail closed on a variant the harness cannot start: running the
      * default under a variant's name would put default numbers in the
-     * variant's cell. Checked before any SSH, so it costs nothing.
+     * variant's cell. E2's variants are etcd's: durability fsync or
+     * no-fsync, routing round_robin or leader. Every other system runs its
+     * defaults only. Checked before any SSH, so it costs nothing.
      */
     static void requireImplemented(Spec spec) {
-        if (!spec.options().equals(RunOptions.defaultsFor(spec.system()))) {
+        RunOptions o = spec.options();
+        boolean etcdVariant = spec.system() == SystemUnderTest.ETCD
+                && List.of("fsync", "no-fsync").contains(o.durability())
+                && List.of("round_robin", "leader").contains(o.routing());
+        if (!etcdVariant && !o.equals(RunOptions.defaultsFor(spec.system()))) {
             throw new UnsupportedOperationException(spec.system() + " with durability "
-                    + spec.options().durability() + " and routing " + spec.options().routing()
-                    + " is not implemented yet (needs the driver/provider options from lane D);"
+                    + o.durability() + " and routing " + o.routing() + " is not implemented"
+                    + " (E2 has etcd no-fsync and leader routing only);"
                     + " refusing to run the default under its name");
         }
+    }
+
+    /** Starts the cluster with the spec's durability. no-fsync is an etcd
+     *  start option (E2); KRaft and HotStuff default to no-fsync as well,
+     *  and the provider refuses the flag for them, hence the ETCD guard. */
+    static List<NodeHandle> startCluster(RemoteSshProvider provider, Spec spec) throws Exception {
+        return provider.start(spec.system(), spec.clusterSize(),
+                spec.system() == SystemUnderTest.ETCD
+                        && spec.options().durability().equals("no-fsync"));
     }
 
     /** The campaign's fields in every manifest: durability and client
@@ -427,9 +443,13 @@ public final class RemoteRunner {
         return List.copyOf(rotated);
     }
 
-    static ConsensusDriver driverFor(SystemUnderTest system, List<String> endpoints) {
+    /** @param routing the spec's client routing; "leader" pins etcd's
+     *         client to the leader found at connect (E2). Other systems
+     *         run their default routing (requireImplemented). */
+    static ConsensusDriver driverFor(SystemUnderTest system, List<String> endpoints,
+                                     String routing) {
         return switch (system) {
-            case ETCD -> new EtcdDriver(endpoints);
+            case ETCD -> new EtcdDriver(endpoints, "leader".equals(routing));
             case KRAFT, KAFKA_ZK -> new KafkaDriver(system, endpoints);
             case TENDERMINT -> new CometBftDriver(endpoints);
             case PAXOS, EPAXOS -> new PaxiDriver(system, endpoints);
