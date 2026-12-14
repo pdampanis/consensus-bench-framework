@@ -61,7 +61,9 @@ ssh-keygen -t ed25519 -f ~/.ssh/hetzner_thesis -N ""
 ## S2 — API token (free)
 
 Hetzner Console → your project → **Security → API tokens** → *Generate*,
-**Read & Write**. Shown once.
+**Read & Write**. Shown once. The dead-man switch (`scripts/install_deadman.sh`,
+D25) DELETEs servers with it: a read-only token passes the dry run (a GET) at
+install and in preflight, but cannot delete anything at the deadline.
 
 ```bash
 export TF_VAR_hcloud_token='<paste>'

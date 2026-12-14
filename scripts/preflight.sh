@@ -6,7 +6,7 @@
 #   nodes    tools, chrony, the pinned images, node_exporter
 #   loadgen  Java 21, the jar, the oracle image, SSH to every node's private
 #            IP with the inventory key, node_facts.tsv
-#   all VMs  the dead-man timer and token (Hetzner)
+#   all VMs  the dead-man timer, token and a dry run against the API (Hetzner)
 #   obs      every `node` target up, instance = the private IP
 #   plan     campaign-run --plan <plan> --dry-run on the loadgen (if given)
 # The report also goes to <inventory>.preflight.txt; collect.sh archives it.
@@ -54,6 +54,9 @@ for var in $(compgen -A variable | grep '^PUBLIC_' | sort); do
   if hz; then
     check "${var#PUBLIC_}: dead-man timer active, token 0600" \
       on "${!var}" 'systemctl is-active -q thesis-deadman.timer && [ "$(stat -c %a /etc/thesis/hcloud.token)" = 600 ]'
+    # A GET with the VM's token: a mistyped or revoked token fails here, not
+    # at every timer tick after the deadline.
+    check "${var#PUBLIC_}: dead-man dry run against the API" on "${!var}" 'thesis-deadman --dry-run'
   else
     check "${var#PUBLIC_}: dead-man script installed (no timer on $ENVIRONMENT)" on "${!var}" 'test -x /usr/local/sbin/thesis-deadman'
   fi
