@@ -147,4 +147,24 @@ collected=$(tr '\n' ' ' < "$W/collects" 2>/dev/null)
 check "watchdog: plan blocks 1-2 -> 2 collections, at heartbeats 42 and 84 (got: ${collected:-none})" \
   test "$collected" = "42 84 "
 
+# --- bootstrap_loadgen.sh: every node's first boot before node_facts (B2 S5)
+# Log-only stub ssh: one line "root@<ip> <command>" per call; it answers java
+# and sha256sum and runs nothing here.
+B=$T/boot; mkdir -p "$B/bin"
+printf 'jar' > "$B/fake.jar"
+printf '#!/usr/bin/env bash\necho "${@: -2:1} $(tr "\\n" " " <<<"${!#}")" >> "%s/log"\ncase "${!#}" in\n  *sha256sum*) sha256sum "%s/fake.jar" | cut -d" " -f1 ;;\n  *java*) echo "openjdk version \\"21.0.1\\"" ;;\nesac\nexit 0\n' "$B" "$B" > "$B/bin/ssh"
+printf '#!/bin/sh\nexit 0\n' > "$B/bin/scp"
+chmod +x "$B/bin/ssh" "$B/bin/scp"
+{ for i in 1 2 3; do echo "PUBLIC_NODE$i=192.0.2.1$i"; echo "PRIVATE_NODE$i=10.0.0.1$i"; done
+  printf 'PUBLIC_LOADGEN=192.0.2.20\nCONSENSUS_NODE_COUNT=3\nCONSENSUS_NODE_TYPE=compose\n'
+  printf 'SSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n'; } > "$B/inv.env"
+PATH="$B/bin:$PATH" "$S/bootstrap_loadgen.sh" "$B/inv.env" "$B/fake.jar" > "$B/out" 2>&1
+nf=$(grep -n 'node_facts.sh --inventory' "$B/log" | head -1 | cut -d: -f1)
+booted=0
+for i in 1 2 3; do
+  w=$(grep -n "^root@192.0.2.1$i .*fc-ready" "$B/log" | head -1 | cut -d: -f1)
+  [ -n "$w" ] && [ -n "$nf" ] && [ "$w" -lt "$nf" ] && booted=$((booted + 1))
+done
+check "bootstrap: nodes 1-3 finish first boot before node_facts (got $booted of 3)" test "$booted" = 3
+
 [ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }
