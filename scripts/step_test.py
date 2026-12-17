@@ -10,12 +10,14 @@
 
 plan: one ladder of absolute open-loop rates per (system, size) of the
 matrix, in matrix order: start, start x F, start x F^2, ... (K steps, whole
-ops/s). `campaign-run --plan step-plan.tsv` runs it unchanged.
+ops/s). `campaign-run --plan step-plan.tsv` runs it (StepLadder rules below).
 - Defaults: F = 1.25 (r_max is then at most 20 % below the true limit), K =
-  10 (a ladder spans 7.5x), start per system in DEFAULT_START. The starts
-  are low guesses, not predictions. Too low costs a short extension ladder
-  (`rates` refuses a ladder that never saturated and prints the command);
-  too high fails, and retries, every step.
+  14 (a ladder spans 18x), start per system in DEFAULT_START. The starts
+  are low guesses, not predictions. Too low costs the steps up to r_max (a
+  ladder whose top step qualifies needs a short extension: `rates` refuses
+  it and prints the command); too high costs 2 steps and a re-plan with a
+  lower --start. With the early stop the steps above r_max + 2 never run,
+  so a long ladder costs nothing when it saturates.
 - A ladder is one block, a step is one position, in rising order. exp is
   STEP; rate_pct is 100 (each step is offered as a candidate r_max).
 - Run length = the campaign's steady run (D22): warmup 60 s + measure
@@ -24,9 +26,10 @@ ops/s). `campaign-run --plan step-plan.tsv` runs it unchanged.
 - Window = ceil(rate x (bound + 1 s)) (F7): an op that waits longer has
   already timed out, so the window is never what limits the step. CometBFT:
   at most 899 in flight per node (T12).
-- No early stop: campaign-run runs every row, and retries a row whose
-  manifest is not complete once, at the end of its block. `rates` cuts the
-  ladder at the analysis. The plan prints the cloud-time estimate.
+- campaign-run runs a STEP row once, never retries it, and stops a ladder
+  after 2 consecutive steps that do not qualify; the rest of the ladder is
+  listed in <out>/skipped.tsv (StepLadder.java). The plan prints the cloud
+  time: every step once, and the early-stop figure for r_max at step 6.
 Refusals (exit 2, every reason listed): gen_plan.py's row checks (the D22
 N floor unless the inventory says compose; T12), a system with no start
 rate, F <= 1, K < 2.
@@ -37,7 +40,8 @@ readers, and writes rates.json in the shape gen_plan.py reads:
 {system: {size: {r_max, window, p99_us, run_id, next_rate, dips}}}.
 - A step qualifies (D22) when its manifest says status complete, errors 0
   and omitted_by_schedule 0 (every scheduled op committed), and the mean
-  committed ops/s over [warmup, duration) is >= 95 % of rate_ops_s. Several
+  committed ops/s over [warmup, duration) is >= 95 % of rate_ops_s; errors
+  are counted on the status window [warmup, end) (see judge). Several
   trees (an extension ladder in its own --out) form one ladder; a rate with
   several runs qualifies only if all of them do.
 - r_max = the highest qualifying step (D22). A step below it that did not
@@ -50,7 +54,8 @@ readers, and writes rates.json in the shape gen_plan.py reads:
   100 % cells would not run at saturation); a ladder whose step above r_max
   has no run (saturation not shown); runs of another environment than
   --environment (default hetzner); a tree whose plan.tsv has no STEP rows;
-  a run_id with two run dirs.
+  a run_id with two run dirs; a skipped.tsv line that disagrees with this
+  script's judgement or with its ladder (see read_ledger).
 """
 import argparse
 import contextlib
@@ -74,9 +79,10 @@ STEP_EXP = "STEP"
 QUALIFY_SHARE = 0.95          # D22: achieved >= 95 % of offered
 DEFAULT_START = {"etcd": 1000, "paxos": 500, "epaxos": 500, "tendermint": 100}
 DEFAULT_FACTOR = 1.25
-DEFAULT_STEPS = 10
+DEFAULT_STEPS = 14
 # Cluster start + stop, export wait, logs and validity per run: an estimate
-# (the Compose smoke test took about 50 s); the pilot measures it.
+# (fake cloud: about 25 s start/teardown + 21 s export, review-B-S check 5);
+# the pilot measures it.
 OVERHEAD_S = 60
 
 Refused = gen_plan.Refused
@@ -418,7 +424,7 @@ def main(argv=None):
         print(e, file=sys.stderr)
         return 2
     Path(a.out).write_text(gen_plan.to_tsv(rows))
-    k = (a.steps + 1) // 2 + 1
+    k = min(6, a.steps)   # the runbook's nominal case (§8)
     print(f"{len(rows)} runs in {len(pairs)} ladders -> {a.out}\n"
           f"cloud time at ~{OVERHEAD_S} s overhead per run: at most ~{estimate_hours(rows):.1f} h"
           f" (every step once; campaign-run never retries a step). A ladder stops 2 steps"
@@ -465,7 +471,12 @@ def case_default_plan():
     pairs = list(dict.fromkeys((r["system"], r["size"]) for r in rows))
     assert pairs == [("etcd", 3), ("paxos", 3), ("epaxos", 3), ("tendermint", 4),
                      ("etcd", 5), ("etcd", 7), ("tendermint", 7)], pairs
-    assert len(rows) == 7 * DEFAULT_STEPS, len(rows)
+    # review-B-P M1: 14 steps, so a ladder that has not saturated at the old
+    # top (etcd 7451, Paxi 3725, CometBFT 745) runs on instead of needing an
+    # extension; the early stop makes the extra steps free when it saturates.
+    assert DEFAULT_STEPS == 14 and len(rows) == 98, len(rows)
+    tops = {r["system"]: r["rate_ops_s"] for r in rows}
+    assert tops == {"etcd": 18190, "paxos": 9095, "epaxos": 9095, "tendermint": 1819}, tops
     for block, pair in enumerate(pairs, 1):
         lad = [r for r in rows if (r["system"], r["size"]) == pair]
         assert {r["block"] for r in lad} == {block}, (pair, block)
@@ -494,9 +505,9 @@ def case_window():
     assert rows["etcd-n3-step-r1000"] == 6000                # 1000 ops/s x 6 s
     assert rows["paxos-n3-step-r500"] == 3000
     assert rows["tendermint-n4-step-r100"] == 600
-    top = ladder(100, DEFAULT_FACTOR, DEFAULT_STEPS)[-1]     # 745: 4470 in flight
-    assert rows[f"tendermint-n4-step-r{top}"] == 899 * 4, rows[f"tendermint-n4-step-r{top}"]
-    assert rows[f"tendermint-n7-step-r{top}"] == 4470        # under 899 x 7: not capped
+    assert rows["tendermint-n4-step-r745"] == 899 * 4         # 4470 in flight: capped (T12)
+    assert rows["tendermint-n7-step-r745"] == 4470            # under 899 x 7: not capped
+    assert rows["tendermint-n7-step-r1819"] == 899 * 7        # the top step: capped
 
 
 def case_only_and_start():
