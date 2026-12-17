@@ -45,6 +45,14 @@ CPU-normalized throughput (plan 3.4, a supporting metric): ops/s per
 aggregate CPU % of the cluster's consensus nodes, from metrics/node_cpu.csv
 and the node names in events/; unknown, never partial, when either is short.
 
+Prediction metrics (review M5): per-node CPU, with the Paxos leader (node 1)
+against the busier follower (H-CFT-1a); the share of the etcd-Paxos gap
+that the flush explains, with an interval from the three order-statistic
+CIs (H-CFT-2b); the CometBFT mean block interval from the chain height
+(H-BFT-1). Not computed: how the CometBFT failover time depends on the
+stopped validator's place in the proposer rotation (H-BFT-3), because the
+proposer at the kill is not recorded.
+
 Thesis outputs (plan 3.3): PDF figures in <out>/figures (needs matplotlib),
 and --write-meas FILE fills the keys of thesis/data/measurements.tex in
 place (refuses --include-env; needs hdrhistogram; reasons in meas.csv).
