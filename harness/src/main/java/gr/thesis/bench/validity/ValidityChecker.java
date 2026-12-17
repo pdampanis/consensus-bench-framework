@@ -80,7 +80,7 @@ public final class ValidityChecker {
     static final double CONVERGENCE_MAX_REL_DIFF = 0.20;
     /** Gate 6: chrony offset ceiling (§4.6). */
     static final double CLOCK_OFFSET_MAX_S = 0.005;
-    /** Gate 3: corroboration window around the fault mark (§4.3, ±60 s). */
+    /** Gate 3: the witness must move in [mark, mark + 60 s] (§4.3, F-S8). */
     static final long FAULT_WINDOW_MS = 60_000;
 
     /** Every metrics/<name>.csv this checker reads. Pinned by test against
@@ -164,7 +164,7 @@ public final class ValidityChecker {
                     "chrony steps hard after a VM resumes; a single spike at boot does"
                             + " not invalidate a window that is otherwise disciplined")),
             java.util.Map.entry("fault_ground_truth", new GateSpec(
-                    "witness moves within ±" + (FAULT_WINDOW_MS / 1000) + " s of the mark",
+                    "witness moves in [mark, mark + " + (FAULT_WINDOW_MS / 1000) + " s]",
                     "§4.3 / F41",
                     "node_up cannot witness a `docker kill` — the host node_exporter"
                             + " survives it. An unmoved witness on paxi/hotstuff is the"
@@ -638,7 +638,11 @@ public final class ValidityChecker {
 
     /**
      * Gate 3 (§4.3): for a fault run, a corroborating series must move
-     * within ±60 s of the fault mark. The corroboration source is
+     * in [mark, mark + 60 s]. Only AFTER the mark (F-S8, PLAN 2.5): with a
+     * window of ±60 s a 40 s run is covered end to end, and on the fake
+     * cloud a round that a host stall caused 8 s before the kill
+     * "corroborated" it. The 5 ms clock gate bounds the skew between the
+     * Prometheus timestamps and the loadgen's mark. The corroboration source is
      * PER-SYSTEM (F41) — the same window rule, different witness:
      *  - etcd: etcd_leader_chg counter increments (a real re-election);
      *  - tendermint: cmt_rounds rises above zero (a height needed extra
@@ -723,10 +727,10 @@ public final class ValidityChecker {
         if (!hasMetrics) return GateResult.skip("fault_ground_truth", "no metrics/ dir (M5.4 not run)");
         // The mark is ms since RUN START; metric t_unix is epoch seconds
         // (runbook §5). Align them via the manifest's started_at.
-        long faultEpochSec;
+        double faultEpochSec;
         try {
             faultEpochSec = java.time.Instant.parse(m.path("started_at").asText())
-                    .plusMillis(mark.asLong()).getEpochSecond();
+                    .plusMillis(mark.asLong()).toEpochMilli() / 1000.0;
         } catch (Exception e) {
             return GateResult.fail("fault_ground_truth",
                     "cannot align fault mark: unreadable started_at (" + e.getMessage() + ")");
@@ -744,14 +748,14 @@ public final class ValidityChecker {
             return GateResult.pass("fault_ground_truth",
                     "corroborated (" + (witnessMoved ? witness + " moved" : "")
                             + (witnessMoved && nodeDropped ? " + " : "")
-                            + (nodeDropped ? "node_up drop" : "") + " within ±60 s)");
+                            + (nodeDropped ? "node_up drop" : "") + " within 60 s after the mark)");
         }
         // If neither witness series is even present, that's the meta-rule
         // empty-series FAIL; if present but unmoved, it's a real reclassify.
         boolean anyPresent = !metricValues(dir, witness).isEmpty()
                 || !metricValues(dir, "node_up").isEmpty();
         return GateResult.fail("fault_ground_truth", anyPresent
-                ? "no " + witness + " movement and no node_up drop within ±60 s of the mark — "
+                ? "no " + witness + " movement and no node_up drop within 60 s after the mark — "
                         + "reclassify (the fault may not have hit the leader)"
                 : "neither " + witness + " nor node_up present in metrics/ — broken retrieval"
                         + " (§4 meta-rule)");
@@ -812,19 +816,27 @@ public final class ValidityChecker {
      * directions: it reads an increment where no node moved (different
      * resting values), and misses one where a node moved but another rests
      * higher and happens to be written first.
+     * The reference is the series' last sample BEFORE the mark (F-S8): an
+     * election ends ~1 s after the kill, so the first sample after the mark
+     * may already carry the new value. With no sample before the mark, the
+     * first one inside the window is the reference.
      */
-    private static boolean counterIncreasesInWindow(Path dir, String name, long faultEpochSec)
+    private static boolean counterIncreasesInWindow(Path dir, String name, double faultEpochSec)
             throws IOException {
         Map<String, List<Sample>> bySeries = new LinkedHashMap<>();
         for (Sample s : metricSamples(dir, name)) {
-            if (inWindow(s.t(), faultEpochSec)) {
-                bySeries.computeIfAbsent(s.series(), k -> new ArrayList<>()).add(s);
-            }
+            bySeries.computeIfAbsent(s.series(), k -> new ArrayList<>()).add(s);
         }
         for (List<Sample> series : bySeries.values()) {
-            if (series.size() >= 2
-                    && series.get(series.size() - 1).value() > series.get(0).value()) {
-                return true;
+            series.sort(java.util.Comparator.comparingDouble(Sample::t));
+            Double reference = null;
+            for (Sample s : series) {
+                if (s.t() < faultEpochSec) {
+                    reference = s.value();
+                } else if (inWindow(s.t(), faultEpochSec)) {
+                    if (reference == null) reference = s.value();
+                    else if (s.value() > reference) return true;
+                }
             }
         }
         return false;
@@ -861,7 +873,7 @@ public final class ValidityChecker {
         return out;
     }
 
-    private static boolean seriesHitsZeroInWindow(Path dir, String name, long faultEpochSec)
+    private static boolean seriesHitsZeroInWindow(Path dir, String name, double faultEpochSec)
             throws IOException {
         return inWindow(metricValues(dir, name), faultEpochSec).stream().anyMatch(v -> v[1] == 0.0);
     }
@@ -869,21 +881,20 @@ public final class ValidityChecker {
     /** Gauge witness (kafka_urp, cmt_rounds): any sample above zero inside
      *  the window — under-replicated partitions exist only while replication
      *  is degraded, and a round above 0 only while a height is stuck. */
-    private static boolean seriesExceedsZeroInWindow(Path dir, String name, long faultEpochSec)
+    private static boolean seriesExceedsZeroInWindow(Path dir, String name, double faultEpochSec)
             throws IOException {
         return inWindow(metricValues(dir, name), faultEpochSec).stream().anyMatch(v -> v[1] > 0.0);
     }
 
-    /** Samples whose epoch-second timestamp falls within ±60 s of the fault. */
-    private static List<double[]> inWindow(List<double[]> series, long faultEpochSec) {
+    /** Samples whose epoch-second timestamp falls in [mark, mark + 60 s]. */
+    private static List<double[]> inWindow(List<double[]> series, double faultEpochSec) {
         List<double[]> out = new ArrayList<>();
         for (double[] v : series) if (inWindow(v[0], faultEpochSec)) out.add(v);
         return out;
     }
 
-    private static boolean inWindow(double tEpochSec, long faultEpochSec) {
-        double half = FAULT_WINDOW_MS / 1000.0;
-        return tEpochSec >= faultEpochSec - half && tEpochSec <= faultEpochSec + half;
+    private static boolean inWindow(double tEpochSec, double faultEpochSec) {
+        return tEpochSec >= faultEpochSec && tEpochSec <= faultEpochSec + FAULT_WINDOW_MS / 1000.0;
     }
 
     private static double mean(double[] xs) {

@@ -250,7 +250,7 @@ class ValidityCheckerTest {
         metric(dir, "etcd_leader_chg",
                 (faultEpoch - 5) + ",10.0.0.11,2\n" + (faultEpoch + 5) + ",10.0.0.11,3\n");
         Report r = ValidityChecker.check(dir);
-        assertEquals(State.PASS, stateOf(r, "fault_ground_truth"), "leader changed within ±60 s");
+        assertEquals(State.PASS, stateOf(r, "fault_ground_truth"), "leader changed within 60 s after the mark");
     }
 
     @Test
@@ -389,7 +389,7 @@ class ValidityCheckerTest {
                 (faultEpoch - 5) + ",10.0.0.11,0\n" + (faultEpoch + 5) + ",10.0.0.11,4\n");
         Report r = ValidityChecker.check(dir);
         assertEquals(State.PASS, stateOf(r, "fault_ground_truth"),
-                "URP > 0 within ±60 s corroborates a Kafka broker fault");
+                "URP > 0 within 60 s after the mark corroborates a Kafka broker fault");
     }
 
     @Test
@@ -842,5 +842,55 @@ class ValidityCheckerTest {
         events(dir, "1723600000 thesis-paxi2 health_status\n");
         assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
                 "nothing died, so the fault did not land where the run claims");
+    }
+
+    // ---- F-S8 (PLAN 2.5): the witness must move AFTER the mark ----
+
+    @Test
+    void aCometBftRoundBeforeTheMarkDoesNotCorroborateTheKill(@TempDir Path dir)
+            throws IOException {
+        // Fake cloud 2026-12-17, pass 3: a host stall made one height need
+        // round 1 at run-s 14; the kill came at 21.8 s and no later sample
+        // left round 0. The +-60 s window covered the whole 40 s run, so a
+        // movement 8 s BEFORE the fault "corroborated" it.
+        faultRun(dir, "tendermint");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "cmt_rounds", (f - 8) + ",10.0.0.12,1\n" + (f - 3) + ",10.0.0.12,0\n"
+                + (f + 2) + ",10.0.0.12,0\n" + (f + 7) + ",10.0.0.12,0\n");
+        metric(dir, "cmt_missing_vals", (f - 8) + ",10.0.0.12,0\n"
+                + (f + 2) + ",10.0.0.12,0\n" + (f + 7) + ",10.0.0.12,0\n");
+        metric(dir, "node_up", f + ",10.0.0.12,1\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "a round that rose and fell before the fault is not evidence of the fault");
+    }
+
+    @Test
+    void aLeaderChangeBeforeTheMarkDoesNotCorroborateTheKill(@TempDir Path dir)
+            throws IOException {
+        // A pre-fault election (2 -> 3 at f-15) and none after the kill: the
+        // kill did not move the leader, whatever happened earlier in the run.
+        faultRun(dir, "etcd");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "etcd_leader_chg", (f - 25) + ",10.0.0.11,2\n" + (f - 15) + ",10.0.0.11,3\n"
+                + (f - 5) + ",10.0.0.11,3\n" + (f + 5) + ",10.0.0.11,3\n"
+                + (f + 15) + ",10.0.0.11,3\n");
+        metric(dir, "node_up", f + ",10.0.0.11,1\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "the counter stepped before the mark and never after it");
+    }
+
+    @Test
+    void aLeaderChangeFirstSeenAtTheFirstScrapeAfterTheMarkCorroborates(@TempDir Path dir)
+            throws IOException {
+        // The election ends ~1 s after the kill, so the first sample at or
+        // after the mark may already carry the new value. The reference is
+        // the series' last sample BEFORE the mark, not its first one inside
+        // the window, else this real failover would read as "no movement".
+        faultRun(dir, "etcd");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "etcd_leader_chg", (f - 5) + ",10.0.0.11,2\n" + (f + 3) + ",10.0.0.11,3\n"
+                + (f + 8) + ",10.0.0.11,3\n");
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "2 before the mark, 3 at the first scrape after it: the kill moved the leader");
     }
 }

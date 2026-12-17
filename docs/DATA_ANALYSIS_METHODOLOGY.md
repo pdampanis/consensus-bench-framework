@@ -279,7 +279,10 @@ label, dead target), which is exactly when a gate must not pass by default.
    HotStuff expose no server metrics (§2): their gate is an explicit SKIP
    until the docker-events audit (P4.5) provides a kill witness. A
    "leader_kill" whose witness did not move is reclassified, not averaged
-   in. Mark semantics (F47): the manifest's `fault_injected_at_ms` is
+   in. The witness must move in [mark, mark + 60 s] (F-S8): a move before
+   the mark is not evidence of the fault. A counter is compared with its
+   last sample before the mark.
+   Mark semantics (F47): the manifest's `fault_injected_at_ms` is
    stamped when the injection COMPLETED — for multi-command faults
    (partition = four iptables rules) the fault may bite mid-apply, so
    `failover_ms` is a lower bound on fault-effect→recovery; an earlier
@@ -291,8 +294,8 @@ label, dead target), which is exactly when a gate must not pass by default.
    within the pilot-derived threshold.
 6. **Clock discipline**: chrony offsets under 5 ms on all VMs. Latency is
    measured on a single clock (the client's), so skew cannot corrupt it;
-   skew only affects cross-node event alignment, and 5 ms is ample for a
-   ±60 s fault window.
+   skew only affects cross-node event alignment, and 5 ms is ample for the
+   60 s fault window.
 
 ## 5. Presentation plan — each figure answers one question
 
