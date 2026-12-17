@@ -940,6 +940,34 @@ class ValidityCheckerTest {
     }
 
     @Test
+    void theSmokeEtcdKillCorroboratesOnTheSeriesThatMovedBeforeItsFirstPostMarkSample(
+            @TempDir Path dir) throws IOException {
+        // Review B-S (F-S8 advisory), from the pass-3 archive etcd-n3-lk-r50-b1:
+        // mark at run-s 24.8; 10.0.0.13 reads 1 up to run-s 24.3 and 2 from
+        // its FIRST post-mark sample (29.3); the killed 10.0.0.12 has no
+        // sample after 24.3. 10.0.0.11, which moved one scrape later, is left
+        // out: whether such a series exists depends on the scrape phase.
+        // Written in the exporter's own four columns, offsets from the mark.
+        faultRun(dir, "etcd");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        StringBuilder rows = new StringBuilder("t_unix,t_iso,series,value\n");
+        String s12 = "__name__=etcd_server_leader_changes_seen_total instance=10.0.0.12 job=etcd";
+        String s13 = "__name__=etcd_server_leader_changes_seen_total instance=10.0.0.13 job=etcd";
+        for (int dt : new int[]{-11, -6, -1}) {
+            rows.append(f + dt).append(',').append(Instant.ofEpochSecond(f + dt)).append(',')
+                .append(s12).append(",1\n");
+        }
+        for (int dt : new int[]{-11, -6, -1, 4, 9, 14, 19}) {
+            rows.append(f + dt).append(',').append(Instant.ofEpochSecond(f + dt)).append(',')
+                .append(s13).append(dt < 0 ? ",1\n" : ",2\n");
+        }
+        Files.createDirectories(dir.resolve("metrics"));
+        Files.writeString(dir.resolve("metrics").resolve("etcd_leader_chg.csv"), rows.toString());
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "1 before the mark, 2 from the first sample after it: the kill moved the leader");
+    }
+
+    @Test
     void aLeaderChangeFirstSeenAtTheFirstScrapeAfterTheMarkCorroborates(@TempDir Path dir)
             throws IOException {
         // The election ends ~1 s after the kill, so the first sample at or
