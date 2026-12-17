@@ -92,7 +92,7 @@ adopt the \emph{partially synchronous model} formalized by Dwork, Lynch
 and Stockmeyer~\cite{dwork1988consensus}, in which the network may delay
 or lose messages for a while but, from some moment on, delivers every
 message within a bound~\(\Delta\). The moment from which the bound holds
-is unknown to the nodes and is called the Global Stabilization Time
+is unknown to the nodes and is called the global stabilization time
 (GST). Under partial
 synchrony, a consensus protocol guarantees \emph{safety} (no two correct
 replicas ever commit conflicting values at the same log position) during
@@ -119,9 +119,9 @@ lock service~\cite{burrows2006chubby} and Spanner
 database~\cite{corbett2012spanner}.
 
 %%blk intro.context.raft
-The specification of Paxos for multi-command logs left systems details
-such as leader election, log compaction and membership changes open, and
-this under-specification has led to divergent interpretations and
+The specification of Paxos for multi-command logs left open practical
+details such as leader election, log compaction and membership changes,
+and this under-specification has led to divergent interpretations and
 implementations~\cite{howard2015raftrefloated,howard2020paxosraft}.
 Raft~\cite{ongaro2014raft} addressed this gap by designing explicitly for
 understandability. It decomposes consensus into leader election,
@@ -613,5 +613,5 @@ is read against its own family, while the timeline of
 Section~\ref{sec:timeline} keeps the chronological view. The single
 results chapter, instead of a measurements section for each protocol,
 follows from the experiments themselves: most of them compare several
-systems under the same load, and a section for each protocol would
+systems at the same load levels, and a section for each protocol would
 split every such comparison across chapters.

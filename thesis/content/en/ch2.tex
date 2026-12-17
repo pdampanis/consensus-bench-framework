@@ -2,19 +2,22 @@
 %  CHAPTER 2 — THEORETICAL FOUNDATIONS
 %  Text: the Word draft v2 of 13 Dec 2026 (chapter-review-2026-12-13/
 %  extracted/ch2), with every MUST fix of review-ch2.md applied. Where
-%  the earlier LaTeX text was better sourced, it stays: the two axes of
-%  synchrony and Table~\ref{tab:dls}, the FLP precision list, the
-%  conditions of the 3f+1 bound, Flexible Paxos, Schneider's counting
-%  trap, the message and two-step bounds, linearizability's locality,
-%  and the phase tables.
+%  the earlier LaTeX text was better sourced, it stays: Table~\ref{tab:dls},
+%  the conditions of the 3f+1 bound, Flexible Paxos, the message bound and
+%  the phase tables (the items that the scope cuts below shortened or
+%  moved are listed there).
 %  Rewritten for clarity on 14 Dec 2026 (skills/thesis-clarity): each
 %  concept goes problem -> small example (the three-replica store A, B,
 %  C) -> definition -> link to Chapters 3-6. One notation: n nodes, f
 %  tolerated faults (footnote at the first use; the old "convention of
 %  symbols" paragraph background.faults.02 now holds the example of the
-%  four fault grades). Sources whose content was not read (FaB, the
-%  two-step bound, order fairness) are named in the text and cited
-%  through the survey of Amiri et al. No technical claim changed.
+%  four fault grades). FaB and the two-step bound are cited through the
+%  survey of Amiri et al. (footnote of Section 2.4.3). No technical claim
+%  changed.
+%  Review fixes of 17 Dec 2026 (review-ch12-final.md M1-M2, L1-L7 and
+%  three minor flags): no claim that every measured difference excludes
+%  a weaker ordering guarantee (Paxi's EPaxos, Section 1.4); the
+%  Dolev-Reischuk bound applies to the Byzantine protocols only.
 %  New blocks: background.smr.example, background.faults.locking,
 %  background.faults.viewchange, background.lmin.example (the Greek
 %  edition has to add them).
@@ -249,18 +252,19 @@ same fault model. Schneider writes that Byzantine faults need at least
 \(f{+}1\)~\cite{schneider1990implementing}, whereas
 Chapter~\ref{ch:intro} gives \(3f{+}1\) for Byzantine faults. The values
 do not conflict, because they count different things. Schneider counts
-replicas whose \emph{outputs are voted on}, with agreement and order
-already solved: with \(2f{+}1\) replicas the majority of the outputs
-stays correct after \(f\) faults, and if every failure is detectable, as
-in the fail-stop model, any replica that is still alive can be believed.
-The bound \(3f{+}1\) is the cost of \emph{solving} agreement, that is,
-of the consensus protocol itself~\cite{pease1980reaching}.
+replicas whose \emph{outputs are voted on}, and he takes agreement and
+order as already solved. With \(2f{+}1\) replicas, the majority of the
+outputs stays correct after \(f\) faults. If every failure is
+detectable, as in the fail-stop model, any replica that is still alive
+can be believed, so \(f{+}1\) replicas are enough. The bound \(3f{+}1\)
+is the cost of \emph{solving} agreement, that is, of the consensus
+protocol itself~\cite{pease1980reaching}.
 
 %%blk background.smr.05
 This thesis measures consensus protocols and not the voting of outputs,
 so it uses \(3f{+}1\) everywhere: CometBFT runs with \(n = 4\)
-validators for \(f = 1\) and with \(n = 7\) for \(f = 2\) in
-Experiments E1 and E3 (Table~\ref{tab:rqmap}).
+validators for \(f = 1\) and, in Experiment E3, with \(n = 7\) for
+\(f = 2\) (Table~\ref{tab:rqmap}).
 
 %%blk background.synchrony.head
 \section{Synchrony models and the FLP result}
@@ -292,8 +296,9 @@ follow:
 
 %%blk background.synchrony.models
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
-  \item[Synchronous.] The bound exists and is known. A protocol can run
-  in lockstep rounds of length \(\Delta\), and if a replica does not
+  \item[Synchronous.] The bound exists and is known, and the speed of the
+  processors is bounded as well. A protocol can run in lockstep rounds of
+  length \(\Delta\), and if a replica does not
   reply within \(\Delta\), the others know with certainty that it has
   crashed. Deterministic consensus is solvable in this model, and
   Byzantine agreement without signatures is solvable with
@@ -394,10 +399,10 @@ paper itself points to such work. All the protocols of this thesis are
 deterministic, so the theorem binds them.
 
 %%blk background.bounds.03
-The setting of the proof is also deliberately weak, with a single crash,
-no Byzantine process, a reliable message system and a requirement that
-only \emph{some} process decides, so the result holds in every harder
-setting as well~\cite{fischer1985impossibility}.
+The setting of the proof is also deliberately mild: a single crash, no
+Byzantine process, a reliable message system, and a requirement that
+only \emph{some} process decides. The result therefore holds in every
+harsher setting as well~\cite{fischer1985impossibility}.
 
 %%blk background.synchrony.sub.escape
 \subsection{Three ways around FLP}
@@ -451,8 +456,9 @@ ongaro2014raft,yin2019hotstuff}, \cite{buchman2018gossip}\prep. They
 
 %%blk background.escape.02
 The protocols of Chapters~\ref{ch:cft} and~\ref{ch:bft} take the first
-route, and the timeouts of the second route decide whether, and how
-quickly, each of them recovers from the node kills of Experiment~E5.
+route. Their timeouts play the part of the failure detectors of the
+second route, and they decide whether, and how quickly, each measured
+system recovers from the node kills of Experiment~E5.
 
 %%blk background.faults.head
 \section{Fault models}
@@ -689,8 +695,8 @@ minimum cost in messages. Dolev and Reischuk prove that every
 \emph{deterministic} algorithm for Byzantine agreement that tolerates
 \(f\) faults, with or without signatures, has an execution in which the
 correct nodes send a number of messages that is quadratic in
-\(f\)~\cite{dolev1985bounds}. All the protocols of this thesis are
-deterministic, so the bound applies to them.
+\(f\)~\cite{dolev1985bounds}. All the Byzantine protocols of this thesis
+are deterministic, so the bound applies to them.
 
 %%blk background.bounds.10
 The consequence concerns the chapters on the Byzantine protocols
@@ -769,8 +775,9 @@ Signatures: the bound collapses (synchronous) &
 
 %%blk background.bounds.16
 Table~\ref{tab:bounds} collects the bounds of this section together with
-their sources, and Chapter~\ref{ch:bft} reads the claims of PBFT,
-Tendermint and HotStuff about nodes, messages and phases against them.
+their sources. Chapter~\ref{ch:bft} reads the claims of PBFT, Tendermint
+and HotStuff about nodes and messages against them, and their phases
+against Table~\ref{tab:delays}.
 
 %%blk background.quorums.head
 \section{Quorums: the one property that does the work}
@@ -1069,10 +1076,11 @@ between latency (L) and consistency (C). On the write path the measured
 systems are PC/EC, which is how Table~\ref{tab:consistency} labels the
 first two rows.} Table~\ref{tab:consistency} summarizes the regimes.
 For the measurements of Chapter~\ref{ch:results}, this means that every
-write counts only once a quorum has committed it, so no measured
-difference comes from a weaker consistency guarantee. Durability, which
-does differ between the systems, is the subject of
-Section~\ref{sec:durability}.
+write counts only once a quorum has committed it, so no measured system
+gains speed by acknowledging a write before a quorum has accepted it.
+Durability, which does differ between the systems, is the subject of
+Section~\ref{sec:durability}, and the simpler execution of Paxi's EPaxos
+is stated in Section~\ref{sec:scope}.
 
 %%blk background.correctness.tab.consistency
 \begin{table}[tbp]
@@ -1214,8 +1222,8 @@ refereed~\cite{malkhi2023hotstuff2}\prep.
 \emph{phases}, with the convention of its source. One phase of HotStuff
 costs two consecutive delays, because it passes through the leader,
 while one voting phase of PBFT costs one delay, because it is
-all-to-all. The two units are not comparable, and
-Section~\ref{sec:performance} defines the distinction once.
+all-to-all. The two units are not comparable, and the first subsection
+of Section~\ref{sec:performance} defines the distinction once.
 \end{minipage}
 \end{table}
 
