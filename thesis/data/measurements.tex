@@ -255,3 +255,12 @@
 \pendingmeasurement{e2.delta.p99.nofsync}
 \pendingmeasurement{e2.delta.p50.pinned}
 \pendingmeasurement{e2.delta.p99.pinned}
+%  H-CFT-2b: the share of the etcd-Paxos gap (E1, 75 %) that the flush
+%  explains, in %: (etcd - etcd no-fsync) / (etcd - Paxos) on the medians
+%  of the per-run p50. .lo and .hi bound it over the order-statistic CIs
+%  of the three medians (joint coverage >= 90.6 % at six runs, not 95 %).
+%  And Cliff's delta of etcd no-fsync against Paxos ("but not all").
+\pendingmeasurement{e2.flushshare.p50}
+\pendingmeasurement{e2.flushshare.p50.lo}
+\pendingmeasurement{e2.flushshare.p50.hi}
+\pendingmeasurement{e2.delta.p50.nofsync.paxos}

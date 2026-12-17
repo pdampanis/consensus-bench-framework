@@ -579,6 +579,36 @@ def median_ci(values):
     return xs[j - 1], xs[len(xs) - j], coverage
 
 
+def flush_share(a, b, c):
+    """H-CFT-2b: the share, in %, of the gap between cell a (etcd, flush on)
+    and cell c (Paxos) that cell b (etcd without the flush) closes:
+    (med a - med b) / (med a - med c), on the per-run values. Its interval
+    takes the extremes of the share when each median moves within its own
+    order-statistic CI; the three CIs hold at once with probability at
+    least 1 - sum(1 - coverage) (Bonferroni: 90.625 % at R = 6, so it is
+    not a 95 % interval). Returns (share, lo, hi, joint coverage); lo and
+    hi are None when the CI of the gap a - c reaches 0, where the share is
+    unbounded. Pending when med a <= med c: there is no gap to explain."""
+    meds = [statistics.median(x) for x in (a, b, c)]
+    cis = [median_ci(x)[:2] for x in (a, b, c)]
+    if meds[0] - meds[2] <= 0:
+        raise Pending("the etcd median is not above the Paxos median: no gap to explain")
+    share = 100 * (meds[0] - meds[1]) / (meds[0] - meds[2])
+    (la, ha), (lb, hb), (lc, hc) = cis
+    cov = 1 - sum(1 - exact_coverage(len(x)) for x in (a, b, c))
+    nums, dens = (la - hb, ha - lb), (la - hc, ha - lc)
+    if min(dens) <= 0:
+        return share, None, None, cov
+    corners = [100 * n / d for n in nums for d in dens]
+    return share, min(corners), max(corners), cov
+
+
+def exact_coverage(n):
+    """The unrounded coverage of _order_stat's interval for n values."""
+    j, _ = _order_stat(n)
+    return 1 - 2 * sum(math.comb(n, k) for k in range(j)) / 2 ** n
+
+
 def cliffs_delta(a, b):
     """P(A > B) - P(A < B) over all pairs, in [-1, 1]."""
     gt = sum(x > y for x in a for y in b)
@@ -811,6 +841,17 @@ def all_outcomes(run, metric):
     None when it has neither."""
     v = run.get(ALL_OUTCOMES[metric])
     return v if v is not None else run.get("lat_all_us", {}).get(metric)
+
+
+def cell_samples(cells_runs, metric):
+    """Per-run values of several cells, one source for all ("all" only when
+    every run of every cell has its all-outcomes value; pair_samples' rule
+    for more than two cells)."""
+    xs = [[all_outcomes(r, metric) for r in runs] for runs in cells_runs]
+    if all(None not in x for x in xs):
+        return xs, "all"
+    return [[r["latency_us"][metric] for r in runs if metric in r.get("latency_us", {})]
+            for runs in cells_runs], "success"
 
 
 def pair_samples(ra, rb, metric, strict=False):
@@ -1200,6 +1241,20 @@ def resolve(key, cells, comps, rates=None):
         return delta(e1(m[2]), e1(m[3]), m[1])                 # a against b
     if m := re.fullmatch(r"e2\.delta\.(p50|p99)\.(nofsync|pinned)", key):
         return delta(e2("etcd", m[2]), e1("etcd"), m[1])        # the variant against E1
+    if m := re.fullmatch(r"e2\.delta\.(p50|p99)\.(nofsync|pinned)\.([a-z_]+)", key):
+        return delta(e2("etcd", m[2]), e1(m[3]), m[1])          # the variant against E1's system
+    if m := re.fullmatch(r"e2\.flushshare\.(p50|p99)(?:\.(lo|hi))?", key):
+        cs = [e1("etcd"), e2("etcd", "nofsync"), e1("paxos")]
+        xs, source = cell_samples([runs for runs, _ in cs], m[1])
+        share, lo, hi, cov = flush_share(*xs)
+        if m[2] is None:
+            return tex_num(share), " vs ".join(src for _, src in cs) + f" ({m[1]}, {source})"
+        if lo is None:
+            raise Pending("the CI of the etcd-Paxos gap reaches 0: the share is unbounded")
+        return tex_num(lo if m[2] == "lo" else hi), (
+            f"share {tex_num(share)} %, interval [{tex_num(lo)}, {tex_num(hi)}] % from the "
+            f"order-statistic CIs of the three medians, joint coverage >= {100 * cov:.1f} % "
+            f"(Bonferroni); {m[1]}, {source}")
     if m := re.fullmatch(r"e3\.delta\.(p50|p99)\.([a-z_]+)\.n(\d+)n(\d+)", key):
         return delta(at_rmax(m[2], int(m[4])), at_rmax(m[2], int(m[3])), m[1])  # large vs small
     if m := re.fullmatch(r"e4\.delta\.(p50|p99)\.c(\d+)", key):
@@ -1751,7 +1806,8 @@ def selftest_summary(hdrh, mpl):
             "order-statistic CI, Cliff's delta, Mann-Whitney + Holm, the R<6 "
             "warning, the failover ECDF, the zero-commit gaps, the CPU-normalized "
             "throughput, the pilot capacity table (one-step rule, --rates refusals), "
-            "the system pairs at equal f, the register parse and "
+            "the system pairs at equal f, the per-node and leader CPU, the flush share "
+            "and its interval, the register parse and "
             + ("the --write-meas values (pooled .hlog percentiles, lower bounds, "
                "timed-out shares, gaps) hold" if hdrh else
                "the --write-meas refusals hold (hdrhistogram not installed: no pooled "
@@ -1904,6 +1960,23 @@ def selftest_stats(td: Path):
     assert (u, round(p, 6), method) == (30, round(2 / 462, 6), "exact"), (u, p, method)
     assert mann_whitney([1, 1, 2], [2, 3, 3])[2] == "normal"     # ties
     assert [round(x, 9) for x in holm([0.01, 0.04, 0.03])] == [0.03, 0.06, 0.06]
+    # H-CFT-2b, the share of the etcd-Paxos gap that the flush explains:
+    # (med a - med b) / (med a - med c) in %, its interval the extremes of
+    # the share over the three order-statistic CIs ([min, max] at R = 6),
+    # their joint coverage >= 1 - 3 x 2/64 (Bonferroni).
+    # a = 20..25, b = 15..20, c = 0..5: share (22.5 - 17.5) / (22.5 - 2.5) =
+    # 25 %; gap closed in [20 - 20, 25 - 15] = [0, 10], whole gap in
+    # [20 - 5, 25 - 0] = [15, 25]: interval [0 / 15, 10 / 15] = [0, 66.7] %.
+    six = [0, 1, 2, 3, 4, 5]
+    share, lo, hi, cov = flush_share([20 + x for x in six], [15 + x for x in six], six)
+    assert (share, lo, round(hi, 3), cov) == (25.0, 0.0, 66.667, 0.90625), (share, lo, hi, cov)
+    # The CI of the gap a - c reaches 0: the share is unbounded (no interval).
+    assert flush_share([10, 20, 30], [5, 5, 5], [1, 15, 25])[1:3] == (None, None)
+    try:   # no gap to explain: etcd's median at or below Paxos's
+        flush_share([1, 2, 3], [0, 0, 0], [2, 3, 4])
+        raise AssertionError("a share without a gap")
+    except Pending as e:
+        assert "no gap" in str(e), e
     # Comparison samples: each run's all-outcomes percentile (the manifest's
     # p50_all / p99_all, else from its two merged .hlog files) when EVERY run
     # of both cells has one, else latency.csv (success only). The E4 test
@@ -2189,6 +2262,10 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 \pendingmeasurement{tendermint.p50.n4}
 \pendingmeasurement{etcd.p50.nofsync}
 \pendingmeasurement{e2.delta.p50.nofsync}
+\pendingmeasurement{e2.delta.p50.nofsync.paxos}
+\pendingmeasurement{e2.flushshare.p50}
+\pendingmeasurement{e2.flushshare.p50.lo}
+\pendingmeasurement{e2.flushshare.p50.hi}
 \pendingmeasurement{e1.delta.p50.etcd.paxos}
 \pendingmeasurement{e3.delta.p50.etcd.n3n7}
 \pendingmeasurement{e4.delta.p50.c50}
@@ -2513,6 +2590,14 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     # against Paxos with the Holm-corrected p-value.
     assert (filled["e2.delta.p50.nofsync"], filled["e3.delta.p50.etcd.n3n7"],
             filled["e1.delta.p50.etcd.paxos"]) == ("\\ensuremath{-}1.00", "1.00", "1.00"), filled
+    # H-CFT-2b: per-run p50 (all outcomes) etcd E1 2000..2050, no-fsync
+    # 1500..1550, Paxos E1 1000..1050 (HDR keeps values < 2048 exact; 2050
+    # reads 2051): share (2025 - 1525) / (2025 - 1025) = 50 %; interval
+    # [(2000 - 1550) / (2051 - 1000), (2051 - 1500) / (2000 - 1050)] =
+    # [42.8, 58.0] %; no-fsync etcd against Paxos: delta +1.
+    assert (filled["e2.flushshare.p50"], filled["e2.flushshare.p50.lo"],
+            filled["e2.flushshare.p50.hi"], filled["e2.delta.p50.nofsync.paxos"]) == (
+        "50.0", "42.8", "58.0", "1.00"), filled
     assert (filled["e4.delta.p50.c50"], filled["e4.pholm.p50.c50"]) == (
         "\\ensuremath{-}1.00", "0.00433"), filled
     assert filled["etcd.failover.p50"] == "1\\,000", filled          # 3rd of 6
@@ -2539,6 +2624,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     assert "n=7 lower by at least one pilot step" in status["pilot.ratio.etcd.n3n7"]["source"], status
     assert status["scaling.etcd.dropn3n7pct"]["source"].startswith("pilot rates.json"), status
     assert "points >=10|>=11|>=12" in status["paxos.failover.gap"]["source"], status
+    assert "joint coverage >= 90.6 %" in status["e2.flushshare.p50.lo"]["source"], status
     assert "lower bound" in status["etcd.p999.n3"]["source"], status
     assert "lower bound" not in status["etcd.p99.n3"]["source"], status
     # Paxos's E4 c = 0 cell has its EPaxos partner: the key waits only for
