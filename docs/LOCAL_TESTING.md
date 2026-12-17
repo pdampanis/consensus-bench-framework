@@ -334,6 +334,12 @@ $JAVA -jar $JAR local-run --size 1 --duration 4 --warmup 1 --rate 200 \
 # guard: --conflict 1.5 → IllegalArgumentException: conflictRatio must be in [0,1], got 1.5
 ```
 
+The key sequence (`--key-seed N`, default 0; `local-run` and endpoint-run):
+op i's key is a pure function of (seed, i, conflict), so two runs with the
+same seed write the same keys, op for op. The manifest records
+`"key_seed": N`. Guard: `--key-seed -1` → `keySeed must be in [0, 2^53 - 1]`.
+Campaign runs take the seed from the plan row's (seed, block), not from a flag.
+
 **Important:** laptop numbers are *functional* evidence only, never
 performance data (`environment=local`, shared CPU, single node) — absolute
 latencies here mean nothing for the thesis.
