@@ -157,7 +157,9 @@ def parse_starts(values):
 
 def judge(run_dir, m):
     """One step against D22: status complete, 0 errors, 0 unsent, achieved
-    >= 95 % of offered over the measured window [warmup, duration)."""
+    >= 95 % of offered over the measured window [warmup, duration), a
+    missing second counting as 0. The runner's StepLadder.notQualifying is
+    the same rule (shared cases: harness/src/test/resources/step-qualification)."""
     rate = m.get("rate_ops_s")
     tp = {}
     if m.get("duration_secs") is not None:
@@ -172,7 +174,9 @@ def judge(run_dir, m):
         why.append("the manifest has no errors or omitted_by_schedule count")
     else:
         why += [f"{errors} errors"] * (errors > 0) + [f"{unsent} unsent"] * (unsent > 0)
-    if achieved is None:
+    if not rate:
+        why.append("the manifest has no rate_ops_s")
+    elif achieved is None:
         why.append("no throughput in [warmup, duration)")
     elif achieved < QUALIFY_SHARE * rate:
         why.append(f"achieved {100 * achieved / rate:.1f} % < {100 * QUALIFY_SHARE:.0f} %")
@@ -667,7 +671,22 @@ def case_rates_cli_round_trip():
         assert not out.exists()
 
 
-RATES_CASES = [case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
+def case_shared_qualification():
+    # The SAME cases as the runner's StepLadderTest (Java): one rule decides
+    # where a ladder stops and what rates.json says.
+    cases = REPO / "harness" / "src" / "test" / "resources" / "step-qualification"
+    rows = list(csv.DictReader((cases / "cases.tsv").open(), delimiter="\t"))
+    assert len(rows) > 10, rows
+    wrong = []
+    for c in rows:
+        d = cases / c["case"]
+        v = judge(d, json.loads((d / "manifest.json").read_text()))
+        if v["ok"] != (c["qualifies"] == "yes"):
+            wrong.append(f"{c['case']}: expected {c['qualifies']} ({c['why']}), got {v['why']}")
+    assert not wrong, wrong
+
+
+RATES_CASES = [case_shared_qualification, case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
                case_rates_failed_run, case_rates_dip, case_rates_no_qualifying_step,
                case_rates_never_saturated, case_rates_step_above_missing,
                case_rates_missing_pair, case_rates_environment, case_rates_two_trees,
