@@ -775,6 +775,45 @@ def case_rates_cli_round_trip():
         assert not out.exists()
 
 
+def case_pilot_baselines():
+    # PLAN 5.5 step 5 with the two-plan launch: the E1 ladders' tree alone
+    # -> `rates --matrix campaign/pilot-baselines.yaml` -> gen_plan.py writes
+    # the baseline plan. The campaign matrix asks for the E3 pairs too, so
+    # the same tree is refused under it, naming exactly those pairs.
+    baselines = REPO / "campaign" / "pilot-baselines.yaml"
+    e1 = [("etcd", 3), ("paxos", 3), ("epaxos", 3), ("tendermint", 4)]
+    assert matrix_pairs(gen_plan.load_matrix(baselines)) == e1
+    rows = build_plan(e1, DEFAULT_START, 1.25, 4, "compose", warmup=2, measure=4)
+    with tempfile.TemporaryDirectory() as td, quiet():
+        root = tree(td, rows, lambda r: {} if r["position"] < 4 else
+                    dict(share=0.8, errors=40, status="failed"))   # r_max = step 3
+        out, plan = Path(td) / "rates-e1.json", Path(td) / "pilot-baselines.tsv"
+        assert main(["rates", str(root), "--matrix", str(baselines), "--out", str(out)]) == 0
+        rates = json.loads(out.read_text())
+        _, _, _, problems = evaluate([root], gen_plan.load_matrix(REPO / "campaign" / "matrix.yaml"))
+        assert sorted(p.split(":")[0] for p in problems) == \
+            ["etcd n=5", "etcd n=7", "tendermint n=7"], problems
+        assert gen_plan.main(["--matrix", str(baselines), "--rates", str(out), "--seed", "11",
+                              "--out", str(plan)]) == 0
+        back = list(csv.DictReader(plan.open(), delimiter="\t"))
+    r_max = {(s, int(n)): rates[s][n]["r_max"] for s in rates for n in rates[s]}
+    assert r_max == {("etcd", 3): 1562, ("paxos", 3): 781, ("epaxos", 3): 781,
+                     ("tendermint", 4): 156}, r_max
+    steady = [b for b in back if b["scenario"] == "baseline"]
+    # 2 runs per system at 75 % of its r_max, one per block, the D22 shape.
+    assert sorted((b["system"], b["block"]) for b in steady) == sorted(
+        (s, blk) for s, _ in e1 for blk in ("1", "2")), steady
+    for b in steady:
+        rate = round(0.75 * r_max[(b["system"], int(b["size"]))])
+        assert (b["exp"], b["rate_pct"], int(b["rate_ops_s"]), b["warmup"], int(b["duration"])) \
+            == ("E1", "75", rate, "60", 60 + max(120, math.ceil(15000 / rate))), b
+    # N1: one Paxos leader_kill at E5's shape (50 %, node 1 at 120 s of 240 s).
+    kill = [b for b in back if b["scenario"] == "leader_kill"]
+    assert [(b["exp"], b["system"], b["rate_pct"], b["fault_at"], b["duration"], b["target"])
+            for b in kill] == [("E5", "paxos", "50", "120", "240", "1")], kill
+    assert {b["seed"] for b in back} == {"11"} and len(back) == 9
+
+
 def ledger(root, *lines):
     """<out>/skipped.tsv as the runner writes it (StepLadder): run_id,
     stopped_after (the two run_ids), reason."""
@@ -865,6 +904,7 @@ def case_shared_qualification():
 
 
 RATES_CASES = [case_shared_qualification, case_rates_early_stop, case_rates_ledger_must_agree,
+               case_pilot_baselines,
                case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
                case_rates_failed_run, case_rates_dip, case_rates_no_qualifying_step,
                case_rates_never_saturated, case_rates_step_above_missing,

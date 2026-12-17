@@ -1,0 +1,20 @@
+# The pilot's step-5 baselines (PLAN 5.5 step 5; runbook §8).
+# 2 runs per system at 75 % of its E1 r_max, in the campaign's steady shape
+# (D22: warmup 60 s, measure max(120 s, 15000/rate)), one per block: the
+# values that set the PROVISIONAL thresholds. Plus one Paxos leader_kill at
+# E5's shape (50 %, node 1 killed at 120 s of 240 s) for N1: does the F26
+# wedge leave the run as data?
+# Its pairs are exactly the four E1 ladders', so
+#   scripts/step_test.py rates <E1 tree> --matrix campaign/pilot-baselines.yaml --out rates-e1.json
+# checks only those, and
+#   scripts/gen_plan.py --matrix campaign/pilot-baselines.yaml --rates rates-e1.json \
+#       --seed N --out pilot-baselines.tsv --inventory deploy/inventory.env
+# writes the baseline plan (9 runs; the seed is in every row).
+blocks: 2
+cells:
+  - {exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 2}
+  - {exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 75, reps: 2}
+  - {exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, reps: 2}
+  - {exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 2}
+  # N1: the F26 wedge, one trial.
+  - {exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 1}
