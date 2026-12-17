@@ -1921,11 +1921,12 @@ def selftest_summary(hdrh, mpl):
             "throughput, the pilot capacity table (one-step rule, --rates refusals), "
             "the system pairs at equal f, the per-node and leader CPU, the flush share "
             "and its interval, the CometBFT block interval, the testbed fsync and RTT, "
-            "the register parse and "
+            "the register parse, the keys that need no pooled percentile (through "
+            "resolve) and "
             + ("the --write-meas values (pooled .hlog percentiles, lower bounds, "
                "timed-out shares, gaps) hold" if hdrh else
                "the --write-meas refusals hold (hdrhistogram not installed: no pooled "
-               "percentile, no --write-meas value checked)")
+               "percentile, no --write-meas run checked)")
             + ("" if not mpl else "; the PDF figures build with their lower-bound, share "
                "and NOT THESIS DATA marks" if hdrh else "; the PDF figures build with the "
                "NOT THESIS DATA mark"))
@@ -2580,6 +2581,7 @@ def selftest_outputs(td: Path):
     # have no p50_all, so without hdrhistogram it is skipped, never drawn
     # from committed-only values.
     rates = selftest_capacity(root, td)
+    selftest_resolve(root, rates)
     figs = {"fig-saturation.pdf", "fig-failover-ecdf.pdf"}
     if HdrHistogram is None:
         stats = analyse(root, td / "out", include_env=[], rates=rates)
@@ -2720,6 +2722,68 @@ def selftest_capacity(root: Path, td: Path):
             assert why in str(e), (why, e)
     rates.write_text(json.dumps(good))
     return rates
+
+
+def selftest_resolve(root: Path, rates: Path):
+    """The key rules that need no pooled histogram, through resolve() on
+    the fixture's cells: they are checked with and without hdrhistogram
+    (selftest_write_meas checks the pooled ones and the file end to end)."""
+    cells = {}
+    for run, why in load_runs(root, [], read_plan(root), read_sealed(root)):
+        if not why:
+            cells.setdefault(tuple(run[k] for k in CELL_KEY), []).append(run)
+    comps, pilot, facts = compare_cells(cells), read_rates(rates), read_node_facts(root)
+
+    def got(key, pilot=pilot, facts=facts):
+        return resolve(key, cells, comps, pilot, facts)
+
+    def pending(key, pilot=pilot, facts=facts):
+        try:
+            raise AssertionError(f"{key} resolved: {got(key, pilot, facts)}")
+        except Pending as e:
+            return str(e)
+    # The testbed (provenance/node_facts.tsv), in ms: the median over the 7
+    # nodes of each node's fsync p50 (1 .. 7 ms) and p99 (10 .. 70 ms), and
+    # the median of the 42 node-to-node RTTs (12 at 0.06, 10 at 0.07, ...:
+    # the 21st and 22nd are 0.07; their mean would be 0.0767).
+    assert [got(k)[0] for k in ("env.fsync.p50", "env.fsync.p99", "env.rtt")] == [
+        "4.00", "40.0", "0.0700"]
+    # Another hardware fingerprint for one node, an NA value or no record:
+    # pending, never a value.
+    other = [dict(row) for row in facts]
+    other[0]["hw_fingerprint"] = "0123456789ab"
+    na = [dict(row) for row in facts]
+    na[3]["fsync_p50_us"] = "NA"
+    assert "another hardware fingerprint" in pending("env.rtt", facts=other)
+    assert "NA" in pending("env.fsync.p50", facts=na)
+    assert "no provenance/node_facts.tsv" in pending("env.rtt", facts=None)
+    # H1: the pilot keys, tied to the archive by its r_max cells: etcd n = 5
+    # has an entry but no campaign run at its r_max.
+    assert [got(k)[0] for k in ("pilot.rmax.etcd.n3", "pilot.window.etcd.n3",
+                                "pilot.ratio.etcd.n3n7", "scaling.etcd.dropn3n7pct")] == [
+        "1\\,000", "50", "0.800", "20.0"]      # (1000 - 800) / 1000, not / 800
+    assert "no included campaign run" in pending("pilot.rmax.etcd.n5")
+    assert "no --rates" in pending("pilot.rmax.etcd.n3", pilot=None)
+    # H-CFT-2b: per-run p50 etcd E1 2000 .. 2050, no-fsync 1500 .. 1550,
+    # Paxos E1 1000 .. 1050: share 50 %, interval [450 / 1050, 550 / 950].
+    # With hdrhistogram the runs' all-outcomes p50 exist (the source is
+    # "all"; HDR reads 2050 as 2051: [42.8, 58.0]), without it only the
+    # committed ones ("success").
+    share = [got(k) for k in ("e2.flushshare.p50", "e2.flushshare.p50.lo", "e2.flushshare.p50.hi")]
+    assert [v for v, _ in share] == (["50.0", "42.9", "57.9"] if HdrHistogram is None
+                                     else ["50.0", "42.8", "58.0"]), share
+    assert ("success" if HdrHistogram is None else "all") in share[0][1], share
+    a, b = {"p50_all": 5, "latency_us": {"p50": 1}}, {"latency_us": {"p50": 2}}
+    assert cell_samples([[a], [a]], "p50") == ([[5], [5]], "all")
+    assert cell_samples([[a], [b]], "p50") == ([[1], [2]], "success")    # never mixed
+    # No-fsync etcd (1500 ..) against Paxos (1000 ..): slower, delta +1.
+    assert got("e2.delta.p50.nofsync.paxos")[0] == "1.00"
+    # H-CFT-1a and H-BFT-1.
+    assert [got(k)[0] for k in ("paxos.cpu.leader.n3.rmax", "paxos.cpu.follower.n3.rmax",
+                                "e1.delta.cpu.paxos.leader",
+                                "tendermint.blockintvl.n4.rmax")] == [
+        "62.5", "35.0", "1.00", "1\\,750"]
+    assert "not recorded" in pending("etcd.cpu.leader.n3.rmax")
 
 
 def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
