@@ -12,7 +12,9 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -214,6 +216,174 @@ class WorkloadEngineTest {
                     () -> new WorkloadEngine.Config(1, 0, 0, 8, 8, bad),
                     "conflictRatio=" + bad + " must be rejected");
         }
+    }
+
+    // ---- Lane K: one key sequence for every system, op for op ----
+
+    @Test
+    void theKeyOfOpIIsAPureFunctionOfSeedIndexAndRatio() {
+        // Computed on many threads in reverse order, the keys must equal the
+        // keys computed in order on one thread: no shared state, no order.
+        final int n = 50_000;
+        int[] inOrder = new int[n];
+        for (int i = 0; i < n; i++) inOrder[i] = WorkloadEngine.keyFor(42, i, 0.10);
+        int[] parallel = new int[n];
+        java.util.stream.IntStream.range(0, n).parallel().map(i -> n - 1 - i)
+                .forEach(i -> parallel[i] = WorkloadEngine.keyFor(42, i, 0.10));
+        assertArrayEquals(inOrder, parallel);
+    }
+
+    @Test
+    void theDrawsAreTheSplittableRandomStreamOfTheSeed() {
+        // keyFor's comment says op i uses draws 2i+1 (the coin) and 2i+2 (the
+        // key) of java.util.SplittableRandom(seed): replay that stream.
+        for (long seed : new long[]{0, 42, WorkloadEngine.MAX_KEY_SEED}) {
+            var r = new java.util.SplittableRandom(seed);
+            for (int i = 0; i < 10_000; i++) {
+                double coin = r.nextDouble();
+                long draw = r.nextLong();
+                int expected = coin < 0.10 ? 0
+                        : 1 + (int) Long.remainderUnsigned(draw, ConsensusDriver.KEY_SPACE - 1);
+                assertEquals(expected, WorkloadEngine.keyFor(seed, i, 0.10), "seed " + seed + " op " + i);
+            }
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void twoEnginesWithTheSameKeySeedIssueTheSameKeysOpForOp() throws Exception {
+        // Two engines (two systems) run at the same time, and each completes
+        // its writes on a thread pool after random delays: scheduling and
+        // completion order differ between them, the keys they issue must not.
+        final long seed = 12_345;
+        var cfg = new WorkloadEngine.Config(1, 0, 2_000, 64, 8, 0.10, seed);
+        var a = new KeyRecordingDriver();
+        var b = new KeyRecordingDriver();
+        var both = Executors.newFixedThreadPool(2);
+        try {
+            var ra = both.submit(() -> new WorkloadEngine(a, cfg, new LatencyRecorder()).run());
+            var rb = both.submit(() -> new WorkloadEngine(b, cfg, new LatencyRecorder()).run());
+            assertEquals(0, ra.get().errors());
+            assertEquals(0, rb.get().errors());
+        } finally {
+            both.shutdownNow();
+            a.close();
+            b.close();
+        }
+        int n = Math.min(a.count(), b.count());
+        assertTrue(n >= 1_000, "need a sample, got " + n);
+        int[] expected = new int[n];
+        for (int i = 0; i < n; i++) expected[i] = WorkloadEngine.keyFor(seed, i, 0.10);
+        assertArrayEquals(expected, a.keys(n), "engine A issues keyFor(seed, i, c) as op i");
+        assertArrayEquals(expected, b.keys(n), "engine B issues the same keys, op for op");
+        long conflictOps = Arrays.stream(expected).filter(k -> k == 0).count();
+        assertTrue(conflictOps > 0, "the shared sequence includes the conflict-key ops");
+    }
+
+    @Test
+    void differentKeySeedsGiveDifferentKeySequences() {
+        int same = 0;
+        for (int i = 0; i < 10_000; i++) {
+            if (WorkloadEngine.keyFor(1, i, 0.10) == WorkloadEngine.keyFor(2, i, 0.10)) same++;
+        }
+        // Two independent sequences agree where both hit key 0 (c^2 = 1 %)
+        // or both draw the same uniform key (~0.08 %): ~110 ops, never 300.
+        assertTrue(same < 300, same + " of 10000 ops got the same key under seeds 1 and 2");
+    }
+
+    @Test
+    void theRealizedConflictFractionStaysWithinABinomialBoundForEverySeed() {
+        // The key-0 count over n ops is binomial(n, c): the realized fraction
+        // stays within 5 standard deviations, sqrt(c(1-c)/n), of c.
+        final int n = 100_000;
+        for (long seed = 0; seed < 20; seed++) {
+            for (double c : new double[]{0.02, 0.10, 0.50}) {
+                long hits = 0;
+                for (int i = 0; i < n; i++) if (WorkloadEngine.keyFor(seed, i, c) == 0) hits++;
+                double realized = hits / (double) n;
+                double sigma = Math.sqrt(c * (1 - c) / n);
+                assertTrue(Math.abs(realized - c) <= 5 * sigma, "seed " + seed + ": configured c="
+                        + c + ", realized " + realized + " over " + n + " ops");
+            }
+        }
+        for (int i = 0; i < 1_000; i++) {
+            assertEquals(0, WorkloadEngine.keyFor(3, i, 1.0), "c=1: every op hits the conflict key");
+        }
+    }
+
+    @Test
+    void theUniformKeysCoverOneToKMinusOneEvenly() {
+        final int k = ConsensusDriver.KEY_SPACE;
+        final int n = (k - 1) * 1_000;               // 1000 expected per key at c = 0
+        long[] counts = new long[k];                  // an out-of-range key throws here
+        for (int i = 0; i < n; i++) counts[WorkloadEngine.keyFor(7, i, 0.0)]++;
+        assertEquals(0, counts[0], "c=0: the conflict key is never written");
+        double chi2 = 0;
+        for (int key = 1; key < k; key++) chi2 += Math.pow(counts[key] - 1_000, 2) / 1_000;
+        // 998 degrees of freedom: mean 998, sd sqrt(2 * 998) = 44.7, so 1300 is > 6 sd.
+        assertTrue(chi2 < 1_300, "keys 1..999 are not uniform: chi-square " + chi2);
+    }
+
+    @Test
+    void aBlocksKeySeedIsAFixedFunctionOfPlanSeedAndBlock() {
+        long s = WorkloadEngine.keySeedFor(2512, 1);
+        assertEquals(s, WorkloadEngine.keySeedFor(2512, 1), "fixed");
+        assertNotEquals(s, WorkloadEngine.keySeedFor(2512, 2), "another block, another stream");
+        assertNotEquals(s, WorkloadEngine.keySeedFor(2513, 1), "another plan, another stream");
+        for (int block = 1; block <= 100; block++) {
+            long seed = WorkloadEngine.keySeedFor(2512, block);
+            assertTrue(seed >= 0 && seed <= WorkloadEngine.MAX_KEY_SEED,
+                    "block " + block + ": " + seed + " is not exact as a JSON number");
+        }
+        // Blocks are independent replicates: block 2's sequence is not block
+        // 1's moved by a few ops (as a seed of planSeed + block * gamma gives).
+        long s2 = WorkloadEngine.keySeedFor(2512, 2);
+        for (int shift = -3; shift <= 3; shift++) {
+            int same = 0;
+            for (int i = 3; i < 10_003; i++) {
+                if (WorkloadEngine.keyFor(s, i, 0.10)
+                        == WorkloadEngine.keyFor(s2, i + shift, 0.10)) same++;
+            }
+            assertTrue(same < 300, "shift " + shift + ": " + same + " of 10000 keys equal");
+        }
+    }
+
+    @Test
+    void aKeySeedOutsideTheJsonExactRangeFailsClosed() {
+        for (long bad : new long[]{-1, WorkloadEngine.MAX_KEY_SEED + 1, Long.MAX_VALUE}) {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> new WorkloadEngine.Config(1, 0, 0, 8, 8, 0.0, bad),
+                    "keySeed=" + bad + " must be rejected");
+        }
+        new WorkloadEngine.Config(1, 0, 0, 8, 8, 0.0, 0);
+        new WorkloadEngine.Config(1, 0, 0, 8, 8, 0.0, WorkloadEngine.MAX_KEY_SEED);
+    }
+
+    /** Records every key in write() order and completes each write on a
+     *  pool of four threads after a random 0-2 ms delay. */
+    private static final class KeyRecordingDriver implements ConsensusDriver {
+        private final int[] keys = new int[1_000_000];
+        private final java.util.concurrent.atomic.AtomicInteger count =
+                new java.util.concurrent.atomic.AtomicInteger();
+        private final java.util.concurrent.ScheduledExecutorService exec =
+                Executors.newScheduledThreadPool(4);
+
+        int count() { return count.get(); }
+
+        int[] keys(int n) { return Arrays.copyOf(keys, n); }
+
+        @Override public SystemUnderTest system() { return SystemUnderTest.ETCD; }
+        @Override public void connect() { }
+        @Override public CompletionStage<Void> write(int keyId, byte[] value) {
+            keys[count.getAndIncrement()] = keyId;
+            var f = new CompletableFuture<Void>();
+            exec.schedule(() -> f.complete(null),
+                    java.util.concurrent.ThreadLocalRandom.current().nextInt(2_000),
+                    TimeUnit.MICROSECONDS);
+            return f;
+        }
+        @Override public Optional<Integer> currentLeaderIndex() { return Optional.of(0); }
+        @Override public void close() { exec.shutdownNow(); }
     }
 
     @Test
