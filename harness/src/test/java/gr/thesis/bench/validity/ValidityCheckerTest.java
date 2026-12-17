@@ -432,7 +432,8 @@ class ValidityCheckerTest {
         metric(dir, "cmt_rounds", (faultEpoch - 5) + ",10.0.0.12,0\n"
                 + (faultEpoch + 5) + ",10.0.0.12,0\n" + (faultEpoch + 15) + ",10.0.0.12,0\n");
         metric(dir, "cmt_missing_vals", (faultEpoch - 5) + ",10.0.0.12,0\n"
-                + (faultEpoch + 5) + ",10.0.0.12,1\n" + (faultEpoch + 15) + ",10.0.0.12,1\n");
+                + (faultEpoch + 5) + ",10.0.0.12,1\n" + (faultEpoch + 10) + ",10.0.0.12,1\n"
+                + (faultEpoch + 15) + ",10.0.0.12,1\n");
         metric(dir, "node_up", faultEpoch + ",10.0.0.12,1\n");
         assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
                 "a validator missing from the commits after the mark corroborates the kill");
@@ -842,6 +843,65 @@ class ValidityCheckerTest {
         events(dir, "1723600000 thesis-paxi2 health_status\n");
         assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
                 "nothing died, so the fault did not land where the run claims");
+    }
+
+    // ---- review B-S M1: one noisy missing-validators sample is not a kill ----
+
+    @Test
+    void oneNoisyMissingValidatorSampleAfterTheMarkDoesNotCorroborate(@TempDir Path dir)
+            throws IOException {
+        // Shape of baseline tendermint-n4-r75-b1 (pass 3, NO fault): one node
+        // read cmt_missing_vals = 1 at a single timestamp, 1 of 44 samples. A
+        // dead validator signs no later block, so after a real kill the gauge
+        // stays above zero on every survivor (run-s 29..59 in the lk run).
+        faultRun(dir, "tendermint");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "cmt_rounds", (f - 5) + ",10.0.0.13,0\n" + (f + 5) + ",10.0.0.13,0\n"
+                + (f + 10) + ",10.0.0.13,0\n" + (f + 15) + ",10.0.0.13,0\n");
+        metric(dir, "cmt_missing_vals", (f - 5) + ",10.0.0.13,0\n" + (f + 5) + ",10.0.0.13,0\n"
+                + (f + 10) + ",10.0.0.13,1\n" + (f + 15) + ",10.0.0.13,0\n"
+                + (f + 20) + ",10.0.0.13,0\n");
+        metric(dir, "node_up", f + ",10.0.0.13,1\n");
+        Report r = ValidityChecker.check(dir);
+        assertEquals(State.FAIL, stateOf(r, "fault_ground_truth"),
+                "a single sample is noise that no-fault runs show, not a missing validator");
+        assertTrue(r.gates().stream().anyMatch(g -> g.gate().equals("fault_ground_truth")
+                        && g.detail().contains("cmt_missing_vals")),
+                "N4: the reclassify text names both CometBFT witnesses");
+    }
+
+    @Test
+    void missingValidatorsOnEveryNodeAtOneTimestampDoNotCorroborate(@TempDir Path dir)
+            throws IOException {
+        // Shape of baseline tendermint-n7-r100-b1 (pass 3, NO fault): four
+        // nodes read 1 at ONE timestamp (17:09:11Z) and 0 on either side.
+        faultRun(dir, "tendermint");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        StringBuilder rows = new StringBuilder();
+        for (String ip : new String[]{"10.0.0.11", "10.0.0.12", "10.0.0.13", "10.0.0.14"}) {
+            for (int dt = 5; dt <= 25; dt += 5) {
+                rows.append(f + dt).append(',').append(ip).append(dt == 15 ? ",1\n" : ",0\n");
+            }
+        }
+        metric(dir, "cmt_missing_vals", rows.toString());
+        metric(dir, "cmt_rounds", (f + 5) + ",10.0.0.11,0\n" + (f + 10) + ",10.0.0.11,0\n");
+        metric(dir, "node_up", f + ",10.0.0.11,1\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "one noisy timestamp across nodes is still one sample per series");
+    }
+
+    @Test
+    void missingValidatorsOnlyBeforeTheMarkDoNotCorroborate(@TempDir Path dir)
+            throws IOException {
+        faultRun(dir, "tendermint");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "cmt_missing_vals", (f - 15) + ",10.0.0.12,1\n" + (f - 10) + ",10.0.0.12,1\n"
+                + (f - 5) + ",10.0.0.12,1\n" + (f + 5) + ",10.0.0.12,0\n"
+                + (f + 10) + ",10.0.0.12,0\n" + (f + 15) + ",10.0.0.12,0\n");
+        metric(dir, "cmt_rounds", (f + 5) + ",10.0.0.12,0\n");
+        metric(dir, "node_up", f + ",10.0.0.12,1\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "a validator missing before the fault is not evidence of the fault");
     }
 
     // ---- F-S8 (PLAN 2.5): the witness must move AFTER the mark ----
