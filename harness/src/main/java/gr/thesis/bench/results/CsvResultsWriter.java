@@ -345,7 +345,8 @@ public final class CsvResultsWriter {
                               r.outcomes().indeterminate(), r.outcomes().unsent(),
                               lat.timedOutCountAfterWarmup(),
                               // PLAN 5.5 step 4: null unless the whole window
-                              // lies in its phase and holds a commit.
+                              // lies in its phase and holds an op that
+                              // committed or timed out.
                               edgeMedian(lat.warmupTailMedianMicros(),
                                       warmupSecs >= lat.edgeSecs()),
                               edgeMedian(lat.measureHeadMedianMicros(),

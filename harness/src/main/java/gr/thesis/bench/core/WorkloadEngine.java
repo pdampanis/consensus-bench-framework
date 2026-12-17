@@ -215,8 +215,8 @@ public final class WorkloadEngine {
                         // M6: warm by INTENDED send time, the clock latency is
                         // charged from. By completion time, a stall before the
                         // boundary would push warmup ops into the measurement.
+                        // The recorder takes warm as sinceWarmupEnd >= 0.
                         final long sinceWarmupEnd = intended - startNanos - warmupNanos;
-                        final boolean warm = sinceWarmupEnd >= 0;
                         if (err != null) {
                             firstError.compareAndSet(null, err);
                             if (OpFailure.outcomeOf(err) == WriteOutcome.REJECTED) {
@@ -232,7 +232,7 @@ public final class WorkloadEngine {
                             // or a driver's equal backstop gave up first: the
                             // op's latency is at least this (R4, censored).
                             if (completed - issued >= boundNanos) {
-                                recorder.recordTimedOut((completed - intended) / 1_000L, warm);
+                                recorder.recordTimedOutAt((completed - intended) / 1_000L, sinceWarmupEnd);
                             }
                             return;
                         }

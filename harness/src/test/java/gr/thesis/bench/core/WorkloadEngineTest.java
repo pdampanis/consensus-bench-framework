@@ -156,6 +156,26 @@ class WorkloadEngineTest {
     }
 
     @Test
+    void timeoutsInTheWarmupTailShowInItsMedian() throws Exception {
+        // review-B-P6 L1, 1 s edges and a 300 ms bound: 4 s at 100 ops/s,
+        // warmup 2 s. Writes sent in [1.0 s, 1.6 s) never complete, so ~60 %
+        // of the tail's ops time out (>= 300 ms each) and the rest commit in
+        // ~1 ms. The tail median must be a timed-out value, not the
+        // survivors' 1 ms; the head stays fast.
+        var driver = FakeDriver.responding(1).blackholing(1_000, 1_600);
+        var cfg = new WorkloadEngine.Config(4, 2, 100, 1024, 8, 0.0);
+        var rec = new LatencyRecorder(1);
+        var r = new WorkloadEngine(driver, cfg, rec, null, 300).run();
+
+        assertTrue(r.errors() >= 40, "the black hole ends ~60 ops by the bound, got " + r.errors());
+        long tail = rec.warmupTailMedianMicros().getAsLong();
+        long head = rec.measureHeadMedianMicros().getAsLong();
+        assertTrue(tail >= 300_000, "tail median is a timed-out op's, got " + tail + "us");
+        assertTrue(head < 100_000, "head median stays fast, got " + head + "us");
+        assertEquals(0, rec.timedOutCountAfterWarmup(), "warmup timeouts stay out of timedOut");
+    }
+
+    @Test
     void stallLatencyIsChargedAgainstIntendedTime() throws Exception {
         // 3 s run @ 100 ops/s; the driver holds every completion arriving in
         // [1.0 s, 2.0 s) until 2.0 s — a 1 s leader-election-like pause. With
