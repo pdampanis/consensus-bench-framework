@@ -255,6 +255,36 @@ class CsvResultsWriterTest {
     }
 
     @Test
+    void edgeMediansAreInTheManifestNullWhenAWindowIsEmptyOrNotWhole() throws IOException {
+        // PLAN 5.5 step 4: the median of the last 30 s of warmup and of the
+        // first 30 s of measurement (committed ops, by intended send time).
+        final long s = 1_000_000_000L;
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 50; i++) rec.recordAt(1_000, -10 * s);
+        for (int i = 0; i < 50; i++) rec.recordAt(4_000, 10 * s);
+        var whole = new WorkloadEngine.Config(90, 30, 100, 64, 256, 0.0);   // 30 s + 60 s
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0), whole);
+        var m = json(manifest(ID));
+        assertTrue(Math.abs(m.path("p50_warmup_last30_us").asLong(-1) - 1_000) <= 2, m.toString());
+        assertTrue(Math.abs(m.path("p50_measure_first30_us").asLong(-1) - 4_000) <= 5, m.toString());
+
+        // A window with no commit has no median.
+        writeRun(ID, result(tenGoodSeconds(), 0, 100), whole);
+        m = json(manifest(ID));
+        assertTrue(m.has("p50_warmup_last30_us") && m.get("p50_warmup_last30_us").isNull(), m.toString());
+        assertTrue(m.has("p50_measure_first30_us") && m.get("p50_measure_first30_us").isNull(),
+                m.toString());
+
+        // Warmup 2 s and measurement 8 s (CFG): neither 30 s window exists,
+        // so samples near the warmup end are no median of one.
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0), CFG);
+        m = json(manifest(ID));
+        assertTrue(m.has("p50_warmup_last30_us") && m.get("p50_warmup_last30_us").isNull(), m.toString());
+        assertTrue(m.has("p50_measure_first30_us") && m.get("p50_measure_first30_us").isNull(),
+                m.toString());
+    }
+
+    @Test
     void errorRateCountsEveryCommitNotOnlyTheBucketedOnes() throws IOException {
         // review-O-M1 finding 6: one committed total in the manifest. A
         // commit outside the bucket array is still a commit, so error_rate
