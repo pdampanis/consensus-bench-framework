@@ -477,6 +477,16 @@ public final class ValidityChecker {
         if (warmup < 1) {
             return GateResult.skip("convergence", "no warmup window to converge against");
         }
+        if (!"baseline".equals(m.path("scenario").asText(""))) {
+            // F-S7 (PLAN 2.5): what a fault does to throughput is not a ramp;
+            // judge [warmup, mark), as rate_adherence does.
+            JsonNode mark = m.get("fault_injected_at_ms");
+            if (mark == null || !mark.isNumber()) {
+                return GateResult.fail("convergence",
+                        "fault run without a mark — no pre-fault window to judge (R8)");
+            }
+            duration = (int) Math.min(duration, mark.asLong() / 1_000);
+        }
         // Last up-to-60 s of warmup vs first up-to-60 s of measurement.
         double tail = mean(throughputWindow(dir, Math.max(0, warmup - 60), warmup));
         double head = mean(throughputWindow(dir, warmup, Math.min(duration, warmup + 60)));
