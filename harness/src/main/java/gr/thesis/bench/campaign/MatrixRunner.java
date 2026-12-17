@@ -290,7 +290,9 @@ public final class MatrixRunner {
      * included; as in block mode, only a thrown exception is a failure.
      * Every attempt starts from an empty run directory: an earlier
      * attempt's directory is moved out of the tree first (see
-     * {@link #setAsideEarlierAttempt}).
+     * {@link #setAsideEarlierAttempt}). Step-test rows (exp STEP) are the
+     * exception: never retried, never rerun, and a ladder stops early; see
+     * {@link StepLadder}.
      */
     public static Summary runPlan(List<Plan.Row> rows, CellRunner cellRunner, boolean dryRun,
                                   Path out, Path inventory, String sshUser) {
@@ -301,6 +303,8 @@ public final class MatrixRunner {
         };
         Tally t = new Tally();
         List<RemoteRunner.Spec> retries = new ArrayList<>();
+        StepLadder steps = null;
+        int stopped = 0;
         for (int i = 0; i < rows.size() && t.abortReason == null; i++) {
             RemoteRunner.Spec spec = rows.get(i).toSpec(out, inventory, sshUser);
             int block = spec.plan().block();
@@ -310,7 +314,29 @@ public final class MatrixRunner {
                 continue;
             }
             t.done++;
-            if (alreadyComplete(spec)) {
+            if (StepLadder.isStep(rows.get(i))) {   // the pilot's step test: see StepLadder
+                String skip;
+                try {
+                    steps = steps != null ? steps : StepLadder.resume(out);
+                    skip = steps.skipReason(spec);
+                } catch (IOException e) {   // the ledger is the record: no guessing past it
+                    t.abortReason = "the step ladder state in " + out + " is unreadable: " + e;
+                    log.error("ABORTED: {}", t.abortReason);
+                    break;
+                }
+                if (skip == null) {
+                    try {
+                        attempt(spec, runner, t, out, planTags(spec, false), block, rows.size());
+                    } finally {
+                        steps.attempted(spec);
+                    }
+                } else {
+                    t.skipped++;
+                    stopped += skip.startsWith("ladder stopped") ? 1 : 0;
+                    journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(), skip);
+                    writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
+                }
+            } else if (alreadyComplete(spec)) {
                 t.skipped++;
                 journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(),
                         "already complete (resume)");
@@ -340,8 +366,10 @@ public final class MatrixRunner {
                         + " are not: {}", e.toString());
             }
         }
-        log.info("plan done: {} ran, {} skipped (resume), {} failed, {} retries{}",
-                t.ran, t.skipped, t.failed, t.retries,
+        log.info("plan done: {} ran, {} skipped{}, {} failed, {} retries{}",
+                t.ran, t.skipped, stopped == 0 ? " (resume)" : " (" + stopped
+                        + " by design: a step ladder stopped, see " + StepLadder.LEDGER + ")",
+                t.failed, t.retries,
                 t.abortReason != null ? " — ABORTED: " + t.abortReason : "");
         return new Summary(t.ran, t.skipped, t.failed, t.abortReason != null);
     }

@@ -7,8 +7,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -40,5 +43,174 @@ class StepLadderTest {
     @Test
     void aStepWithoutAManifestDoesNotQualify(@TempDir Path dir) throws Exception {
         assertEquals(List.of("no manifest"), StepLadder.notQualifying(dir));
+    }
+
+    // ---- the step test in campaign-run --plan: no retry, early stop, ledger ----
+
+    /** A step-test row as scripts/step_test.py writes it (2 s warmup, 6 s run). */
+    private static String step(String system, long rate, int block, int position) {
+        String options = system.equals("paxos") ? "in-memory\tsingle-entry" : "fsync\tround_robin";
+        return system + "-n3-step-r" + rate + "\t0\t" + block + "\t" + position + "\tSTEP\t"
+                + system + "\t3\tbaseline\t100\t" + rate + "\t0.0\t" + options + "\t"
+                + rate * 6 + "\t2\t6\t-\t-\n";
+    }
+
+    private static List<Plan.Row> plan(Path dir, String... rows) throws Exception {
+        Path f = dir.resolve("step-plan.tsv");
+        Files.writeString(f, PlanTest.HEADER + String.join("", rows));
+        return Plan.parse(f);
+    }
+
+    /** What a finished step leaves: a manifest and throughput.csv that
+     *  qualify (100 %, clean) or do not (80 %, 40 errors, status failed). */
+    private static void finish(RemoteRunner.Spec spec, boolean qualifies) throws Exception {
+        Path dir = spec.identity().dir(spec.out());
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("manifest.json"), "{\n  \"run_id\": \"" + spec.runId()
+                + "\",\n  \"rate_ops_s\": " + spec.ratePerSec()
+                + ",\n  \"warmup_secs\": 2,\n  \"duration_secs\": 6,\n  \"errors\": "
+                + (qualifies ? 0 : 40) + ",\n  \"omitted_by_schedule\": 0,\n  \"status\": \""
+                + (qualifies ? "complete" : "failed") + "\"\n}\n");
+        StringBuilder tp = new StringBuilder();
+        for (int t = 0; t < 6; t++) {
+            tp.append(t).append(',').append(qualifies ? spec.ratePerSec() : spec.ratePerSec() * 8 / 10)
+              .append('\n');
+        }
+        Files.writeString(dir.resolve("throughput.csv"), tp.toString());
+    }
+
+    /** A cell runner whose steps qualify except at the given rates. */
+    private static MatrixRunner.CellRunner failingAt(Set<Long> rates, List<String> executed) {
+        return spec -> {
+            executed.add(spec.runId());
+            finish(spec, !rates.contains(spec.ratePerSec()));
+        };
+    }
+
+    private static MatrixRunner.Summary runPlan(List<Plan.Row> rows, Path out,
+                                                MatrixRunner.CellRunner runner) {
+        return MatrixRunner.runPlan(rows, runner, false, out, Path.of("inv"), "root");
+    }
+
+    private static final String[] ETCD_7 = {step("etcd", 100, 1, 1), step("etcd", 200, 1, 2),
+            step("etcd", 300, 1, 3), step("etcd", 400, 1, 4), step("etcd", 500, 1, 5),
+            step("etcd", 600, 1, 6), step("etcd", 700, 1, 7)};
+
+    @Test
+    void aLadderStopsAfterTwoConsecutiveStepsThatDoNotQualify(@TempDir Path out) throws Exception {
+        List<String> rows = new ArrayList<>(List.of(ETCD_7));
+        rows.addAll(List.of(step("paxos", 100, 2, 1), step("paxos", 200, 2, 2),
+                step("paxos", 300, 2, 3)));
+        List<String> executed = new ArrayList<>();
+        // etcd: 200 fails, 300 qualifies (not consecutive), 400 and 500 fail.
+        MatrixRunner.Summary s = runPlan(plan(out, rows.toArray(String[]::new)), out,
+                failingAt(Set.of(200L, 400L, 500L), executed));
+
+        assertEquals(List.of("etcd-n3-step-r100", "etcd-n3-step-r200", "etcd-n3-step-r300",
+                "etcd-n3-step-r400", "etcd-n3-step-r500", "paxos-n3-step-r100",
+                "paxos-n3-step-r200", "paxos-n3-step-r300"), executed,
+                "the etcd ladder stops; the paxos ladder is another ladder and runs on");
+        assertEquals(8, s.ran());
+        assertEquals(2, s.skipped());
+        assertEquals(0, s.failed());
+        // The ledger: skipped by design, with the two steps that stopped it.
+        List<String> ledger = Files.readAllLines(out.resolve("skipped.tsv"));
+        assertEquals("run_id\tstopped_after\treason", ledger.get(0));
+        assertEquals(3, ledger.size(), ledger.toString());
+        for (int k = 1; k <= 2; k++) {
+            String[] f = ledger.get(k).split("\t");
+            assertEquals("etcd-n3-step-r" + (500 + 100 * k), f[0]);
+            assertEquals("etcd-n3-step-r400,etcd-n3-step-r500", f[1]);
+            assertTrue(f[2].contains("2 consecutive steps") && f[2].contains("D22"), f[2]);
+        }
+        String journal = Files.readString(out.resolve("journal.jsonl"));
+        assertTrue(journal.contains("\"run_id\":\"etcd-n3-step-r700\"")
+                && journal.contains("\"outcome\":\"skipped\""), journal);
+    }
+
+    @Test
+    void aStepIsNeverRetriedAndAThrownStepDoesNotQualify(@TempDir Path out) throws Exception {
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.Summary s = runPlan(plan(out, step("etcd", 100, 1, 1), step("etcd", 200, 1, 2),
+                step("etcd", 300, 1, 3)), out, spec -> {
+                    executed.add(spec.runId());
+                    if (spec.ratePerSec() == 100) {
+                        throw new IllegalStateException("cluster never formed (simulated)");
+                    }
+                    finish(spec, false);
+                });
+
+        // 100 threw (no data), 200 failed: two in a row stop the ladder.
+        // Neither is retried: a failed step above saturation is data.
+        assertEquals(List.of("etcd-n3-step-r100", "etcd-n3-step-r200"), executed);
+        assertEquals(1, s.failed());
+        assertEquals(1, s.skipped());
+        assertFalse(Files.readString(out.resolve("journal.jsonl")).contains("\"retry\":true"));
+        assertTrue(Files.readString(out.resolve("skipped.tsv"))
+                .contains("etcd-n3-step-r300\tetcd-n3-step-r100,etcd-n3-step-r200\t"));
+
+        // A resume does not rerun the step that threw: the journal holds its attempt.
+        executed.clear();
+        runPlan(plan(out, step("etcd", 100, 1, 1), step("etcd", 200, 1, 2),
+                step("etcd", 300, 1, 3)), out, failingAt(Set.of(), executed));
+        assertEquals(List.of(), executed);
+    }
+
+    @Test
+    void aResumeNeitherRerunsAStepNorUnskipsOne(@TempDir Path out) throws Exception {
+        List<Plan.Row> rows = plan(out, ETCD_7);
+        runPlan(rows, out, failingAt(Set.of(400L, 500L), new ArrayList<>()));
+        String ledger = Files.readString(out.resolve("skipped.tsv"));
+
+        // Rerun the same command: every step qualifies now, so a runner that
+        // re-judged or reran anything would show it.
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.Summary s = runPlan(rows, out, failingAt(Set.of(), executed));
+        assertEquals(List.of(), executed, "failed steps are data, skipped ones stay skipped");
+        assertEquals(7, s.skipped());
+        assertEquals(ledger, Files.readString(out.resolve("skipped.tsv")), "no line twice");
+    }
+
+    /** A loadgen kill: the JVM dies inside a step, nothing is caught. */
+    private static final class Killed extends Error { }
+
+    @Test
+    void afterALoadgenKillOnlyTheUnfinishedStepRunsAgain(@TempDir Path dir) throws Exception {
+        Path out = dir.resolve("out");
+        List<Plan.Row> rows = plan(dir, step("etcd", 100, 1, 1), step("etcd", 200, 1, 2),
+                step("etcd", 300, 1, 3), step("etcd", 400, 1, 4), step("etcd", 500, 1, 5));
+        assertThrows(Killed.class, () -> runPlan(rows, out, spec -> {
+            if (spec.ratePerSec() == 300) {
+                Files.createDirectories(spec.identity().dir(spec.out()));   // half a run
+                throw new Killed();
+            }
+            finish(spec, spec.ratePerSec() == 100);
+        }));
+
+        List<String> executed = new ArrayList<>();
+        runPlan(rows, out, failingAt(Set.of(300L), executed));
+        // 100 qualified, 200 failed (data, not rerun); 300 never finished, so
+        // it runs, fails, and with 200 stops the ladder: 400 and 500 skipped.
+        assertEquals(List.of("etcd-n3-step-r300"), executed);
+        assertTrue(Files.isDirectory(dir.resolve("failed-attempts/etcd-n3-step-r300-1")),
+                "the half run is set aside, as for any attempt");
+        List<String> ledger = Files.readAllLines(out.resolve("skipped.tsv"));
+        assertEquals(List.of("etcd-n3-step-r400", "etcd-n3-step-r500"),
+                ledger.subList(1, ledger.size()).stream().map(l -> l.split("\t")[0]).toList());
+        assertTrue(ledger.get(1).contains("\tetcd-n3-step-r200,etcd-n3-step-r300\t"), ledger.get(1));
+    }
+
+    @Test
+    void campaignRowsKeepTheirRetry(@TempDir Path out) throws Exception {
+        // Only STEP rows lose the retry: an E1 row that failed is retried once.
+        String e1 = "etcd-n3-r75-b1\t42\t1\t1\tE1\tetcd\t3\tbaseline\t75\t7500\t0.0\tfsync"
+                + "\tround_robin\t400\t60\t180\t-\t-\n";
+        List<String> executed = new ArrayList<>();
+        runPlan(plan(out, e1), out, spec -> {
+            executed.add(spec.runId());
+            finish(spec, false);
+        });
+        assertEquals(List.of("etcd-n3-r75-b1", "etcd-n3-r75-b1"), executed);
+        assertFalse(Files.exists(out.resolve("skipped.tsv")));
     }
 }
