@@ -34,7 +34,7 @@
 
   % time labels under the closed-loop axis, then the closed-loop note
   \foreach \x/\t in {0/0, 2.25/0.3, 6.75/0.9, 9.0/1.2}{
-    \node[dgtag, anchor=north] at (\x,0.40) {\t};}
+    \node[dgtag, fill=none, anchor=north] at (\x,0.40) {\t};}
   \node[dgtag, anchor=west] at (9.7,0.6) {\fl{openloop.time}};
   \node[dgnote, anchor=north] at (4.5,0.02) {\fl{openloop.note.closed}};
 \end{dgflow}

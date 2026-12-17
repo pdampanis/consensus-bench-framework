@@ -43,13 +43,20 @@
 %     CPU-normalized throughput), docs/DATA_ANALYSIS_METHODOLOGY.md §1-7
 %   - archive: scripts/collect.sh, scripts/verify.sh
 %  Markers for the author: "% AUTHOR CONFIRM AT FREEZE" (the E4 metric,
-%  the claim rule) and "% AUTHOR DECISION" (Paxi's EPaxos ordering
-%  sentence).
+%  the claim rule with its capacity rule and the published-results
+%  context check) and "% AUTHOR DECISION" (Paxi's EPaxos ordering
+%  sentence). "% W/PILOT" and "% W/KEYS" mark text that follows a code
+%  branch not yet on main.
+%  Review T4 (reviews/review-T4-ch5.md) applied 17 Dec: H1, M1-M6,
+%  L1-L21. Metrics added by the analysis lane (delta at equal f at every
+%  E1 load; per-node CPU; flush share; block interval) are described as
+%  existing, by what they measure.
 %  No new \meas key: the chapter reports no measurement, and
 %  analyse.py --selftest requires every key of the register to have an
 %  analysis rule.
-%  CITATION GAP: Mann-Whitney (1947) and Holm (1979) are named but not
-%  cited; neither is in corpus/.
+%  Mann-Whitney (1947) and Holm (1979) are cited with \unver: neither
+%  is in corpus/ (bib entries UNVERIFIED; the Mann-Whitney DOI checked on
+%  Crossref, Holm has no DOI).
 %
 %  ENGLISH IS THE MASTER. content/el/ch5.tex follows this file, block
 %  for block. See docs/SYNC.md.
@@ -170,9 +177,9 @@ Harchol-Balter show that open and closed system models can give very
 different response times for the same
 system~\cite{schroeder2006openclosed}. This thesis uses the open model,
 because the clients of a replicated service do not wait for one another.
-The same intended times also decide the warmup. A write belongs to the
-measurement only if its intended send time falls after the end of the
-warmup, so a stall at the boundary cannot move warmup writes into the
+The same intended times also decide the warmup. A write enters the
+latency histograms only if its intended send time falls after the end of
+the warmup, so a stall at the boundary cannot move warmup writes into the
 measured window.
 
 %%blk method.openloop.03
@@ -219,9 +226,9 @@ exactly one of four classes:
   \item[Committed.] The system's commit acknowledgment arrived. Only
   this class counts as a success, and only its latencies enter the
   ordinary histogram.
-  \item[Rejected.] The write provably did not commit: it was never sent,
-  for example because the connection was refused, or the system refused
-  it before ordering it.
+  \item[Rejected.] The write provably did not commit: either it was
+  never sent, for example because the connection was refused, or the
+  system refused it before ordering it.
   \item[Indeterminate.] The write may still commit: it reached the bound
   of 5~s, or the connection failed after the request was sent. This is
   the default whenever the outcome is unclear.
@@ -246,7 +253,9 @@ share of timed-out writes beside every pooled percentile.
 \label{sec:commit}
 
 %%blk method.commit.01
-Each driver completes a write only when the system has \emph{committed}
+A driver that counted a write when the system had only received it
+would report a latency that ends before consensus does. Each driver
+therefore completes a write only when the system has \emph{committed}
 it, never when the system has merely received it.
 Table~\ref{tab:commitpaths} gives, for each measured system, the client
 protocol, the node where a write enters and the reply that the driver
@@ -273,7 +282,8 @@ enters} & \textbf{Counted as committed when} \\
 etcd v3.4.30 & gRPC put (jetcd client) &
 Round-robin over all members. E2b: every write to the leader found
 before the run &
-The put returns, after the leader has committed and applied the entry \\
+The put returns after the entry has committed and the member that
+received it has applied it \\
 \addlinespace
 Paxos (Paxi 6823d0b) & HTTP PUT &
 Node~1, which a probe write at start-up makes the leader. E5: node~2 &
@@ -284,7 +294,8 @@ EPaxos (Paxi 6823d0b) & HTTP PUT &
 Round-robin over all replicas, so every replica leads commands &
 HTTP 200, after commit and execution, as for Paxos \\
 \addlinespace
-CometBFT v0.38.17 & RPC \texttt{broadcast\_tx\_commit}, sent as HTTP
+CometBFT v0.38.17 & RPC
+\texttt{\mbox{broadcast\_tx\_}\allowbreak\mbox{commit}}, sent as HTTP
 POST &
 Round-robin over all validators &
 The reply shows the transaction in a committed block, and both of its
@@ -302,9 +313,9 @@ write to node~1, and in Paxi's default mode the replica that receives
 the first write becomes the leader. The measured writes then reach the
 leader without a forwarding hop. Second, the EPaxos writes go to the
 replicas in turn, so that every replica acts as a command leader, which
-is the situation that EPaxos is designed for. Where a driver spreads
-the writes over several nodes, it skips a node for 1~s after that node
-has refused a connection. The CometBFT driver, finally, sends each write
+is the situation that EPaxos is designed for. The HTTP drivers
+skip a node for 1~s after it has refused a connection, and the gRPC
+client of etcd skips it by itself. The CometBFT driver, finally, sends each write
 as a Hypertext Transfer Protocol (HTTP) POST, which the HTTP client
 never sends twice on its own. A write that a stopped validator had
 already received therefore stays indeterminate
@@ -319,20 +330,27 @@ reported as rejected.
 The harness issues only writes. A write completes only on commit, so
 every measured latency contains the whole commit path, and the read
 paths of Section~\ref{sec:correctness} are not a variable of the
-experiments. Every write carries a value of 1,024 bytes and goes to one
-of \(K = 1{,}000\) keys that are reused throughout the run, which is the
-workload model of the Paxi benchmark~\cite{ailijiang2019dissecting}. A
-key is drawn at random for each write. The rule is the same for every
-system, while the draws themselves are new in every run, so two runs do
-not share the exact sequence of keys.
+experiments. Every write carries a value of 1,024 bytes. It goes to one
+of \(K = 1{,}000\) keys that are reused throughout the run, the number
+of keys of the Paxi benchmark~\cite{ailijiang2019dissecting}, drawn
+uniformly at random. The draw is pseudo-random: the key of each write is
+a fixed function of its position in the run and of a key seed. The key
+seed depends only on the campaign seed, the block
+(Section~\ref{sec:runorder}) and the number of the run among the runs
+of its cell in that block. Every system therefore receives the same
+sequence of keys in the same block, run for run, and the blocks are
+independent repetitions.
+% W/KEYS: key seed = f(plan seed, block, replicate index), recorded as
+% key_seed in the manifest (branch w/keys, 17 Dec). Keep this block in
+% step with the branch when it merges.
 
 %%blk method.workload.02
 The conflict ratio \(c\) controls how often two writes touch the same
 key, which matters for EPaxos (Section~\ref{sec:epaxos}). With
 probability \(c\), a write goes to one designated \emph{conflict key};
 otherwise it goes to one of the 999 other keys, drawn uniformly. The
-uniform draw never picks the conflict key, so the share of writes that
-hit it is exactly \(c\). At \(c = 50\%\), for example, about 500 of
+uniform draw never picks the conflict key, so the expected share of
+writes that hit it is exactly \(c\). At \(c = 50\%\), for example, about 500 of
 every 1,000 writes go to the conflict key and the other 500 spread over
 999 keys, so two concurrent writes collide with a probability of about
 one quarter. At \(c = 0\), two writes share a key with a probability of
@@ -433,12 +451,12 @@ Each system keeps its defaults on the consensus path:
 %%blk method.testbed.fresh
 Every run starts on a fresh cluster. The provider removes the containers
 and the state of the previous run on every node, starts the system
-again and waits until it has formed a quorum: for etcd, until every
-member reports itself healthy, which it does only once it sees a
-quorum; for Paxi, until the probe write commits; and for CometBFT,
-until the chain reaches its first block, which only a quorum of
-validators can produce. A run therefore never inherits the log, the
-caches or the leader of the run before it.
+again and waits until it has formed a quorum. For etcd, it waits until
+every member reports itself healthy, which a member does only once it
+sees a quorum. For Paxi, it waits until the probe write commits, and for
+CometBFT, until the chain reaches its first block, which only a quorum
+of validators can produce. A run therefore never inherits the log, the
+state or the leader of the run before it.
 
 %%blk method.testbed.provenance
 Two records tie each run to its hardware. When the machines are created,
@@ -450,9 +468,9 @@ computes a hardware fingerprint, which every run writes into its
 manifest, and a run whose fingerprint differs from the record is not
 valid (Section~\ref{sec:validity}). The clocks matter less than they
 seem: every latency is the difference of two times read on the load
-generator, so the skew between machines cannot change it. The offsets
-that chrony reports are checked only because the node metrics are
-matched to a run by time.
+generator, so the skew between machines cannot change it. The clock
+offset of each kernel, which chrony steers, is checked only because the
+node metrics are matched to a run by time.
 
 % ---------------------------------------------------------------------
 %%blk method.pilot.head
@@ -470,10 +488,15 @@ the testbed before the campaign. For each system and cluster size, the
 pilot runs a step test: open-loop runs at rising rates, until the
 achieved rate falls below 95\% of the offered rate. \(r_{\max}\) is the
 highest step whose achieved rate was at least 95\% of the offered rate,
-with no failed write. Suppose that a system achieves 3,990 writes per
+with no failed write. The pilot measures \(r_{\max}\) once for each
+system and size, so its resolution is one step of the test. Suppose that a system achieves 3,990 writes per
 second when 4,000 are offered and 4,100 when 4,500 are offered. The
 first step passes and the second does not, so \(r_{\max} = 4{,}000\),
 and E1 runs this system at 1,000, 3,000 and 4,000 writes per second.
+% W/PILOT: when w/pilot merges, describe the ladder (each step 1.25 times
+% the one before, early stop after two steps that do not qualify, every
+% scheduled write committed) and change the example to 5,000 offered
+% (review T4, "w/pilot" 1). One step is then a factor of 1.25.
 
 %%blk method.pilot.02
 The pilot fixes three more inputs from the same runs. First, the window
@@ -579,15 +602,20 @@ and tests predictions of Chapters~\ref{ch:cft} and~\ref{ch:bft}:
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[E1, steady state.] All four systems at the same three relative
   loads. The cells at 75\% are the main comparison point, because they
-  are loaded but not at the edge, and the cells at 100\% give the
-  throughput at \(r_{\max}\). E1 tests H-CFT-1 and H-BFT-1.
+  are loaded but not at the edge. The cells at 100\% show that each
+  system sustains \(r_{\max}\) in every block and give its latency at
+  that rate. Their throughput is not a second estimate of capacity: the
+  rate check of Section~\ref{sec:validity} holds it within 1\% of
+  \(r_{\max}\). E1 tests H-CFT-1 and H-BFT-1.
   \item[E2, durability and routing.] Each variant changes one factor of
   the E1 etcd cell at 75\%, on the same machines. The difference to E1
   estimates the cost of the flush and the cost of the forwarding hop
   (Section~\ref{sec:durability}). E2 tests H-CFT-2.
   \item[E3, scaling.] Each system at the \(r_{\max}\) of each size. The
   pairs at equal tolerated faults are \(f = 1\) (three etcd nodes
-  against four validators) and \(f = 2\) (five against seven). E3 tests
+  against four validators) and \(f = 2\) (five against seven). E3
+  reports each \(r_{\max}\) from the pilot and its ratio to that of the
+  smallest size, and its runs give the latency at that rate. E3 tests
   H-CFT-4 and H-BFT-2.
   \item[E4, conflicts.] Paxos and EPaxos in the same framework and at
   one absolute rate, so that within each system the conflict ratio is
@@ -638,12 +666,14 @@ For every write that completes in a fault run, the harness records its
 completion time on the clock of the load generator. On the same clock,
 it marks the moment when the kill command returned. The \emph{failover
 time} of a trial is the time from this mark to the first commit after
-it, so its resolution is the interval between two scheduled writes,
-\(1/r\). The \emph{longest gap} is the longest stretch of one-second
-intervals without a commit in the measured window. If the writes held
-by the dead node fill the window, the client cannot send new writes.
-The failover time is then \emph{censored}: it is known only to be
-longer than what was observed (Section~\ref{sec:statistics}).
+it. It includes the latency of that first commit, and it can be late by
+up to one interval between scheduled writes, \(1/r\). The
+\emph{longest gap} is the longest stretch of one-second intervals
+without a commit in the measured window. If the writes held by the dead
+node fill the window, the client cannot send new writes, and the first
+commit after the kill then measures the client's window and the bound of
+5~s, not the system. Such a failover time is \emph{censored}, and the
+analysis does not use it as a time (Section~\ref{sec:statistics}).
 
 % ---------------------------------------------------------------------
 %%blk method.order.head
@@ -716,7 +746,9 @@ missing; or \emph{not applicable}, for example a fault check on a run
 without a fault. A run is valid only if no check failed. One rule holds
 for all checks: an empty metric series fails the check that needs it.
 An empty series means a broken retrieval path, and that is exactly when
-a check must not pass by default.
+a check must not pass by default. A run without any node metrics is
+stopped earlier: the archive is not accepted until every run has them
+(Section~\ref{sec:repro}).
 
 %%blk method.validity.tab
 % PILOT: the thresholds marked provisional in validity/ValidityChecker
@@ -749,8 +781,8 @@ deployment \\
 Convergence & The mean throughput of the last 60~s of the warmup and of
 the first 60~s of the measurement differ by at most 20\% \\
 \addlinespace
-Clock discipline & Every clock offset that chrony reports stays below
-5~ms \\
+Clock discipline & Every clock offset of the kernel, which chrony
+steers, stays below 5~ms \\
 \addlinespace
 Fault ground truth & In a fault run, an independent witness moves within
 60~s of the kill: the leader-change counter of etcd, the round number of
@@ -793,17 +825,17 @@ For each cell, every run gives one value of each metric: its mean
 throughput over the measured window and its own latency percentiles.
 The cell reports the median of these per-run values and a 95\%
 confidence interval for the median from order statistics. Let the
-\(n\) values be sorted as \(x_{(1)} \leq \dots \leq x_{(n)}\). The
-interval \([x_{(j)}, x_{(n+1-j)}]\) then covers the true median with
-probability
+\(R\) per-run values be sorted as \(x_{(1)} \leq \dots \leq x_{(R)}\).
+The interval \([x_{(j)}, x_{(R+1-j)}]\) then covers the true median
+with probability
 \begin{equation}
-  1 - 2\,P(B \leq j - 1), \qquad B \sim \mathrm{Binomial}(n, 1/2),
+  1 - 2\,P(B \leq j - 1), \qquad B \sim \mathrm{Binomial}(R, 1/2),
   \label{eq:oscoverage}
 \end{equation}
 and the analysis takes the largest \(j\) whose coverage in
-Equation~\eqref{eq:oscoverage} is still at least 95\%. With six runs
-this is \(j = 1\): the interval is the range \([x_{(1)}, x_{(6)}]\),
-with a coverage of \(1 - 2/64 = 96.9\%\). With 20 runs, it is
+Equation~\eqref{eq:oscoverage} is still at least 95\%. With
+\(R = 6\) runs this is \(j = 1\): the interval is the range \([x_{(1)}, x_{(6)}]\),
+with a coverage of \(1 - 2/64 = 96.9\%\). With \(R = 20\) runs, it is
 \([x_{(6)}, x_{(15)}]\), with a coverage of 95.9\%. A cell with fewer
 than six valid runs has no 95\% interval; it is reported with the
 range and its lower coverage, which is never hidden.
@@ -811,7 +843,8 @@ range and its lower coverage, which is never hidden.
 %%blk method.stats.pool
 Percentiles are never averaged across runs. Suppose that one run has a
 99th percentile of 4~ms and another one of 20~ms: their average, 12~ms,
-is the 99th percentile of neither run, nor of the two runs together.
+is the 99th percentile of neither run, and in general not that of the
+two runs together.
 The harness stores the full histogram of every run, and the analysis
 merges the histograms of a cell into one before it reads a percentile.
 The \(q\)-th percentile is the \(\lceil qN/100 \rceil\)-th smallest of
@@ -833,28 +866,41 @@ pairs,
 so \(\delta\) lies between \(-1\) and 1, and for a latency,
 \(\delta > 0\) means that the first cell has the higher latency.
 \(\delta = 1\) means that every run of the first cell lies above every
-run of the second. The analysis computes \(\delta\) over the per-run p50
-and p99 for every pair of cells that differ in one factor only: two
-systems in E1 at the same relative load, each variant of E2 against the
-E1 cell of etcd at 75\%, each larger size of E3 against the smallest
-size of the same system, Paxos against EPaxos in E4, and the two
-conflict ratios of one system in E4. These values are the all-outcomes
-percentiles when every run of both cells has them, and otherwise the
-percentiles of the committed writes; one comparison never mixes the
-two.
+run of the second. For example, if one cell has the per-run values 5, 6
+and 7~ms and the other 4, 4.5 and 6.5~ms, the first value is the higher
+one in seven of the nine pairs and the lower one in two, so
+\(\delta = (7-2)/9 \approx 0.56\).
+
+%%blk method.stats.deltapairs
+The analysis computes \(\delta\) over the per-run p50 and p99 for every
+pair of cells that differ in one factor only. There are five kinds of
+such pairs:
+\begin{itemize}[topsep=3pt,itemsep=0pt]
+  \item two systems in E1 at the same relative load, at every load
+  level, where CometBFT at \(n = 4\) is compared with the crash-fault
+  systems at \(n = 3\), that is, at equal \(f\);
+  \item each variant of E2 against the E1 cell of etcd at 75\%;
+  \item each larger size of E3 against the smallest size of the same
+  system;
+  \item Paxos against EPaxos in E4;
+  \item the two conflict ratios of one system in E4.
+\end{itemize}
+The per-run values are the all-outcomes percentiles when every run of
+both cells has them, and otherwise the percentiles of the committed
+writes. One comparison never mixes the two.
 
 %%blk method.stats.e4
 E4 is the only experiment with a test of significance. With six runs
 against six, the smallest possible two-sided \(p\)-value of the
-Mann--Whitney U test is \(2/924 \approx 0.0022\). The test reaches it
+Mann--Whitney U test~\cite{mann1947test}\unver\ is \(2/924 \approx 0.0022\). The test reaches it
 only when the two samples do not overlap at all, so at six runs it adds
 little to \(\delta\). With 20 runs per cell, the test has enough
 resolution. For each conflict ratio, the analysis compares the 20
 per-run values of EPaxos with those of Paxos, once for the p50 and once
 for the p99. The test is two-sided; its null distribution is exact when
 no two values are equal, and otherwise the normal approximation with a
-correction for ties and for continuity is used. The Holm correction
-then adjusts the two \(p\)-values of each conflict ratio as one family.
+correction for ties and for continuity is used. The Holm
+correction~\cite{holm1979simple}\unver\ then adjusts the two \(p\)-values of each conflict ratio as one family.
 The per-run values are the all-outcomes percentiles of
 Section~\ref{sec:outcomes}, so a write that timed out counts with its
 lower bound instead of being dropped. If a run lacks these values, the
@@ -869,16 +915,22 @@ writes alone.
 The failover times of E5 are reported as an empirical cumulative
 distribution function (ECDF) over all trials of a cell, with its median
 and 95th percentile. Both are read as the
-\(\lceil q \cdot n \rceil\)-th smallest of the \(n\) trials, so with 30
-trials the median is the 15th smallest time. A trial that never
-recovered, or whose failover time was censored, counts as longer than
-any time; a quantile that lands on such a trial is reported as unknown,
+\(\lceil q \cdot R \rceil\)-th smallest of the \(R\) trials, so with
+\(R = 30\) trials the median is the 15th smallest time. A trial that
+never recovered, or whose failover time was censored, is placed after
+every measured time; a quantile that lands on such a trial is reported as unknown,
 never as a number. For the longest gap without a commit, each cell
 reports the median over its trials, with its confidence interval and
 the raw values. A gap that reaches the end of the window is a lower
 bound. For CometBFT, the stopped validator
 stalls every height for which it is the first proposer, so every gap of
-every trial is reported, not only the first or the longest. Each fault
+every trial is reported, not only the first or the longest. Its blocks
+are about one second apart, so a single second without a commit can
+occur without a fault; the E1 runs of CometBFT give the reference. The
+harness does not record which validator proposes at the moment of the
+kill, so the dependence of the failover time on the place of the
+stopped validator in the rotation is described from the spread of the
+failover times, not tested. Each fault
 run also reports how many of its writes after the kill ended rejected
 or indeterminate.
 
@@ -893,6 +945,18 @@ is comparable across systems. A run with an incomplete CPU series has
 no value, rather than a partial one. The metric helps to explain
 throughput, but it does not replace it, and a correlation with it is
 never read as a cause.
+
+%%blk method.stats.predmetrics
+Three further quantities decide parts of the predictions. The first is
+the CPU use of each node, from the same node metrics, which shows
+whether the leader of Multi-Paxos is the busiest replica at
+\(r_{\max}\). The second is the share of the latency gap between etcd
+and Paxos that the flush explains. It is the difference between the
+median p50 of etcd in E1 and in E2a, divided by the difference between
+the median p50 of etcd and that of Paxos in E1, all at 75\%. The third
+is the block interval of CometBFT, read from the metrics that every
+validator exports, which shows whether the latency of CometBFT follows
+its blocks. Each is reported with the raw per-run values beside it.
 
 %%blk method.levels.head
 \subsection{Levels of comparability}
@@ -925,20 +989,23 @@ measured difference may be attributed to.}
 \textbf{Level} & \textbf{What differs} & \textbf{Comparisons} &
 \textbf{A difference is attributed to} \\
 \midrule
-1 & One setting or the size of one system, on the same machines &
+1 & One setting of one system on the same machines, or its size on
+machines of the same type &
 E2 against E1 (etcd); E3 against E1 &
-That setting or that size \\
+That setting, or that size at its own \(r_{\max}\) \\
 \addlinespace
 2 & Two protocols in one framework, with the same durability class and
 transport &
 Paxos and EPaxos in E1 and E4 &
-The two protocols as Paxi implements them \\
+The two protocols as Paxi implements them, each with its own client
+routing \\
 \addlinespace
 3 & Two systems of different durability classes, code bases or fault
 models &
 etcd, Paxi and CometBFT in E1; etcd and CometBFT in E3 &
-The systems as wholes, named with their durability classes, read next
-to E2 and compared at equal \(f\), not equal \(n\) \\
+The systems as wholes, named with their durability classes; durable
+against in-memory read next to E2, crash-fault against Byzantine at
+equal \(f\), not equal \(n\) \\
 \addlinespace
 4 & A measurement of this thesis against a published one &
 Chapters~\ref{ch:cft} and~\ref{ch:bft} &
@@ -963,19 +1030,38 @@ overlap mean that every run of one cell lies below every run of the
 other, so \(\delta = \pm 1\). This is the strongest pattern that six
 runs can show. If the two cells did not differ, it would occur with a
 probability of \(2/924\). For E4, the claim also needs a Holm-adjusted
-\(p\)-value below 0.05.
+\(p\)-value below 0.05. A difference in capacity, such as a fall of
+\(r_{\max}\) with the cluster size in E3, is claimed only when the two
+values of \(r_{\max}\) differ by at least one step of the pilot.
 % AUTHOR CONFIRM AT FREEZE: the claim rule (D32) -- a direction only when
 % the medians' 95 % order-statistic CIs do not overlap, Cliff's delta
 % beside it, otherwise "no clear difference at six runs"; E4 also needs
-% the Holm-adjusted Mann-Whitney p < 0.05 (DATA_ANALYSIS_METHODOLOGY §6).
+% the Holm-adjusted Mann-Whitney p < 0.05 (DATA_ANALYSIS_METHODOLOGY §6);
+% a capacity difference needs r_max values at least one pilot step apart
+% (review T4 H1; one step = a factor of 1.25 on w/pilot).
 
 %%blk method.claim.02
 A claim must also be explainable by the structure of the protocols,
 such as the message pattern, the quorum size or a wait for a timer. It
 must also carry its caveat in the same sentence. A claim about the
 latency of CometBFT, for example, names the block interval, and a claim
-about Paxi names its in-memory log. A difference that fails these conditions is reported as
-an observation, not as a conclusion.
+about Paxi names its in-memory log. A difference that fails these
+conditions is reported as an observation, not as a conclusion. Where a
+published measurement of the same system exists, the text also reports
+whether the direction of the claim agrees with it, and it explains a
+disagreement (level~4 of Table~\ref{tab:comparability}). This check
+gives context; it does not decide the claim.
+% AUTHOR CONFIRM AT FREEZE (with the claim rule): the agreement with
+% published results is a context check reported beside each claim, not a
+% gate (review T4 M4; DATA_ANALYSIS_METHODOLOGY §6 lists it as a gate,
+% so §6 must follow the author's choice).
+
+%%blk method.claim.03
+The predictions of Chapters~\ref{ch:cft} and~\ref{ch:bft} were
+registered in writing together with this chapter, before the campaign.
+For each prediction, the registration names its experiment, its metric
+and the result that would refute it, and Chapter~\ref{ch:results} tests
+each prediction against it.
 
 % ---------------------------------------------------------------------
 %%blk method.repro.head
@@ -992,8 +1078,8 @@ and Paxi is built from a pinned source commit. The exact remote commands
 that start each cluster are fixed in reference files, and the tests of
 the harness compare the commands against these files. Second, every run writes a manifest with
 its parameters, the image digests, the version of the harness, a hash
-of its configuration, its seed, block and position, and the hardware
-fingerprint of its nodes.
+of its configuration, its seed, block, position and key seed, and the
+hardware fingerprint of its nodes.
 
 %%blk method.repro.02
 Third, the archive is sealed before the machines are deleted. A
@@ -1039,13 +1125,17 @@ Chapter~\ref{ch:results} can state its claims within these limits.
   appears as a lower bound or as a censored failover, never as a
   measured time.
   \item \emph{The load levels.} \(r_{\max}\) is an estimate from the
-  pilot. The cells at 100\% run at the edge of what each system
+  pilot, measured once for each system and size, with the resolution of
+  one step. The cells at 100\% run at the edge of what each system
   sustains and vary more from run to run, so the cells at 75\% are
   the main comparison point.
   \item \emph{The fault.} \texttt{docker kill} kills a process, not a
   machine. The mark is taken when the kill command returns, so a
   failover time can be slightly shorter than the time from the death
-  of the process to the next commit. For CometBFT, the killed
+  of the process to the next commit. A write that committed just before
+  the kill can still be answered just after the mark, which gives a
+  failover time near zero; the longest gap without a commit is reported
+  beside it for this reason. For CometBFT, the killed
   validator is the proposer in some trials only, so the distribution
   mixes the two cases. In addition, a small share of the writes after
   the kill fails at the client, because those writes were sent to the
@@ -1116,7 +1206,10 @@ Chapter~\ref{ch:results} can state its claims within these limits.
   (Section~\ref{sec:claimrule}) asks for the strongest pattern that six
   runs can show. Across many pairs, however, a separation by chance
   remains possible, and this is one reason why a claim also needs a
-  mechanism.
+  mechanism. E1 makes 36 such comparisons: six pairs of systems, three
+  load levels, and the p50 and the p99. If no system differed, the
+  probability that at least one of them separates would be at most
+  \(36 \times 2/924\), about 8\%.
 \end{itemize}
 
 % ---------------------------------------------------------------------
