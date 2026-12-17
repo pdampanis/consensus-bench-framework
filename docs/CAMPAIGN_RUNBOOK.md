@@ -201,7 +201,7 @@ mutation — the whole design is built around disposable, reproducible VMs.
   P3.4 green). Local `validate`/`plan` are always allowed — they bill nothing.
 - Results are rsync'd and count-verified on the laptop **before** destroy.
 
-## 8. Pilot step test — `r_max` and `rates.json` (PLAN 5.5 steps 1–2, D22)
+## 8. Pilot plans — canary, step test (`r_max`, `rates.json`), baselines (PLAN 5.3, 5.5; D22)
 
 `scripts/step_test.py` writes the step plan and reads its results.
 `campaign-run --plan` runs its rows (`exp` = `STEP`) as ladders, with three
@@ -299,7 +299,7 @@ launch pilot-baselines.tsv pilot-baselines
 REMOTE_RESULTS=pilot-baselines scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-baselines
 B=~/thesis-archives/pilot-baselines/<UTC>
 scripts/verify.sh $B
-scripts/step_test.py readout $B/results       # PROVISIONAL gate values and N1 (below)
+scripts/step_test.py readout $B/results       # PROVISIONAL gate values, warmup drift, N1 (below)
 
 # 3. The E3 ladders: etcd n=5, n=7, CometBFT n=7. Their worst case (all 42
 #    steps) from the E1 steps' measured wall time, plus 0.5 h:
@@ -328,8 +328,14 @@ failed gates, and its value for each PROVISIONAL gate:
 `non_committed_rate` (`baseline_error_rate`), peak window occupancy =
 max of `metrics/harness_inflight.csv` / `window` (`window_headroom`), and
 |head − tail| / tail of throughput over the last 60 s of warmup and the
-first 60 s of measurement (`convergence`). Per system: the worst value over
-its kept runs, then the thresholds in force. The author sets each
+first 60 s of measurement (`convergence`). Also, for PLAN 5.5 step 4 (run
+length; reported, not a gate): `warmup_latency_drift` = |`p50_measure_first30_us`
+− `p50_warmup_last30_us`| / `p50_warmup_last30_us`, the median latency of the
+first 30 s of measurement against the last 30 s of warmup (manifest fields,
+committed ops by intended send time). Per system: the worst value over
+its kept runs, then the thresholds in force, then the step-4 rule: a drift
+above 0.10 in any kept baseline means the 60 s warmup is too short;
+lengthen it (D22) before the campaign. The author sets each
 threshold from these values (a decision, recorded with its number); a
 change to a constant in `ValidityChecker` is a code change, test-first,
 before the campaign. **N1:** the Paxos leader_kill line must say `kept`
