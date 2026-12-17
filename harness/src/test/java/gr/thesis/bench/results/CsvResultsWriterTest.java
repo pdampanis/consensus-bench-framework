@@ -285,6 +285,27 @@ class CsvResultsWriterTest {
     }
 
     @Test
+    void eachEdgeMedianHasItsOwnWholeWindowRule() throws IOException {
+        // review-B-P6 N1: one window whole, the other not, both ways round.
+        final long s = 1_000_000_000L;
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 50; i++) rec.recordAt(1_000, -10 * s);
+        for (int i = 0; i < 50; i++) rec.recordAt(4_000, 10 * s);
+        // warmup 60 s, measurement 10 s: tail whole, head not.
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0),
+                new WorkloadEngine.Config(70, 60, 100, 64, 256, 0.0));
+        var m = json(manifest(ID));
+        assertTrue(Math.abs(m.path("p50_warmup_last30_us").asLong(-1) - 1_000) <= 2, m.toString());
+        assertTrue(m.get("p50_measure_first30_us").isNull(), m.toString());
+        // warmup 10 s, measurement 50 s: head whole, tail not.
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0),
+                new WorkloadEngine.Config(60, 10, 100, 64, 256, 0.0));
+        m = json(manifest(ID));
+        assertTrue(m.get("p50_warmup_last30_us").isNull(), m.toString());
+        assertTrue(Math.abs(m.path("p50_measure_first30_us").asLong(-1) - 4_000) <= 5, m.toString());
+    }
+
+    @Test
     void errorRateCountsEveryCommitNotOnlyTheBucketedOnes() throws IOException {
         // review-O-M1 finding 6: one committed total in the manifest. A
         // commit outside the bucket array is still a commit, so error_rate
