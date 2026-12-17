@@ -131,10 +131,17 @@ def build_plan(pairs, starts, factor, steps, environment, warmup=None, measure=N
     return rows
 
 
-def estimate_hours(rows, overhead=OVERHEAD_S):
-    """(hours if every step completes, hours if every step is retried once)."""
-    seconds = sum(r["duration"] + overhead for r in rows)
-    return seconds / 3600, 2 * seconds / 3600
+def estimate_hours(rows, overhead=OVERHEAD_S, r_max_step=None):
+    """Cloud hours of the plan. Every step runs at most once (campaign-run
+    never retries a step), so all steps is the upper bound. A ladder stops
+    after 2 steps that do not qualify: with r_max at step k (1-based) it
+    costs its first k + 2 steps."""
+    seconds, seen = 0, {}
+    for r in rows:
+        k = seen[(r["system"], r["size"])] = seen.get((r["system"], r["size"]), 0) + 1
+        if r_max_step is None or k <= r_max_step + 2:
+            seconds += r["duration"] + overhead
+    return seconds / 3600
 
 
 def parse_pairs(values):
@@ -373,10 +380,12 @@ def main(argv=None):
         print(e, file=sys.stderr)
         return 2
     Path(a.out).write_text(gen_plan.to_tsv(rows))
-    lo, hi = estimate_hours(rows)
+    k = (a.steps + 1) // 2 + 1
     print(f"{len(rows)} runs in {len(pairs)} ladders -> {a.out}\n"
-          f"cloud time: ~{lo:.1f} h at ~{OVERHEAD_S} s overhead per run; each step that"
-          f" fails is retried once (campaign-run), so up to ~{hi:.1f} h")
+          f"cloud time at ~{OVERHEAD_S} s overhead per run: at most ~{estimate_hours(rows):.1f} h"
+          f" (every step once; campaign-run never retries a step). A ladder stops 2 steps"
+          f" after r_max: ~{estimate_hours(rows, r_max_step=k):.1f} h if r_max is step {k}"
+          f" of {a.steps}")
     return 0
 
 
@@ -491,8 +500,14 @@ def case_tsv_and_cli():
 
 
 def case_estimate():
-    rows = [{"duration": 180}, {"duration": 180}]
-    assert estimate_hours(rows, overhead=60) == (480 / 3600, 960 / 3600)
+    # Every step runs at most once (campaign-run never retries a step); a
+    # ladder stops 2 steps after r_max, so with r_max at step k it costs its
+    # first k + 2 steps.
+    rows = [{"system": s, "size": 3, "duration": d} for s in ("etcd", "paxos")
+            for d in (180, 180, 180, 240)]
+    assert estimate_hours(rows, overhead=60) == 8 * 240 / 3600 + 2 * 60 / 3600
+    assert estimate_hours(rows, overhead=60, r_max_step=1) == 6 * 240 / 3600
+    assert estimate_hours(rows, overhead=60, r_max_step=3) == estimate_hours(rows, overhead=60)
 
 
 PLAN_CASES = [case_ladder, case_default_plan, case_d22_run_length, case_window,
