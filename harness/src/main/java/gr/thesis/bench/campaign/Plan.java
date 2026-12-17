@@ -43,8 +43,9 @@ public final class Plan {
      * @param rep the row's replicate index in its block: how many earlier
      *        rows of the same block have the same system and cell (exp, size,
      *        scenario, rate_ops_s, conflict, durability, routing), counted
-     *        when the plan is read, so it needs no column and a resume, which
-     *        re-reads the plan, gets the same rep
+     *        in plan order when the plan is read, so it needs no column and a
+     *        resume, which re-reads the plan, gets the same rep. It is not the
+     *        run_id's trailing number (gen_plan's index before its shuffle).
      */
     public record Tag(long seed, int block, int position, double ratePct, Integer faultTargetIndex,
                       int rep) {
@@ -186,6 +187,10 @@ public final class Plan {
         }
         long rate = Long.parseLong(v.apply("rate_ops_s"));
         double conflict = Double.parseDouble(v.apply("conflict"));
+        // The rep's cell. Its fields are a subset of analyse.py's CELL_KEY,
+        // so two replicates of one analysis cell are always in one cell here
+        // and never share a key seed; a coarser cell can cost cross-system
+        // pairing, never replicate independence.
         String cell = String.join("|", String.valueOf(block), system.name(), v.apply("exp"),
                 String.valueOf(size), scenario.name(), String.valueOf(rate),
                 String.valueOf(conflict), v.apply("durability"), v.apply("routing"));
