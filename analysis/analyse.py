@@ -645,7 +645,8 @@ def flush_share(a, b, c):
     takes the extremes of the share when each median moves within its own
     order-statistic CI; the three CIs hold at once with probability at
     least 1 - sum(1 - coverage) (Bonferroni: 90.625 % at R = 6, so it is
-    not a 95 % interval). Returns (share, lo, hi, joint coverage); lo and
+    not a 95 % interval; 0, never negative, when the runs are too few for
+    the bound to say anything). Returns (share, lo, hi, joint coverage); lo and
     hi are None when the CI of the gap a - c reaches 0, where the share is
     unbounded. Pending when med a <= med c: there is no gap to explain."""
     meds = [statistics.median(x) for x in (a, b, c)]
@@ -654,7 +655,7 @@ def flush_share(a, b, c):
         raise Pending("the etcd median is not above the Paxos median: no gap to explain")
     share = 100 * (meds[0] - meds[1]) / (meds[0] - meds[2])
     (la, ha), (lb, hb), (lc, hc) = cis
-    cov = 1 - sum(1 - exact_coverage(len(x)) for x in (a, b, c))
+    cov = max(0.0, 1 - sum(1 - exact_coverage(len(x)) for x in (a, b, c)))
     nums, dens = (la - hb, ha - lb), (la - hc, ha - lc)
     if min(dens) <= 0:
         return share, None, None, cov
@@ -2103,6 +2104,12 @@ def selftest_stats(td: Path):
     assert (share, lo, round(hi, 3), cov) == (25.0, 0.0, 66.667, 0.90625), (share, lo, hi, cov)
     # The CI of the gap a - c reaches 0: the share is unbounded (no interval).
     assert flush_share([10, 20, 30], [5, 5, 5], [1, 15, 25])[1:3] == (None, None)
+    # ... also when it ends exactly at 0 (a's lowest = c's highest): never a
+    # division by zero.
+    assert flush_share([10, 20, 30], [5, 5, 5], [1, 5, 10]) == (100.0, None, None, 0.25)
+    # Too few runs for the three CIs to hold together: coverage 0, never
+    # negative (1 - 3 x 1 at R = 1, 1 - 3 x 0.5 at R = 2).
+    assert flush_share([5], [3], [1])[3] == flush_share([5, 6], [3, 3], [1, 1])[3] == 0.0
     try:   # no gap to explain: etcd's median at or below Paxos's
         flush_share([1, 2, 3], [0, 0, 0], [2, 3, 4])
         raise AssertionError("a share without a gap")
