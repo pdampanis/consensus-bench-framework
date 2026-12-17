@@ -412,9 +412,6 @@ public final class RemoteRunner {
                         && spec.options().durability().equals("no-fsync"));
     }
 
-    /** The campaign's fields in every manifest: durability and client
-     *  routing (1.8.6; closed vocabularies, so quoting is enough), and the
-     *  plan tags (null outside a plan, never a made-up 0). */
     /** The engine's Config for a spec. A plan row's key seed comes from its
      *  (seed, block, rep), {@link Plan.Tag#keySeed}; a run outside a plan has
      *  the default seed. */
@@ -424,6 +421,9 @@ public final class RemoteRunner {
                 spec.plan() == null ? WorkloadEngine.DEFAULT_KEY_SEED : spec.plan().keySeed());
     }
 
+    /** The campaign's fields in every manifest: durability and client
+     *  routing (1.8.6; closed vocabularies, so quoting is enough), and the
+     *  plan tags (null outside a plan, never a made-up 0). */
     static java.util.Map<String, String> campaignFields(Spec spec) {
         Plan.Tag t = spec.plan();
         var f = new java.util.LinkedHashMap<String, String>();
