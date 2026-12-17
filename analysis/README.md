@@ -87,11 +87,15 @@ Outputs in `--out` (statistics per D28):
   (E5 Paxos: 3), so it gets no R < 6 warning.
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
-  points of per-run p50 and p99. Two systems pair within E1, with the load
-  matched on `rate_pct` (% of each system's own r_max; the absolute rate
-  when a cell has none), or within E4, at the one shared absolute rate
-  (`basis`); routing, durability and the field that does not match the
-  load differ by design and show as `<field>_a` / `<field>_b`. Other
+  points of per-run p50 and p99. Two systems pair at equal tolerated
+  faults f (crash-fault n = 2f + 1, Byzantine n = 3f + 1: etcd, Paxos and
+  EPaxos at n = 3 with CometBFT at n = 4; etcd n = 5 with CometBFT n = 7),
+  within E1 or E3, with the load matched on `rate_pct` at every load level
+  (% of each system's own r_max; the absolute rate when a cell has none),
+  or within E4, at the one shared absolute rate (`basis`); routing,
+  durability, size, run length (max(120 s, 15000/rate) follows the rate)
+  and the field that does not match the load differ by design and show as
+  `<field>_a` / `<field>_b`. Other
   factors pair only when every other field is equal, within one experiment
   or for an E2 variant against E1's cell. `source` is `all` when
   every run of both cells has an all-outcomes percentile (the manifest's
