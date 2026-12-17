@@ -269,14 +269,20 @@ before `expires_at` (else at the start of the campaign session).
 ```bash
 launch() {  # launch <plan.tsv> <out> [rates.json]: campaign-run on the loadgen, detached.
             # A campaign plan's rates.json goes into <out> first: the archive carries it.
+            # `;` not `&&` after cd: `cd && nohup ... &` backgrounds a subshell that keeps
+            # the SSH session open until the plan ends (fake cloud, 4.1). `>>`: a relaunch
+            # keeps the killed part's log.
   ( . scripts/inv.sh deploy/inventory.env
     put "$1" "$PUBLIC_LOADGEN:/root/$1"
     [ -z "${3:-}" ] || { on "$PUBLIC_LOADGEN" "mkdir -p /root/$2" && put "$3" "$PUBLIC_LOADGEN:/root/$2/rates.json"; } \
       || { echo "launch: $3 not on the loadgen, $1 not started" >&2; exit 1; }
-    on "$PUBLIC_LOADGEN" "cd /root && nohup java -jar consensus-bench.jar campaign-run \
-        --plan $1 --inventory deploy/inventory.env --out $2 > $2.log 2>&1 < /dev/null &" )
+    on "$PUBLIC_LOADGEN" "cd /root || exit 1; nohup java -jar consensus-bench.jar campaign-run \
+        --plan $1 --inventory deploy/inventory.env --out $2 >> $2.log 2>&1 < /dev/null &" )
 }
 # Each plan is done when /root/<out>.log on the loadgen has the line "plan done".
+# Loadgen JVM killed or rebooted mid-plan: run the same launch again. Rows whose
+# manifest says complete are skipped (resume); the killed row's partial directory
+# moves to /root/failed-attempts/ and the row runs again (rehearsed in PLAN 4.1).
 # Watch it meanwhile: REMOTE_RESULTS=<out> scripts/campaign_watchdog.sh deploy/inventory.env
 
 # 0. The canary (PLAN 5.3, after the B2 checks): 1 baseline per system, 1 leader_kill per
