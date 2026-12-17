@@ -158,6 +158,10 @@ Outputs in `--out` (statistics per D28):
   r_max is at or above the other ladder's `next_rate`, so the two limits
   cannot be equal. Otherwise `within one step`. (The ladder rounds to
   whole ops/s, so one step is not always x 1.25: 1250 -> 1562.)
+- Not computed (H-BFT-3): how the CometBFT failover time depends on the
+  stopped validator's place in the proposer rotation. The harness does not
+  record which validator was the proposer at the kill, so the spread of
+  the failover ECDF and the spacing of the gaps are descriptive only.
 - `failover_ecdf.csv` — the failover ECDF per fault cell; an unrecovered
   or censored trial counts as +inf, so the curve stops below 1.
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
