@@ -248,11 +248,11 @@ rules that differ from campaign rows (`StepLadder.java`):
   stopping steps are the two directly below the first skipped step, and
   every step above it is listed).
 
-**Commands** (laptop, repo root, after `preflight.sh` passes). Three plans,
-each with its own `--out` (one tree holds one plan): the four E1 ladders,
-then the step-5 baselines (they need only the E1 `r_max`), then the three E3
-ladders, only if they still fit before `expires_at` (else at the start of
-the campaign session).
+**Commands** (laptop, repo root, after `preflight.sh` passes). Four plans,
+each with its own `--out` (one tree holds one plan): the canary (PLAN 5.3,
+before any `r_max`), the four E1 ladders, then the step-5 baselines (they
+need only the E1 `r_max`), then the three E3 ladders, only if they still fit
+before `expires_at` (else at the start of the campaign session).
 
 ```bash
 launch() {  # launch <plan.tsv> <out>: campaign-run on the loadgen, detached
@@ -263,6 +263,20 @@ launch() {  # launch <plan.tsv> <out>: campaign-run on the loadgen, detached
 }
 # Each plan is done when /root/<out>.log on the loadgen has the line "plan done".
 # Watch it meanwhile: REMOTE_RESULTS=<out> scripts/campaign_watchdog.sh deploy/inventory.env
+
+# 0. The canary (PLAN 5.3, after the B2 checks): 1 baseline per system, 1 leader_kill per
+#    system with a leader, at the fixed stand-in rates of campaign/canary-rates.json.
+scripts/gen_plan.py --matrix campaign/canary.yaml --rates campaign/canary-rates.json \
+    --seed <N> --out canary.tsv --inventory deploy/inventory.env
+#   7 runs in 1 blocks
+scripts/preflight.sh deploy/inventory.env canary.tsv
+launch canary.tsv canary
+REMOTE_RESULTS=canary scripts/collect.sh deploy/inventory.env ~/thesis-archives/canary
+C=~/thesis-archives/canary/<UTC>
+scripts/verify.sh $C                          # SAFE
+scripts/step_test.py readout $C/results       # each run kept, or EXCLUDED with its FAIL gates
+#   PLAN 5.3 passes when every FAIL (and every SKIP in validity.json) has a named reason;
+#   then the clock_sync canary check of §5 (F-S6).
 
 # 1. The E1 ladders: etcd n=3, Paxos n=3, EPaxos n=3, CometBFT n=4.
 scripts/step_test.py plan --only etcd:3 --only paxos:3 --only epaxos:3 --only tendermint:4 \
@@ -358,7 +372,7 @@ collect and verify still work after the nodes are gone). The stages:
 | Stage | Runs | Hours | Source |
 |---|---|---|---|
 | 5.2 apply, bootstrap, images, obs, preflight, node_facts | — | 0.5–1 | bootstrap_loadgen took 7 min 35 s on the fake cloud; the rest is an estimate |
-| 5.3 canary: B2 checks, then `canary.tsv` | 8 | 1–1.5 | 8 runs ≈ 0.6 h (run shapes + overhead; the Paxos leader_kill verdict took 129 s); the manual checks are an estimate |
+| 5.3 canary: B2 checks, then `campaign/canary.yaml` | 7 | 1–1.5 | 7 runs ≈ 0.6–0.75 h (1520 s of run shapes + 60–120 s overhead each + the Paxos leader_kill verdict, 129 s on the fake cloud); the manual checks are an estimate |
 | 5.4 G3 at one rate | 3 | ≈ 0.5 | estimate |
 | 5.5 step test (this section) | 42–98 | 2.8–8.2 | table above |
 | collect and verify the E1 tree, `rates`, the baseline plan | — | ≈ 0.3 | estimate |
