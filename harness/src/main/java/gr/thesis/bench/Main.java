@@ -250,10 +250,26 @@ public final class Main {
                 a.getOrDefault("ssh-user", "root"), options, null);
     }
 
+    static final java.util.Set<String> ENDPOINT_RUN_KEYS = java.util.Set.of("endpoint",
+            "duration", "warmup", "rate", "window", "valsize", "out", "run", "conflict",
+            "key-seed", "verbose");
+    static final java.util.Set<String> LOCAL_RUN_KEYS = java.util.Set.of("size", "duration",
+            "warmup", "rate", "window", "valsize", "out", "run", "conflict", "key-seed",
+            "verbose");
+
+    /** --key-seed: the seed of the run's key sequence (op i's key is a pure
+     *  function of it, WorkloadEngine.keyFor). Default
+     *  {@link WorkloadEngine#DEFAULT_KEY_SEED} (0), so two runs without the
+     *  flag issue the same keys. The engine's Config refuses a seed outside
+     *  [0, 2^53 - 1]. */
+    static long keySeed(Map<String, String> a) {
+        return Long.parseLong(a.getOrDefault("key-seed",
+                String.valueOf(WorkloadEngine.DEFAULT_KEY_SEED)));
+    }
+
     /** M0 behavior: measure an etcd that someone else already runs. */
     private static void endpointRun(Map<String, String> a, Logger log) throws Exception {
-        requireKnownKeys(a, java.util.Set.of("endpoint", "duration", "warmup", "rate",
-                "window", "valsize", "out", "run", "conflict", "verbose"));
+        requireKnownKeys(a, ENDPOINT_RUN_KEYS);
         String endpoint = a.getOrDefault("endpoint", "http://127.0.0.1:2379");
         int duration    = Integer.parseInt(a.getOrDefault("duration", "20"));
         int warmup      = Integer.parseInt(a.getOrDefault("warmup", "5"));
@@ -263,12 +279,14 @@ public final class Main {
         Path out        = Path.of(a.getOrDefault("out", "results"));
         String runId    = a.getOrDefault("run", "run001");
         double conflict = Double.parseDouble(a.getOrDefault("conflict", "0"));
+        long keySeed    = keySeed(a);
         requireDurationExceedsWarmup(duration, warmup);
 
         log.info("run={} system=etcd mode={} duration={}s warmup={}s window={} valsize={} conflict={}",
                 runId, rate > 0 ? rate + " ops/s open-loop" : "saturation",
                 duration, warmup, window, valSize, conflict);
-        var cfg = new WorkloadEngine.Config(duration, warmup, rate, window, valSize, conflict);
+        var cfg = new WorkloadEngine.Config(duration, warmup, rate, window, valSize, conflict,
+                keySeed);
         var id = new CsvResultsWriter.RunIdentity(SystemUnderTest.ETCD, Scenario.BASELINE, 1, conflict, runId);
         try (ConsensusDriver driver = new EtcdHttpDriver(endpoint)) {
             // image=null: we did not start this cluster, so we do not claim
@@ -279,8 +297,7 @@ public final class Main {
 
     /** P0.3: clean -> deploy fresh Dockerized etcd -> run -> teardown. */
     private static void localRun(Map<String, String> a, Logger log) throws Exception {
-        requireKnownKeys(a, java.util.Set.of("size", "duration", "warmup", "rate",
-                "window", "valsize", "out", "run", "conflict", "verbose"));
+        requireKnownKeys(a, LOCAL_RUN_KEYS);
         int size     = Integer.parseInt(a.getOrDefault("size", "1"));
         int duration = Integer.parseInt(a.getOrDefault("duration", "10"));
         int warmup   = Integer.parseInt(a.getOrDefault("warmup", "2"));
@@ -290,6 +307,7 @@ public final class Main {
         Path out     = Path.of(a.getOrDefault("out", "results-local"));
         String runId = a.getOrDefault("run", "local001");
         double conflict = Double.parseDouble(a.getOrDefault("conflict", "0"));
+        long keySeed = keySeed(a);
         if (size != 1 && size != 3) {
             throw new IllegalArgumentException("--size must be 1 or 3 (etcd quorum shapes), got " + size);
         }
@@ -304,7 +322,8 @@ public final class Main {
         log.info("local-run run={} system=etcd size={} mode={} duration={}s warmup={}s window={} valsize={} conflict={}",
                 runId, size, rate > 0 ? rate + " ops/s open-loop" : "saturation",
                 duration, warmup, window, valSize, conflict);
-        var cfg = new WorkloadEngine.Config(duration, warmup, rate, window, valSize, conflict);
+        var cfg = new WorkloadEngine.Config(duration, warmup, rate, window, valSize, conflict,
+                keySeed);
         var id = new CsvResultsWriter.RunIdentity(SystemUnderTest.ETCD, Scenario.BASELINE, size, conflict, runId);
         // try-with-resources IS the guaranteed teardown: provider.close() ->
         // stop() runs on success, failure, or engine exception alike.

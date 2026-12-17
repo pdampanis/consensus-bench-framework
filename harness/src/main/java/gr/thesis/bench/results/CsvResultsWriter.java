@@ -284,6 +284,7 @@ public final class CsvResultsWriter {
                   "scenario": "%s",
                   "cluster_size": %d,
                   "conflict_ratio": %s,
+                  "key_seed": %d,
                   "run_id": "%s",
                   "environment": "%s",
                   "image": %s,
@@ -321,6 +322,10 @@ public final class CsvResultsWriter {
                               id.scenario().name().toLowerCase(),
                               id.clusterSize(),
                               String.format(java.util.Locale.ROOT, "%.2f", id.conflictRatio()),
+                              // The keys issued are a pure function of it
+                              // (WorkloadEngine.keyFor); not in config_hash:
+                              // it names a replicate, not the cell.
+                              cfg.keySeed(),
                               id.runId(),
                               environment,
                               imageRef == null ? "null" : "\"" + imageRef + "\"",
