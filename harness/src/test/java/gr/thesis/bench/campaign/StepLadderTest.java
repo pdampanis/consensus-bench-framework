@@ -241,4 +241,23 @@ class StepLadderTest {
         assertEquals(List.of("etcd-n3-r75-b1", "etcd-n3-r75-b1"), executed);
         assertFalse(Files.exists(out.resolve("skipped.tsv")));
     }
+
+    @Test
+    void aLedgerWithoutItsHeaderLosesNoLine(@TempDir Path out) throws Exception {
+        // review N1: a kill between creating skipped.tsv and its first write
+        // leaves it empty. The next stop must still write the header, and a
+        // resume must not take a data line for the header.
+        Files.createDirectories(out);
+        Files.writeString(out.resolve("skipped.tsv"), "");
+        List<Plan.Row> rows = plan(out, ETCD_7);
+        runPlan(rows, out, failingAt(Set.of(400L, 500L), new ArrayList<>()));
+        List<String> ledger = Files.readAllLines(out.resolve("skipped.tsv"));
+        assertEquals("run_id\tstopped_after\treason", ledger.get(0));
+        assertEquals(3, ledger.size(), ledger.toString());
+
+        Files.write(out.resolve("skipped.tsv"), ledger.subList(1, 3));   // a headerless ledger
+        runPlan(rows, out, failingAt(Set.of(), new ArrayList<>()));
+        assertEquals(ledger.subList(1, 3), Files.readAllLines(out.resolve("skipped.tsv")),
+                "no line read as the header, none written twice");
+    }
 }
