@@ -12,8 +12,10 @@
 #      for a row whose exp is STEP, stopped_after = 2 distinct run_ids);
 #   3. a plan with a row of exp E1-E5 (the campaign, and the pilot
 #      baselines) has results/rates.json, the r_max it was made from (the
-#      launch puts it into <out>; analyse.py --rates reads it), with an r_max
-#      for each (system, size) of those rows; a canary or step plan needs none;
+#      launch puts it into <out>; analyse.py --rates reads it), with an
+#      r_max > 0 for each (system, size) of those rows and, for their
+#      baseline rows, the plan's window (gen_plan.py copies it); a canary or
+#      step plan needs none;
 #   4. the Prometheus snapshot is not empty.
 # Usage: scripts/verify.sh <archive_dir>
 set -uo pipefail
@@ -82,14 +84,17 @@ else
   no "no results/plan.tsv in $A"
 fi
 
-echo "== 3. a campaign plan carries its rates.json"
+echo "== 3. a campaign or baselines plan carries its rates.json"
 R=$A/results/rates.json pairs=""
 if [ -s "$P" ]; then
   hdr=$(head -1 "$P" | tr '\t' '\n')
   ec=$(grep -nx exp <<<"$hdr" | cut -d: -f1) sc=$(grep -nx system <<<"$hdr" | cut -d: -f1)
-  zc=$(grep -nx size <<<"$hdr" | cut -d: -f1)
-  [ -z "$ec" ] || pairs=$(awk -F'\t' -v e="$ec" -v s="${sc:-0}" -v z="${zc:-0}" \
-    'NR > 1 && $e ~ /^E[1-5]$/ {print (s ? $s : "?"), (z ? $z : "?")}' "$P" | sort -u)
+  zc=$(grep -nx size <<<"$hdr" | cut -d: -f1) oc=$(grep -nx scenario <<<"$hdr" | cut -d: -f1)
+  wn=$(grep -nx window <<<"$hdr" | cut -d: -f1)
+  # system size window, the window only for a baseline row ("-" otherwise)
+  [ -z "$ec" ] || pairs=$(awk -F'\t' -v e="$ec" -v s="${sc:-0}" -v z="${zc:-0}" -v o="${oc:-0}" \
+    -v w="${wn:-0}" 'NR > 1 && $e ~ /^E[1-5]$/ {print (s ? $s : "?"), (z ? $z : "?"),
+    (o && w && $o == "baseline" ? $w : "-")}' "$P" | sort -u)
 fi
 if [ -z "$pairs" ]; then
   echo "ok    no E1-E5 row: not a campaign plan, no rates.json needed"
@@ -97,12 +102,20 @@ elif ! jq -e 'type == "object"' "$R" >/dev/null 2>&1; then
   no "results/rates.json is missing or not JSON (a campaign archive carries the r_max its plan came from)"
 else
   n=0
-  while read -r sys size; do
+  while read -r sys size win; do
     n=$((n + 1))
-    jq -e --arg s "$sys" --arg z "$size" '.[$s][$z].r_max | numbers' "$R" >/dev/null 2>&1 \
-      || no "results/rates.json has no r_max for $sys n=$size"
+    r=$(jq -r --arg s "$sys" --arg z "$size" '.[$s][$z].r_max | numbers' "$R" 2>/dev/null)
+    if [ -z "$r" ]; then
+      no "results/rates.json has no r_max for $sys n=$size"
+    elif ! jq -en --argjson r "$r" '$r > 0' >/dev/null; then
+      no "results/rates.json: r_max $r for $sys n=$size is not > 0"
+    fi
+    if [ "$win" != - ]; then
+      w=$(jq -r --arg s "$sys" --arg z "$size" '.[$s][$z].window' "$R" 2>/dev/null)
+      [ "$w" = "$win" ] || no "results/rates.json: window $w for $sys n=$size, the plan's baseline rows have $win (not the file the plan came from)"
+    fi
   done <<<"$pairs"
-  echo "      rates.json read for $n (system, size) pair(s) of the plan"
+  echo "      rates.json read for $n (system, size, window) line(s) of the plan"
 fi
 
 echo "== 4. Prometheus snapshot"

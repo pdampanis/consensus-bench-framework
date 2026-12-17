@@ -40,7 +40,7 @@ run() {  # run <run_id>: a complete run directory
 }
 run etcd-r75-b1; run etcd-r75-b2
 # Lane C: campaign-run copies the plan to <out>/plan.tsv = results/plan.tsv.
-printf 'run_id\tseed\tblock\texp\tsystem\tsize\netcd-r75-b1\t7\t1\tE1\tetcd\t3\netcd-r75-b2\t7\t2\tE1\tetcd\t3\netcd-r75-b3\t7\t3\tE1\tetcd\t3\n' > "$A/results/plan.tsv"
+printf 'run_id\tseed\tblock\texp\tsystem\tsize\tscenario\twindow\netcd-r75-b1\t7\t1\tE1\tetcd\t3\tbaseline\t300\netcd-r75-b2\t7\t2\tE1\tetcd\t3\tbaseline\t300\netcd-r75-b3\t7\t3\tE1\tetcd\t3\tbaseline\t300\n' > "$A/results/plan.tsv"
 # Lane P: the campaign launch puts the rates.json its plan came from into <out>.
 echo '{"etcd": {"3": {"r_max": 1000, "window": 300}}}' > "$A/results/rates.json"
 printf 'etcd-r75-b3 node 2 lost its disk; rerun did not fit the window\n' > "$A/accepted-missing.txt"
@@ -62,19 +62,25 @@ echo '{"etcd": {"3": ' > "$A/results/rates.json"; (cd "$A/results" && find . -ty
 check "verify: a rates.json that is not JSON is refused" refused 'FAIL  results/rates.json is missing or not JSON'
 echo '{"etcd": {"5": {"r_max": 900}}}' > "$A/results/rates.json"; (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 check "verify: a rates.json without a plan pair's r_max is refused" refused 'FAIL  results/rates.json has no r_max for etcd n=3'
+# review-B-P6 L2: the file the plan came from: r_max > 0, and a baseline
+# row's window is rates.json's (gen_plan.py copies it verbatim).
+echo '{"etcd": {"3": {"r_max": 0, "window": 300}}}' > "$A/results/rates.json"; (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+check "verify: an r_max of 0 is refused" refused 'FAIL  results/rates.json: r_max 0 for etcd n=3 is not > 0'
+echo '{"etcd": {"3": {"r_max": 1000, "window": 400}}}' > "$A/results/rates.json"; (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+check "verify: a window other than the plan's baseline rows' is refused" refused 'FAIL  results/rates.json: window 400 for etcd n=3, the plan'"'"'s baseline rows have 300'
 cp -r "$A" "$T/canary"; rm "$T/canary/results/rates.json"; sed -i 's/\tE1\t/\tCANARY\t/' "$T/canary/results/plan.tsv"
 (cd "$T/canary/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 check "verify: a canary archive needs no rates.json, SAFE" sh -c "'$S/verify.sh' '$T/canary' | tail -1 | grep -qx 'SAFE TO DESTROY'"
 # review-B-P6 H1: the pilot baselines (exp E1 + one E5 kill) are launched
 # with rates-e1.json, so their archive carries it like a campaign's.
-cp -r "$T/canary" "$T/base"; sed -i 's/\tCANARY\t/\tE1\t/; /^etcd-r75-b2/s/\tE1\t/\tE5\t/' "$T/base/results/plan.tsv"
+cp -r "$T/canary" "$T/base"; sed -i 's/\tCANARY\t/\tE1\t/; /^etcd-r75-b2/{s/\tE1\t/\tE5\t/; s/\tbaseline\t300$/\tleader_kill\t900/}' "$T/base/results/plan.tsv"
 (cd "$T/base/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 check "verify: a baselines archive (E1 + E5) without rates.json is refused" \
   sh -c "! '$S/verify.sh' '$T/base' > '$T/base.out' 2>&1 && grep -q 'FAIL  results/rates.json is missing or not JSON' '$T/base.out' && grep -q '	E5	' '$T/base/results/plan.tsv'"
 cp "$T/rates.json" "$T/base/results/rates.json"
 (cd "$T/base/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-check "verify: a baselines archive (E1 + E5) with its rates.json is SAFE" \
-  sh -c "'$S/verify.sh' '$T/base' | tail -1 | grep -qx 'SAFE TO DESTROY'"
+check "verify: a baselines archive (E1 + E5) with its rates.json is SAFE (a kill row's window is its own)" \
+  sh -c "'$S/verify.sh' '$T/base' | tail -1 | grep -qx 'SAFE TO DESTROY' && grep -q 'leader_kill	900' '$T/base/results/plan.tsv'"
 mv "$T/rates.json" "$A/results/rates.json"; (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 check "verify: rates.json back, SAFE again" safe
 printf 'x' >> "$A/results/etcd/baseline/size3/etcd-r75-b1/latency.hlog"
@@ -86,7 +92,7 @@ printf 'etcd-r75-b3 lost\n' > "$A/accepted-missing.txt"
 # Lane P: a step ladder that stopped early lists its remaining steps in
 # <out>/skipped.tsv (run_id, stopped_after, reason): skipped by design.
 sums() { (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS); }
-printf 'etcd-n3-step-r600\t7\t1\tSTEP\tetcd\t3\netcd-n3-step-r700\t7\t1\tSTEP\tetcd\t3\n' >> "$A/results/plan.tsv"; sums
+printf 'etcd-n3-step-r600\t7\t1\tSTEP\tetcd\t3\tbaseline\t100\netcd-n3-step-r700\t7\t1\tSTEP\tetcd\t3\tbaseline\t100\n' >> "$A/results/plan.tsv"; sums
 check "verify: a step row with no run and no ledger line is refused" refused 'FAIL  etcd-n3-step-r600: no complete run directory'
 printf 'run_id\tstopped_after\treason\netcd-n3-step-r600\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\netcd-n3-step-r700\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\n' > "$A/results/skipped.tsv"; sums
 check "verify: steps in skipped.tsv are skipped by design, SAFE" safe
