@@ -180,8 +180,7 @@ public final class RemoteRunner {
     private static void runDriverSystem(Spec spec, Inventory inv, SshExecutor ssh,
                                         RemoteSshProvider provider) throws Exception {
         List<NodeHandle> nodes = startCluster(provider, spec);
-        var cfg = new WorkloadEngine.Config(spec.durationSecs(), spec.warmupSecs(),
-                spec.ratePerSec(), spec.window(), spec.valueSizeBytes(), spec.conflictRatio());
+        var cfg = engineConfig(spec);
         var id = spec.identity();
         boolean faultRun = spec.scenario() != Scenario.BASELINE;
         EventLog events = faultRun ? new EventLog(eventCapacity(spec)) : null;
@@ -416,6 +415,15 @@ public final class RemoteRunner {
     /** The campaign's fields in every manifest: durability and client
      *  routing (1.8.6; closed vocabularies, so quoting is enough), and the
      *  plan tags (null outside a plan, never a made-up 0). */
+    /** The engine's Config for a spec. A plan row's key seed comes from its
+     *  (seed, block), {@link Plan.Tag#keySeed}; a run outside a plan has the
+     *  default seed. */
+    static WorkloadEngine.Config engineConfig(Spec spec) {
+        return new WorkloadEngine.Config(spec.durationSecs(), spec.warmupSecs(),
+                spec.ratePerSec(), spec.window(), spec.valueSizeBytes(), spec.conflictRatio(),
+                spec.plan() == null ? WorkloadEngine.DEFAULT_KEY_SEED : spec.plan().keySeed());
+    }
+
     static java.util.Map<String, String> campaignFields(Spec spec) {
         Plan.Tag t = spec.plan();
         var f = new java.util.LinkedHashMap<String, String>();

@@ -41,7 +41,14 @@ public final class Plan {
      *        null when the row says "leader" (the leader detected at
      *        injection time, F13/F19) or the row has no fault
      */
-    public record Tag(long seed, int block, int position, double ratePct, Integer faultTargetIndex) { }
+    public record Tag(long seed, int block, int position, double ratePct, Integer faultTargetIndex) {
+        /** The seed of the row's key sequence: from the plan's seed and the
+         *  block only, so every system in a block issues the same keys, op
+         *  for op, and each block is an independent replicate. */
+        public long keySeed() {
+            return gr.thesis.bench.core.WorkloadEngine.keySeedFor(seed, block);
+        }
+    }
 
     public record Row(String runId, String exp, RemoteRunner.Spec template) {
         /** The row's Spec, writing under {@code out}. */
