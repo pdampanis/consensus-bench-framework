@@ -499,6 +499,15 @@ def leader_cpu(run):
 CONTAINER_NODE = re.compile(r"\bthesis-[a-z_]+?(\d+)\b")   # thesis-paxi1 -> node 1
 
 
+def node_order(hosts):
+    """The hosts in node order (node k = the k-th lowest private IP), or
+    None when a host is not an IP address."""
+    try:
+        return sorted(hosts, key=ipaddress.ip_address)
+    except ValueError:
+        return None
+
+
 def cpu_leader(run, run_dir: Path, hosts):
     """(leader host, basis) of a steady run when the archive identifies its
     leader, else (None, why). Paxos: node 1, since endpoint 0 takes every
@@ -514,9 +523,8 @@ def cpu_leader(run, run_dir: Path, hosts):
             run.get("system"), "leader not recorded (manifest, metrics)")
     if run.get("scenario") != "baseline":
         return None, "fault run"
-    try:
-        order = sorted(hosts, key=ipaddress.ip_address)
-    except ValueError:
+    order = node_order(hosts)
+    if order is None:
         return None, "a node host is not an IP address"
     for rank, host in enumerate(order, 1):
         f = run_dir / "events" / f"{host}.txt"
@@ -1828,7 +1836,7 @@ def flat_run(r):
     row["block_interval_ms"] = None if v is None else round(v, 1)
     nodes = r.get("cpu_node_pct")
     if nodes:
-        order = sorted(nodes, key=ipaddress.ip_address)
+        order = node_order(nodes) or sorted(nodes)
         busiest = max(order, key=nodes.get)
         row["cpu_node_pct"] = "|".join(f"{h}={nodes[h]:.1f}" for h in order)
         row["cpu_busiest_host"], row["cpu_busiest_pct"] = busiest, round(nodes[busiest], 1)
@@ -2633,6 +2641,14 @@ def selftest_outputs(td: Path):
     (ev / "10.0.0.9.txt").write_text("1797526832 thesis-paxi1 create\n")
     assert cpu_leader(paxos_run, ev.parent, hosts3)[0] == "10.0.0.9"
     assert cpu_leader({"system": "epaxos", "scenario": "baseline"}, ev.parent, hosts3)[0] is None
+    # A node host that is not an IP (a container name) never stops the
+    # analysis: runs.csv lists the nodes in name order, and no leader.
+    named = {"thesis-paxi2": 20.0, "thesis-paxi1": 10.0}
+    assert flat_run({"scenario": "baseline", "cpu_node_pct": named, "cpu_leader_host": None,
+                     "cpu_leader_basis": "x"})["cpu_node_pct"] == (
+        "thesis-paxi1=10.0|thesis-paxi2=20.0")
+    assert cpu_leader(paxos_run, ev.parent, list(named)) == (
+        None, "a node host is not an IP address")
     # H-BFT-1: the mean block interval of each CometBFT steady run, in ms;
     # blank for the other systems and for a run without cmt_height.csv.
     assert [runs[f"tm-rmax-{i}"]["block_interval_ms"] for i in range(6)] == [
