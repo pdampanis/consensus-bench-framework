@@ -36,10 +36,12 @@
 %  the load that E1, E2 and E4 share. The suffix .rmax marks a cell that
 %  runs at r_max itself (E1 100 %, E3).
 %
-%  Every key traces back to a research question and an experiment in
-%  Table 1.1 (ch1, §1.3). Nothing that Table 1.1 does not measure is
-%  declared here. The predictions are not measurements, so they have no
-%  key: they go into PREDICTIONS.md, committed before the campaign.
+%  Every campaign key traces back to a research question and an
+%  experiment in Table 1.1 (ch1, §1.3). The only other keys are env.*:
+%  they describe the testbed the campaign ran on (Chapter 5, section "The
+%  testbed", sec:testbed), measured once when the machines are built, not
+%  per run. The predictions are not measurements, so they have no key:
+%  they go into PREDICTIONS.md, committed before the campaign.
 % =====================================================================
 
 % ---------------------------------------------------------------------
@@ -49,6 +51,9 @@
 % ---------------------------------------------------------------------
 
 % -- Throughput in the r_max cell, operations/s -------------------------
+%  The rate check keeps every valid run within 1 % of its r_max, so these
+%  show that r_max held; they are not a capacity estimate (the pilot keys
+%  below are).
 \pendingmeasurement{etcd.tput.n3}         % etcd (Raft), 3 nodes
 \pendingmeasurement{paxos.tput.n3}        % Paxos in Paxi, 3 nodes
 \pendingmeasurement{epaxos.tput.n3}       % EPaxos in Paxi, 3 nodes
@@ -76,6 +81,12 @@
 \pendingmeasurement{epaxos.timedout.n3}
 \pendingmeasurement{tendermint.timedout.n4}
 
+% -- CometBFT block interval at 75 % of r_max, ms (H-BFT-1 mechanism) ----
+%  Median over the runs of each run's mean block interval, from the chain
+%  height that every validator exports (the block_interval histogram is
+%  not exported). The cells at 25 % and 100 % are in cells.csv.
+\pendingmeasurement{tendermint.blockintvl.n4}
+
 % -- CPU-normalized throughput in the r_max cell, a supporting metric ---
 %  operations/s per aggregate CPU % of the consensus nodes.
 \pendingmeasurement{etcd.tpcpu.n3.rmax}
@@ -83,13 +94,25 @@
 \pendingmeasurement{epaxos.tpcpu.n3.rmax}
 \pendingmeasurement{tendermint.tpcpu.n4.rmax}
 
+% -- CPU of the Paxos leader at r_max (H-CFT-1a), % of one node ----------
+%  The leader is node 1 (the probe write makes it the leader; D33). Median
+%  over the runs of the leader's CPU and of the busier follower's, and
+%  Cliff's delta of the leader against the busier follower (delta > 0:
+%  the leader is busier). Per-node CPU of every run is in runs.csv; for
+%  etcd the leader is not recorded, so only the busiest node is reported.
+\pendingmeasurement{paxos.cpu.leader.n3.rmax}
+\pendingmeasurement{paxos.cpu.follower.n3.rmax}
+\pendingmeasurement{e1.delta.cpu.paxos.leader}
+
 % -- Cliff's delta between each pair of systems at the same load level --
 %  e1.delta.<m>.<a>.<b>: delta of system a against system b over the
 %  per-run values of latency percentile <m> (p50 or p99), at 75 % of
 %  each system's own r_max. delta = P(a > b) - P(a < b), so delta > 0
-%  means that a has the higher latency. The pairs at 25 % and 100 %
-%  of r_max go into the comparisons table that analyse.py generates,
-%  not into keys. The two names are in alphabetical order.
+%  means that a has the higher latency. Systems pair at equal f, so
+%  CometBFT (n = 4) pairs with the others (n = 3). The pairs at 25 % and
+%  100 % of r_max, and etcd n = 5 against CometBFT n = 7 (f = 2, E3), go
+%  into the comparisons table that analyse.py generates, not into keys.
+%  The two names are in alphabetical order.
 \pendingmeasurement{e1.delta.p50.epaxos.etcd}
 \pendingmeasurement{e1.delta.p99.epaxos.etcd}
 \pendingmeasurement{e1.delta.p50.epaxos.paxos}
@@ -177,8 +200,23 @@
 \pendingmeasurement{etcd.timedout.n7.rmax}
 \pendingmeasurement{tendermint.timedout.n4.rmax}
 \pendingmeasurement{tendermint.timedout.n7.rmax}
-\pendingmeasurement{scaling.etcd.dropn3n7pct}       % % throughput lost, 3 -> 7
-\pendingmeasurement{scaling.tendermint.dropn4n7pct} % % throughput lost, 4 -> 7
+%  r_max of each larger size as a ratio of the smallest size of the same
+%  system, from the pilot: pilot.ratio.<system>.n<small>n<large>. A
+%  capacity difference is claimed only when the two r_max are at least
+%  one pilot step apart (capacity_pairs.csv of analyse.py).
+\pendingmeasurement{pilot.ratio.etcd.n3n5}
+\pendingmeasurement{pilot.ratio.etcd.n3n7}
+\pendingmeasurement{pilot.ratio.tendermint.n4n7}
+%  The verdict of the same pairs, in words (one-step rule): "lower by at
+%  least one pilot step", "higher by at least one pilot step" or "within
+%  one pilot step" (the larger size against the smaller).
+\pendingmeasurement{pilot.verdict.etcd.n3n5}
+\pendingmeasurement{pilot.verdict.etcd.n3n7}
+\pendingmeasurement{pilot.verdict.tendermint.n4n7}
+%  The same fall as a percentage of the smaller size's r_max, from the
+%  pilot (not from the throughput of the r_max cells).
+\pendingmeasurement{scaling.etcd.dropn3n7pct}       % % r_max lost, 3 -> 7
+\pendingmeasurement{scaling.tendermint.dropn4n7pct} % % r_max lost, 4 -> 7
 %  Cliff's delta of each larger size against the smallest size of the
 %  same system, over the per-run values of latency percentile p50 or p99
 %  at r_max: e3.delta.<m>.<system>.n<small>n<large>.
@@ -188,6 +226,41 @@
 \pendingmeasurement{e3.delta.p99.etcd.n3n7}
 \pendingmeasurement{e3.delta.p50.tendermint.n4n7}
 \pendingmeasurement{e3.delta.p99.tendermint.n4n7}
+
+% ---------------------------------------------------------------------
+%  RQ4, RQ5 — the pilot: r_max and window per system and size
+%  The maximum sustainable rate r_max, operations/s, and the window of
+%  in-flight writes, from the step test of Chapter 5 (rates.json;
+%  analyse.py --rates). Each is measured once, with the resolution of one
+%  ladder step (x 1.25). Exact integers: the campaign runs at these rates.
+% ---------------------------------------------------------------------
+\pendingmeasurement{pilot.rmax.etcd.n3}
+\pendingmeasurement{pilot.rmax.etcd.n5}
+\pendingmeasurement{pilot.rmax.etcd.n7}
+\pendingmeasurement{pilot.rmax.paxos.n3}
+\pendingmeasurement{pilot.rmax.epaxos.n3}
+\pendingmeasurement{pilot.rmax.tendermint.n4}
+\pendingmeasurement{pilot.rmax.tendermint.n7}
+\pendingmeasurement{pilot.window.etcd.n3}
+\pendingmeasurement{pilot.window.etcd.n5}
+\pendingmeasurement{pilot.window.etcd.n7}
+\pendingmeasurement{pilot.window.paxos.n3}
+\pendingmeasurement{pilot.window.epaxos.n3}
+\pendingmeasurement{pilot.window.tendermint.n4}
+\pendingmeasurement{pilot.window.tendermint.n7}
+
+% ---------------------------------------------------------------------
+%  RQ3, RQ4 — the testbed: fsync and round-trip time, ms
+%  Measured once, when the machines are built (scripts/node_facts.sh;
+%  <archive>/provenance/node_facts.tsv), not per run. env.fsync.p50 and
+%  .p99: the median over the nodes of each node's fsync percentile (1,000
+%  writes of 4 KiB, each followed by fsync). env.rtt: the median of every
+%  node-to-node ping average. Filled only when every run carries the
+%  record's hardware fingerprint.
+% ---------------------------------------------------------------------
+\pendingmeasurement{env.fsync.p50}
+\pendingmeasurement{env.fsync.p99}
+\pendingmeasurement{env.rtt}
 
 % ---------------------------------------------------------------------
 %  RQ3 — comparability, E2 durability and client routing
@@ -209,3 +282,12 @@
 \pendingmeasurement{e2.delta.p99.nofsync}
 \pendingmeasurement{e2.delta.p50.pinned}
 \pendingmeasurement{e2.delta.p99.pinned}
+%  H-CFT-2b: the share of the etcd-Paxos gap (E1, 75 %) that the flush
+%  explains, in %: (etcd - etcd no-fsync) / (etcd - Paxos) on the medians
+%  of the per-run p50. .lo and .hi bound it over the order-statistic CIs
+%  of the three medians (joint coverage >= 90.6 % at six runs, not 95 %).
+%  And Cliff's delta of etcd no-fsync against Paxos ("but not all").
+\pendingmeasurement{e2.flushshare.p50}
+\pendingmeasurement{e2.flushshare.p50.lo}
+\pendingmeasurement{e2.flushshare.p50.hi}
+\pendingmeasurement{e2.delta.p50.nofsync.paxos}

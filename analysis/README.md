@@ -12,8 +12,19 @@ F15 finding asked for.
 python3 analyse.py --selftest                 # end-to-end check, no inputs needed
 python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out
 python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out \
+    --rates ~/thesis-data/<archive>/results/rates.json \
     --write-meas ../thesis/data/measurements.tex   # plan 3.3 / 7.1
 ```
+
+`--rates FILE` is the pilot's `rates.json` (`scripts/step_test.py rates`),
+the file `gen_plan.py` made the campaign plan from. Without the flag the
+analysis uses `<results_root>/rates.json` when that file exists (where the
+archive keeps it) and says so in a NOTE. When `SHA256SUMS` lists the file,
+its sha256 must match, or the analysis refuses. It is tied to the archive by the r_max cells: every included
+run at `rate_pct` 100 must have run at exactly the `r_max` of its system
+and size, or the analysis refuses (exit, nothing about capacity written).
+A malformed file (an entry without `r_max`, `window`, `p99_us`, `run_id`,
+`next_rate` or `dips`, or a `next_rate` not above `r_max`) is refused too.
 
 A run enters the tables only if all of these hold (plan task 3.1):
 `environment=hetzner`, `status=complete`, the manifest declares
@@ -21,7 +32,8 @@ A run enters the tables only if all of these hold (plan task 3.1):
 `"valid": true`, `plan.tsv` lists its `run_id`, the run has `latency.csv`,
 `throughput.csv` and `latency.hlog`, and `SHA256SUMS` lists every file the
 analysis reads from the run (manifest, validity, latency, throughput and
-both .hlog files, `metrics/node_cpu.csv`, `outcomes.csv` and the names in
+both .hlog files, `metrics/node_cpu.csv`, `metrics/cmt_height.csv`,
+`outcomes.csv` and the names in
 `events/`) with a
 matching sha256. A `plan.tsv` without a `run_id`
 column is an error.
@@ -56,7 +68,26 @@ Outputs in `--out` (statistics per D28):
   node's private IP, Prometheus's `instance <ip>:9100`). Blank (unknown,
   never a partial sum) when there is no CSV, `events/` does not name
   `cluster_size` hosts, or a node has under 80 % of the window's expected
-  samples (one per 5 s export step).
+  samples (one per 5 s export step). Per node (H-CFT-1a): `cpu_node_pct`
+  (`host=CPU %` for every consensus node, same window and rule),
+  `cpu_busiest_host` / `_pct`, and where the leader is known
+  `cpu_leader_host`, `cpu_leader_pct` and `cpu_follower_max_pct` (the
+  busier follower); `cpu_leader_basis` says how the leader was found or
+  why not. Only Paxos's leader is known: node 1 (the probe write makes
+  endpoint 0 the leader; D33), and node k is the k-th lowest private IP
+  (infra/main.tf); a `thesis-<sys><k>` container name in `events/` that
+  contradicts that order leaves it unknown. etcd's leader is in neither
+  the manifest nor the exported metrics, EPaxos has none, CometBFT's
+  proposer rotates: for them only the busiest node is reported.
+  `block_interval_ms` (H-BFT-1, CometBFT steady runs): the mean block
+  interval over the measured window, from `metrics/cmt_height.csv`. Per
+  series (one validator of one chain) the blocks between its first and
+  last sample in [start + warmup, start + duration] over their time
+  span; the run's value is the median over the series that cover the
+  window to within one 5 s step at both ends and grew. Resolution: one
+  block at each end. (`cmt_block_intvl.csv` is empty: CometBFT's
+  `block_interval_seconds` is a histogram, and the export query names its
+  base series, which has no samples.)
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
   conflict, rate, rate_pct, durability, client_routing, warmup, duration,
   environment, exp): a variant, a different run length, another
@@ -71,7 +102,10 @@ Outputs in `--out` (statistics per D28):
   `lat_*` from the merged `latency.hlog` files (percentiles are never
   averaged), then `lat_all_*` (merged with `latency_timedout.hlog`;
   timed-out values are lower bounds), `timedout_n` and `timedout_share`;
-  `tpcpu_*` (median, CI, points) when every run has it; failover
+  `tpcpu_*` (median, CI, points) when every run has it;
+  `cpu_busiest_*` when every run has per-node CPU, and `cpu_leader_*` /
+  `cpu_follower_max_*` when every run also names its leader;
+  `block_interval_*_ms` when every run has a block interval; failover
   counts (`failover_reported_n`, `failover_censored_n`,
   `failover_unreported_n`), median and p95 (the ⌈q·n⌉-th smallest over
   all trials, so the median of an even n is the lower middle one; `inf`
@@ -87,11 +121,15 @@ Outputs in `--out` (statistics per D28):
   (E5 Paxos: 3), so it gets no R < 6 warning.
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
-  points of per-run p50 and p99. Two systems pair within E1, with the load
-  matched on `rate_pct` (% of each system's own r_max; the absolute rate
-  when a cell has none), or within E4, at the one shared absolute rate
-  (`basis`); routing, durability and the field that does not match the
-  load differ by design and show as `<field>_a` / `<field>_b`. Other
+  points of per-run p50 and p99. Two systems pair at equal tolerated
+  faults f (crash-fault n = 2f + 1, Byzantine n = 3f + 1: etcd, Paxos and
+  EPaxos at n = 3 with CometBFT at n = 4; etcd n = 5 with CometBFT n = 7),
+  within E1 or E3, with the load matched on `rate_pct` at every load level
+  (% of each system's own r_max; the absolute rate when a cell has none),
+  or within E4, at the one shared absolute rate (`basis`); routing,
+  durability, size, run length (max(120 s, 15000/rate) follows the rate)
+  and the field that does not match the load differ by design and show as
+  `<field>_a` / `<field>_b`. Other
   factors pair only when every other field is equal, within one experiment
   or for an E2 variant against E1's cell. `source` is `all` when
   every run of both cells has an all-outcomes percentile (the manifest's
@@ -104,13 +142,38 @@ Outputs in `--out` (statistics per D28):
   (p50, p99); p-values carry 3 significant figures. `timedout_share_a/_b`
   stand beside the percentiles. An E4 cell with no partner gets a
   `warning` row, also printed to stderr.
+- `capacity.csv` (with `--rates`) — one row per system and size of
+  `rates.json`: `f`, `r_max`, `next_rate` (the first ladder step above it,
+  which did not qualify), `window`, `p99_us`, the pilot `run_id`, `dips`,
+  `checked_runs` (included campaign runs that held this r_max),
+  `ratio_to_smallest` (r_max over the r_max of the smallest size of the
+  same system, RQ5) and `vs_smallest`, the one-step verdict. Capacity
+  comes from the pilot only: a valid run at 100 % achieves at least 99 %
+  of its rate by the rate check, so the campaign's r_max cells show that
+  r_max held and cannot compare capacities (review H1).
+- `capacity_pairs.csv` (with `--rates`) — each larger size against the
+  smallest size of its system (`kind` size) and two systems at equal f
+  (`kind` equal f): both r_max and next_rate, the ratio and the `verdict`
+  of a against b. A capacity difference is claimed (`higher` / `lower`)
+  only when the two r_max are at least one ladder step apart: the larger
+  r_max is at or above the other ladder's `next_rate`, so the two limits
+  cannot be equal. Otherwise `within one step`. (The ladder rounds to
+  whole ops/s, so one step is not always x 1.25: 1250 -> 1562.)
+- Not computed (H-BFT-3): how the CometBFT failover time depends on the
+  stopped validator's place in the proposer rotation. The harness does not
+  record which validator was the proposer at the kill, so the spread of
+  the failover ECDF and the spacing of the gaps are descriptive only.
 - `failover_ecdf.csv` — the failover ECDF per fault cell; an unrecovered
   or censored trial counts as +inf, so the curve stops below 1.
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
   silently, ever. Two directories that claim the same `run_id` are both
   excluded ("duplicate run_id").
-- `figures/*.pdf` (needs matplotlib) — `fig-saturation` (throughput in the
-  r_max cells: median, CI, raw points), `fig-failover-ecdf`,
+- `figures/*.pdf` (needs matplotlib) — `fig-saturation` (the r_max cells
+  of E1 and E3: left, each run's achieved rate as a % of r_max beside the
+  99 % rate check, so it shows that r_max held in every run; right, each
+  run's all-outcomes p99 at r_max with the median as a bar, open where it
+  is a lower bound; a cell with an unknown value is left out with a NOTE.
+  It shows no absolute throughput and compares no capacities), `fig-failover-ecdf`,
   `fig-e4-conflict` (per-run all-outcomes p50 against the conflict rate;
   a cell is left out, with a NOTE, when a run's value or its lower-bound
   status is unknown); with hdrhistogram also `fig-tput-latency` (E1
@@ -136,9 +199,43 @@ are the pooled all-outcomes percentiles in ms, printed as a lower bound
 `\ensuremath{\geq}X` when the percentile lands on timed-out operations
 (at or above the smallest timed-out value); `.timedout` keys the timed-out
 share of the same pooled histograms, in %; `.tput` keys the median of
-the per-run mean throughput in the r_max cell; `.tpcpu` keys the median
-of the per-run `tpcpu` in the r_max cell; `delta` keys Cliff's delta
-over the per-run percentiles; `pholm` the Holm-corrected E4 p-value.
+the per-run mean throughput in the r_max cell (it shows that r_max held,
+not capacity); `pilot.rmax` and `pilot.window` keys the pilot's values,
+exact integers (`--rates`); `pilot.ratio.<system>.n<small>n<large>` the
+r_max of the larger size over that of the smaller, 3 significant
+figures, its one-step verdict in `meas.csv`'s source;
+`pilot.verdict.<system>.n<small>n<large>` that verdict as text: "lower by
+at least one pilot step", "higher by at least one pilot step" or "within
+one pilot step" (the larger size against the smaller);
+`scaling.<system>.dropn<small>n<large>pct` the fall of the pilot's r_max
+from the smaller size to the larger, in % of the smaller (never the r_max
+cells' throughput, which the rate check holds at r_max). A pilot key is
+pending without `--rates`, or when no included campaign run held that
+r_max; `.tpcpu` keys the median
+of the per-run `tpcpu` in the r_max cell; `<sys>.cpu.leader|follower.n<k>.rmax`
+the median of the leader's / busier follower's CPU % in the r_max cell,
+and `e1.delta.cpu.<sys>.leader` Cliff's delta of the leader against the
+busier follower (pending unless every run has per-node CPU and a known
+leader); `<sys>.blockintvl.n<k>[.rmax]` the median of the per-run mean
+block interval in ms (pending unless every run has one); `delta` keys Cliff's delta
+over the per-run percentiles (`e2.delta.<m>.nofsync.paxos`: E2's
+no-fsync etcd against E1's Paxos); `pholm` the Holm-corrected E4 p-value;
+`env.fsync.p50` / `env.fsync.p99` / `env.rtt` the testbed, in ms, from
+`<archive>/provenance/node_facts.tsv` (scripts/node_facts.sh, measured
+once when the machines are built): the median over the nodes of each
+node's fsync percentile, and the median of every node-to-node ping
+average. That file lies outside SHA256SUMS (collect.sh seals results/
+only), so these keys fill only when every included run's manifest
+`hw_fingerprint_record` matches the file's fingerprint of each node, and
+no value is NA; `e2.flushshare.<m>` (H-CFT-2b) the share, in %, of the gap between etcd
+and Paxos (E1, 75 %) that E2's no-fsync etcd closes, (etcd - no-fsync) /
+(etcd - Paxos) on the medians of the per-run values (all outcomes when
+every run of the three cells has them, else committed), and `.lo` /
+`.hi` its interval: the extremes of the share over the order-statistic
+CIs of the three medians, which hold together with probability at least
+1 - 3 x 2/64 = 90.6 % at R = 6 (Bonferroni; not a 95 % interval). The
+share is pending when etcd's median is not above Paxos's, and `.lo` /
+`.hi` when the CI of that gap reaches 0 (the share is unbounded).
 Each key reads the cell of its own experiment (plan.tsv's `exp`). A key stays
 pending, with its reason in `meas.csv`, when no cell or several cells
 match, R < 6 (not for `failover.gap`: E5's planned trial counts, Paxos 3),

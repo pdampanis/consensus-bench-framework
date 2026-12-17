@@ -6,9 +6,10 @@ aggregates per-run rows into per-cell summaries, and writes analysis CSVs.
 Statistics per D28: per cell the median with a distribution-free
 order-statistic 95 % CI (R = 6 gives [min, max]) and the raw points, a
 warning when R < 6, Cliff's delta for every pair of cells that differs in
-one factor (two systems pair within E1 on rate_pct and within E4 on the
-absolute rate, whatever their routing and durability; E2's variants pair
-with E1's cell), and Mann-Whitney U with Holm correction ONLY for the E4
+one factor (two systems pair at equal tolerated faults f, within E1 and
+E3 on rate_pct at every load level and within E4 on the absolute rate,
+whatever their routing, durability, size and run length; E2's variants
+pair with E1's cell), and Mann-Whitney U with Holm correction ONLY for the E4
 cells of Paxos vs EPaxos (D17), one Holm family per cell pair; a missing
 E4 pair is a warning. Failover: an ECDF over all trials (an
 unrecovered or censored trial counts as +inf) with its median and p95. Fault runs: the longest
@@ -44,12 +45,28 @@ CPU-normalized throughput (plan 3.4, a supporting metric): ops/s per
 aggregate CPU % of the cluster's consensus nodes, from metrics/node_cpu.csv
 and the node names in events/; unknown, never partial, when either is short.
 
+Prediction metrics (review M5): per-node CPU, with the Paxos leader (node 1)
+against the busier follower (H-CFT-1a); the share of the etcd-Paxos gap
+that the flush explains, with an interval from the three order-statistic
+CIs (H-CFT-2b); the CometBFT mean block interval from the chain height
+(H-BFT-1). Not computed: how the CometBFT failover time depends on the
+stopped validator's place in the proposer rotation (H-BFT-3), because the
+proposer at the kill is not recorded.
+
 Thesis outputs (plan 3.3): PDF figures in <out>/figures (needs matplotlib),
 and --write-meas FILE fills the keys of thesis/data/measurements.tex in
 place (refuses --include-env; needs hdrhistogram; reasons in meas.csv).
 
+Capacity (H1): with --rates (default: <results_root>/rates.json when it
+exists), the pilot's rates.json gives r_max per system and size
+(capacity.csv, capacity_pairs.csv): a capacity difference is claimed only
+at one ladder step or more. The campaign's r_max cells show
+that r_max held (a valid run achieves >= 99 % of its rate); they never
+compare capacities.
+
 Usage:
   python3 analyse.py <results_root> [--out DIR] [--include-env ENV ...]
+                     [--rates rates.json]
                      [--write-meas thesis/data/measurements.tex]
   python3 analyse.py --selftest        # synthetic tree end-to-end check
 """
@@ -59,6 +76,7 @@ import argparse
 import csv
 import functools
 import hashlib
+import ipaddress
 import itertools
 import json
 import math
@@ -109,7 +127,7 @@ RUN_FILES = ("latency.csv", "throughput.csv", "latency.hlog")
 # SHA256SUMS with a matching hash (latency_timedout.hlog, node_cpu.csv and
 # outcomes.csv when present; seal_problem adds the events/*.txt whose names it reads).
 SEALED_FILES = ("manifest.json", "validity.json", *RUN_FILES, "latency_timedout.hlog",
-                "metrics/node_cpu.csv", "outcomes.csv")
+                "metrics/node_cpu.csv", "metrics/cmt_height.csv", "outcomes.csv")
 # The manifest's all-outcomes per-run percentile, per comparison metric; a
 # manifest without it falls back to the run's two merged .hlog files.
 ALL_OUTCOMES = {"p50": "p50_all", "p99": "p99_all"}
@@ -157,6 +175,9 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             # not the default variant (F54).
             "durability": m.get("durability"),
             "client_routing": m.get("client_routing"),
+            # {node: fingerprint} of the testbed record the harness read
+            # (node_facts.tsv); ties that record to the run (env keys).
+            "hw_fingerprint_record": m.get("hw_fingerprint_record"),
             **{k: m.get(k) for k in OUTCOME_FIELDS},
         }
         if run["status"] != "complete":
@@ -238,8 +259,13 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         if not run["throughput"]:
             yield run, "throughput.csv has no second in [warmup, duration)"
             continue
-        # 3.4, a supporting metric: ops/s per aggregate CPU % (None = unknown).
-        run["cpu_agg_pct"] = read_cpu(d, run)
+        # 3.4, a supporting metric: ops/s per aggregate CPU % (None = unknown);
+        # H-CFT-1a: every node's CPU %, and the leader where it is known.
+        run["cpu_node_pct"] = read_node_cpu(d, run)
+        run["cpu_agg_pct"] = sum(run["cpu_node_pct"].values()) if run["cpu_node_pct"] else None
+        run["cpu_leader_host"], run["cpu_leader_basis"] = cpu_leader(
+            run, d, run["cpu_node_pct"] or {})
+        run["block_interval_ms"] = read_block_interval(d, run)    # H-BFT-1, CometBFT
         run["tpcpu"] = (run["throughput"]["mean_ops_s"] / run["cpu_agg_pct"]
                         if run["cpu_agg_pct"] else None)
         run["hlog"] = d / "latency.hlog"
@@ -387,10 +413,54 @@ def read_post_mark(run_dir: Path, run):
 CPU_STEP, CPU_RATE_WINDOW, CPU_COVERAGE = 5, 30, 0.8
 
 
-def read_cpu(run_dir: Path, run):
-    """3.4: the aggregate CPU % of the cluster's consensus nodes, from
+def run_start(run):
+    """The run's start in whole Unix seconds (as the harness counts its
+    measured window), from the manifest's started_at (java.time.Instant,
+    always UTC); None when it is absent or malformed."""
+    stamp = run.get("started_at") or ""
+    if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", stamp):
+        return None
+    return int(datetime.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S")
+               .replace(tzinfo=timezone.utc).timestamp())
+
+
+def read_block_interval(run_dir: Path, run):
+    """H-BFT-1's mechanism: the mean CometBFT block interval over the
+    measured window [start + warmup, start + duration], in ms, from
+    metrics/cmt_height.csv (cometbft_consensus_height every 5 s). The
+    exported cmt_block_intvl is empty: block_interval_seconds is a
+    histogram, and the export query names its base, which has no samples.
+    Per series (one node of one chain): the blocks between its first and
+    last sample in the window over their time span; the run's value is
+    the median over the series that cover the window to within one step
+    at both ends and grew (a stale series of an old chain does not).
+    The resolution is one block at each end of the window. None, never a
+    guess, for another system, a fault run or no such series."""
+    f = run_dir / "metrics" / "cmt_height.csv"
+    start = run_start(run)
+    if (run.get("system") != "tendermint" or run.get("scenario") != "baseline"
+            or not f.exists() or start is None):
+        return None
+    lo, hi = start + run["warmup_secs"], start + run["duration_secs"]
+    series = {}
+    with f.open(newline="") as fh:
+        for row in csv.DictReader(fh):
+            if lo <= int(row["t_unix"]) <= hi:
+                series.setdefault(row["series"], []).append((int(row["t_unix"]),
+                                                             float(row["value"])))
+    intervals = []
+    for samples in series.values():
+        (t0, h0), (t1, h1) = min(samples), max(samples)
+        if t0 - lo <= CPU_STEP and hi - t1 <= CPU_STEP and h1 > h0:
+            intervals.append(1000 * (t1 - t0) / (h1 - h0))
+    return statistics.median(intervals) if intervals else None
+
+
+def read_node_cpu(run_dir: Path, run):
+    """{host: CPU %} of the cluster's consensus nodes, from
     metrics/node_cpu.csv: per node the mean busy fraction (averaged over
-    the node's own vCPUs, so 100 % = one whole node), summed over nodes.
+    the node's own vCPUs, so 100 % = one whole node), in %. 3.4's
+    aggregate is their sum; H-CFT-1a compares the leader with the others.
     Only samples whose 30 s rate window lies wholly in the measured window
     count: t in [start + warmup + 30, start + duration]. The cluster's nodes
     are the hosts of events/<host>.txt: RemoteRunner writes one per SUT
@@ -400,13 +470,9 @@ def read_cpu(run_dir: Path, run):
     window's expected samples (one per 5 s step)."""
     f = run_dir / "metrics" / "node_cpu.csv"
     hosts = {p.stem for p in (run_dir / "events").glob("*.txt")}
-    stamp = run.get("started_at") or ""      # java.time.Instant, always UTC
-    if (not f.exists() or len(hosts) != run["cluster_size"]
-            or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", stamp)):
+    start = run_start(run)
+    if not f.exists() or len(hosts) != run["cluster_size"] or start is None:
         return None
-    # Whole seconds, as the harness counts its measured window.
-    start = int(datetime.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S")
-                .replace(tzinfo=timezone.utc).timestamp())
     lo, hi = start + run["warmup_secs"] + CPU_RATE_WINDOW, start + run["duration_secs"]
     if hi < lo:
         return None
@@ -420,8 +486,53 @@ def read_cpu(run_dir: Path, run):
                 busy[host].append(float(row["value"]))
     if any(len(v) < CPU_COVERAGE * expected for v in busy.values()):
         return None
-    total = 100 * sum(statistics.fmean(v) for v in busy.values())
-    return total if math.isfinite(total) else None
+    nodes = {h: 100 * statistics.fmean(v) for h, v in busy.items()}
+    return nodes if all(math.isfinite(v) for v in nodes.values()) else None
+
+
+def leader_cpu(run):
+    """(leader CPU %, busier follower CPU %) of a run whose leader is known."""
+    nodes = run["cpu_node_pct"]
+    host = run["cpu_leader_host"]
+    return nodes[host], max(v for h, v in nodes.items() if h != host)
+
+
+CONTAINER_NODE = re.compile(r"\bthesis-[a-z_]+?(\d+)\b")   # thesis-paxi1 -> node 1
+
+
+def node_order(hosts):
+    """The hosts in node order (node k = the k-th lowest private IP), or
+    None when a host is not an IP address."""
+    try:
+        return sorted(hosts, key=ipaddress.ip_address)
+    except ValueError:
+        return None
+
+
+def cpu_leader(run, run_dir: Path, hosts):
+    """(leader host, basis) of a steady run when the archive identifies its
+    leader, else (None, why). Paxos: node 1, since endpoint 0 takes every
+    write and the readiness probe write to node 1 makes it the leader
+    (PaxiDriver F24; D33). Node k is the k-th lowest private IP
+    (infra/main.tf: node k = 10.0.0.(10 + k); Inventory reads PRIVATE_NODE1..
+    in that order). A container name in events/ (thesis-paxi<k>) that
+    contradicts that order leaves the leader unknown. etcd's leader is not
+    in the manifest or the exported metrics; EPaxos has none; CometBFT's
+    proposer rotates every height."""
+    if run.get("system") != "paxos":
+        return None, {"epaxos": "leaderless", "tendermint": "proposer rotates"}.get(
+            run.get("system"), "leader not recorded (manifest, metrics)")
+    if run.get("scenario") != "baseline":
+        return None, "fault run"
+    order = node_order(hosts)
+    if order is None:
+        return None, "a node host is not an IP address"
+    for rank, host in enumerate(order, 1):
+        f = run_dir / "events" / f"{host}.txt"
+        named = {int(k) for k in CONTAINER_NODE.findall(f.read_text())} if f.exists() else set()
+        if named - {rank}:
+            return None, f"events/{host}.txt names node {sorted(named)}, not node {rank}"
+    return (order[0], "node 1, the lowest private IP (D33)") if order else (None, "no nodes")
 
 
 def zero_gaps(series):
@@ -526,6 +637,37 @@ def median_ci(values):
     xs = sorted(values)
     j, coverage = _order_stat(len(xs))
     return xs[j - 1], xs[len(xs) - j], coverage
+
+
+def flush_share(a, b, c):
+    """H-CFT-2b: the share, in %, of the gap between cell a (etcd, flush on)
+    and cell c (Paxos) that cell b (etcd without the flush) closes:
+    (med a - med b) / (med a - med c), on the per-run values. Its interval
+    takes the extremes of the share when each median moves within its own
+    order-statistic CI; the three CIs hold at once with probability at
+    least 1 - sum(1 - coverage) (Bonferroni: 90.625 % at R = 6, so it is
+    not a 95 % interval; 0, never negative, when the runs are too few for
+    the bound to say anything). Returns (share, lo, hi, joint coverage); lo and
+    hi are None when the CI of the gap a - c reaches 0, where the share is
+    unbounded. Pending when med a <= med c: there is no gap to explain."""
+    meds = [statistics.median(x) for x in (a, b, c)]
+    cis = [median_ci(x)[:2] for x in (a, b, c)]
+    if meds[0] - meds[2] <= 0:
+        raise Pending("the etcd median is not above the Paxos median: no gap to explain")
+    share = 100 * (meds[0] - meds[1]) / (meds[0] - meds[2])
+    (la, ha), (lb, hb), (lc, hc) = cis
+    cov = max(0.0, 1 - sum(1 - exact_coverage(len(x)) for x in (a, b, c)))
+    nums, dens = (la - hb, ha - lb), (la - hc, ha - lc)
+    if min(dens) <= 0:
+        return share, None, None, cov
+    corners = [100 * n / d for n in nums for d in dens]
+    return share, min(corners), max(corners), cov
+
+
+def exact_coverage(n):
+    """The unrounded coverage of _order_stat's interval for n values."""
+    j, _ = _order_stat(n)
+    return 1 - 2 * sum(math.comb(n, k) for k in range(j)) / 2 ** n
 
 
 def cliffs_delta(a, b):
@@ -672,6 +814,19 @@ def summarize_cell(runs):
     tpcpu = [r.get("tpcpu") for r in runs]
     if all(v is not None for v in tpcpu):
         row.update(median_summary("tpcpu", tpcpu, sig, median_fmt=sig))
+    # H-BFT-1: CometBFT's mean block interval, when every run has it.
+    blocks = [r.get("block_interval_ms") for r in runs]
+    if None not in blocks:
+        row.update(median_summary("block_interval", blocks, lambda v: round(v, 1), "_ms"))
+    # H-CFT-1a: the busiest node's CPU %, and the leader's against the
+    # busier follower's where every run names its leader.
+    one = lambda v: round(v, 1)       # noqa: E731
+    if all(r.get("cpu_node_pct") for r in runs):
+        row.update(median_summary("cpu_busiest", [max(r["cpu_node_pct"].values())
+                                                  for r in runs], one))
+        if all(r.get("cpu_leader_host") for r in runs):
+            row.update(median_summary("cpu_leader", [leader_cpu(r)[0] for r in runs], one))
+            row.update(median_summary("cpu_follower_max", [leader_cpu(r)[1] for r in runs], one))
     row.update(pooled_latency(runs))
     row["timedout_n"], row["timedout_share"] = timed_out(runs)
     if failovers:
@@ -694,27 +849,46 @@ def summarize_cell(runs):
 
 FACTORS = ("system", "conflict_ratio", "durability", "client_routing")
 MWU_PAIR = {"paxos", "epaxos"}   # D28: the only significance test (E4, D17)
-SYSTEM, RATE, RATE_PCT, EXP = (CELL_KEY.index(f)
-                               for f in ("system", "rate_ops_s", "rate_pct", "exp"))
-# Fields in which two systems differ BY DESIGN (Paxos enters through one
-# node, EPaxos round-robin): a system comparison ignores them.
-SYSTEM_SKIP = {CELL_KEY.index(f) for f in ("system", "durability", "client_routing")}
+SYSTEM, SIZE, RATE, RATE_PCT, EXP = (
+    CELL_KEY.index(f) for f in ("system", "cluster_size", "rate_ops_s", "rate_pct", "exp"))
+# Fields in which two systems differ BY DESIGN: routing and durability
+# (Paxos enters through one node, EPaxos round-robin), the size (systems
+# pair at equal f, so CometBFT n = 4 meets the others at n = 3) and the run
+# length (max(120 s, 15000/rate) follows each system's own rate; the
+# per-run statistic is comparable). A system comparison ignores them.
+SYSTEM_SKIP = {CELL_KEY.index(f) for f in ("system", "durability", "client_routing",
+                                           "cluster_size", "duration_secs")}
+# Experiments whose cells pair two systems: E1 and E3 on rate_pct, E4 (the
+# test) on its one shared absolute rate.
+SYSTEM_EXPS = ("E1", "E3", "E4")
+BYZANTINE = {"tendermint", "hotstuff"}    # n = 3f + 1; every other system 2f + 1
 # A variant pairs with its baseline of another experiment (E2 with E1).
 CROSS_EXP = {frozenset({"E1", "E2"})}
 
 
+def tolerated_f(system, n):
+    """The faults f that n nodes tolerate: n = 3f + 1 for the Byzantine
+    systems, n = 2f + 1 for the crash-fault ones; None when n is unknown."""
+    return None if n is None else (n - 1) // (3 if system in BYZANTINE else 2)
+
+
 def pairing(ka, kb):
     """(index of the factor that differs, basis) when cells a and b form a
-    comparison, else None. Two systems pair within E1, each at a % of its
-    own r_max (basis rate_pct; the absolute rate when a cell has no
-    rate_pct), or within E4, at one absolute rate (basis rate; E4 is the
-    test). Other factors pair when exactly one of them differs, within one
-    experiment or across CROSS_EXP."""
+    comparison, else None. Two systems pair at equal tolerated faults f
+    (etcd n = 3 with CometBFT n = 4; etcd n = 5 with CometBFT n = 7), within
+    E1 or E3, each at the same % of its own r_max at every load level
+    (basis rate_pct; the absolute rate when a cell has no rate_pct), or
+    within E4, at one absolute rate (basis rate; E4 is the test); their
+    run lengths may differ. Other factors pair when exactly one of them
+    differs, within one experiment or across CROSS_EXP."""
     by_pct = ka[RATE_PCT] is not None and kb[RATE_PCT] is not None
     if ka[SYSTEM] != kb[SYSTEM]:
-        if ka[EXP] != kb[EXP] or ka[EXP] not in ("E1", "E4"):
+        if ka[EXP] != kb[EXP] or ka[EXP] not in SYSTEM_EXPS:
             return None
-        by_pct = by_pct and ka[EXP] == "E1"
+        f = tolerated_f(ka[SYSTEM], ka[SIZE])
+        if f is None or f != tolerated_f(kb[SYSTEM], kb[SIZE]):     # unknown f: no pair
+            return None
+        by_pct = by_pct and ka[EXP] != "E4"
         skip = SYSTEM_SKIP | {RATE if by_pct else RATE_PCT}
         if any(x != y for j, (x, y) in enumerate(zip(ka, kb)) if j not in skip):
             return None
@@ -733,6 +907,17 @@ def all_outcomes(run, metric):
     None when it has neither."""
     v = run.get(ALL_OUTCOMES[metric])
     return v if v is not None else run.get("lat_all_us", {}).get(metric)
+
+
+def cell_samples(cells_runs, metric):
+    """Per-run values of several cells, one source for all ("all" only when
+    every run of every cell has its all-outcomes value; pair_samples' rule
+    for more than two cells)."""
+    xs = [[all_outcomes(r, metric) for r in runs] for runs in cells_runs]
+    if all(None not in x for x in xs):
+        return xs, "all"
+    return [[r["latency_us"][metric] for r in runs if metric in r.get("latency_us", {})]
+            for runs in cells_runs], "success"
 
 
 def pair_samples(ra, rb, metric, strict=False):
@@ -818,9 +1003,181 @@ def compare_cells(cells):
     return rows
 
 
+# ---------------------------------------------------------------- capacity (H1)
+# A valid run at 100 % of r_max achieves >= 99 % of its rate (the rate
+# check), so the campaign's r_max cells cannot compare capacities: they show
+# that r_max held. Capacity comes from the pilot's step test, once per system
+# and size, with the resolution of one ladder step.
+
+RATES_FIELDS = ("r_max", "window", "p99_us", "run_id", "next_rate", "dips")
+
+
+def read_rates(path: Path):
+    """The pilot's rates.json (scripts/step_test.py rates; the file gen_plan.py
+    made the plan from): {(system, size): entry}. A malformed file is an
+    error (SystemExit): an entry without every field, or a next_rate (the
+    first ladder step above r_max, which did not qualify) not above r_max."""
+    try:
+        raw = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as e:
+        raise SystemExit(f"error: --rates {path}: {e}")
+    rates, bad = {}, []
+    for system, sizes in (raw.items() if isinstance(raw, dict) else ()):
+        for size, e in (sizes.items() if isinstance(sizes, dict) else ()):
+            name = f"{system} n={size}"
+            missing = [f for f in RATES_FIELDS if not isinstance(e, dict) or f not in e]
+            if missing or not str(size).isdigit():
+                bad.append(f"{name} lacks {', '.join(missing) or 'a numeric size'}")
+            elif not (isinstance(e["r_max"], int) and isinstance(e["next_rate"], int)
+                      and 0 < e["r_max"] < e["next_rate"]):
+                bad.append(f"{name}: next_rate {e['next_rate']} is not a ladder step above "
+                           f"r_max {e['r_max']}")
+            else:
+                rates[system, int(size)] = e
+    if bad or not rates:
+        raise SystemExit(f"error: --rates {path}: " + ("; ".join(bad) or "no entry"))
+    return rates
+
+
+def rates_problems(rates, runs):
+    """Why rates.json is not the file this archive's plan was made from: an
+    included run of an r_max cell (rate_pct 100) ran at another rate than
+    the r_max of its system and size, or that pair has no entry. [] when
+    every one matches."""
+    problems = []
+    for r in runs:
+        if r.get("rate_pct") == RMAX_PCT:
+            e = rates.get((r["system"], r["cluster_size"]))
+            if e is None or e["r_max"] != r["rate_ops_s"]:
+                problems.append(f"{r['run_id']} ({r['system']} n={r['cluster_size']}) ran its "
+                                f"r_max cell at {r['rate_ops_s']} ops/s, rates.json has "
+                                + ("no entry" if e is None else f"r_max {e['r_max']}"))
+    return problems
+
+
+def capacity_verdict(a, b):
+    """a's capacity against b's, from one pilot ladder each: "higher" or
+    "lower" only when the two r_max are at least one ladder step apart,
+    i.e. the larger r_max is at or above the step at which the other ladder
+    failed (its next_rate), so the true limits cannot be equal; otherwise
+    "within one step". Reading next_rate, not a ratio of 1.25, keeps a
+    step between whole rates (1250 -> 1562) one step."""
+    if a["r_max"] >= b["next_rate"]:
+        return "higher"
+    if b["r_max"] >= a["next_rate"]:
+        return "lower"
+    return "within one step"
+
+
+def capacity_tables(rates, runs):
+    """capacity.csv: one row per system and size of rates.json, with the
+    ratio of its r_max to that of the smallest size of the system (RQ5),
+    the one-step verdict against it, and checked_runs, the included
+    campaign runs that held this r_max. capacity_pairs.csv: each larger
+    size against the smallest size of its system, and two systems at equal
+    tolerated faults f."""
+    checked = Counter((r["system"], r["cluster_size"]) for r in runs
+                      if r.get("rate_pct") == RMAX_PCT)
+    smallest = {}
+    for system, size in rates:
+        smallest[system] = min(size, smallest.get(system, size))
+
+    def pair(kind, ka, kb):
+        ea, eb = rates[ka], rates[kb]
+        return {"kind": kind, "a": f"{ka[0]} n={ka[1]}", "b": f"{kb[0]} n={kb[1]}",
+                "r_max_a": ea["r_max"], "r_max_b": eb["r_max"],
+                "next_rate_a": ea["next_rate"], "next_rate_b": eb["next_rate"],
+                "ratio": sig(ea["r_max"] / eb["r_max"]), "verdict": capacity_verdict(ea, eb)}
+    rows, pairs = [], []
+    for (system, size), e in sorted(rates.items()):
+        small = (system, smallest[system])
+        rows.append({"system": system, "size": size, "f": tolerated_f(system, size),
+                     **{k: e[k] for k in ("r_max", "next_rate", "window", "p99_us", "run_id")},
+                     "dips": "|".join(map(str, e["dips"])),
+                     "checked_runs": checked[system, size], "smallest_size": small[1],
+                     "ratio_to_smallest": sig(e["r_max"] / rates[small]["r_max"]),
+                     "vs_smallest": "" if size == small[1] else capacity_verdict(e, rates[small])})
+        if size != small[1]:
+            pairs.append(pair("size", (system, size), small))
+    for ka, kb in itertools.combinations(sorted(rates), 2):
+        if ka[0] != kb[0] and tolerated_f(*ka) == tolerated_f(*kb):
+            pairs.append(pair("equal f", ka, kb))
+    return rows, pairs
+
+
+def pilot_entry(rates, cells, system, size):
+    """(rates.json entry, source) of one system and size, never a guess:
+    pending without --rates, without the entry, or when no included
+    campaign run held this r_max (then nothing ties it to this archive)."""
+    if rates is None:
+        raise Pending("no --rates: the pilot's rates.json was not given")
+    e = rates.get((system, size))
+    if e is None:
+        raise Pending(f"rates.json has no {system} n={size}")
+    held = sum(len(runs) for _, runs in cells_where(
+        cells, {"E1", "E3"}, system=system, cluster_size=size, rate_pct=RMAX_PCT))
+    if not held:
+        raise Pending(f"no included campaign run at the r_max of {system} n={size} ties "
+                      "rates.json to this archive")
+    return e, (f"pilot rates.json {system} n={size}: r_max {e['r_max']} (step {e['run_id']}; "
+               f"the next step, {e['next_rate']}, did not qualify); {held} campaign runs held it")
+
+
+def tex_int(x):
+    """An exact integer, LaTeX-ready: 1\\,562 (r_max and the window are
+    configured rates, never rounded)."""
+    return f"{int(x):,}".replace(",", "\\,")
+
+
+def read_node_facts(root: Path):
+    """The testbed record, provenance/node_facts.tsv (scripts/node_facts.sh,
+    written once when the machines are built; collect.sh copies it into
+    <archive>/provenance/), beside the results tree or one level up: [row],
+    or None when absent. It lies outside SHA256SUMS (collect.sh seals
+    results/ only), so env_value ties it to the runs by fingerprint."""
+    f = find_archive_file(root, "provenance/node_facts.tsv")
+    if f is None:
+        return None
+    with f.open(newline="") as fh:
+        return list(csv.DictReader(fh, delimiter="\t"))
+
+
+def env_value(facts, runs, what):
+    """(value in ms, source) of the testbed: "fsync_p50" / "fsync_p99", the
+    median over the nodes of each node's fsync percentile (1000 writes of
+    4 KiB, each followed by fsync), or "rtt", the median of every
+    node-to-node ping average. Pending without the record, when a run
+    records no fingerprint or another one than the record's (another
+    testbed), or when a value is NA (never a partial median)."""
+    if facts is None:
+        raise Pending("no provenance/node_facts.tsv beside the results tree")
+    record = {row["node"]: row["hw_fingerprint"] for row in facts}
+    if not runs or any(not r.get("hw_fingerprint_record") for r in runs):
+        raise Pending("a run records no hardware fingerprint: the testbed record is not "
+                      "tied to the runs")
+    other = [r["run_id"] for r in runs
+             if any(record.get(k) != v for k, v in r["hw_fingerprint_record"].items())]
+    if other:
+        raise Pending(f"{len(other)} runs (e.g. {other[0]}) carry another hardware "
+                      "fingerprint than provenance/node_facts.tsv")
+    if what == "rtt":
+        raw = [v.split("=", 1)[1] for row in facts for v in row["rtt_avg_ms"].split(",")]
+        raw = [v for v in raw if v != "-"]                      # "-": the node itself
+        scale = 1
+    else:
+        raw, scale = [row[f"{what}_us"] for row in facts], 1000
+    if not raw or "NA" in raw:
+        raise Pending(f"node_facts.tsv has no {what} for every node (NA)")
+    values = [float(v) / scale for v in raw]
+    return statistics.median(values), (f"provenance/node_facts.tsv, {len(facts)} nodes, "
+                                       f"{len(values)} values, range {min(values):.3g}-"
+                                       f"{max(values):.3g} ms")
+
+
 # ---------------------------------------------------------------- thesis outputs (3.3)
 
 RMAX_PCT, BASE_PCT = 100, 75   # D22: the r_max cell; the load E1 and E2 share
+RATE_HELD = 0.99   # ValidityChecker.RATE_ADHERENCE_MIN: a valid run achieves >= 99 % of its rate
 LAT_KEY = {"p50": "p50", "p99": "p99", "p999": "p99_9"}
 # E2 variant -> (cell field, its value); the baseline is the E1 etcd cell
 VARIANT_KEY = {"nofsync": ("durability", "no-fsync"), "pinned": ("client_routing", "leader")}
@@ -861,7 +1218,9 @@ def one_cell(cells, exp, min_r=MIN_R, **want):
 
 
 def tput(cells, system, size):
-    """Median of the per-run mean throughput in the r_max cell (E1, E3)."""
+    """Median of the per-run mean throughput in the r_max cell (E1, E3). It
+    shows that r_max held (the rate check keeps a valid run within 1 % of
+    it); it is not a second estimate of capacity, which is the pilot's."""
     runs, src = one_cell(cells, {"E1", "E3"}, system=system, cluster_size=size,
                          scenario="baseline", conflict_ratio=0.0, rate_pct=RMAX_PCT)
     return statistics.median(r["throughput"]["mean_ops_s"] for r in runs), src
@@ -919,7 +1278,7 @@ def delta(cell_a, cell_b, metric, strict=False):
 
 
 def gap_tex(runs, src):
-    """failover.gap: the lower median of each trial's longest zero-commit gap
+    r"""failover.gap: the lower median of each trial's longest zero-commit gap
     in whole seconds, with its unit; a lower bound reads
     \ensuremath{\geq}X\,s (c of n censored). CI and points go to the source."""
     g = gap_summary(runs)
@@ -951,7 +1310,7 @@ def holm_p(comps, metric, conflict):
         f"comparisons: {r['a']} vs {r['b']}, {metric}, n={r['n_a']}/{r['n_b']}")
 
 
-def resolve(key, cells, comps):
+def resolve(key, cells, comps, rates=None, facts=None):
     """(value, source) for one measurements.tex key (names: the header of
     thesis/data/measurements.tex). Raises Pending with the reason; None
     when no rule covers the key."""
@@ -993,6 +1352,20 @@ def resolve(key, cells, comps):
         return delta(e1(m[2]), e1(m[3]), m[1])                 # a against b
     if m := re.fullmatch(r"e2\.delta\.(p50|p99)\.(nofsync|pinned)", key):
         return delta(e2("etcd", m[2]), e1("etcd"), m[1])        # the variant against E1
+    if m := re.fullmatch(r"e2\.delta\.(p50|p99)\.(nofsync|pinned)\.([a-z_]+)", key):
+        return delta(e2("etcd", m[2]), e1(m[3]), m[1])          # the variant against E1's system
+    if m := re.fullmatch(r"e2\.flushshare\.(p50|p99)(?:\.(lo|hi))?", key):
+        cs = [e1("etcd"), e2("etcd", "nofsync"), e1("paxos")]
+        xs, source = cell_samples([runs for runs, _ in cs], m[1])
+        share, lo, hi, cov = flush_share(*xs)
+        if m[2] is None:
+            return tex_num(share), " vs ".join(src for _, src in cs) + f" ({m[1]}, {source})"
+        if lo is None:
+            raise Pending("the CI of the etcd-Paxos gap reaches 0: the share is unbounded")
+        return tex_num(lo if m[2] == "lo" else hi), (
+            f"share {tex_num(share)} %, interval [{tex_num(lo)}, {tex_num(hi)}] % from the "
+            f"order-statistic CIs of the three medians, joint coverage >= {100 * cov:.1f} % "
+            f"(Bonferroni); {m[1]}, {source}")
     if m := re.fullmatch(r"e3\.delta\.(p50|p99)\.([a-z_]+)\.n(\d+)n(\d+)", key):
         return delta(at_rmax(m[2], int(m[4])), at_rmax(m[2], int(m[3])), m[1])  # large vs small
     if m := re.fullmatch(r"e4\.delta\.(p50|p99)\.c(\d+)", key):
@@ -1007,6 +1380,21 @@ def resolve(key, cells, comps):
                           "(no metrics/node_cpu.csv, or events/ does not name the "
                           "cluster's nodes)")
         return tex_num(statistics.median(r["tpcpu"] for r in runs)), src
+    if m := re.fullmatch(r"([a-z_]+)\.blockintvl\.n(\d+)(\.rmax)?", key):   # ms
+        runs, src = (at_rmax if m[3] else lambda s, n: e1(s, cluster_size=n))(m[1], int(m[2]))
+        unknown = sum(r.get("block_interval_ms") is None for r in runs)
+        if unknown:
+            raise Pending(f"{unknown} of {len(runs)} runs have no block interval (no "
+                          "metrics/cmt_height.csv series that covers the window)")
+        return tex_num(statistics.median(r["block_interval_ms"] for r in runs)), src
+    if m := re.fullmatch(r"([a-z_]+)\.cpu\.(leader|follower)\.n(\d+)\.rmax", key):
+        runs, src = at_rmax(m[1], int(m[3]))
+        leader, follower = cpu_pairs(runs)
+        return tex_num(statistics.median(leader if m[2] == "leader" else follower)), src
+    if m := re.fullmatch(r"e1\.delta\.cpu\.([a-z_]+)\.leader", key):   # leader vs busier follower
+        runs, src = one_cell(cells, {"E1"}, system=m[1], rate_pct=RMAX_PCT, **base)
+        leader, follower = cpu_pairs(runs)
+        return tex_num(cliffs_delta(leader, follower)), src + " (leader vs busier follower)"
     if m := re.fullmatch(r"([a-z_]+)\.failover\.(p50|p95|gap)", key):
         if m[2] == "gap":      # E5's planned trial counts (Paxos: 3): no R >= 6 rule
             runs, src = one_cell(cells, {"E5"}, min_r=1, system=m[1], scenario="leader_kill")
@@ -1016,10 +1404,43 @@ def resolve(key, cells, comps):
         if v is None:
             raise Pending(f"the {m[2]} lands on a trial that never recovered (inf)")
         return tex_num(v), src
+    if m := re.fullmatch(r"pilot\.(rmax|window)\.([a-z_]+)\.n(\d+)", key):
+        e, src = pilot_entry(rates, cells, m[2], int(m[3]))
+        return tex_int(e["r_max" if m[1] == "rmax" else "window"]), src
+    if m := re.fullmatch(r"env\.(fsync\.p50|fsync\.p99|rtt)", key):    # the testbed, ms
+        v, src = env_value(facts, [r for runs in cells.values() for r in runs],
+                           m[1].replace(".", "_"))
+        return tex_num(v), src
     if m := re.fullmatch(r"scaling\.([a-z_]+)\.dropn(\d+)n(\d+)pct", key):
-        (a, src_a), (b, src_b) = tput(cells, m[1], int(m[2])), tput(cells, m[1], int(m[3]))
-        return tex_num((a - b) / a * 100), f"{src_a} vs {src_b}"
+        # The fall of r_max from the smaller size to the larger, in %, from
+        # the pilot (never from the r_max cells' throughput, which the rate
+        # check holds at r_max).
+        (a, src_a), (b, src_b) = (pilot_entry(rates, cells, m[1], int(n)) for n in (m[2], m[3]))
+        return tex_num((a["r_max"] - b["r_max"]) / a["r_max"] * 100), (
+            f"{src_a} vs {src_b}; n={m[3]} {capacity_verdict(b, a)} (one-step rule)")
+    if m := re.fullmatch(r"pilot\.(ratio|verdict)\.([a-z_]+)\.n(\d+)n(\d+)", key):
+        # The larger size against the smaller: r_max ratio, or the one-step
+        # verdict in the predictions' words.
+        (a, src_a), (b, src_b) = (pilot_entry(rates, cells, m[2], int(n)) for n in (m[4], m[3]))
+        verdict = capacity_verdict(a, b)
+        words = ("within one pilot step" if verdict == "within one step" else
+                 f"{verdict} by at least one pilot step")
+        return (tex_num(a["r_max"] / b["r_max"]) if m[1] == "ratio" else words), (
+            f"{src_a} vs {src_b}; n={m[4]} {words}" + (f" of n={m[3]}" if verdict ==
+                                                         "within one step" else ""))
     return None
+
+
+def cpu_pairs(runs):
+    """([leader CPU %], [busier follower CPU %]) over the runs of a cell;
+    pending unless every run has per-node CPU and a known leader."""
+    for r in runs:
+        if not r.get("cpu_node_pct"):
+            raise Pending(f"run {r['run_id']} has no per-node CPU (no metrics/node_cpu.csv, "
+                          "events/ does not name the cluster's nodes, or a node under 80 %)")
+        if not r.get("cpu_leader_host"):
+            raise Pending(f"run {r['run_id']}: {r.get('cpu_leader_basis')}")
+    return [leader_cpu(r)[0] for r in runs], [leader_cpu(r)[1] for r in runs]
 
 
 def tex_num(x):
@@ -1092,7 +1513,7 @@ def parse_register(text):
     return found
 
 
-def write_meas_file(path: Path, cells, comps, out: Path):
+def write_meas_file(path: Path, cells, comps, out: Path, rates=None, facts=None):
     """3.3: rewrite the measurement lines of `path` in place, one per line.
     A key this analysis resolves becomes \\declaremeasurement{k}{v}; a key it
     cannot resolve becomes (or stays) \\pendingmeasurement{k}, the reason in
@@ -1103,7 +1524,7 @@ def write_meas_file(path: Path, cells, comps, out: Path):
     for i, key, m in parse_register(text):
         rest = lines[i][decl_end(lines[i], m):]
         try:
-            got = resolve(key, cells, comps)
+            got = resolve(key, cells, comps, rates, facts)
         except Pending as e:
             lines[i] = f"\\pendingmeasurement{{{key}}}{rest}"
             rows.append({"key": key, "status": "pending", "value": "", "reason": str(e)})
@@ -1179,18 +1600,40 @@ def write_figures(fig_dir: Path, cells, include_env=()):
 
     sat = sorted(cells_where(cells, {"E1", "E3"}, scenario="baseline", rate_pct=RMAX_PCT),
                  key=lambda cr: (cr[0]["system"], cr[0]["cluster_size"]))
-    if sat:     # E1 + E3: throughput in the r_max cells, median, CI, raw points
-        fig, ax = plt.subplots(figsize=(max(6, 0.8 * len(sat)), 3.5))   # room per label
+    if sat:
+        # E1 + E3 r_max cells: that r_max held in every run (the achieved rate
+        # as a % of it, beside the 99 % rate check) and the latency there,
+        # each run's all-outcomes p99 with the median as a bar. No absolute
+        # throughput: the pilot, not these cells, measures capacity (H1).
+        fig, (held, lat) = plt.subplots(1, 2, figsize=(max(8, 1.6 * len(sat)), 3.5))
+        names = [f"{c['system']}\nn={c['cluster_size']}" for c, _ in sat]
+        any_lower, left_out = False, 0
         for x, (c, runs) in enumerate(sat):
-            tp = [r["throughput"]["mean_ops_s"] for r in runs]
-            med, (lo, hi, _) = statistics.median(tp), median_ci(tp)
             s = style(c["system"])
-            ax.errorbar([x], [med], yerr=[[med - lo], [hi - med]], fmt=s["marker"],
-                        color=s["color"], capsize=3)
-            ax.scatter([x] * len(tp), tp, s=8, color=s["color"], alpha=0.4)
-        ax.set_xticks(range(len(sat)), [f"{c['system']}\nn={c['cluster_size']}"
-                                        for c, _ in sat], fontsize=8)
-        save(fig, ax, "fig-saturation.pdf", "", "throughput at r_max (ops/s)", legend=False)
+            share = [100 * r["throughput"]["mean_ops_s"] / r["rate_ops_s"] for r in runs]
+            held.scatter([x] * len(share), share, s=14, color=s["color"], marker=s["marker"])
+            ys = [all_outcomes(r, "p99") for r in runs]
+            lower = [None if y is None else run_lower_bound(r, y) for r, y in zip(runs, ys)]
+            if None in ys or None in lower:
+                left_out += 1
+                continue
+            any_lower |= points(lat, [x] * len(ys), [y / 1000 for y in ys], lower, c["system"])
+            lat.hlines(statistics.median(ys) / 1000, x - 0.25, x + 0.25, color=s["color"])
+        if left_out:
+            print(f"NOTE: fig-saturation leaves out the latency of {left_out} r_max cell(s) with "
+                  "a run that has no all-outcomes p99 or whose lower-bound status is unknown")
+        held.axhline(100 * RATE_HELD, color="#c00000", linestyle="--", linewidth=0.8,
+                     label=f"rate check: {100 * RATE_HELD:.0f} %")
+        for ax in (held, lat):
+            ax.set_xticks(range(len(sat)), names, fontsize=8)
+            ax.set_xlim(-0.5, len(sat) - 0.5)
+        held.set_ylabel("achieved rate, % of r_max (per run)")
+        held.grid(alpha=0.3, linewidth=0.5)
+        held.legend(frameon=False, fontsize=8)
+        lat.set_yscale("log")
+        lower_bound_legend(lat, any_lower)
+        save(fig, lat, "fig-saturation.pdf", "", "per-run p99 at r_max, all outcomes (ms)",
+             legend=any_lower)
 
     kills = cells_where(cells, {"E5"}, scenario="leader_kill")
     if kills:   # E5: ECDF over all trials; an unrecovered trial never reaches the curve
@@ -1282,7 +1725,15 @@ def write_figures(fig_dir: Path, cells, include_env=()):
 # ---------------------------------------------------------------- main
 
 
-def analyse(root: Path, out: Path, include_env, write_meas=None) -> dict:
+def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> dict:
+    if rates is None and (root / "rates.json").is_file():
+        rates = root / "rates.json"               # the pilot's file, kept in the results tree
+        print(f"NOTE: --rates {rates} (the pilot's rates.json in the results tree)")
+    if rates is not None:
+        digest = (read_sealed(root) or {}).get(Path(rates).resolve())
+        if digest is not None and digest != hashlib.sha256(Path(rates).read_bytes()).hexdigest():
+            raise SystemExit(f"error: --rates {rates}: its sha256 does not match SHA256SUMS")
+    pilot = read_rates(rates) if rates is not None else None   # a malformed file: refused
     if write_meas is not None:
         # Only hetzner runs are thesis data, and a thesis latency is pooled.
         if include_env:
@@ -1305,6 +1756,12 @@ def analyse(root: Path, out: Path, include_env, write_meas=None) -> dict:
                      "claim it, so none is trusted") for r, _ in included
                  if claims[r["run_id"]] > 1]
     included = [(r, x) for r, x in included if claims[r["run_id"]] == 1]
+    if pilot is not None:
+        problems = rates_problems(pilot, [r for r, _ in included])
+        if problems:
+            raise SystemExit(f"error: --rates {rates} does not match this archive (the plan was "
+                             f"made from another rates.json?): " + "; ".join(problems[:5])
+                             + (f"; and {len(problems) - 5} more" if len(problems) > 5 else ""))
 
     cells = {}
     for run, _ in included:
@@ -1330,6 +1787,10 @@ def analyse(root: Path, out: Path, include_env, write_meas=None) -> dict:
     write_csv(out / "failover_ecdf.csv", ecdf_rows)
     comps = compare_cells(cells)
     write_csv(out / "comparisons.csv", comps)
+    if pilot is not None:
+        capacity, capacity_pairs = capacity_tables(pilot, [r for r, _ in included])
+        write_csv(out / "capacity.csv", capacity)
+        write_csv(out / "capacity_pairs.csv", capacity_pairs)
 
     print(f"analysed {len(included)} runs into {len(cell_rows)} cells "
           f"({len(excluded)} excluded — see excluded.csv)")
@@ -1353,7 +1814,7 @@ def analyse(root: Path, out: Path, include_env, write_meas=None) -> dict:
     else:
         figures = write_figures(out / "figures", cells, include_env)
     if write_meas is not None:
-        write_meas_file(write_meas, cells, comps, out)
+        write_meas_file(write_meas, cells, comps, out, pilot, read_node_facts(root))
     return {"included": len(included), "excluded": len(excluded),
             "cells": len(cell_rows), "warnings": warnings,
             "figures": figures if plt is not None else {}}
@@ -1384,6 +1845,18 @@ def flat_run(r):
     row["timedout_n"], row["timedout_share"] = r.get("timedout_n"), r.get("timedout_share")
     if r.get("cpu_agg_pct") is not None:
         row["cpu_agg_pct"], row["tpcpu"] = round(r["cpu_agg_pct"], 1), sig(r["tpcpu"])
+    v = r.get("block_interval_ms")
+    row["block_interval_ms"] = None if v is None else round(v, 1)
+    nodes = r.get("cpu_node_pct")
+    if nodes:
+        order = node_order(nodes) or sorted(nodes)
+        busiest = max(order, key=nodes.get)
+        row["cpu_node_pct"] = "|".join(f"{h}={nodes[h]:.1f}" for h in order)
+        row["cpu_busiest_host"], row["cpu_busiest_pct"] = busiest, round(nodes[busiest], 1)
+        row["cpu_leader_host"], row["cpu_leader_basis"] = r["cpu_leader_host"], r["cpu_leader_basis"]
+        if r["cpu_leader_host"]:
+            row["cpu_leader_pct"], row["cpu_follower_max_pct"] = (round(v, 1)
+                                                                   for v in leader_cpu(r))
     return row
 
 
@@ -1404,6 +1877,7 @@ def write_csv(path: Path, rows):
 def selftest() -> int:
     """Synthetic trees end-to-end: known inputs -> asserted outputs."""
     import tempfile
+    selftest_source()
     with tempfile.TemporaryDirectory() as td:
         selftest_filter(Path(td) / "filter")
         selftest_stats(Path(td) / "stats")
@@ -1417,6 +1891,16 @@ def selftest() -> int:
     print(selftest_summary(HdrHistogram is not None, plt is not None)
           + ("; requirements.txt pins the whole dependency closure" if pinned else ""))
     return 0
+
+
+def selftest_source():
+    """This file compiles with no warning: an invalid escape (a backslash
+    before a letter that is no escape) is a SyntaxWarning in Python 3.12
+    and an error in a later Python."""
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        compile(Path(__file__).read_text(), __file__, "exec")
 
 
 def selftest_requirements():
@@ -1455,11 +1939,15 @@ def selftest_summary(hdrh, mpl):
             "variant/warmup/duration cell key, the hand-computed median, the "
             "order-statistic CI, Cliff's delta, Mann-Whitney + Holm, the R<6 "
             "warning, the failover ECDF, the zero-commit gaps, the CPU-normalized "
-            "throughput, the register parse and "
+            "throughput, the pilot capacity table (one-step rule, --rates refusals), "
+            "the system pairs at equal f, the per-node and leader CPU, the flush share "
+            "and its interval, the CometBFT block interval, the testbed fsync and RTT, "
+            "the register parse, the keys that need no pooled percentile (through "
+            "resolve) and "
             + ("the --write-meas values (pooled .hlog percentiles, lower bounds, "
                "timed-out shares, gaps) hold" if hdrh else
                "the --write-meas refusals hold (hdrhistogram not installed: no pooled "
-               "percentile, no --write-meas value checked)")
+               "percentile, no --write-meas run checked)")
             + ("" if not mpl else "; the PDF figures build with their lower-bound, share "
                "and NOT THESIS DATA marks" if hdrh else "; the PDF figures build with the "
                "NOT THESIS DATA mark"))
@@ -1514,7 +2002,12 @@ def selftest_filter(td: Path):
         "metrics/node_cpu.csv sha256 mismatch": run("x21", cpu={"10.0.0.11": 0.5}),
         # E5 reads the per-second outcome classes.
         "outcomes.csv sha256 mismatch": run("x22"),
+        # H-BFT-1 reads the CometBFT chain height.
+        "metrics/cmt_height.csv sha256 mismatch": run("x23", system="tendermint"),
     }
+    (excluded["metrics/cmt_height.csv sha256 mismatch"] / "metrics").mkdir()
+    (excluded["metrics/cmt_height.csv sha256 mismatch"] / "metrics/cmt_height.csv").write_text(
+        "t_unix,t_iso,series,value\n")
     (excluded["outcomes.csv sha256 mismatch"] / "outcomes.csv").write_text(
         "t_off,committed,rejected,indeterminate\n0,300,0,0\n")
     for name, d in (("latency.csv", excluded["no latency.csv"]),
@@ -1535,13 +2028,16 @@ def selftest_filter(td: Path):
         fh.write("0,-,instance=10.0.0.11:9100,0.0\n")
     with (excluded["outcomes.csv sha256 mismatch"] / "outcomes.csv").open("a") as fh:
         fh.write("1,300,0,0\n")
+    with (excluded["metrics/cmt_height.csv sha256 mismatch"] / "metrics/cmt_height.csv").open(
+            "a") as fh:
+        fh.write("1798279200,-,instance=10.0.0.11,7\n")
     sums = (td / "SHA256SUMS").read_text().splitlines(keepends=True)
     (td / "SHA256SUMS").write_text("".join(
         ln for ln in sums if not ln.rstrip().endswith(("x19/latency.csv",
                                                        "x20/events/10.0.0.11.txt"))))
 
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 24, 5), stats
+    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 25, 5), stats
     reasons = {r["dir"]: r["reason"] for r in csv.DictReader((out / "excluded.csv").open())}
     for expected, d in excluded.items():
         assert expected in reasons.get(str(d), ""), (expected, reasons.get(str(d)))
@@ -1608,6 +2104,29 @@ def selftest_stats(td: Path):
     assert (u, round(p, 6), method) == (30, round(2 / 462, 6), "exact"), (u, p, method)
     assert mann_whitney([1, 1, 2], [2, 3, 3])[2] == "normal"     # ties
     assert [round(x, 9) for x in holm([0.01, 0.04, 0.03])] == [0.03, 0.06, 0.06]
+    # H-CFT-2b, the share of the etcd-Paxos gap that the flush explains:
+    # (med a - med b) / (med a - med c) in %, its interval the extremes of
+    # the share over the three order-statistic CIs ([min, max] at R = 6),
+    # their joint coverage >= 1 - 3 x 2/64 (Bonferroni).
+    # a = 20..25, b = 15..20, c = 0..5: share (22.5 - 17.5) / (22.5 - 2.5) =
+    # 25 %; gap closed in [20 - 20, 25 - 15] = [0, 10], whole gap in
+    # [20 - 5, 25 - 0] = [15, 25]: interval [0 / 15, 10 / 15] = [0, 66.7] %.
+    six = [0, 1, 2, 3, 4, 5]
+    share, lo, hi, cov = flush_share([20 + x for x in six], [15 + x for x in six], six)
+    assert (share, lo, round(hi, 3), cov) == (25.0, 0.0, 66.667, 0.90625), (share, lo, hi, cov)
+    # The CI of the gap a - c reaches 0: the share is unbounded (no interval).
+    assert flush_share([10, 20, 30], [5, 5, 5], [1, 15, 25])[1:3] == (None, None)
+    # ... also when it ends exactly at 0 (a's lowest = c's highest): never a
+    # division by zero.
+    assert flush_share([10, 20, 30], [5, 5, 5], [1, 5, 10]) == (100.0, None, None, 0.25)
+    # Too few runs for the three CIs to hold together: coverage 0, never
+    # negative (1 - 3 x 1 at R = 1, 1 - 3 x 0.5 at R = 2).
+    assert flush_share([5], [3], [1])[3] == flush_share([5, 6], [3, 3], [1, 1])[3] == 0.0
+    try:   # no gap to explain: etcd's median at or below Paxos's
+        flush_share([1, 2, 3], [0, 0, 0], [2, 3, 4])
+        raise AssertionError("a share without a gap")
+    except Pending as e:
+        assert "no gap" in str(e), e
     # Comparison samples: each run's all-outcomes percentile (the manifest's
     # p50_all / p99_all, else from its two merged .hlog files) when EVERY run
     # of both cells has one, else latency.csv (success only). The E4 test
@@ -1628,6 +2147,16 @@ def selftest_stats(td: Path):
     assert zero_gaps([5, 0, 0, 5, 0]) == ([2, 1], True)
     assert zero_gaps([5, 0, 0, 5, 0, 0, 0, 5]) == ([2, 3], False)
     assert zero_gaps([5, 5]) == ([], False)
+    # Two systems pair at equal f (etcd n = 3 and CometBFT n = 4: f = 1),
+    # never when a size is unknown (f unknown is not "equal f").
+    def key(system, size):
+        return tuple({"system": system, "scenario": "baseline", "cluster_size": size,
+                      "conflict_ratio": 0.0, "rate_ops_s": 300, "rate_pct": 75,
+                      "warmup_secs": 0, "duration_secs": 60, "environment": "hetzner",
+                      "exp": "E1"}.get(k) for k in CELL_KEY)
+    assert pairing(key("etcd", 3), key("tendermint", 4)) == (SYSTEM, "rate_pct")
+    assert pairing(key("etcd", 3), key("tendermint", 7)) is None
+    assert pairing(key("etcd", None), key("tendermint", None)) is None
 
     root, out = td / "results", td / "out"
     every, e4_runs = [], []
@@ -1711,11 +2240,30 @@ def selftest_stats(td: Path):
             (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n" + "".join(
                 f"{t},{c},{r},{x}\n" for t, (c, r, x) in enumerate(rows)))
         every.append(d)
+    # Systems pair at equal tolerated faults f (crash-fault n = 2f + 1,
+    # Byzantine n = 3f + 1), at every load level, whatever their run
+    # lengths: E1 at 25 %, etcd n = 3 (200/s, 3 s) against CometBFT n = 4
+    # (50/s, 5 s; below 125/s a run measures 15000/r > 120 s). E3 at 100 %:
+    # etcd n = 5 against CometBFT n = 7 (f = 2); etcd n = 7 (f = 3) has no
+    # partner.
+    e3_runs = []
+    for i in range(6):
+        for system, size, rate, pct_, secs, base, exp in (
+                ("etcd", 3, 200, 25, 3, 900, "E1"), ("tendermint", 4, 50, 25, 5, 1_100_000, "E1"),
+                ("etcd", 5, 800, 100, 3, 1500, "E3"), ("etcd", 7, 700, 100, 3, 1700, "E3"),
+                ("tendermint", 7, 60, 100, 5, 1_300_000, "E3")):
+            d = root / f"{system}/baseline/size{size}/{exp}-{pct_}-{system}-n{size}-{i}"
+            mk_run(d, system=system, tps=[rate] * secs, lat_values=[base + 10 * i] * 100,
+                   extra={"rate_ops_s": rate, "rate_pct": pct_, "cluster_size": size})
+            every.append(d)
+            if exp == "E3":
+                e3_runs.append(d)
     seal(root, root, plan=every, sums=every,
-         exp={**{d.name: "E4" for d in e4_runs}, **{f"k{i}": "E5" for i in range(6)}})
+         exp={**{d.name: "E4" for d in e4_runs}, **{f"k{i}": "E5" for i in range(6)},
+              **{d.name: "E3" for d in e3_runs}})
 
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["cells"]) == (47, 8), stats
+    assert (stats["included"], stats["cells"]) == (77, 13), stats
     cells = {(c["system"], c["conflict"], c["rate"], c["exp"]): c
              for c in csv.DictReader((out / "cells.csv").open())}
     px, ep = cells["paxos", "0.0", "300", "E4"], cells["epaxos", "0.0", "300", "E4"]
@@ -1744,9 +2292,18 @@ def selftest_stats(td: Path):
     tests = [c for c in comps if c["metric"]]
     sys_p50 = {(c["exp"], c["conflict"], c["rate_a"], c["rate_b"]): c for c in tests
                if c["metric"] == "p50_us" and c["factor"] == "system"}
-    assert set(sys_p50) == {("E1", "0.0", "400", "300"), ("E4", "0.5", "300", "300")}, comps
+    assert set(sys_p50) == {("E1", "0.0", "400", "300"), ("E4", "0.5", "300", "300"),
+                            ("E1", "0.0", "200", "50"), ("E3", "0.0", "800", "60")}, comps
     assert {(c["factor"], c["exp"], c["basis"]) for c in tests if c["factor"] == "system"} == {
-        ("system", "E1", "rate_pct"), ("system", "E4", "rate")}, comps
+        ("system", "E1", "rate_pct"), ("system", "E3", "rate_pct"), ("system", "E4", "rate")}, comps
+    # The size and the run length differ by design and show as _a/_b; the
+    # CometBFT runs are slower in every run: delta = -1 (etcd against it).
+    m2 = sys_p50["E1", "0.0", "200", "50"]
+    assert (m2["a"], m2["b"], m2["size_a"], m2["size_b"], m2["duration_a"], m2["duration_b"],
+            m2["rate_pct"], m2["n_a"], m2["n_b"], float(m2["cliffs_delta"])) == (
+        "etcd", "tendermint", "3", "4", "3", "5", "25", "6", "6", -1.0), m2
+    f2 = sys_p50["E3", "0.0", "800", "60"]
+    assert (f2["size_a"], f2["size_b"], f2["rate_pct"]) == ("5", "7", "100"), f2
     assert {c["basis"] for c in tests if c["factor"] == "conflict"} == {"rate_pct"}, comps
     # E4 at c = 0: the old-style EPaxos runs have no all-outcomes values, so
     # there is no test and no delta, never the committed-only values.
@@ -1842,10 +2399,25 @@ def selftest_stats(td: Path):
     assert (c50["timedout_share_a"], c50["timedout_share_b"]) == ("", ""), c50
 
 
+FIXTURE_FP = "9c833e1e9aba"
+# Seven nodes, as node_facts.sh records them: node k's fsync p50 is k ms
+# and its p99 10 k ms; the RTT from node i to node j is 0.05 + 0.01 |i - j|
+# ms ("-" for the node itself).
+NODE_FACTS = ("node\tip\tserver_type\tcpu_model\tvcpus\tram_mib\tkernel\thw_fingerprint\t"
+              "fsync_p50_us\tfsync_p99_us\trtt_avg_ms\n" + "".join(
+                  f"{k}\t10.0.0.{10 + k}\tccx13\tAMD EPYC\t2\t7820\t6.8.0\t{FIXTURE_FP}\t"
+                  f"{1000 * k}\t{10_000 * k}\t"
+                  + ",".join(f"{j}=" + ("-" if j == k else f"{0.05 + 0.01 * abs(j - k):.3f}")
+                             for j in range(1, 8)) + "\n" for k in range(1, 8)))
 MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 %    \pendingmeasurement{raft.throughput.n3}          <- before
 %    \declaremeasurement{raft.throughput.n3}{12\,400} <- after
 \pendingmeasurement{etcd.tput.n3}         % etcd (Raft), 3 nodes
+\pendingmeasurement{pilot.rmax.etcd.n3}
+\pendingmeasurement{pilot.window.etcd.n3}
+\pendingmeasurement{pilot.rmax.etcd.n5}
+\pendingmeasurement{pilot.ratio.etcd.n3n7}
+\pendingmeasurement{pilot.ratio.etcd.n3n5}
 \pendingmeasurement{scaling.etcd.dropn3n7pct}
 \pendingmeasurement{etcd.p50.n3}
 \declaremeasurement{etcd.p99.n3}{99}      % stale value: a rerun rewrites it
@@ -1860,6 +2432,10 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 \pendingmeasurement{tendermint.p50.n4}
 \pendingmeasurement{etcd.p50.nofsync}
 \pendingmeasurement{e2.delta.p50.nofsync}
+\pendingmeasurement{e2.delta.p50.nofsync.paxos}
+\pendingmeasurement{e2.flushshare.p50}
+\pendingmeasurement{e2.flushshare.p50.lo}
+\pendingmeasurement{e2.flushshare.p50.hi}
 \pendingmeasurement{e1.delta.p50.etcd.paxos}
 \pendingmeasurement{e3.delta.p50.etcd.n3n7}
 \pendingmeasurement{e4.delta.p50.c50}
@@ -1869,10 +2445,19 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 \pendingmeasurement{etcd.failover.p95}
 \pendingmeasurement{etcd.failover.gap}
 \pendingmeasurement{paxos.failover.gap}
-\pendingmeasurement{paxos.tput.n3}
+\pendingmeasurement{epaxos.tput.n3}
 \pendingmeasurement{etcd.tpcpu.n3.rmax}
 \pendingmeasurement{etcd.tpcpu.n7.rmax}
+\pendingmeasurement{paxos.cpu.leader.n3.rmax}
+\pendingmeasurement{paxos.cpu.follower.n3.rmax}
+\pendingmeasurement{e1.delta.cpu.paxos.leader}
+\pendingmeasurement{tendermint.blockintvl.n4.rmax}
+\pendingmeasurement{tendermint.blockintvl.n4}
+\pendingmeasurement{etcd.cpu.leader.n3.rmax}
 \declaremeasurement{env.vm.spec}{\textbf{2} vCPU}
+\pendingmeasurement{env.fsync.p50}
+\pendingmeasurement{env.fsync.p99}
+\pendingmeasurement{env.rtt}
 """
 
 
@@ -1886,17 +2471,20 @@ def selftest_outputs(td: Path):
 
     def cell(name, n, system="etcd", lat=1000, rate=300, rate_pct=75, exp="E1",
              size=3, conflict=0.0, durability=None, routing=None, scenario="baseline",
-             failovers=None, cpu=None, timeouts=None, ops=100, tps=None):
+             failovers=None, cpu=None, timeouts=None, ops=100, tps=None, warmup=0):
         for i in range(n):
             d = root / f"{name}-{i}"
             node_cpu, hosts = cpu(i) if cpu else (None, None)
             mk_run(d, system=system, scenario=scenario, tps=tps(i) if tps else [rate] * 3,
+                   warmup=warmup,
                    lat_values=[lat + 10 * i] * ops,
                    timedout_values=timeouts(i) if timeouts else [5_000_000],
                    durability=durability, client_routing=routing,
                    failover=failovers[i] if failovers else None, cpu=node_cpu, events=hosts,
                    extra={"rate_ops_s": rate, "rate_pct": rate_pct, "cluster_size": size,
-                          "conflict_ratio": conflict})
+                          "conflict_ratio": conflict,
+                          "hw_fingerprint_record": {str(k): FIXTURE_FP
+                                                    for k in range(1, size + 1)}})
             every.append(d)
             plan[d.name] = exp
 
@@ -1928,6 +2516,13 @@ def selftest_outputs(td: Path):
         f = root / f"etcd-n7-rmax-{i}" / "metrics" / "node_cpu.csv"
         gone = {f"{1_798_279_200 + t},-,instance=10.0.1.7:9100,0.5" for t in drop}
         f.write_text("".join(ln + "\n" for ln in f.read_text().splitlines() if ln not in gone))
+    # H-CFT-1a: Paxos's leader is node 1, the lowest private IP (D33; the
+    # probe write makes endpoint 0 the leader, PaxiDriver F24): busy 0.6 +
+    # 0.01 i against followers 0.30 and 0.35, so leader 60 + i %, busier
+    # follower 35 %, delta +1.
+    cell("paxos-rmax", 6, system="paxos", rate=900, rate_pct=100, routing="single-entry",
+         cpu=lambda i: ({"10.0.0.11": 0.6 + 0.01 * i, "10.0.0.12": 0.3, "10.0.0.13": 0.35},
+                        nodes), tps=lambda i: [900] * 60)
     # The review's case (M1): 999 committed ops near 2 ms and 2 timed out at
     # 5.21 s per run (0.2 %, under the 1 % gate). p99.9 lands on a timed-out
     # op: a lower bound, never a latency.
@@ -1953,6 +2548,28 @@ def selftest_outputs(td: Path):
     # Two E1 CometBFT cells at 75 % (a plan error): ambiguous, never a guess.
     cell("tm-a", 6, system="tendermint", rate=100, size=4)
     cell("tm-b", 6, system="tendermint", rate=120, size=4)
+    # H-BFT-1's mechanism: CometBFT's r_max cell (133/s, rates.json's r_max)
+    # with the chain height of 4 validators every 5 s over a 60 s run with
+    # a 30 s warmup. In the warmup every run makes a block every 0.5 s; in
+    # the measured window [30, 60] s run i makes one every 1.0, 1.2, 1.5,
+    # 2.0, 2.5, 3.0 s: 30 .. 10 blocks, a mean interval of 1000 .. 3000 ms
+    # (median 1750). Node 4 lags one block at the last step, and a stale
+    # series of an old chain stays at 500: the median over the nodes keeps
+    # the interval exact.
+    cell("tm-rmax", 6, system="tendermint", rate=133, rate_pct=100, size=4,
+         tps=lambda i: [133] * 60, warmup=30)
+    for i, every_s in enumerate((1.0, 1.2, 1.5, 2.0, 2.5, 3.0)):
+        start, rows = 1_798_279_200, []
+        for t in range(0, 61, 5):
+            for k in range(1, 5):
+                h = (2 * t if t <= 30 else 60 + int((t - 30) / every_s)) - (k == 4 and t == 60)
+                rows.append(f"{start + t},-,__name__=cometbft_consensus_height chain_id=c{i} "
+                            f"instance=10.0.0.1{k} job=cometbft,{h}")
+            rows.append(f"{start + t},-,__name__=cometbft_consensus_height chain_id=old "
+                        f"instance=10.0.0.15 job=cometbft,500")
+        d = root / f"tm-rmax-{i}" / "metrics"
+        d.mkdir()
+        (d / "cmt_height.csv").write_text("t_unix,t_iso,series,value\n" + "\n".join(rows) + "\n")
     # E5: etcd's longest zero-commit gaps are 1 .. 6 s (the lower median of 6
     # is the 3rd); Paxos (3 trials, Paxi has no failure detector) never
     # commits again: 10, 11 and 12 s to the end of the window, all censored.
@@ -1962,6 +2579,10 @@ def selftest_outputs(td: Path):
     cell("paxos-kill", 3, system="paxos", scenario="leader_kill", rate=300, rate_pct=50,
          exp="E5", routing="single-entry", tps=lambda i: [300] * (4 - i) + [0] * (10 + i))
     seal(root, root, plan=every, sums=every, exp=plan)
+    # The testbed record (scripts/node_facts.sh), beside results/ as
+    # collect.sh leaves it: fsync p50 / p99 in us and the RTT row in ms.
+    (td / "provenance").mkdir()
+    (td / "provenance" / "node_facts.tsv").write_text(NODE_FACTS)
 
     meas = td / "measurements.tex"
     meas.write_text(MEAS_FIXTURE)
@@ -1999,12 +2620,14 @@ def selftest_outputs(td: Path):
     # The E4 figure needs every E4 run's all-outcomes p50: these manifests
     # have no p50_all, so without hdrhistogram it is skipped, never drawn
     # from committed-only values.
+    rates = selftest_capacity(root, td)
+    selftest_resolve(root, rates)
     figs = {"fig-saturation.pdf", "fig-failover-ecdf.pdf"}
     if HdrHistogram is None:
-        stats = analyse(root, td / "out", include_env=[])
+        stats = analyse(root, td / "out", include_env=[], rates=rates)
     else:
         figs |= {"fig-e4-conflict.pdf", "fig-tput-latency.pdf", "fig-latency-percentiles.pdf"}
-        stats = selftest_write_meas(root, td, meas)
+        stats = selftest_write_meas(root, td, meas, rates)
     # 3.4 per run: 1000 ops/s over 100 % and 125 % aggregate CPU; unknown
     # (blank) for every run of the 7-node cell.
     runs = {Path(r["dir"]).name: r for r in csv.DictReader((td / "out" / "runs.csv").open())}
@@ -2016,6 +2639,73 @@ def selftest_outputs(td: Path):
              for c in csv.DictReader((td / "out" / "cells.csv").open())}
     assert (cells["etcd", "3", "100"]["tpcpu_points"].split("|")[0],
             cells["etcd", "7", "100"].get("tpcpu_points")) == ("8.0", ""), cells
+    # H-CFT-1a, per run: every node's CPU %, the busiest node, and for
+    # Paxos the leader (node 1) against the busier follower. etcd's leader
+    # is not recorded in the manifest or the exported metrics: blank.
+    assert [(runs[f"paxos-rmax-{i}"]["cpu_leader_host"], runs[f"paxos-rmax-{i}"]["cpu_leader_pct"],
+             runs[f"paxos-rmax-{i}"]["cpu_follower_max_pct"]) for i in (0, 5)] == [
+        ("10.0.0.11", "60.0", "35.0"), ("10.0.0.11", "65.0", "35.0")], runs
+    r0 = runs["etcd-rmax-0"]
+    assert (r0["cpu_node_pct"], r0["cpu_busiest_host"], r0["cpu_busiest_pct"],
+            r0["cpu_leader_pct"]) == ("10.0.0.11=50.0|10.0.0.12=30.0|10.0.0.13=20.0",
+                                      "10.0.0.11", "50.0", ""), r0
+    assert "not recorded" in r0["cpu_leader_basis"], r0
+    px_cpu = cells["paxos", "3", "100"]
+    assert (px_cpu["cpu_leader_median"], px_cpu["cpu_leader_points"],
+            px_cpu["cpu_follower_max_median"]) == ("62.5", "60.0|61.0|62.0|63.0|64.0|65.0",
+                                                   "35.0"), px_cpu
+    assert (cells["etcd", "3", "100"]["cpu_busiest_median"],
+            cells["etcd", "3", "100"].get("cpu_leader_median")) == ("50.0", ""), cells
+    # Node 1 is the lowest private IP (infra/main.tf); a container name in
+    # events/ that contradicts that order leaves the leader unknown.
+    ev = td / "order-check" / "events"
+    ev.mkdir(parents=True)
+    for host in ("10.0.0.9", "10.0.0.11", "10.0.0.12"):
+        (ev / f"{host}.txt").write_text("")
+    paxos_run = {"system": "paxos", "scenario": "baseline"}
+    hosts3 = ["10.0.0.11", "10.0.0.12", "10.0.0.9"]
+    assert cpu_leader(paxos_run, ev.parent, hosts3)[0] == "10.0.0.9"     # numeric order
+    (ev / "10.0.0.9.txt").write_text("1797526832 thesis-paxi2 create\n")
+    assert cpu_leader(paxos_run, ev.parent, hosts3)[0] is None
+    (ev / "10.0.0.9.txt").write_text("1797526832 thesis-paxi1 create\n")
+    assert cpu_leader(paxos_run, ev.parent, hosts3)[0] == "10.0.0.9"
+    assert cpu_leader({"system": "epaxos", "scenario": "baseline"}, ev.parent, hosts3)[0] is None
+    # A node host that is not an IP (a container name) never stops the
+    # analysis: runs.csv lists the nodes in name order, and no leader.
+    named = {"thesis-paxi2": 20.0, "thesis-paxi1": 10.0}
+    assert flat_run({"scenario": "baseline", "cpu_node_pct": named, "cpu_leader_host": None,
+                     "cpu_leader_basis": "x"})["cpu_node_pct"] == (
+        "thesis-paxi1=10.0|thesis-paxi2=20.0")
+    assert cpu_leader(paxos_run, ev.parent, list(named)) == (
+        None, "a node host is not an IP address")
+    # H-BFT-1: the mean block interval of each CometBFT steady run, in ms;
+    # blank for the other systems and for a run without cmt_height.csv.
+    assert [runs[f"tm-rmax-{i}"]["block_interval_ms"] for i in range(6)] == [
+        "1000.0", "1200.0", "1500.0", "2000.0", "2500.0", "3000.0"], runs
+    assert (runs["tm-a-0"]["block_interval_ms"], runs["etcd-rmax-0"]["block_interval_ms"]) == (
+        "", ""), runs
+    tm = cells["tendermint", "4", "100"]
+    assert (tm["block_interval_median_ms"], tm["block_interval_ci_lo_ms"],
+            tm["block_interval_ci_hi_ms"]) == ("1750.0", "1000.0", "3000.0"), tm
+    # A series counts only when it covers the window to within one 5 s step
+    # at both ends. Beside one full series (a block every 2 s), a validator
+    # that joins 20 s in and catches up (a block every 0.2 s), or one that
+    # stops 20 s early after lagging (every 4 s), must not move the value.
+    blk = td / "blk-check"
+    (blk / "metrics").mkdir(parents=True)
+    t0 = 1_798_279_200                                            # FIXTURE_START
+    run = {"system": "tendermint", "scenario": "baseline",
+           "started_at": "2026-12-26T10:00:00Z", "warmup_secs": 0, "duration_secs": 60}
+    full = [f"{t0 + t},-,instance=10.0.0.11 chain_id=c,{t // 2}" for t in range(0, 61, 5)]
+    for other in ([f"{t0 + t},-,instance=10.0.0.12 chain_id=c,{5 * (t - 20)}"
+                   for t in range(20, 61, 5)],
+                  [f"{t0 + t},-,instance=10.0.0.13 chain_id=c,{t // 4}" for t in range(0, 41, 5)]):
+        (blk / "metrics" / "cmt_height.csv").write_text(
+            "t_unix,t_iso,series,value\n" + "\n".join(full + other) + "\n")
+        assert read_block_interval(blk, run) == 2000.0, read_block_interval(blk, run)
+        (blk / "metrics" / "cmt_height.csv").write_text(
+            "t_unix,t_iso,series,value\n" + "\n".join(other) + "\n")
+        assert read_block_interval(blk, run) is None
     # The median carries 3 significant figures, as the key does (not 8.9).
     assert cells["etcd", "3", "100"]["tpcpu_median"] == "8.89", cells["etcd", "3", "100"]["tpcpu_median"]
     if plt is None:
@@ -2028,6 +2718,12 @@ def selftest_outputs(td: Path):
     texts = stats["figures"]
     assert set(texts) == figs and not any(
         "NOT THESIS DATA" in t for ts in texts.values() for t in ts), texts
+    # H1: the r_max cells show that r_max held in every run (achieved rate
+    # as a % of it, beside the 99 % rate check) and the latency there; no
+    # absolute throughput, which would read as a capacity comparison.
+    sat = texts["fig-saturation.pdf"]
+    assert {"achieved rate, % of r_max (per run)", "rate check: 99 %"} <= set(sat), sat
+    assert not any("throughput" in t for t in sat), sat
     if HdrHistogram is not None:
         lb = "open marker: lower bound (on timed-out ops)"
         # etcd's pooled p99.9 at 75 % and Paxos's per-run p50 at c = 50 % land
@@ -2044,8 +2740,146 @@ def selftest_outputs(td: Path):
         "NOT THESIS DATA (compose)" in ts for ts in env.values()), env
 
 
-def selftest_write_meas(root: Path, td: Path, meas: Path):
-    stats = analyse(root, td / "out", include_env=[], write_meas=meas)
+def selftest_capacity(root: Path, td: Path):
+    """H1: capacity comes from the pilot's rates.json (--rates), tied to the
+    archive by its r_max cells; a difference is claimed only at one ladder
+    step or more; a rates.json that is malformed or does not match the
+    archive is refused. Returns the path of a good rates.json."""
+    def entry(r_max, next_rate, window=50, p99_us=25000):
+        return {"r_max": r_max, "window": window, "p99_us": p99_us,
+                "run_id": f"step-r{r_max}", "next_rate": next_rate, "dips": []}
+    # The fixture's r_max cells: etcd n = 3 at 1000/s (E1) and n = 7 at 800/s
+    # (E3). n = 5 and CometBFT n = 4 have no r_max cell in this archive.
+    good = {"etcd": {"3": entry(1000, 1250), "5": entry(900, 1125), "7": entry(800, 1000)},
+            "paxos": {"3": entry(900, 1125)},
+            "tendermint": {"4": entry(133, 166, window=300, p99_us=1_100_000)}}
+    rates = td / "rates.json"
+    rates.write_text(json.dumps(good))
+    analyse(root, td / "out-cap", include_env=[], rates=rates)
+    cap = {(r["system"], r["size"]): (r["f"], r["r_max"], r["next_rate"], r["smallest_size"],
+                                      r["ratio_to_smallest"], r["vs_smallest"], r["checked_runs"])
+           for r in csv.DictReader((td / "out-cap" / "capacity.csv").open())}
+    assert cap == {("etcd", "3"): ("1", "1000", "1250", "3", "1.0", "", "6"),
+                   ("etcd", "5"): ("2", "900", "1125", "3", "0.9", "within one step", "0"),
+                   ("etcd", "7"): ("3", "800", "1000", "3", "0.8", "lower", "6"),
+                   ("paxos", "3"): ("1", "900", "1125", "3", "1.0", "", "6"),
+                   ("tendermint", "4"): ("1", "133", "166", "4", "1.0", "", "6")}, cap
+    # Each larger size against the smallest of its system, and two systems
+    # at equal f (etcd n = 3, f = 1, against CometBFT n = 4, f = 1).
+    pairs = {(r["a"], r["b"]): (r["kind"], r["verdict"])
+             for r in csv.DictReader((td / "out-cap" / "capacity_pairs.csv").open())}
+    assert pairs == {("etcd n=5", "etcd n=3"): ("size", "within one step"),
+                     ("etcd n=7", "etcd n=3"): ("size", "lower"),
+                     ("etcd n=3", "tendermint n=4"): ("equal f", "higher"),
+                     ("etcd n=3", "paxos n=3"): ("equal f", "within one step"),
+                     ("paxos n=3", "tendermint n=4"): ("equal f", "higher")}, pairs
+    # One step on a ladder of whole ops/s: 1562 is one step above 1250
+    # although 1562 / 1250 = 1.2496 < 1.25. The rule reads next_rate.
+    assert capacity_verdict(entry(1562, 1953), entry(1250, 1562)) == "higher"
+    assert capacity_verdict(entry(1250, 1562), entry(1561, 1951)) == "within one step"
+    for bad, why in (({**good, "etcd": {**good["etcd"], "3": entry(1200, 1500)}}, "does not match"),
+                     ({**good, "etcd": {"3": good["etcd"]["3"]}}, "does not match"),
+                     ({**good, "etcd": {**good["etcd"], "3": entry(1000, 1000)}}, "next_rate"),
+                     ({"etcd": {"3": {"r_max": 1000}}}, "next_rate")):
+        rates.write_text(json.dumps(bad))
+        try:
+            analyse(root, td / "out-cap-bad", include_env=[], rates=rates)
+            raise AssertionError(f"--rates accepted ({why})")
+        except SystemExit as e:
+            assert why in str(e), (why, e)
+    rates.write_text(json.dumps(good))
+    # The pilot's file inside the results tree (results/rates.json, as the
+    # archive keeps it) is the default --rates. When SHA256SUMS lists it,
+    # its sha256 must match: an edited next_rate would change a verdict.
+    archived, sums = root / "rates.json", root / "SHA256SUMS"
+    archived.write_text(rates.read_text())
+    analyse(root, td / "out-cap-default", include_env=[])
+    assert ((td / "out-cap-default" / "capacity_pairs.csv").read_text()
+            == (td / "out-cap" / "capacity_pairs.csv").read_text())
+    listed = sums.read_text()
+    for digest, ok in (("0" * 64, False), (hashlib.sha256(archived.read_bytes()).hexdigest(), True)):
+        sums.write_text(listed + f"{digest}  ./rates.json\n")
+        try:
+            analyse(root, td / "out-cap-sealed", include_env=[])
+            assert ok, "a rates.json that does not match SHA256SUMS was used"
+        except SystemExit as e:
+            assert not ok and "SHA256SUMS" in str(e), e
+    sums.write_text(listed)
+    archived.unlink()
+    return rates
+
+
+def selftest_resolve(root: Path, rates: Path):
+    """The key rules that need no pooled histogram, through resolve() on
+    the fixture's cells: they are checked with and without hdrhistogram
+    (selftest_write_meas checks the pooled ones and the file end to end)."""
+    cells = {}
+    for run, why in load_runs(root, [], read_plan(root), read_sealed(root)):
+        if not why:
+            cells.setdefault(tuple(run[k] for k in CELL_KEY), []).append(run)
+    comps, pilot, facts = compare_cells(cells), read_rates(rates), read_node_facts(root)
+
+    def got(key, pilot=pilot, facts=facts):
+        return resolve(key, cells, comps, pilot, facts)
+
+    def pending(key, pilot=pilot, facts=facts):
+        try:
+            raise AssertionError(f"{key} resolved: {got(key, pilot, facts)}")
+        except Pending as e:
+            return str(e)
+    # The testbed (provenance/node_facts.tsv), in ms: the median over the 7
+    # nodes of each node's fsync p50 (1 .. 7 ms) and p99 (10 .. 70 ms), and
+    # the median of the 42 node-to-node RTTs (12 at 0.06, 10 at 0.07, ...:
+    # the 21st and 22nd are 0.07; their mean would be 0.0767).
+    assert [got(k)[0] for k in ("env.fsync.p50", "env.fsync.p99", "env.rtt")] == [
+        "4.00", "40.0", "0.0700"]
+    # Another hardware fingerprint for one node, an NA value or no record:
+    # pending, never a value.
+    other = [dict(row) for row in facts]
+    other[0]["hw_fingerprint"] = "0123456789ab"
+    na = [dict(row) for row in facts]
+    na[3]["fsync_p50_us"] = "NA"
+    assert "another hardware fingerprint" in pending("env.rtt", facts=other)
+    assert "NA" in pending("env.fsync.p50", facts=na)
+    assert "no provenance/node_facts.tsv" in pending("env.rtt", facts=None)
+    # H1: the pilot keys, tied to the archive by its r_max cells: etcd n = 5
+    # has an entry but no campaign run at its r_max.
+    assert [got(k)[0] for k in ("pilot.rmax.etcd.n3", "pilot.window.etcd.n3",
+                                "pilot.ratio.etcd.n3n7", "scaling.etcd.dropn3n7pct")] == [
+        "1\\,000", "50", "0.800", "20.0"]      # (1000 - 800) / 1000, not / 800
+    assert "no included campaign run" in pending("pilot.rmax.etcd.n5")
+    # The capacity verdict as the predictions word it (one-step rule): n = 3's
+    # r_max (1000) reaches n = 7's next step (1000), so n = 7 is lower. With
+    # n = 7 at 900 (next 1125), neither reaches the other's next step.
+    assert got("pilot.verdict.etcd.n3n7")[0] == "lower by at least one pilot step"
+    near = {**pilot, ("etcd", 7): {**pilot["etcd", 7], "r_max": 900, "next_rate": 1125}}
+    assert got("pilot.verdict.etcd.n3n7", pilot=near)[0] == "within one pilot step"
+    assert "no included campaign run" in pending("pilot.verdict.etcd.n3n5")
+    assert "no --rates" in pending("pilot.rmax.etcd.n3", pilot=None)
+    # H-CFT-2b: per-run p50 etcd E1 2000 .. 2050, no-fsync 1500 .. 1550,
+    # Paxos E1 1000 .. 1050: share 50 %, interval [450 / 1050, 550 / 950].
+    # With hdrhistogram the runs' all-outcomes p50 exist (the source is
+    # "all"; HDR reads 2050 as 2051: [42.8, 58.0]), without it only the
+    # committed ones ("success").
+    share = [got(k) for k in ("e2.flushshare.p50", "e2.flushshare.p50.lo", "e2.flushshare.p50.hi")]
+    assert [v for v, _ in share] == (["50.0", "42.9", "57.9"] if HdrHistogram is None
+                                     else ["50.0", "42.8", "58.0"]), share
+    assert ("success" if HdrHistogram is None else "all") in share[0][1], share
+    a, b = {"p50_all": 5, "latency_us": {"p50": 1}}, {"latency_us": {"p50": 2}}
+    assert cell_samples([[a], [a]], "p50") == ([[5], [5]], "all")
+    assert cell_samples([[a], [b]], "p50") == ([[1], [2]], "success")    # never mixed
+    # No-fsync etcd (1500 ..) against Paxos (1000 ..): slower, delta +1.
+    assert got("e2.delta.p50.nofsync.paxos")[0] == "1.00"
+    # H-CFT-1a and H-BFT-1.
+    assert [got(k)[0] for k in ("paxos.cpu.leader.n3.rmax", "paxos.cpu.follower.n3.rmax",
+                                "e1.delta.cpu.paxos.leader",
+                                "tendermint.blockintvl.n4.rmax")] == [
+        "62.5", "35.0", "1.00", "1\\,750"]
+    assert "not recorded" in pending("etcd.cpu.leader.n3.rmax")
+
+
+def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
+    stats = analyse(root, td / "out", include_env=[], write_meas=meas, rates=rates)
     before, after = MEAS_FIXTURE.split("\n"), meas.read_text().split("\n")
     assert len(before) == len(after) and before[:3] == after[:3], after
     lines = {ln.split("{")[1].split("}")[0]: ln for ln in after if ln.startswith("\\")}
@@ -2067,14 +2901,31 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
         "etcd.p50.n3": "2.03", "etcd.p99.n3": "2.05", "etcd.p50.n3.rmax": "1.03",
         "paxos.p50.n3": "1.03", "paxos.p50.c0": "9.03", "etcd.p50.nofsync": "1.53"}, filled
     # Throughput in the r_max cell, and the drop from 3 to 7 nodes.
-    assert (filled["etcd.tput.n3"], filled["scaling.etcd.dropn3n7pct"]) == (
-        "1\\,000", "20.0"), filled
+    assert filled["etcd.tput.n3"] == "1\\,000", filled
+    # H1: capacity comes from the pilot (rates.json), never from the r_max
+    # cells, whose valid runs hold 99-100 % of r_max by the rate check.
+    # r_max and window are exact integers; the ratio has 3 significant
+    # figures, and its source names the one-step verdict.
+    assert (filled["pilot.rmax.etcd.n3"], filled["pilot.window.etcd.n3"],
+            filled["pilot.ratio.etcd.n3n7"]) == ("1\\,000", "50", "0.800"), filled
+    # The drop of r_max from 3 to 7 nodes, in %, is the pilot's too: (1000 -
+    # 800) / 1000. (The r_max cells' throughput would give the same 20 %
+    # here; the source and the pending case below tell the two apart.)
+    assert filled["scaling.etcd.dropn3n7pct"] == "20.0", filled
     # Cliff's delta over the per-run p50s: the variant against the baseline
     # (no-fsync is faster), 7 nodes against 3, etcd against Paxos's E1 runs
     # (with Paxos's 9 ms E4 runs pooled in it would be 0), and EPaxos
     # against Paxos with the Holm-corrected p-value.
     assert (filled["e2.delta.p50.nofsync"], filled["e3.delta.p50.etcd.n3n7"],
             filled["e1.delta.p50.etcd.paxos"]) == ("\\ensuremath{-}1.00", "1.00", "1.00"), filled
+    # H-CFT-2b: per-run p50 (all outcomes) etcd E1 2000..2050, no-fsync
+    # 1500..1550, Paxos E1 1000..1050 (HDR keeps values < 2048 exact; 2050
+    # reads 2051): share (2025 - 1525) / (2025 - 1025) = 50 %; interval
+    # [(2000 - 1550) / (2051 - 1000), (2051 - 1500) / (2000 - 1050)] =
+    # [42.8, 58.0] %; no-fsync etcd against Paxos: delta +1.
+    assert (filled["e2.flushshare.p50"], filled["e2.flushshare.p50.lo"],
+            filled["e2.flushshare.p50.hi"], filled["e2.delta.p50.nofsync.paxos"]) == (
+        "50.0", "42.8", "58.0", "1.00"), filled
     assert (filled["e4.delta.p50.c50"], filled["e4.pholm.p50.c50"]) == (
         "\\ensuremath{-}1.00", "0.00433"), filled
     assert filled["etcd.failover.p50"] == "1\\,000", filled          # 3rd of 6
@@ -2088,13 +2939,27 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     assert (filled["etcd.p999.n3"], filled["etcd.timedout.n3"], filled["paxos.p50.c50"],
             filled["paxos.timedout.c50"]) == ("\\ensuremath{\\geq}5\\,210", "0.200",
                                               "\\ensuremath{\\geq}5\\,000", "60.0"), filled
+    # H-CFT-1a: the leader's and the busier follower's CPU %, medians over
+    # the runs, and the delta of the leader against the busier follower.
+    assert (filled["paxos.cpu.leader.n3.rmax"], filled["paxos.cpu.follower.n3.rmax"],
+            filled["e1.delta.cpu.paxos.leader"]) == ("62.5", "35.0", "1.00"), filled
     # 3.4: the median of 1000/100 .. 1000/125 = (1000/110 + 1000/115) / 2.
     assert filled["etcd.tpcpu.n3.rmax"] == "8.89", filled
+    assert filled["tendermint.blockintvl.n4.rmax"] == "1\\,750", filled   # ms
+    # The testbed (provenance/node_facts.tsv), in ms: the median over the 7
+    # nodes of each node's fsync p50 (1 .. 7 ms) and p99 (10 .. 70 ms), and
+    # the median of the 42 node-to-node RTTs (12 at 0.06, 10 at 0.07, ...:
+    # the 21st and 22nd are 0.07).
+    assert (filled["env.fsync.p50"], filled["env.fsync.p99"], filled["env.rtt"]) == (
+        "4.00", "40.0", "0.0700"), filled
     assert lines["env.vm.spec"] == "\\declaremeasurement{env.vm.spec}{\\textbf{2} vCPU}"
     status = {r["key"]: r for r in csv.DictReader((td / "out" / "meas.csv").open())}
     assert status["env.vm.spec"]["status"] == "untouched", status
     assert status["paxos.p50.n3"]["source"].endswith("(6 runs)"), status   # traceable
+    assert "n=7 lower by at least one pilot step" in status["pilot.ratio.etcd.n3n7"]["source"], status
+    assert status["scaling.etcd.dropn3n7pct"]["source"].startswith("pilot rates.json"), status
     assert "points >=10|>=11|>=12" in status["paxos.failover.gap"]["source"], status
+    assert "joint coverage >= 90.6 %" in status["e2.flushshare.p50.lo"]["source"], status
     assert "lower bound" in status["etcd.p999.n3"]["source"], status
     assert "lower bound" not in status["etcd.p99.n3"]["source"], status
     # Paxos's E4 c = 0 cell has its EPaxos partner: the key waits only for
@@ -2102,15 +2967,34 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     for key, reason in (("epaxos.p50.c0", "R=5"), ("e4.delta.p50.c0", "R=5 < 6 in"),
                         ("tendermint.p50.n4", "ambiguous"),
                         ("etcd.failover.p95", "never recovered"),
-                        ("paxos.tput.n3", "no cell"),
-                        ("etcd.tpcpu.n7.rmax", "5 of 6 runs have no CPU")):
+                        ("epaxos.tput.n3", "no cell"),
+                        ("etcd.tpcpu.n7.rmax", "5 of 6 runs have no CPU"),
+                        ("pilot.rmax.etcd.n5", "no included campaign run"),
+                        ("etcd.cpu.leader.n3.rmax", "not recorded"),
+                        ("tendermint.blockintvl.n4", "ambiguous"),
+                        ("pilot.ratio.etcd.n3n5", "no included campaign run")):
         assert lines[key] == f"\\pendingmeasurement{{{key}}}", lines[key]
         assert status[key]["status"] == "pending", status[key]
         assert reason in status[key]["reason"], (key, status[key])
     # Idempotent: a second run changes nothing.
     text = meas.read_text()
-    analyse(root, td / "out2", include_env=[], write_meas=meas)
+    analyse(root, td / "out2", include_env=[], write_meas=meas, rates=rates)
     assert meas.read_text() == text
+    # The record ties to the runs by the hardware fingerprint: another one
+    # (another testbed) leaves the env keys pending.
+    facts = root.parent / "provenance" / "node_facts.tsv"
+    facts.write_text(NODE_FACTS.replace(FIXTURE_FP, "0123456789ab", 1))
+    analyse(root, td / "out4", include_env=[], write_meas=meas, rates=rates)
+    status4 = {r["key"]: r for r in csv.DictReader((td / "out4" / "meas.csv").open())}
+    assert "fingerprint" in status4["env.rtt"]["reason"], status4["env.rtt"]
+    facts.write_text(NODE_FACTS)
+    meas.write_text(text)
+    # Without --rates every pilot key is pending, with the reason.
+    analyse(root, td / "out3", include_env=[], write_meas=meas)
+    status3 = {r["key"]: r for r in csv.DictReader((td / "out3" / "meas.csv").open())}
+    assert "no --rates" in status3["pilot.rmax.etcd.n3"]["reason"], status3
+    assert "no --rates" in status3["scaling.etcd.dropn3n7pct"]["reason"], status3
+    meas.write_text(text)
 
     # The thesis's own register, on a COPY: every key has a rule (Done means
     # 2: one command fills every value), keys and lines stay as they are.
@@ -2120,7 +3004,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
         return
     copy = td / "measurements-real.tex"
     copy.write_text(real.read_text())
-    analyse(root, td / "out-real", include_env=[], write_meas=copy)
+    analyse(root, td / "out-real", include_env=[], write_meas=copy, rates=rates)
     keys = [MEAS_LINE.match(ln)[2] for ln in copy.read_text().split("\n") if MEAS_LINE.match(ln)]
     assert keys == [MEAS_LINE.match(ln)[2] for ln in real.read_text().split("\n")
                     if MEAS_LINE.match(ln)] and len(keys) == len(set(keys)), keys
@@ -2238,13 +3122,19 @@ def main():
     ap.add_argument("--write-meas", type=Path, metavar="FILE",
                     help="fill the \\pendingmeasurement lines of thesis/data/measurements.tex "
                          "in place (refuses --include-env; needs hdrhistogram)")
+    ap.add_argument("--rates", type=Path, metavar="FILE",
+                    help="the pilot's rates.json (the file gen_plan.py made the plan from): "
+                         "capacity.csv, capacity_pairs.csv and the pilot.* keys; refused when "
+                         "an r_max cell of the archive ran at another rate, or when SHA256SUMS "
+                         "lists the file with another sha256 (default: ROOT/rates.json when "
+                         "it exists)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         sys.exit(selftest())
     if not a.root:
         ap.error("results_root is required (or use --selftest)")
-    analyse(Path(a.root), Path(a.out), a.include_env, a.write_meas)
+    analyse(Path(a.root), Path(a.out), a.include_env, a.write_meas, a.rates)
 
 
 if __name__ == "__main__":
