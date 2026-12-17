@@ -845,6 +845,24 @@ class ValidityCheckerTest {
                 "nothing died, so the fault did not land where the run claims");
     }
 
+    @Test
+    void aFaultMarkInsideTheWarmupFailsConvergenceForThatReason(@TempDir Path dir)
+            throws IOException {
+        // Review B-S N3: with the mark at 1.5 s and the warmup 2 s, F-S7's
+        // head [warmup, mark) is empty; the mean of nothing (0) used to FAIL
+        // as "still ramping" — closed, but with the wrong reason.
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("manifest.json"),
+                manifest(100, 2, 6, "leader_kill", "1500"));
+        Files.writeString(dir.resolve("throughput.csv"),
+                "0,100\n1,100\n2,0\n3,0\n4,100\n5,100\n");
+        Report r = ValidityChecker.check(dir);
+        assertEquals(State.FAIL, stateOf(r, "convergence"));
+        String detail = r.gates().stream().filter(g -> g.gate().equals("convergence"))
+                .findFirst().orElseThrow().detail();
+        assertTrue(detail.contains("no pre-fault window"), detail);
+    }
+
     // ---- review B-S M1: one noisy missing-validators sample is not a kill ----
 
     @Test

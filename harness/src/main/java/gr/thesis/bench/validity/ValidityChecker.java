@@ -490,6 +490,14 @@ public final class ValidityChecker {
                         "fault run without a mark — no pre-fault window to judge (R8)");
             }
             duration = (int) Math.min(duration, mark.asLong() / 1_000);
+            if (duration <= warmup) {
+                // Review B-S N3: the head holds whole seconds before the mark;
+                // with none after the warmup there is nothing to compare.
+                return GateResult.fail("convergence", String.format(
+                        "fault mark at %.1f s leaves no whole second between the warmup's end"
+                                + " (%d s) and the fault — no pre-fault window to judge",
+                        mark.asLong() / 1000.0, warmup));
+            }
         }
         // Last up-to-60 s of warmup vs first up-to-60 s of measurement.
         double tail = mean(throughputWindow(dir, Math.max(0, warmup - 60), warmup));
