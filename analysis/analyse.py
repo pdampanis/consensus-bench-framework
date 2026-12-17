@@ -166,6 +166,9 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             # not the default variant (F54).
             "durability": m.get("durability"),
             "client_routing": m.get("client_routing"),
+            # {node: fingerprint} of the testbed record the harness read
+            # (node_facts.tsv); ties that record to the run (env keys).
+            "hw_fingerprint_record": m.get("hw_fingerprint_record"),
             **{k: m.get(k) for k in OUTCOME_FIELDS},
         }
         if run["status"] != "complete":
@@ -1107,6 +1110,51 @@ def tex_int(x):
     return f"{int(x):,}".replace(",", "\\,")
 
 
+def read_node_facts(root: Path):
+    """The testbed record, provenance/node_facts.tsv (scripts/node_facts.sh,
+    written once when the machines are built; collect.sh copies it into
+    <archive>/provenance/), beside the results tree or one level up: [row],
+    or None when absent. It lies outside SHA256SUMS (collect.sh seals
+    results/ only), so env_value ties it to the runs by fingerprint."""
+    f = find_archive_file(root, "provenance/node_facts.tsv")
+    if f is None:
+        return None
+    with f.open(newline="") as fh:
+        return list(csv.DictReader(fh, delimiter="\t"))
+
+
+def env_value(facts, runs, what):
+    """(value in ms, source) of the testbed: "fsync_p50" / "fsync_p99", the
+    median over the nodes of each node's fsync percentile (1000 writes of
+    4 KiB, each followed by fsync), or "rtt", the median of every
+    node-to-node ping average. Pending without the record, when a run
+    records no fingerprint or another one than the record's (another
+    testbed), or when a value is NA (never a partial median)."""
+    if facts is None:
+        raise Pending("no provenance/node_facts.tsv beside the results tree")
+    record = {row["node"]: row["hw_fingerprint"] for row in facts}
+    if not runs or any(not r.get("hw_fingerprint_record") for r in runs):
+        raise Pending("a run records no hardware fingerprint: the testbed record is not "
+                      "tied to the runs")
+    other = [r["run_id"] for r in runs
+             if any(record.get(k) != v for k, v in r["hw_fingerprint_record"].items())]
+    if other:
+        raise Pending(f"{len(other)} runs (e.g. {other[0]}) carry another hardware "
+                      "fingerprint than provenance/node_facts.tsv")
+    if what == "rtt":
+        raw = [v.split("=", 1)[1] for row in facts for v in row["rtt_avg_ms"].split(",")]
+        raw = [v for v in raw if v != "-"]                      # "-": the node itself
+        scale = 1
+    else:
+        raw, scale = [row[f"{what}_us"] for row in facts], 1000
+    if not raw or "NA" in raw:
+        raise Pending(f"node_facts.tsv has no {what} for every node (NA)")
+    values = [float(v) / scale for v in raw]
+    return statistics.median(values), (f"provenance/node_facts.tsv, {len(facts)} nodes, "
+                                       f"{len(values)} values, range {min(values):.3g}-"
+                                       f"{max(values):.3g} ms")
+
+
 # ---------------------------------------------------------------- thesis outputs (3.3)
 
 RMAX_PCT, BASE_PCT = 100, 75   # D22: the r_max cell; the load E1 and E2 share
@@ -1243,7 +1291,7 @@ def holm_p(comps, metric, conflict):
         f"comparisons: {r['a']} vs {r['b']}, {metric}, n={r['n_a']}/{r['n_b']}")
 
 
-def resolve(key, cells, comps, rates=None):
+def resolve(key, cells, comps, rates=None, facts=None):
     """(value, source) for one measurements.tex key (names: the header of
     thesis/data/measurements.tex). Raises Pending with the reason; None
     when no rule covers the key."""
@@ -1340,6 +1388,10 @@ def resolve(key, cells, comps, rates=None):
     if m := re.fullmatch(r"pilot\.(rmax|window)\.([a-z_]+)\.n(\d+)", key):
         e, src = pilot_entry(rates, cells, m[2], int(m[3]))
         return tex_int(e["r_max" if m[1] == "rmax" else "window"]), src
+    if m := re.fullmatch(r"env\.(fsync\.p50|fsync\.p99|rtt)", key):    # the testbed, ms
+        v, src = env_value(facts, [r for runs in cells.values() for r in runs],
+                           m[1].replace(".", "_"))
+        return tex_num(v), src
     if m := re.fullmatch(r"scaling\.([a-z_]+)\.dropn(\d+)n(\d+)pct", key):
         # The fall of r_max from the smaller size to the larger, in %, from
         # the pilot (never from the r_max cells' throughput, which the rate
@@ -1439,7 +1491,7 @@ def parse_register(text):
     return found
 
 
-def write_meas_file(path: Path, cells, comps, out: Path, rates=None):
+def write_meas_file(path: Path, cells, comps, out: Path, rates=None, facts=None):
     """3.3: rewrite the measurement lines of `path` in place, one per line.
     A key this analysis resolves becomes \\declaremeasurement{k}{v}; a key it
     cannot resolve becomes (or stays) \\pendingmeasurement{k}, the reason in
@@ -1450,7 +1502,7 @@ def write_meas_file(path: Path, cells, comps, out: Path, rates=None):
     for i, key, m in parse_register(text):
         rest = lines[i][decl_end(lines[i], m):]
         try:
-            got = resolve(key, cells, comps, rates)
+            got = resolve(key, cells, comps, rates, facts)
         except Pending as e:
             lines[i] = f"\\pendingmeasurement{{{key}}}{rest}"
             rows.append({"key": key, "status": "pending", "value": "", "reason": str(e)})
@@ -1733,7 +1785,7 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
     else:
         figures = write_figures(out / "figures", cells, include_env)
     if write_meas is not None:
-        write_meas_file(write_meas, cells, comps, out, pilot)
+        write_meas_file(write_meas, cells, comps, out, pilot, read_node_facts(root))
     return {"included": len(included), "excluded": len(excluded),
             "cells": len(cell_rows), "warnings": warnings,
             "figures": figures if plt is not None else {}}
@@ -1860,7 +1912,8 @@ def selftest_summary(hdrh, mpl):
             "warning, the failover ECDF, the zero-commit gaps, the CPU-normalized "
             "throughput, the pilot capacity table (one-step rule, --rates refusals), "
             "the system pairs at equal f, the per-node and leader CPU, the flush share "
-            "and its interval, the CometBFT block interval, the register parse and "
+            "and its interval, the CometBFT block interval, the testbed fsync and RTT, "
+            "the register parse and "
             + ("the --write-meas values (pooled .hlog percentiles, lower bounds, "
                "timed-out shares, gaps) hold" if hdrh else
                "the --write-meas refusals hold (hdrhistogram not installed: no pooled "
@@ -2300,6 +2353,16 @@ def selftest_stats(td: Path):
     assert (c50["timedout_share_a"], c50["timedout_share_b"]) == ("", ""), c50
 
 
+FIXTURE_FP = "9c833e1e9aba"
+# Seven nodes, as node_facts.sh records them: node k's fsync p50 is k ms
+# and its p99 10 k ms; the RTT from node i to node j is 0.05 + 0.01 |i - j|
+# ms ("-" for the node itself).
+NODE_FACTS = ("node\tip\tserver_type\tcpu_model\tvcpus\tram_mib\tkernel\thw_fingerprint\t"
+              "fsync_p50_us\tfsync_p99_us\trtt_avg_ms\n" + "".join(
+                  f"{k}\t10.0.0.{10 + k}\tccx13\tAMD EPYC\t2\t7820\t6.8.0\t{FIXTURE_FP}\t"
+                  f"{1000 * k}\t{10_000 * k}\t"
+                  + ",".join(f"{j}=" + ("-" if j == k else f"{0.05 + 0.01 * abs(j - k):.3f}")
+                             for j in range(1, 8)) + "\n" for k in range(1, 8)))
 MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 %    \pendingmeasurement{raft.throughput.n3}          <- before
 %    \declaremeasurement{raft.throughput.n3}{12\,400} <- after
@@ -2346,6 +2409,9 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 \pendingmeasurement{tendermint.blockintvl.n4}
 \pendingmeasurement{etcd.cpu.leader.n3.rmax}
 \declaremeasurement{env.vm.spec}{\textbf{2} vCPU}
+\pendingmeasurement{env.fsync.p50}
+\pendingmeasurement{env.fsync.p99}
+\pendingmeasurement{env.rtt}
 """
 
 
@@ -2369,7 +2435,9 @@ def selftest_outputs(td: Path):
                    durability=durability, client_routing=routing,
                    failover=failovers[i] if failovers else None, cpu=node_cpu, events=hosts,
                    extra={"rate_ops_s": rate, "rate_pct": rate_pct, "cluster_size": size,
-                          "conflict_ratio": conflict})
+                          "conflict_ratio": conflict,
+                          "hw_fingerprint_record": {str(k): FIXTURE_FP
+                                                    for k in range(1, size + 1)}})
             every.append(d)
             plan[d.name] = exp
 
@@ -2462,6 +2530,10 @@ def selftest_outputs(td: Path):
     cell("paxos-kill", 3, system="paxos", scenario="leader_kill", rate=300, rate_pct=50,
          exp="E5", routing="single-entry", tps=lambda i: [300] * (4 - i) + [0] * (10 + i))
     seal(root, root, plan=every, sums=every, exp=plan)
+    # The testbed record (scripts/node_facts.sh), beside results/ as
+    # collect.sh leaves it: fsync p50 / p99 in us and the RTT row in ms.
+    (td / "provenance").mkdir()
+    (td / "provenance" / "node_facts.tsv").write_text(NODE_FACTS)
 
     meas = td / "measurements.tex"
     meas.write_text(MEAS_FIXTURE)
@@ -2710,6 +2782,12 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     # 3.4: the median of 1000/100 .. 1000/125 = (1000/110 + 1000/115) / 2.
     assert filled["etcd.tpcpu.n3.rmax"] == "8.89", filled
     assert filled["tendermint.blockintvl.n4.rmax"] == "1\\,750", filled   # ms
+    # The testbed (provenance/node_facts.tsv), in ms: the median over the 7
+    # nodes of each node's fsync p50 (1 .. 7 ms) and p99 (10 .. 70 ms), and
+    # the median of the 42 node-to-node RTTs (12 at 0.06, 10 at 0.07, ...:
+    # the 21st and 22nd are 0.07).
+    assert (filled["env.fsync.p50"], filled["env.fsync.p99"], filled["env.rtt"]) == (
+        "4.00", "40.0", "0.0700"), filled
     assert lines["env.vm.spec"] == "\\declaremeasurement{env.vm.spec}{\\textbf{2} vCPU}"
     status = {r["key"]: r for r in csv.DictReader((td / "out" / "meas.csv").open())}
     assert status["env.vm.spec"]["status"] == "untouched", status
@@ -2738,6 +2816,15 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     text = meas.read_text()
     analyse(root, td / "out2", include_env=[], write_meas=meas, rates=rates)
     assert meas.read_text() == text
+    # The record ties to the runs by the hardware fingerprint: another one
+    # (another testbed) leaves the env keys pending.
+    facts = root.parent / "provenance" / "node_facts.tsv"
+    facts.write_text(NODE_FACTS.replace(FIXTURE_FP, "0123456789ab", 1))
+    analyse(root, td / "out4", include_env=[], write_meas=meas, rates=rates)
+    status4 = {r["key"]: r for r in csv.DictReader((td / "out4" / "meas.csv").open())}
+    assert "fingerprint" in status4["env.rtt"]["reason"], status4["env.rtt"]
+    facts.write_text(NODE_FACTS)
+    meas.write_text(text)
     # Without --rates every pilot key is pending, with the reason.
     analyse(root, td / "out3", include_env=[], write_meas=meas)
     status3 = {r["key"]: r for r in csv.DictReader((td / "out3" / "meas.csv").open())}
