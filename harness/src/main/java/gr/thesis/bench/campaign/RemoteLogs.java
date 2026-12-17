@@ -38,6 +38,44 @@ public final class RemoteLogs {
     }
 
     /**
+     * The forensic copy of a container's full log, gzip'd on the node (F-S3,
+     * PLAN 2.5). After a Paxos leader kill the survivors log one EOF line
+     * in a loop (323 MB in ~100 s on the fake cloud): {@code docker logs}
+     * of that size outlasts the 30 s command bound, and the plain text
+     * would cost hundreds of MB per run in the archive. So the dump runs
+     * detached ({@code setsid}, every stream redirected, else the SSH
+     * channel waits for it), writes docker's exit code when gzip is done,
+     * and is polled for up to {@code deadline}. Gzip'd: 319 MB -> 2 MB.
+     */
+    public static byte[] dockerLogsGzip(SshExecutor ssh, String host, String container,
+                                        java.time.Duration deadline) throws Exception {
+        String gz = "/tmp/thesis-log-" + container + ".gz";
+        String rc = gz + ".rc";
+        ssh.execOrThrow(host, SSH_PORT, "rm -f " + gz + " " + rc + "; setsid sh -c '{ docker logs "
+                + container + " 2>&1; echo $? > " + rc + ".tmp; } | gzip -1 > " + gz
+                + "; mv " + rc + ".tmp " + rc + "' < /dev/null > /dev/null 2>&1 &");
+        long end = System.nanoTime() + deadline.toNanos();
+        try {
+            String code;
+            while ((code = ssh.execOrThrow(host, SSH_PORT, "cat " + rc + " 2>/dev/null || true")
+                    .strip()).isEmpty()) {
+                if (System.nanoTime() >= end) {
+                    throw new IllegalStateException("docker logs of " + container + " on " + host
+                            + " did not finish within " + deadline);
+                }
+                Thread.sleep(1_000);
+            }
+            if (!code.equals("0")) {
+                throw new IllegalStateException("docker logs " + container + " on " + host
+                        + " exited " + code);
+            }
+            return readRemoteBytes(ssh, host, gz);
+        } finally {
+            ssh.execOrThrow(host, SSH_PORT, "rm -f " + gz + " " + rc);
+        }
+    }
+
+    /**
      * P4.5's other half: the {@code docker events} audit for one run window.
      * Two gates depend on it and neither could evaluate without it —
      * {@code container_restarts} (§4.4 stationarity: an unexpected restart
@@ -66,6 +104,11 @@ public final class RemoteLogs {
      *  string decoding would corrupt exactly at the seams. */
     public static String readRemoteFile(SshExecutor ssh, String host, String path)
             throws Exception {
+        return new String(readRemoteBytes(ssh, host, path), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static byte[] readRemoteBytes(SshExecutor ssh, String host, String path)
+            throws Exception {
         long size = Long.parseLong(
                 ssh.execOrThrow(host, SSH_PORT, "stat -c %s " + path).strip());
         var buf = new java.io.ByteArrayOutputStream((int) Math.min(size, Integer.MAX_VALUE));
@@ -79,6 +122,6 @@ public final class RemoteLogs {
             throw new IllegalStateException("remote file " + path + " on " + host
                     + " transferred " + buf.size() + " of " + size + " bytes — truncated");
         }
-        return buf.toString(java.nio.charset.StandardCharsets.UTF_8);
+        return buf.toByteArray();
     }
 }
