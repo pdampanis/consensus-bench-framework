@@ -67,6 +67,7 @@ import argparse
 import csv
 import functools
 import hashlib
+import ipaddress
 import itertools
 import json
 import math
@@ -246,8 +247,12 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         if not run["throughput"]:
             yield run, "throughput.csv has no second in [warmup, duration)"
             continue
-        # 3.4, a supporting metric: ops/s per aggregate CPU % (None = unknown).
-        run["cpu_agg_pct"] = read_cpu(d, run)
+        # 3.4, a supporting metric: ops/s per aggregate CPU % (None = unknown);
+        # H-CFT-1a: every node's CPU %, and the leader where it is known.
+        run["cpu_node_pct"] = read_node_cpu(d, run)
+        run["cpu_agg_pct"] = sum(run["cpu_node_pct"].values()) if run["cpu_node_pct"] else None
+        run["cpu_leader_host"], run["cpu_leader_basis"] = cpu_leader(
+            run, d, run["cpu_node_pct"] or {})
         run["tpcpu"] = (run["throughput"]["mean_ops_s"] / run["cpu_agg_pct"]
                         if run["cpu_agg_pct"] else None)
         run["hlog"] = d / "latency.hlog"
@@ -395,10 +400,11 @@ def read_post_mark(run_dir: Path, run):
 CPU_STEP, CPU_RATE_WINDOW, CPU_COVERAGE = 5, 30, 0.8
 
 
-def read_cpu(run_dir: Path, run):
-    """3.4: the aggregate CPU % of the cluster's consensus nodes, from
+def read_node_cpu(run_dir: Path, run):
+    """{host: CPU %} of the cluster's consensus nodes, from
     metrics/node_cpu.csv: per node the mean busy fraction (averaged over
-    the node's own vCPUs, so 100 % = one whole node), summed over nodes.
+    the node's own vCPUs, so 100 % = one whole node), in %. 3.4's
+    aggregate is their sum; H-CFT-1a compares the leader with the others.
     Only samples whose 30 s rate window lies wholly in the measured window
     count: t in [start + warmup + 30, start + duration]. The cluster's nodes
     are the hosts of events/<host>.txt: RemoteRunner writes one per SUT
@@ -428,8 +434,45 @@ def read_cpu(run_dir: Path, run):
                 busy[host].append(float(row["value"]))
     if any(len(v) < CPU_COVERAGE * expected for v in busy.values()):
         return None
-    total = 100 * sum(statistics.fmean(v) for v in busy.values())
-    return total if math.isfinite(total) else None
+    nodes = {h: 100 * statistics.fmean(v) for h, v in busy.items()}
+    return nodes if all(math.isfinite(v) for v in nodes.values()) else None
+
+
+def leader_cpu(run):
+    """(leader CPU %, busier follower CPU %) of a run whose leader is known."""
+    nodes = run["cpu_node_pct"]
+    host = run["cpu_leader_host"]
+    return nodes[host], max(v for h, v in nodes.items() if h != host)
+
+
+CONTAINER_NODE = re.compile(r"\bthesis-[a-z_]+?(\d+)\b")   # thesis-paxi1 -> node 1
+
+
+def cpu_leader(run, run_dir: Path, hosts):
+    """(leader host, basis) of a steady run when the archive identifies its
+    leader, else (None, why). Paxos: node 1, since endpoint 0 takes every
+    write and the readiness probe write to node 1 makes it the leader
+    (PaxiDriver F24; D33). Node k is the k-th lowest private IP
+    (infra/main.tf: node k = 10.0.0.(10 + k); Inventory reads PRIVATE_NODE1..
+    in that order). A container name in events/ (thesis-paxi<k>) that
+    contradicts that order leaves the leader unknown. etcd's leader is not
+    in the manifest or the exported metrics; EPaxos has none; CometBFT's
+    proposer rotates every height."""
+    if run.get("system") != "paxos":
+        return None, {"epaxos": "leaderless", "tendermint": "proposer rotates"}.get(
+            run.get("system"), "leader not recorded (manifest, metrics)")
+    if run.get("scenario") != "baseline":
+        return None, "fault run"
+    try:
+        order = sorted(hosts, key=ipaddress.ip_address)
+    except ValueError:
+        return None, "a node host is not an IP address"
+    for rank, host in enumerate(order, 1):
+        f = run_dir / "events" / f"{host}.txt"
+        named = {int(k) for k in CONTAINER_NODE.findall(f.read_text())} if f.exists() else set()
+        if named - {rank}:
+            return None, f"events/{host}.txt names node {sorted(named)}, not node {rank}"
+    return (order[0], "node 1, the lowest private IP (D33)") if order else (None, "no nodes")
 
 
 def zero_gaps(series):
@@ -680,6 +723,15 @@ def summarize_cell(runs):
     tpcpu = [r.get("tpcpu") for r in runs]
     if all(v is not None for v in tpcpu):
         row.update(median_summary("tpcpu", tpcpu, sig, median_fmt=sig))
+    # H-CFT-1a: the busiest node's CPU %, and the leader's against the
+    # busier follower's where every run names its leader.
+    one = lambda v: round(v, 1)       # noqa: E731
+    if all(r.get("cpu_node_pct") for r in runs):
+        row.update(median_summary("cpu_busiest", [max(r["cpu_node_pct"].values())
+                                                  for r in runs], one))
+        if all(r.get("cpu_leader_host") for r in runs):
+            row.update(median_summary("cpu_leader", [leader_cpu(r)[0] for r in runs], one))
+            row.update(median_summary("cpu_follower_max", [leader_cpu(r)[1] for r in runs], one))
     row.update(pooled_latency(runs))
     row["timedout_n"], row["timedout_share"] = timed_out(runs)
     if failovers:
@@ -1162,6 +1214,14 @@ def resolve(key, cells, comps, rates=None):
                           "(no metrics/node_cpu.csv, or events/ does not name the "
                           "cluster's nodes)")
         return tex_num(statistics.median(r["tpcpu"] for r in runs)), src
+    if m := re.fullmatch(r"([a-z_]+)\.cpu\.(leader|follower)\.n(\d+)\.rmax", key):
+        runs, src = at_rmax(m[1], int(m[3]))
+        leader, follower = cpu_pairs(runs)
+        return tex_num(statistics.median(leader if m[2] == "leader" else follower)), src
+    if m := re.fullmatch(r"e1\.delta\.cpu\.([a-z_]+)\.leader", key):   # leader vs busier follower
+        runs, src = one_cell(cells, {"E1"}, system=m[1], rate_pct=RMAX_PCT, **base)
+        leader, follower = cpu_pairs(runs)
+        return tex_num(cliffs_delta(leader, follower)), src + " (leader vs busier follower)"
     if m := re.fullmatch(r"([a-z_]+)\.failover\.(p50|p95|gap)", key):
         if m[2] == "gap":      # E5's planned trial counts (Paxos: 3): no R >= 6 rule
             runs, src = one_cell(cells, {"E5"}, min_r=1, system=m[1], scenario="leader_kill")
@@ -1182,6 +1242,18 @@ def resolve(key, cells, comps, rates=None):
                                                 if verdict == "within one step" else
                                                 f"{verdict} by at least one pilot step"))
     return None
+
+
+def cpu_pairs(runs):
+    """([leader CPU %], [busier follower CPU %]) over the runs of a cell;
+    pending unless every run has per-node CPU and a known leader."""
+    for r in runs:
+        if not r.get("cpu_node_pct"):
+            raise Pending(f"run {r['run_id']} has no per-node CPU (no metrics/node_cpu.csv, "
+                          "events/ does not name the cluster's nodes, or a node under 80 %)")
+        if not r.get("cpu_leader_host"):
+            raise Pending(f"run {r['run_id']}: {r.get('cpu_leader_basis')}")
+    return [leader_cpu(r)[0] for r in runs], [leader_cpu(r)[1] for r in runs]
 
 
 def tex_num(x):
@@ -1579,6 +1651,16 @@ def flat_run(r):
     row["timedout_n"], row["timedout_share"] = r.get("timedout_n"), r.get("timedout_share")
     if r.get("cpu_agg_pct") is not None:
         row["cpu_agg_pct"], row["tpcpu"] = round(r["cpu_agg_pct"], 1), sig(r["tpcpu"])
+    nodes = r.get("cpu_node_pct")
+    if nodes:
+        order = sorted(nodes, key=ipaddress.ip_address)
+        busiest = max(order, key=nodes.get)
+        row["cpu_node_pct"] = "|".join(f"{h}={nodes[h]:.1f}" for h in order)
+        row["cpu_busiest_host"], row["cpu_busiest_pct"] = busiest, round(nodes[busiest], 1)
+        row["cpu_leader_host"], row["cpu_leader_basis"] = r["cpu_leader_host"], r["cpu_leader_basis"]
+        if r["cpu_leader_host"]:
+            row["cpu_leader_pct"], row["cpu_follower_max_pct"] = (round(v, 1)
+                                                                   for v in leader_cpu(r))
     return row
 
 
@@ -2108,9 +2190,13 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 \pendingmeasurement{etcd.failover.p95}
 \pendingmeasurement{etcd.failover.gap}
 \pendingmeasurement{paxos.failover.gap}
-\pendingmeasurement{paxos.tput.n3}
+\pendingmeasurement{epaxos.tput.n3}
 \pendingmeasurement{etcd.tpcpu.n3.rmax}
 \pendingmeasurement{etcd.tpcpu.n7.rmax}
+\pendingmeasurement{paxos.cpu.leader.n3.rmax}
+\pendingmeasurement{paxos.cpu.follower.n3.rmax}
+\pendingmeasurement{e1.delta.cpu.paxos.leader}
+\pendingmeasurement{etcd.cpu.leader.n3.rmax}
 \declaremeasurement{env.vm.spec}{\textbf{2} vCPU}
 """
 
@@ -2167,6 +2253,13 @@ def selftest_outputs(td: Path):
         f = root / f"etcd-n7-rmax-{i}" / "metrics" / "node_cpu.csv"
         gone = {f"{1_798_279_200 + t},-,instance=10.0.1.7:9100,0.5" for t in drop}
         f.write_text("".join(ln + "\n" for ln in f.read_text().splitlines() if ln not in gone))
+    # H-CFT-1a: Paxos's leader is node 1, the lowest private IP (D33; the
+    # probe write makes endpoint 0 the leader, PaxiDriver F24): busy 0.6 +
+    # 0.01 i against followers 0.30 and 0.35, so leader 60 + i %, busier
+    # follower 35 %, delta +1.
+    cell("paxos-rmax", 6, system="paxos", rate=900, rate_pct=100, routing="single-entry",
+         cpu=lambda i: ({"10.0.0.11": 0.6 + 0.01 * i, "10.0.0.12": 0.3, "10.0.0.13": 0.35},
+                        nodes), tps=lambda i: [900] * 60)
     # The review's case (M1): 999 committed ops near 2 ms and 2 timed out at
     # 5.21 s per run (0.2 %, under the 1 % gate). p99.9 lands on a timed-out
     # op: a lower bound, never a latency.
@@ -2256,6 +2349,37 @@ def selftest_outputs(td: Path):
              for c in csv.DictReader((td / "out" / "cells.csv").open())}
     assert (cells["etcd", "3", "100"]["tpcpu_points"].split("|")[0],
             cells["etcd", "7", "100"].get("tpcpu_points")) == ("8.0", ""), cells
+    # H-CFT-1a, per run: every node's CPU %, the busiest node, and for
+    # Paxos the leader (node 1) against the busier follower. etcd's leader
+    # is not recorded in the manifest or the exported metrics: blank.
+    assert [(runs[f"paxos-rmax-{i}"]["cpu_leader_host"], runs[f"paxos-rmax-{i}"]["cpu_leader_pct"],
+             runs[f"paxos-rmax-{i}"]["cpu_follower_max_pct"]) for i in (0, 5)] == [
+        ("10.0.0.11", "60.0", "35.0"), ("10.0.0.11", "65.0", "35.0")], runs
+    r0 = runs["etcd-rmax-0"]
+    assert (r0["cpu_node_pct"], r0["cpu_busiest_host"], r0["cpu_busiest_pct"],
+            r0["cpu_leader_pct"]) == ("10.0.0.11=50.0|10.0.0.12=30.0|10.0.0.13=20.0",
+                                      "10.0.0.11", "50.0", ""), r0
+    assert "not recorded" in r0["cpu_leader_basis"], r0
+    px_cpu = cells["paxos", "3", "100"]
+    assert (px_cpu["cpu_leader_median"], px_cpu["cpu_leader_points"],
+            px_cpu["cpu_follower_max_median"]) == ("62.5", "60.0|61.0|62.0|63.0|64.0|65.0",
+                                                   "35.0"), px_cpu
+    assert (cells["etcd", "3", "100"]["cpu_busiest_median"],
+            cells["etcd", "3", "100"].get("cpu_leader_median")) == ("50.0", ""), cells
+    # Node 1 is the lowest private IP (infra/main.tf); a container name in
+    # events/ that contradicts that order leaves the leader unknown.
+    ev = td / "order-check" / "events"
+    ev.mkdir(parents=True)
+    for host in ("10.0.0.9", "10.0.0.11", "10.0.0.12"):
+        (ev / f"{host}.txt").write_text("")
+    paxos_run = {"system": "paxos", "scenario": "baseline"}
+    hosts3 = ["10.0.0.11", "10.0.0.12", "10.0.0.9"]
+    assert cpu_leader(paxos_run, ev.parent, hosts3)[0] == "10.0.0.9"     # numeric order
+    (ev / "10.0.0.9.txt").write_text("1797526832 thesis-paxi2 create\n")
+    assert cpu_leader(paxos_run, ev.parent, hosts3)[0] is None
+    (ev / "10.0.0.9.txt").write_text("1797526832 thesis-paxi1 create\n")
+    assert cpu_leader(paxos_run, ev.parent, hosts3)[0] == "10.0.0.9"
+    assert cpu_leader({"system": "epaxos", "scenario": "baseline"}, ev.parent, hosts3)[0] is None
     # The median carries 3 significant figures, as the key does (not 8.9).
     assert cells["etcd", "3", "100"]["tpcpu_median"] == "8.89", cells["etcd", "3", "100"]["tpcpu_median"]
     if plt is None:
@@ -2301,6 +2425,7 @@ def selftest_capacity(root: Path, td: Path):
     # The fixture's r_max cells: etcd n = 3 at 1000/s (E1) and n = 7 at 800/s
     # (E3). n = 5 and CometBFT n = 4 have no r_max cell in this archive.
     good = {"etcd": {"3": entry(1000, 1250), "5": entry(900, 1125), "7": entry(800, 1000)},
+            "paxos": {"3": entry(900, 1125)},
             "tendermint": {"4": entry(133, 166, window=300, p99_us=1_100_000)}}
     rates = td / "rates.json"
     rates.write_text(json.dumps(good))
@@ -2311,6 +2436,7 @@ def selftest_capacity(root: Path, td: Path):
     assert cap == {("etcd", "3"): ("1", "1000", "1250", "3", "1.0", "", "6"),
                    ("etcd", "5"): ("2", "900", "1125", "3", "0.9", "within one step", "0"),
                    ("etcd", "7"): ("3", "800", "1000", "3", "0.8", "lower", "6"),
+                   ("paxos", "3"): ("1", "900", "1125", "3", "1.0", "", "6"),
                    ("tendermint", "4"): ("1", "133", "166", "4", "1.0", "", "0")}, cap
     # Each larger size against the smallest of its system, and two systems
     # at equal f (etcd n = 3, f = 1, against CometBFT n = 4, f = 1).
@@ -2318,7 +2444,9 @@ def selftest_capacity(root: Path, td: Path):
              for r in csv.DictReader((td / "out-cap" / "capacity_pairs.csv").open())}
     assert pairs == {("etcd n=5", "etcd n=3"): ("size", "within one step"),
                      ("etcd n=7", "etcd n=3"): ("size", "lower"),
-                     ("etcd n=3", "tendermint n=4"): ("equal f", "higher")}, pairs
+                     ("etcd n=3", "tendermint n=4"): ("equal f", "higher"),
+                     ("etcd n=3", "paxos n=3"): ("equal f", "within one step"),
+                     ("paxos n=3", "tendermint n=4"): ("equal f", "higher")}, pairs
     # One step on a ladder of whole ops/s: 1562 is one step above 1250
     # although 1562 / 1250 = 1.2496 < 1.25. The rule reads next_rate.
     assert capacity_verdict(entry(1562, 1953), entry(1250, 1562)) == "higher"
@@ -2386,6 +2514,10 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     assert (filled["etcd.p999.n3"], filled["etcd.timedout.n3"], filled["paxos.p50.c50"],
             filled["paxos.timedout.c50"]) == ("\\ensuremath{\\geq}5\\,210", "0.200",
                                               "\\ensuremath{\\geq}5\\,000", "60.0"), filled
+    # H-CFT-1a: the leader's and the busier follower's CPU %, medians over
+    # the runs, and the delta of the leader against the busier follower.
+    assert (filled["paxos.cpu.leader.n3.rmax"], filled["paxos.cpu.follower.n3.rmax"],
+            filled["e1.delta.cpu.paxos.leader"]) == ("62.5", "35.0", "1.00"), filled
     # 3.4: the median of 1000/100 .. 1000/125 = (1000/110 + 1000/115) / 2.
     assert filled["etcd.tpcpu.n3.rmax"] == "8.89", filled
     assert lines["env.vm.spec"] == "\\declaremeasurement{env.vm.spec}{\\textbf{2} vCPU}"
@@ -2401,9 +2533,10 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     for key, reason in (("epaxos.p50.c0", "R=5"), ("e4.delta.p50.c0", "R=5 < 6 in"),
                         ("tendermint.p50.n4", "ambiguous"),
                         ("etcd.failover.p95", "never recovered"),
-                        ("paxos.tput.n3", "no cell"),
+                        ("epaxos.tput.n3", "no cell"),
                         ("etcd.tpcpu.n7.rmax", "5 of 6 runs have no CPU"),
                         ("pilot.rmax.etcd.n5", "no included campaign run"),
+                        ("etcd.cpu.leader.n3.rmax", "not recorded"),
                         ("pilot.ratio.etcd.n3n5", "no included campaign run")):
         assert lines[key] == f"\\pendingmeasurement{{{key}}}", lines[key]
         assert status[key]["status"] == "pending", status[key]

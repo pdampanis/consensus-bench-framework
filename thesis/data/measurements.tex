@@ -86,6 +86,16 @@
 \pendingmeasurement{epaxos.tpcpu.n3.rmax}
 \pendingmeasurement{tendermint.tpcpu.n4.rmax}
 
+% -- CPU of the Paxos leader at r_max (H-CFT-1a), % of one node ----------
+%  The leader is node 1 (the probe write makes it the leader; D33). Median
+%  over the runs of the leader's CPU and of the busier follower's, and
+%  Cliff's delta of the leader against the busier follower (delta > 0:
+%  the leader is busier). Per-node CPU of every run is in runs.csv; for
+%  etcd the leader is not recorded, so only the busiest node is reported.
+\pendingmeasurement{paxos.cpu.leader.n3.rmax}
+\pendingmeasurement{paxos.cpu.follower.n3.rmax}
+\pendingmeasurement{e1.delta.cpu.paxos.leader}
+
 % -- Cliff's delta between each pair of systems at the same load level --
 %  e1.delta.<m>.<a>.<b>: delta of system a against system b over the
 %  per-run values of latency percentile <m> (p50 or p99), at 75 % of
