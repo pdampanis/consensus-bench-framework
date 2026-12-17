@@ -89,7 +89,8 @@ public final class ValidityChecker {
      *  meta-rule with a FALSE "broken retrieval" diagnosis (F40). */
     static final List<String> CONSULTED_METRICS = List.of(
             "loadgen_cpu", "loadgen_cpu_steal", "node_cpu_steal", "clock_offset",
-            "node_up", "etcd_leader_chg", "cmt_rounds", "kafka_urp", "harness_inflight");
+            "node_up", "etcd_leader_chg", "cmt_rounds", "cmt_missing_vals", "kafka_urp",
+            "harness_inflight");
 
     /**
      * The RULE behind a gate, written into every {@code validity.json}
@@ -632,7 +633,11 @@ public final class ValidityChecker {
      *  - etcd: etcd_leader_chg counter increments (a real re-election);
      *  - tendermint: cmt_rounds rises above zero (a height needed extra
      *    rounds — a healthy chain sits at round 0). A GAUGE (the current
-     *    round, 1.1/M2): a recovered chain reads 0 -> 2 -> 0;
+     *    round, 1.1/M2): a recovered chain reads 0 -> 2 -> 0; OR
+     *    cmt_missing_vals rises above zero (a validator signed no commit).
+     *    The second is needed (F-S5, PLAN 2.5): an extra round after a kill
+     *    lasts less than one 5 s scrape, so no cmt_rounds sample saw one,
+     *    while missing_validators stays 1 from the kill to the end;
      *  - kraft/kafka_zk: kafka_urp rises above zero (replication degraded —
      *    the broker-fault signature the F6 dashboards read);
      *  - paxos/epaxos/hotstuff: NO server-side metric exists (documented
@@ -719,6 +724,11 @@ public final class ValidityChecker {
         boolean witnessMoved = witness.equals("kafka_urp") || witness.equals("cmt_rounds")
                 ? seriesExceedsZeroInWindow(dir, witness, faultEpochSec)
                 : counterIncreasesInWindow(dir, witness, faultEpochSec);
+        if (!witnessMoved && system.equals("tendermint")
+                && seriesExceedsZeroInWindow(dir, "cmt_missing_vals", faultEpochSec)) {
+            witness = "cmt_missing_vals";
+            witnessMoved = true;
+        }
         boolean nodeDropped = seriesHitsZeroInWindow(dir, "node_up", faultEpochSec);
         if (witnessMoved || nodeDropped) {
             return GateResult.pass("fault_ground_truth",
