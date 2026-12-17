@@ -1,0 +1,26 @@
+# The pilot's canary (PLAN 5.3; runbook §8 step 0): one baseline and one
+# leader_kill per system, at size 3 (CometBFT 4), before any r_max exists.
+# EPaxos has no leader_kill (leaderless: E5 has no EPaxos cells, and
+# gen_plan.py refuses one), so 7 runs in one block.
+# The rows have the campaign's shapes: baseline = E1 75 % (warmup 60 s,
+# measure max(120 s, 15000/rate)); leader_kill = E5 50 % (fault at 120 s of
+# 240 s; Paxos kills node 1, CometBFT rotates from node 1, etcd kills the
+# detected leader). exp CANARY marks them: canary runs are never data.
+# The rates come from campaign/canary-rates.json, a FIXED stand-in for r_max,
+# never a measured one: the 17 Dec Compose rehearsal's rates.json (lane S,
+# rates-rehearsal.json). So every canary row has the rate and window of a
+# rehearsal run that completed on Compose with 0 errors (etcd, Paxos, EPaxos
+# 225 ops/s; CometBFT 75; the kills at 150 and 50), and each rate is below
+# the first step of its system's step-test ladder (etcd 1000, Paxi 500,
+# CometBFT 100), which the pilot assumes every system sustains.
+#   scripts/gen_plan.py --matrix campaign/canary.yaml --rates campaign/canary-rates.json \
+#       --seed N --out canary.tsv --inventory deploy/inventory.env
+blocks: 1
+cells:
+  - {exp: CANARY, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 1}
+  - {exp: CANARY, system: paxos, size: 3, scenario: baseline, rate_pct: 75, reps: 1}
+  - {exp: CANARY, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, reps: 1}
+  - {exp: CANARY, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 1}
+  - {exp: CANARY, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 1}
+  - {exp: CANARY, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 1}
+  - {exp: CANARY, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 1}

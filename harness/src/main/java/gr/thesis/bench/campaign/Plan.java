@@ -40,8 +40,29 @@ public final class Plan {
      * @param faultTargetIndex the node a leader_kill row kills (0-based), or
      *        null when the row says "leader" (the leader detected at
      *        injection time, F13/F19) or the row has no fault
+     * @param rep the row's replicate index in its block: how many earlier
+     *        rows of the same block have the same system and cell (exp, size,
+     *        scenario, rate_ops_s, conflict, durability, routing), counted
+     *        in plan order when the plan is read, so it needs no column and a
+     *        resume, which re-reads the plan, gets the same rep. It is not the
+     *        run_id's trailing number (gen_plan's index before its shuffle).
      */
-    public record Tag(long seed, int block, int position, double ratePct, Integer faultTargetIndex) { }
+    public record Tag(long seed, int block, int position, double ratePct, Integer faultTargetIndex,
+                      int rep) {
+        /** A tag with rep 0. */
+        public Tag(long seed, int block, int position, double ratePct, Integer faultTargetIndex) {
+            this(seed, block, position, ratePct, faultTargetIndex, 0);
+        }
+
+        /** The seed of the row's key sequence: from the plan's seed, the
+         *  block and the rep only, never the system or the cell. So the k-th
+         *  replicate of a cell and the k-th replicate of another system's
+         *  matching cell in a block issue the same keys, op for op, and two
+         *  replicates of one cell (another rep or block) do not. */
+        public long keySeed() {
+            return gr.thesis.bench.core.WorkloadEngine.keySeedFor(seed, block, rep);
+        }
+    }
 
     public record Row(String runId, String exp, RemoteRunner.Spec template) {
         /** The row's Spec, writing under {@code out}. */
@@ -78,8 +99,10 @@ public final class Plan {
 
         List<Row> rows = new ArrayList<>();
         Set<String> ids = new HashSet<>();
+        Map<String, Integer> reps = new HashMap<>();   // block|system|cell -> rows so far
         Long seed = null;
         int lastBlock = 0, lastPosition = 0;
+        Map<String, Long> ladderTop = new HashMap<>();   // STEP rows: (system, size) -> last rate
         for (int n = 1; n < lines.size(); n++) {
             if (lines.get(n).isBlank()) continue;
             String[] f = lines.get(n).split("\t", -1);
@@ -89,7 +112,7 @@ public final class Plan {
                         + header.length);
             }
             try {
-                Row row = row(f, col);
+                Row row = row(f, col, reps);
                 Tag tag = row.template().plan();
                 if (!ids.add(row.runId())) {
                     throw new IllegalArgumentException("duplicate run_id " + row.runId());
@@ -107,6 +130,16 @@ public final class Plan {
                 }
                 lastBlock = tag.block();
                 lastPosition = tag.position();
+                if (StepLadder.isStep(row)) {   // review-B-P L6: the early stop reads rising rates
+                    RemoteRunner.Spec s = row.template();
+                    Long below = ladderTop.put(s.system() + "|" + s.clusterSize(), s.ratePerSec());
+                    if (below != null && s.ratePerSec() <= below) {
+                        throw new IllegalArgumentException("step " + s.ratePerSec()
+                                + " ops/s does not rise above the ladder's previous step " + below
+                                + " ops/s (" + s.system() + " n=" + s.clusterSize()
+                                + "): a step ladder runs in rising rate order");
+                    }
+                }
                 rows.add(row);
             } catch (RuntimeException e) {
                 throw new IllegalArgumentException(where + " (" + f[col.get("run_id")] + "): "
@@ -119,7 +152,7 @@ public final class Plan {
         return List.copyOf(rows);
     }
 
-    private static Row row(String[] f, Map<String, Integer> col) {
+    private static Row row(String[] f, Map<String, Integer> col, Map<String, Integer> reps) {
         java.util.function.Function<String, String> v = name -> f[col.get(name)].strip();
         String runId = v.apply("run_id");
         var system = SystemUnderTest.valueOf(v.apply("system").toUpperCase(Locale.ROOT));
@@ -152,15 +185,23 @@ public final class Plan {
         if (!(ratePct > 0 && ratePct <= 100)) {   // NaN too
             throw new IllegalArgumentException("rate_pct must be in (0, 100], got " + ratePct);
         }
+        long rate = Long.parseLong(v.apply("rate_ops_s"));
+        double conflict = Double.parseDouble(v.apply("conflict"));
+        // The rep's cell. Its fields are a subset of analyse.py's CELL_KEY,
+        // so two replicates of one analysis cell are always in one cell here
+        // and never share a key seed; a coarser cell can cost cross-system
+        // pairing, never replicate independence.
+        String cell = String.join("|", String.valueOf(block), system.name(), v.apply("exp"),
+                String.valueOf(size), scenario.name(), String.valueOf(rate),
+                String.valueOf(conflict), v.apply("durability"), v.apply("routing"));
+        int rep = reps.merge(cell, 1, Integer::sum) - 1;
         var tag = new Tag(Long.parseLong(v.apply("seed")), block, position, ratePct,
-                targetIndex);
+                targetIndex, rep);
         // The Spec validates the rest (fault inside the run, ...) — now, at
         // load time, against a placeholder output path.
-        var spec = new RemoteRunner.Spec(system, scenario, size,
-                Long.parseLong(v.apply("rate_ops_s")),
+        var spec = new RemoteRunner.Spec(system, scenario, size, rate,
                 Integer.parseInt(v.apply("duration")), Integer.parseInt(v.apply("warmup")),
-                Integer.parseInt(v.apply("window")), VALUE_SIZE_BYTES,
-                Double.parseDouble(v.apply("conflict")),
+                Integer.parseInt(v.apply("window")), VALUE_SIZE_BYTES, conflict,
                 faultAt.equals("-") ? 0 : Integer.parseInt(faultAt), 0,
                 targetIndex == null ? 0 : targetIndex, Path.of("."), runId, Path.of("."), "root",
                 new RunOptions(v.apply("durability"), v.apply("routing")), tag);

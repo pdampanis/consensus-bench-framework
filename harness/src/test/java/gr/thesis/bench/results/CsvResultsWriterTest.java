@@ -255,6 +255,57 @@ class CsvResultsWriterTest {
     }
 
     @Test
+    void edgeMediansAreInTheManifestNullWhenAWindowIsEmptyOrNotWhole() throws IOException {
+        // PLAN 5.5 step 4: the median of the last 30 s of warmup and of the
+        // first 30 s of measurement (committed ops, by intended send time).
+        final long s = 1_000_000_000L;
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 50; i++) rec.recordAt(1_000, -10 * s);
+        for (int i = 0; i < 50; i++) rec.recordAt(4_000, 10 * s);
+        var whole = new WorkloadEngine.Config(90, 30, 100, 64, 256, 0.0);   // 30 s + 60 s
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0), whole);
+        var m = json(manifest(ID));
+        assertTrue(Math.abs(m.path("p50_warmup_last30_us").asLong(-1) - 1_000) <= 2, m.toString());
+        assertTrue(Math.abs(m.path("p50_measure_first30_us").asLong(-1) - 4_000) <= 5, m.toString());
+
+        // A window with no commit has no median.
+        writeRun(ID, result(tenGoodSeconds(), 0, 100), whole);
+        m = json(manifest(ID));
+        assertTrue(m.has("p50_warmup_last30_us") && m.get("p50_warmup_last30_us").isNull(), m.toString());
+        assertTrue(m.has("p50_measure_first30_us") && m.get("p50_measure_first30_us").isNull(),
+                m.toString());
+
+        // Warmup 2 s and measurement 8 s (CFG): neither 30 s window exists,
+        // so samples near the warmup end are no median of one.
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0), CFG);
+        m = json(manifest(ID));
+        assertTrue(m.has("p50_warmup_last30_us") && m.get("p50_warmup_last30_us").isNull(), m.toString());
+        assertTrue(m.has("p50_measure_first30_us") && m.get("p50_measure_first30_us").isNull(),
+                m.toString());
+    }
+
+    @Test
+    void eachEdgeMedianHasItsOwnWholeWindowRule() throws IOException {
+        // review-B-P6 N1: one window whole, the other not, both ways round.
+        final long s = 1_000_000_000L;
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 50; i++) rec.recordAt(1_000, -10 * s);
+        for (int i = 0; i < 50; i++) rec.recordAt(4_000, 10 * s);
+        // warmup 60 s, measurement 10 s: tail whole, head not.
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0),
+                new WorkloadEngine.Config(70, 60, 100, 64, 256, 0.0));
+        var m = json(manifest(ID));
+        assertTrue(Math.abs(m.path("p50_warmup_last30_us").asLong(-1) - 1_000) <= 2, m.toString());
+        assertTrue(m.get("p50_measure_first30_us").isNull(), m.toString());
+        // warmup 10 s, measurement 50 s: head whole, tail not.
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0),
+                new WorkloadEngine.Config(60, 10, 100, 64, 256, 0.0));
+        m = json(manifest(ID));
+        assertTrue(m.get("p50_warmup_last30_us").isNull(), m.toString());
+        assertTrue(Math.abs(m.path("p50_measure_first30_us").asLong(-1) - 4_000) <= 5, m.toString());
+    }
+
+    @Test
     void errorRateCountsEveryCommitNotOnlyTheBucketedOnes() throws IOException {
         // review-O-M1 finding 6: one committed total in the manifest. A
         // commit outside the bucket array is still a commit, so error_rate
@@ -540,6 +591,27 @@ class CsvResultsWriterTest {
         Matcher m3 = hash.matcher(manifest(ID));
         assertTrue(m3.find());
         assertNotEquals(m1.group(1), m3.group(1), "a changed param must change the hash");
+    }
+
+    @Test
+    void manifestRecordsTheKeySeedAndReplicatesShareTheConfigHash() throws IOException {
+        // Lane K: the keys a run issued are a pure function of its key seed,
+        // so the manifest records it, exactly. The seed identifies a
+        // replicate (like the plan's seed and block), not a cell: two
+        // replicates of one cell keep one config_hash.
+        var seeded = new WorkloadEngine.Config(10, 2, 100, 64, 256, 0.0,
+                WorkloadEngine.MAX_KEY_SEED);
+        writeRun(ID, result(tenGoodSeconds(), 0, 100), seeded);
+        var m = json(manifest(ID));
+        assertTrue(m.path("key_seed").isIntegralNumber(), manifest(ID));
+        assertEquals(WorkloadEngine.MAX_KEY_SEED, m.path("key_seed").asLong(), manifest(ID));
+        String hash = m.path("config_hash").asText();
+
+        writeRun(ID, result(tenGoodSeconds(), 0, 100), CFG);   // the default seed
+        var d = json(manifest(ID));
+        assertEquals(WorkloadEngine.DEFAULT_KEY_SEED, d.path("key_seed").asLong(-1), manifest(ID));
+        assertEquals(hash, d.path("config_hash").asText(),
+                "the key seed is a replicate's, not the cell's: same config_hash");
     }
 
     @Test

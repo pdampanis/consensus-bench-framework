@@ -284,6 +284,7 @@ public final class CsvResultsWriter {
                   "scenario": "%s",
                   "cluster_size": %d,
                   "conflict_ratio": %s,
+                  "key_seed": %d,
                   "run_id": "%s",
                   "environment": "%s",
                   "image": %s,
@@ -306,6 +307,8 @@ public final class CsvResultsWriter {
                   "indeterminate": %d,
                   "omitted_by_schedule": %d,
                   "timed_out_after_warmup": %d,
+                  "p50_warmup_last30_us": %s,
+                  "p50_measure_first30_us": %s,
                   "p99_success": %s,
                   "p50_all": %s,
                   "p99_all": %s,%s
@@ -321,6 +324,10 @@ public final class CsvResultsWriter {
                               id.scenario().name().toLowerCase(),
                               id.clusterSize(),
                               String.format(java.util.Locale.ROOT, "%.2f", id.conflictRatio()),
+                              // The keys issued are a pure function of it
+                              // (WorkloadEngine.keyFor); not in config_hash:
+                              // it names a replicate, not the cell.
+                              cfg.keySeed(),
                               id.runId(),
                               environment,
                               imageRef == null ? "null" : "\"" + imageRef + "\"",
@@ -337,6 +344,13 @@ public final class CsvResultsWriter {
                               r.outcomes().committed(), r.outcomes().rejected(),
                               r.outcomes().indeterminate(), r.outcomes().unsent(),
                               lat.timedOutCountAfterWarmup(),
+                              // PLAN 5.5 step 4: null unless the whole window
+                              // lies in its phase and holds an op that
+                              // committed or timed out.
+                              edgeMedian(lat.warmupTailMedianMicros(),
+                                      warmupSecs >= lat.edgeSecs()),
+                              edgeMedian(lat.measureHeadMedianMicros(),
+                                      durationSecs - warmupSecs >= lat.edgeSecs()),
                               // Absent, not zero, when the histogram is empty.
                               lat.countAfterWarmup() == 0 ? "null"
                                       : Long.toString(lat.percentileMicros(99.0)),
@@ -366,6 +380,10 @@ public final class CsvResultsWriter {
             failed += at(o.rejectedPerSecond(), t) + at(o.indeterminatePerSecond(), t);
         }
         return ok + failed == 0 ? null : round6(failed / (double) (ok + failed));
+    }
+
+    private static String edgeMedian(java.util.OptionalLong median, boolean wholeWindow) {
+        return wholeWindow && median.isPresent() ? Long.toString(median.getAsLong()) : "null";
     }
 
     private static long at(long[] perSecond, int t) {

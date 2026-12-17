@@ -42,7 +42,14 @@ max(120 s, 15 000 / rate), so every run measures at least 15 000 operations
 (the floor that gives p99.9 at least 15 samples above it). A failover run
 uses `--warmup 60 --fault-at 120 --duration 240`: 60 s measured before the
 kill and 120 s after it. The convergence gate (§4.5) still checks that the
-end of the warmup agrees with the start of the measurement.
+end of the warmup agrees with the start of the measurement. The pilot also
+checks the warmup length on latency (PLAN 5.5 step 4): each manifest has the
+median latency of the ops sent in the last 30 s of warmup
+(`p50_warmup_last30_us`) and in the first 30 s of measurement
+(`p50_measure_first30_us`): committed ops, and timed-out ops at their
+lower-bound value as in `p50_all`, so a warmup that ends in timeouts shows
+as drift; null when a window is not whole or holds no such op; `scripts/step_test.py readout` reports |head − tail| / head (the warmup's
+end within 10 % of the measurement's start) against 0.10. A larger drift lengthens the warmup; it is not a per-run gate.
 
 **Campaign matrix** (plan, D20–D23, D28):
 
@@ -66,7 +73,20 @@ are spread over the blocks, at most one apart per block. The plan generator
 each row names the one experiment that asked for it. The experiment is
 part of a cell's identity, so E4 is never pooled with E1: where Paxos's E4
 rate equals its E1 75 % rate, its 6 E1 runs and its 20 E4 runs are two
-cells.
+cells. The key sequence follows the blocks: op i's key is a pure function
+of a key seed, i and c (`WorkloadEngine.keyFor`, SplitMix64), and a row's
+key seed is a fixed function of the plan's seed, its block and its rep
+only. The rep is the row's replicate index in its block: the number of
+earlier rows of that block with the same system and cell (exp, size,
+scenario, rate, conflict, durability, routing), counted in plan order
+when the plan is read; it is not the run_id's trailing number. So in a
+block the k-th replicate of a cell and the k-th replicate of another
+system's matching cell write the same keys in the same order, conflict-key
+ops included (E4's Paxos and EPaxos runs pair this way where both systems
+have a k-th replicate in the block: 37–38 of 40 on the plans checked), while
+two replicates of one cell, in one block (E4's extra runs, the failover
+trials) or in two, never share a sequence. The manifest records `key_seed`
+and `rep`.
 
 **Command conflicts** (E4, D28): conflict ratio c ∈ {0 %, 50 %}, applied to
 the Paxi pair Paxos/EPaxos (the knob EPaxos's fast path depends on), to

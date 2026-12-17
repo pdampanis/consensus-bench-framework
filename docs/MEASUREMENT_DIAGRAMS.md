@@ -49,10 +49,12 @@ OUTPUT Result(committedPerSecond[], latencies, errors, firstError, events)
       │ inFlight.acquire()  ← BOUNDED WINDOW │  backpressure, never unbounded
       └───────────┬─────────────────────────┘
                   ▼
-      ┌───────────────────────────────┐    keyFor(c):
+      ┌───────────────────────────────┐    keyFor(seed, i, c), op i:
       │ driver.write(keyId, value)    │◄── P(c)   → key 0 (conflict key,
       │ async, returns CompletionStage│    P(1−c) → uniform [1,1000)
       └───────────┬───────────────────┘    K=1000 REUSED keys (Paxi Table 3)
+                  │                        pure function: same seed → same
+                  │                        keys, op for op, every system
                   │ completes ONLY on consensus commitment,
                   │ exceptionally on failure/timeout (≤5 s, F18 contract)
                   ▼ (driver's IO thread)
