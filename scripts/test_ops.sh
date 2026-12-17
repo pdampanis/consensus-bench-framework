@@ -40,7 +40,9 @@ run() {  # run <run_id>: a complete run directory
 }
 run etcd-r75-b1; run etcd-r75-b2
 # Lane C: campaign-run copies the plan to <out>/plan.tsv = results/plan.tsv.
-printf 'run_id\tseed\tblock\texp\tsystem\netcd-r75-b1\t7\t1\tE1\tetcd\netcd-r75-b2\t7\t2\tE1\tetcd\netcd-r75-b3\t7\t3\tE1\tetcd\n' > "$A/results/plan.tsv"
+printf 'run_id\tseed\tblock\texp\tsystem\tsize\netcd-r75-b1\t7\t1\tE1\tetcd\t3\netcd-r75-b2\t7\t2\tE1\tetcd\t3\netcd-r75-b3\t7\t3\tE1\tetcd\t3\n' > "$A/results/plan.tsv"
+# Lane P: the campaign launch puts the rates.json its plan came from into <out>.
+echo '{"etcd": {"3": {"r_max": 1000, "window": 300}}}' > "$A/results/rates.json"
 printf 'etcd-r75-b3 node 2 lost its disk; rerun did not fit the window\n' > "$A/accepted-missing.txt"
 mkdir -p "$A/prometheus-snapshot/01ABC" && echo chunk > "$A/prometheus-snapshot/01ABC/index"
 (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
@@ -52,6 +54,19 @@ mv "$A/results/etcd/baseline/size3/etcd-r75-b2/validity.json" "$T/v.json"
 check "verify: a deleted validity.json is refused" refused 'FAIL  etcd-r75-b2: no complete run directory'
 mv "$T/v.json" "$A/results/etcd/baseline/size3/etcd-r75-b2/validity.json"
 check "verify: restored, SAFE again" safe
+# A campaign plan (rows with exp E1-E5) needs results/rates.json, the r_max
+# analyse.py --rates reads; a canary, step or baseline plan does not.
+mv "$A/results/rates.json" "$T/rates.json"; (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+check "verify: a campaign archive without rates.json is refused" refused 'FAIL  results/rates.json is missing or not JSON'
+echo '{"etcd": {"3": ' > "$A/results/rates.json"; (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+check "verify: a rates.json that is not JSON is refused" refused 'FAIL  results/rates.json is missing or not JSON'
+echo '{"etcd": {"5": {"r_max": 900}}}' > "$A/results/rates.json"; (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+check "verify: a rates.json without a plan pair's r_max is refused" refused 'FAIL  results/rates.json has no r_max for etcd n=3'
+cp -r "$A" "$T/canary"; rm "$T/canary/results/rates.json"; sed -i 's/\tE1\t/\tCANARY\t/' "$T/canary/results/plan.tsv"
+(cd "$T/canary/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+check "verify: a canary archive needs no rates.json, SAFE" sh -c "'$S/verify.sh' '$T/canary' | tail -1 | grep -qx 'SAFE TO DESTROY'"
+mv "$T/rates.json" "$A/results/rates.json"; (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+check "verify: rates.json back, SAFE again" safe
 printf 'x' >> "$A/results/etcd/baseline/size3/etcd-r75-b1/latency.hlog"
 check "verify: a changed byte fails sha256sum -c" refused 'FAIL  checksums differ'
 (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
@@ -61,7 +76,7 @@ printf 'etcd-r75-b3 lost\n' > "$A/accepted-missing.txt"
 # Lane P: a step ladder that stopped early lists its remaining steps in
 # <out>/skipped.tsv (run_id, stopped_after, reason): skipped by design.
 sums() { (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS); }
-printf 'etcd-n3-step-r600\t7\t1\tSTEP\tetcd\netcd-n3-step-r700\t7\t1\tSTEP\tetcd\n' >> "$A/results/plan.tsv"; sums
+printf 'etcd-n3-step-r600\t7\t1\tSTEP\tetcd\t3\netcd-n3-step-r700\t7\t1\tSTEP\tetcd\t3\n' >> "$A/results/plan.tsv"; sums
 check "verify: a step row with no run and no ledger line is refused" refused 'FAIL  etcd-n3-step-r600: no complete run directory'
 printf 'run_id\tstopped_after\treason\netcd-n3-step-r600\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\netcd-n3-step-r700\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\n' > "$A/results/skipped.tsv"; sums
 check "verify: steps in skipped.tsv are skipped by design, SAFE" safe
@@ -234,7 +249,10 @@ collect() {  # collect <dest_root>: prints the archive dir
   HOSTS=$H RBIN=$C/rbin REAL_RSYNC=$REAL_RSYNC PATH="$C/bin:$PATH" "$S/collect.sh" "$C/inv.env" "$1" > "$C/out" 2>&1 \
     && ls -d "$1"/*Z
 }
+echo '{"etcd": {"3": {"r_max": 1000}}}' > "$LGD/results/rates.json"   # put there by the campaign launch
 A1=$(collect "$C/dest1")
+check "collect: <out>/rates.json arrives as results/rates.json, inside SHA256SUMS" \
+  sh -c "cmp -s '$LGD/results/rates.json' '$A1/results/rates.json' && grep -q ' ./rates.json\$' '$A1/results/SHA256SUMS'"
 check "collect: failed-attempts/ beside results/, with its own SHA256SUMS" \
   sh -c "test -s '$A1/failed-attempts/etcd-n3-r75-b1-1/manifest.json' && cd '$A1/failed-attempts' && sha256sum -c --quiet SHA256SUMS"
 check "collect: nothing of failed-attempts/ inside results/" \
