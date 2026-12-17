@@ -92,6 +92,27 @@ class LatencyRecorderTest {
     }
 
     @Test
+    void timedOutOpsEnterTheEdgeWindowsAndLeaveTheMainHistogramsAsTheyWere() {
+        // review-B-P6 L1: a warmup tail where most ops time out must show as
+        // drift. A timed-out op enters its edge window at the value the
+        // all-outcomes path uses (intended send -> give-up, a lower bound).
+        var rec = new LatencyRecorder();
+        rec.recordAt(1_000, -1);                     // tail: 1 commit
+        rec.recordTimedOutAt(5_000_000, -2);         // tail: 2 timed out (warmup ops)
+        rec.recordTimedOutAt(5_000_000, -3);
+        rec.recordAt(1_000, 0);                      // head: 2 commits
+        rec.recordAt(1_000, 1);
+        rec.recordTimedOutAt(5_000_000, 2);          // head: 1 timed out (measured)
+
+        assertWithinPrecision(5_000_000, rec.warmupTailMedianMicros().getAsLong(), "tail p50");
+        assertWithinPrecision(1_000, rec.measureHeadMedianMicros().getAsLong(), "head p50");
+        // Main histograms: as recordTimedOut(micros, warm) and record(micros, warm) left them.
+        assertEquals(2, rec.countAfterWarmup());
+        assertEquals(1, rec.timedOutCountAfterWarmup(), "warmup timeouts stay out of timedOut");
+        assertWithinPrecision(1_000, rec.percentileMicros(100), "success max");
+    }
+
+    @Test
     void anEdgeWindowCanBeShorterForTests() {
         final long s = 1_000_000_000L;
         var rec = new LatencyRecorder(1);
