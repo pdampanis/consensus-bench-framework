@@ -5,5 +5,5 @@ a5930b80ad484757af40c765e3e603cc2cdae834af3a7fb5e02b316ab28f43d1  harness/src/te
 ce39829864413a534e8cf61a42aae595fa6256aa06fe7b9d96e238e019a39463  harness/src/test/resources/goldens/kafka_zk-size3-start-stop.txt
 63b5c545d2cf927d22f062271d08006f91baa1d945cf1bdc4a8535cc05881a74  harness/src/test/resources/goldens/kraft-size3-start-stop.txt
 b12102e3b34240dbd822e083dd02895f15428efa5e730fe58a8f0be15a86e0a9  harness/src/test/resources/goldens/paxos-size3-start-stop.txt
-892666ee50a35070f788c1cc0c605cf519ef87ed51377a24cb1f5b45563b1760  harness/src/test/resources/goldens/tendermint-size4-start-stop.txt
-2ebb462da135c42e10e8ec66a8745c8afe8d114b9856eb825cbbc5d82abf2dc5  harness/src/test/resources/goldens/tendermint-size7-start-stop.txt
+edcb2c370fe03c609fb582dea0feb1064030aa1e8bc1437214ce0df3247da1cc  harness/src/test/resources/goldens/tendermint-size4-start-stop.txt
+5e832b7385a2d5b82f48741d0f141a49c19c2015c51f9c439c992f2de4548d4c  harness/src/test/resources/goldens/tendermint-size7-start-stop.txt

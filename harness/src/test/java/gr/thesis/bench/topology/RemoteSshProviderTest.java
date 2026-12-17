@@ -349,7 +349,7 @@ class RemoteSshProviderTest {
                             "{\"priv_key\":{\"type\":\"tendermint/PrivKeyEd25519\",\"value\":\"NKEY" + n + "\"}}", ""));
             ssh.respondTo("cat " + TM_KEYGEN + "/node" + i + "/data/priv_validator_state.json",
                     new SshExecutor.ExecResult(0, "{\"height\":\"0\",\"round\":0,\"step\":0}", ""));
-            ssh.respondTo("docker run --rm -v " + TM_KEYGEN + ":/testnet -e CMTHOME=/testnet/node" + i
+            ssh.respondTo("docker run --rm --user root -v " + TM_KEYGEN + ":/testnet -e CMTHOME=/testnet/node" + i
                             + " " + LocalDockerProvider.COMETBFT_IMAGE + " show-node-id",
                     new SshExecutor.ExecResult(0, String.valueOf((char) ('1' + i)).repeat(40) + "\n", ""));
         }
