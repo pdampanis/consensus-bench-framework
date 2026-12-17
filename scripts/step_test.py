@@ -162,11 +162,25 @@ def parse_starts(values):
     return starts
 
 
+def warmup_errors(run_dir, warmup):
+    """outcomes.csv's rejected + indeterminate that completed in a second
+    t < warmup; 0 without the file."""
+    f = run_dir / "outcomes.csv"
+    if not f.exists():
+        return 0
+    with f.open(newline="") as fh:
+        return sum(int(r["rejected"]) + int(r["indeterminate"]) for r in csv.DictReader(fh)
+                   if int(r["t_off"]) < warmup)
+
+
 def judge(run_dir, m):
-    """One step against D22: status complete, 0 errors, 0 unsent, achieved
-    >= 95 % of offered over the measured window [warmup, duration), a
-    missing second counting as 0. The runner's StepLadder.notQualifying is
-    the same rule (shared cases: harness/src/test/resources/step-qualification)."""
+    """One step against D22: status complete, 0 errors in the status window
+    [warmup, end) (the manifest's errors less those that completed in a
+    warmup second per outcomes.csv; without outcomes.csv the whole-run
+    count, which is stricter), 0 unsent, achieved >= 95 % of offered over
+    the measured window [warmup, duration), a missing second counting as 0.
+    The runner's StepLadder.notQualifying is the same rule (shared cases:
+    harness/src/test/resources/step-qualification)."""
     rate = m.get("rate_ops_s")
     tp = {}
     if m.get("duration_secs") is not None:
@@ -180,7 +194,10 @@ def judge(run_dir, m):
     if errors is None or unsent is None:
         why.append("the manifest has no errors or omitted_by_schedule count")
     else:
-        why += [f"{errors} errors"] * (errors > 0) + [f"{unsent} unsent"] * (unsent > 0)
+        in_window = errors - warmup_errors(run_dir, m.get("warmup_secs") or 0)
+        if in_window < 0:
+            why.append("outcomes.csv counts more warmup errors than the manifest has")
+        why += [f"{in_window} errors"] * (in_window > 0) + [f"{unsent} unsent"] * (unsent > 0)
     if not rate:
         why.append("the manifest has no rate_ops_s")
     elif achieved is None:
