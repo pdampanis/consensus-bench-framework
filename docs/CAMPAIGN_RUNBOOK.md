@@ -297,7 +297,7 @@ scripts/gen_plan.py --matrix campaign/pilot-baselines.yaml --rates $E1/rates-e1.
     --seed <N> --out pilot-baselines.tsv --inventory deploy/inventory.env
 #   9 runs in 2 blocks; <N> is any integer, written into every row
 scripts/preflight.sh deploy/inventory.env pilot-baselines.tsv
-launch pilot-baselines.tsv pilot-baselines
+launch pilot-baselines.tsv pilot-baselines $E1/rates-e1.json   # verify.sh needs it (E1/E5 rows)
 REMOTE_RESULTS=pilot-baselines scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-baselines
 B=~/thesis-archives/pilot-baselines/<UTC>
 scripts/verify.sh $B

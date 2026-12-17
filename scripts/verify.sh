@@ -10,10 +10,10 @@
 #      the runner skipped by design (a step ladder stopped early: a line
 #      "<run_id> TAB <stopped_after> TAB <reason>" in results/skipped.tsv,
 #      for a row whose exp is STEP, stopped_after = 2 distinct run_ids);
-#   3. a campaign plan (a row with exp E1-E5) has results/rates.json, the
-#      r_max it was made from (the launch puts it into <out>; analyse.py
-#      --rates reads it), with an r_max for each (system, size) of those
-#      rows; a canary, step or baseline plan needs none;
+#   3. a plan with a row of exp E1-E5 (the campaign, and the pilot
+#      baselines) has results/rates.json, the r_max it was made from (the
+#      launch puts it into <out>; analyse.py --rates reads it), with an r_max
+#      for each (system, size) of those rows; a canary or step plan needs none;
 #   4. the Prometheus snapshot is not empty.
 # Usage: scripts/verify.sh <archive_dir>
 set -uo pipefail
