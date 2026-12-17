@@ -6,9 +6,10 @@ aggregates per-run rows into per-cell summaries, and writes analysis CSVs.
 Statistics per D28: per cell the median with a distribution-free
 order-statistic 95 % CI (R = 6 gives [min, max]) and the raw points, a
 warning when R < 6, Cliff's delta for every pair of cells that differs in
-one factor (two systems pair within E1 on rate_pct and within E4 on the
-absolute rate, whatever their routing and durability; E2's variants pair
-with E1's cell), and Mann-Whitney U with Holm correction ONLY for the E4
+one factor (two systems pair at equal tolerated faults f, within E1 and
+E3 on rate_pct at every load level and within E4 on the absolute rate,
+whatever their routing, durability, size and run length; E2's variants
+pair with E1's cell), and Mann-Whitney U with Holm correction ONLY for the E4
 cells of Paxos vs EPaxos (D17), one Holm family per cell pair; a missing
 E4 pair is a warning. Failover: an ECDF over all trials (an
 unrecovered or censored trial counts as +inf) with its median and p95. Fault runs: the longest
@@ -694,27 +695,45 @@ def summarize_cell(runs):
 
 FACTORS = ("system", "conflict_ratio", "durability", "client_routing")
 MWU_PAIR = {"paxos", "epaxos"}   # D28: the only significance test (E4, D17)
-SYSTEM, RATE, RATE_PCT, EXP = (CELL_KEY.index(f)
-                               for f in ("system", "rate_ops_s", "rate_pct", "exp"))
-# Fields in which two systems differ BY DESIGN (Paxos enters through one
-# node, EPaxos round-robin): a system comparison ignores them.
-SYSTEM_SKIP = {CELL_KEY.index(f) for f in ("system", "durability", "client_routing")}
+SYSTEM, SIZE, RATE, RATE_PCT, EXP = (
+    CELL_KEY.index(f) for f in ("system", "cluster_size", "rate_ops_s", "rate_pct", "exp"))
+# Fields in which two systems differ BY DESIGN: routing and durability
+# (Paxos enters through one node, EPaxos round-robin), the size (systems
+# pair at equal f, so CometBFT n = 4 meets the others at n = 3) and the run
+# length (max(120 s, 15000/rate) follows each system's own rate; the
+# per-run statistic is comparable). A system comparison ignores them.
+SYSTEM_SKIP = {CELL_KEY.index(f) for f in ("system", "durability", "client_routing",
+                                           "cluster_size", "duration_secs")}
+# Experiments whose cells pair two systems: E1 and E3 on rate_pct, E4 (the
+# test) on its one shared absolute rate.
+SYSTEM_EXPS = ("E1", "E3", "E4")
+BYZANTINE = {"tendermint", "hotstuff"}    # n = 3f + 1; every other system 2f + 1
 # A variant pairs with its baseline of another experiment (E2 with E1).
 CROSS_EXP = {frozenset({"E1", "E2"})}
 
 
+def tolerated_f(system, n):
+    """The faults f that n nodes tolerate: n = 3f + 1 for the Byzantine
+    systems, n = 2f + 1 for the crash-fault ones; None when n is unknown."""
+    return None if n is None else (n - 1) // (3 if system in BYZANTINE else 2)
+
+
 def pairing(ka, kb):
     """(index of the factor that differs, basis) when cells a and b form a
-    comparison, else None. Two systems pair within E1, each at a % of its
-    own r_max (basis rate_pct; the absolute rate when a cell has no
-    rate_pct), or within E4, at one absolute rate (basis rate; E4 is the
-    test). Other factors pair when exactly one of them differs, within one
-    experiment or across CROSS_EXP."""
+    comparison, else None. Two systems pair at equal tolerated faults f
+    (etcd n = 3 with CometBFT n = 4; etcd n = 5 with CometBFT n = 7), within
+    E1 or E3, each at the same % of its own r_max at every load level
+    (basis rate_pct; the absolute rate when a cell has no rate_pct), or
+    within E4, at one absolute rate (basis rate; E4 is the test); their
+    run lengths may differ. Other factors pair when exactly one of them
+    differs, within one experiment or across CROSS_EXP."""
     by_pct = ka[RATE_PCT] is not None and kb[RATE_PCT] is not None
     if ka[SYSTEM] != kb[SYSTEM]:
-        if ka[EXP] != kb[EXP] or ka[EXP] not in ("E1", "E4"):
+        if ka[EXP] != kb[EXP] or ka[EXP] not in SYSTEM_EXPS:
             return None
-        by_pct = by_pct and ka[EXP] == "E1"
+        if tolerated_f(ka[SYSTEM], ka[SIZE]) != tolerated_f(kb[SYSTEM], kb[SIZE]):
+            return None
+        by_pct = by_pct and ka[EXP] != "E4"
         skip = SYSTEM_SKIP | {RATE if by_pct else RATE_PCT}
         if any(x != y for j, (x, y) in enumerate(zip(ka, kb)) if j not in skip):
             return None
@@ -1722,11 +1741,30 @@ def selftest_stats(td: Path):
             (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n" + "".join(
                 f"{t},{c},{r},{x}\n" for t, (c, r, x) in enumerate(rows)))
         every.append(d)
+    # Systems pair at equal tolerated faults f (crash-fault n = 2f + 1,
+    # Byzantine n = 3f + 1), at every load level, whatever their run
+    # lengths: E1 at 25 %, etcd n = 3 (200/s, 3 s) against CometBFT n = 4
+    # (50/s, 5 s; below 125/s a run measures 15000/r > 120 s). E3 at 100 %:
+    # etcd n = 5 against CometBFT n = 7 (f = 2); etcd n = 7 (f = 3) has no
+    # partner.
+    e3_runs = []
+    for i in range(6):
+        for system, size, rate, pct_, secs, base, exp in (
+                ("etcd", 3, 200, 25, 3, 900, "E1"), ("tendermint", 4, 50, 25, 5, 1_100_000, "E1"),
+                ("etcd", 5, 800, 100, 3, 1500, "E3"), ("etcd", 7, 700, 100, 3, 1700, "E3"),
+                ("tendermint", 7, 60, 100, 5, 1_300_000, "E3")):
+            d = root / f"{system}/baseline/size{size}/{exp}-{pct_}-{system}-n{size}-{i}"
+            mk_run(d, system=system, tps=[rate] * secs, lat_values=[base + 10 * i] * 100,
+                   extra={"rate_ops_s": rate, "rate_pct": pct_, "cluster_size": size})
+            every.append(d)
+            if exp == "E3":
+                e3_runs.append(d)
     seal(root, root, plan=every, sums=every,
-         exp={**{d.name: "E4" for d in e4_runs}, **{f"k{i}": "E5" for i in range(6)}})
+         exp={**{d.name: "E4" for d in e4_runs}, **{f"k{i}": "E5" for i in range(6)},
+              **{d.name: "E3" for d in e3_runs}})
 
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["cells"]) == (47, 8), stats
+    assert (stats["included"], stats["cells"]) == (77, 13), stats
     cells = {(c["system"], c["conflict"], c["rate"], c["exp"]): c
              for c in csv.DictReader((out / "cells.csv").open())}
     px, ep = cells["paxos", "0.0", "300", "E4"], cells["epaxos", "0.0", "300", "E4"]
@@ -1755,9 +1793,18 @@ def selftest_stats(td: Path):
     tests = [c for c in comps if c["metric"]]
     sys_p50 = {(c["exp"], c["conflict"], c["rate_a"], c["rate_b"]): c for c in tests
                if c["metric"] == "p50_us" and c["factor"] == "system"}
-    assert set(sys_p50) == {("E1", "0.0", "400", "300"), ("E4", "0.5", "300", "300")}, comps
+    assert set(sys_p50) == {("E1", "0.0", "400", "300"), ("E4", "0.5", "300", "300"),
+                            ("E1", "0.0", "200", "50"), ("E3", "0.0", "800", "60")}, comps
     assert {(c["factor"], c["exp"], c["basis"]) for c in tests if c["factor"] == "system"} == {
-        ("system", "E1", "rate_pct"), ("system", "E4", "rate")}, comps
+        ("system", "E1", "rate_pct"), ("system", "E3", "rate_pct"), ("system", "E4", "rate")}, comps
+    # The size and the run length differ by design and show as _a/_b; the
+    # CometBFT runs are slower in every run: delta = -1 (etcd against it).
+    m2 = sys_p50["E1", "0.0", "200", "50"]
+    assert (m2["a"], m2["b"], m2["size_a"], m2["size_b"], m2["duration_a"], m2["duration_b"],
+            m2["rate_pct"], m2["n_a"], m2["n_b"], float(m2["cliffs_delta"])) == (
+        "etcd", "tendermint", "3", "4", "3", "5", "25", "6", "6", -1.0), m2
+    f2 = sys_p50["E3", "0.0", "800", "60"]
+    assert (f2["size_a"], f2["size_b"], f2["rate_pct"]) == ("5", "7", "100"), f2
     assert {c["basis"] for c in tests if c["factor"] == "conflict"} == {"rate_pct"}, comps
     # E4 at c = 0: the old-style EPaxos runs have no all-outcomes values, so
     # there is no test and no delta, never the committed-only values.

@@ -87,9 +87,11 @@
 %  e1.delta.<m>.<a>.<b>: delta of system a against system b over the
 %  per-run values of latency percentile <m> (p50 or p99), at 75 % of
 %  each system's own r_max. delta = P(a > b) - P(a < b), so delta > 0
-%  means that a has the higher latency. The pairs at 25 % and 100 %
-%  of r_max go into the comparisons table that analyse.py generates,
-%  not into keys. The two names are in alphabetical order.
+%  means that a has the higher latency. Systems pair at equal f, so
+%  CometBFT (n = 4) pairs with the others (n = 3). The pairs at 25 % and
+%  100 % of r_max, and etcd n = 5 against CometBFT n = 7 (f = 2, E3), go
+%  into the comparisons table that analyse.py generates, not into keys.
+%  The two names are in alphabetical order.
 \pendingmeasurement{e1.delta.p50.epaxos.etcd}
 \pendingmeasurement{e1.delta.p99.epaxos.etcd}
 \pendingmeasurement{e1.delta.p50.epaxos.paxos}
