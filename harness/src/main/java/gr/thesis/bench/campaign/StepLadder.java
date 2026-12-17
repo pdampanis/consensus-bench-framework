@@ -14,17 +14,132 @@ import java.util.Map;
 /**
  * The pilot's step test (PLAN 5.5, D22) in the plan runner. A row whose
  * exp is {@value #EXP} (scripts/step_test.py) is one step of a ladder, the
- * plan's rows of one (system, size) in plan order.
+ * plan's rows of one (system, size) in plan order, rates rising.
+ *
+ * <p>A step runs once: a step that fails above saturation is data, not an
+ * accident, so it is never retried, and a resume never reruns a step that
+ * finished (its manifest exists, or the journal shows its attempt threw).
+ * A ladder stops after {@value #STOP_AFTER} CONSECUTIVE finished steps that
+ * do not qualify (two, not one: one transient stall must not end a ladder);
+ * its remaining steps are skipped by design and listed in
+ * {@code <out>/}{@value #LEDGER} with the two steps that stopped it, which
+ * verify.sh and step_test.py read. The state is rebuilt from disk, so a
+ * resume after a loadgen kill decides exactly as the first pass did.
  */
 final class StepLadder {
 
     static final String EXP = "STEP";
     /** D22: achieved >= 95 % of offered. */
     static final double QUALIFY_SHARE = 0.95;
+    static final int STOP_AFTER = 2;
+    static final String LEDGER = "skipped.tsv";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private StepLadder() { }
+    private final Path out;
+    /** run_id of every step skipped by design: the ledger as read and written. */
+    private final java.util.Set<String> skipped = new java.util.HashSet<>();
+    /** run_id of every step whose attempt finished, per the journal. */
+    private final java.util.Set<String> attempted = new java.util.HashSet<>();
+    /** Per ladder (system|size), its steps so far that were not skipped. */
+    private final Map<String, List<RemoteRunner.Spec>> ladders = new HashMap<>();
+
+    private StepLadder(Path out) {
+        this.out = out;
+    }
+
+    static boolean isStep(Plan.Row row) {
+        return EXP.equals(row.exp());
+    }
+
+    /** The state a (resumed) plan run starts from: the ledger and the journal in out. */
+    static StepLadder resume(Path out) throws IOException {
+        StepLadder s = new StepLadder(out);
+        Path ledger = out.resolve(LEDGER);
+        if (Files.exists(ledger)) {
+            for (String line : Files.readAllLines(ledger).stream().skip(1).toList()) {
+                if (!line.isBlank()) s.skipped.add(line.split("\t", 2)[0]);
+            }
+        }
+        Path journal = out.resolve("journal.jsonl");
+        if (Files.exists(journal)) {
+            for (String line : Files.readAllLines(journal)) {
+                try {
+                    JsonNode j = JSON.readTree(line);
+                    String outcome = j.path("outcome").asText("");
+                    if (j.hasNonNull("run_id") && !outcome.equals("skipped")) {
+                        s.attempted.add(j.get("run_id").asText());
+                    }
+                } catch (IOException truncated) {
+                    // the last line of a killed run: that attempt did not finish
+                }
+            }
+        }
+        return s;
+    }
+
+    /**
+     * What to do with this step, in plan order.
+     * @return null to run it; else why it is skipped (the journal detail)
+     */
+    String skipReason(RemoteRunner.Spec step) throws IOException {
+        if (skipped.contains(step.runId())) {
+            return "skipped by design: listed in " + LEDGER + " (resume)";
+        }
+        List<RemoteRunner.Spec> before = ladders.computeIfAbsent(
+                step.system().name().toLowerCase() + "|" + step.clusterSize(), k -> new ArrayList<>());
+        List<String> own = verdict(step);
+        if (own != null) {
+            before.add(step);
+            return own.isEmpty() ? "already complete (resume)"
+                    : "already ran, does not qualify (resume): a step is never rerun";
+        }
+        if (before.size() >= STOP_AFTER) {
+            List<RemoteRunner.Spec> last = before.subList(before.size() - STOP_AFTER, before.size());
+            List<String> why = new ArrayList<>();
+            for (RemoteRunner.Spec s : last) {
+                List<String> v = verdict(s);
+                if (v == null || v.isEmpty()) {
+                    why = null;
+                    break;
+                }
+                why.add(s.runId() + ": " + String.join(", ", v));
+            }
+            if (why != null) {
+                String reason = "ladder stopped: " + STOP_AFTER
+                        + " consecutive steps do not qualify under D22 (" + String.join("; ", why) + ")";
+                record(step, last.stream().map(RemoteRunner.Spec::runId).toList(), reason);
+                return reason;
+            }
+        }
+        before.add(step);
+        return null;
+    }
+
+    /** After the step's attempt returned or threw: it ran, whatever it left. */
+    void attempted(RemoteRunner.Spec step) {
+        attempted.add(step.runId());
+    }
+
+    /** null while the step has not run; else why it does not qualify (empty: it does). */
+    private List<String> verdict(RemoteRunner.Spec step) throws IOException {
+        Path dir = step.identity().dir(step.out());
+        if (Files.exists(dir.resolve("manifest.json"))) {
+            return notQualifying(dir);
+        }
+        return attempted.contains(step.runId()) ? List.of("no manifest (the attempt threw)") : null;
+    }
+
+    private void record(RemoteRunner.Spec step, List<String> stoppedAfter, String reason)
+            throws IOException {
+        Files.createDirectories(out);
+        Path ledger = out.resolve(LEDGER);
+        String head = Files.exists(ledger) ? "" : "run_id\tstopped_after\treason\n";
+        Files.writeString(ledger, head + step.runId() + "\t" + String.join(",", stoppedAfter)
+                        + "\t" + reason.replace('\t', ' ') + "\n",
+                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        skipped.add(step.runId());
+    }
 
     /**
      * D22 for one step's run directory: status complete, errors 0,
