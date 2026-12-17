@@ -79,6 +79,12 @@
 \pendingmeasurement{epaxos.timedout.n3}
 \pendingmeasurement{tendermint.timedout.n4}
 
+% -- CometBFT block interval at 75 % of r_max, ms (H-BFT-1 mechanism) ----
+%  Median over the runs of each run's mean block interval, from the chain
+%  height that every validator exports (the block_interval histogram is
+%  not exported). The cells at 25 % and 100 % are in cells.csv.
+\pendingmeasurement{tendermint.blockintvl.n4}
+
 % -- CPU-normalized throughput in the r_max cell, a supporting metric ---
 %  operations/s per aggregate CPU % of the consensus nodes.
 \pendingmeasurement{etcd.tpcpu.n3.rmax}

@@ -31,7 +31,8 @@ A run enters the tables only if all of these hold (plan task 3.1):
 `"valid": true`, `plan.tsv` lists its `run_id`, the run has `latency.csv`,
 `throughput.csv` and `latency.hlog`, and `SHA256SUMS` lists every file the
 analysis reads from the run (manifest, validity, latency, throughput and
-both .hlog files, `metrics/node_cpu.csv`, `outcomes.csv` and the names in
+both .hlog files, `metrics/node_cpu.csv`, `metrics/cmt_height.csv`,
+`outcomes.csv` and the names in
 `events/`) with a
 matching sha256. A `plan.tsv` without a `run_id`
 column is an error.
@@ -77,6 +78,15 @@ Outputs in `--out` (statistics per D28):
   contradicts that order leaves it unknown. etcd's leader is in neither
   the manifest nor the exported metrics, EPaxos has none, CometBFT's
   proposer rotates: for them only the busiest node is reported.
+  `block_interval_ms` (H-BFT-1, CometBFT steady runs): the mean block
+  interval over the measured window, from `metrics/cmt_height.csv`. Per
+  series (one validator of one chain) the blocks between its first and
+  last sample in [start + warmup, start + duration] over their time
+  span; the run's value is the median over the series that cover the
+  window to within one 5 s step at both ends and grew. Resolution: one
+  block at each end. (`cmt_block_intvl.csv` is empty: CometBFT's
+  `block_interval_seconds` is a histogram, and the export query names its
+  base series, which has no samples.)
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
   conflict, rate, rate_pct, durability, client_routing, warmup, duration,
   environment, exp): a variant, a different run length, another
@@ -93,7 +103,8 @@ Outputs in `--out` (statistics per D28):
   timed-out values are lower bounds), `timedout_n` and `timedout_share`;
   `tpcpu_*` (median, CI, points) when every run has it;
   `cpu_busiest_*` when every run has per-node CPU, and `cpu_leader_*` /
-  `cpu_follower_max_*` when every run also names its leader; failover
+  `cpu_follower_max_*` when every run also names its leader;
+  `block_interval_*_ms` when every run has a block interval; failover
   counts (`failover_reported_n`, `failover_censored_n`,
   `failover_unreported_n`), median and p95 (the ⌈q·n⌉-th smallest over
   all trials, so the median of an even n is the lower middle one; `inf`
@@ -197,7 +208,8 @@ of the per-run `tpcpu` in the r_max cell; `<sys>.cpu.leader|follower.n<k>.rmax`
 the median of the leader's / busier follower's CPU % in the r_max cell,
 and `e1.delta.cpu.<sys>.leader` Cliff's delta of the leader against the
 busier follower (pending unless every run has per-node CPU and a known
-leader); `delta` keys Cliff's delta
+leader); `<sys>.blockintvl.n<k>[.rmax]` the median of the per-run mean
+block interval in ms (pending unless every run has one); `delta` keys Cliff's delta
 over the per-run percentiles (`e2.delta.<m>.nofsync.paxos`: E2's
 no-fsync etcd against E1's Paxos); `pholm` the Holm-corrected E4 p-value;
 `e2.flushshare.<m>` (H-CFT-2b) the share, in %, of the gap between etcd
