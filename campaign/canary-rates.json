@@ -1,0 +1,10 @@
+{
+  "etcd": {"3": {"r_max": 300, "window": 1200,
+                 "note": "stand-in for the canary, not measured on hetzner: Compose rehearsal 17 Dec, 300 offered = 300 achieved, 0 errors; window = ceil(2 x 300 x p99 ~2 s)"}},
+  "paxos": {"3": {"r_max": 300, "window": 1200,
+                  "note": "stand-in for the canary, not measured on hetzner: Compose rehearsal 17 Dec, 300 offered = 300 achieved, 0 errors; window = ceil(2 x 300 x p99 ~2 s)"}},
+  "epaxos": {"3": {"r_max": 300, "window": 720,
+                   "note": "stand-in for the canary, not measured on hetzner: Compose rehearsal 17 Dec, 300 offered = 300 achieved, 0 errors; window = ceil(2 x 300 x p99 ~1.2 s)"}},
+  "tendermint": {"4": {"r_max": 100, "window": 1000,
+                       "note": "stand-in for the canary, not measured on hetzner: Compose rehearsal 17 Dec, 100 achieved with 0 errors, 150 window-bound (p50 2.4-3.9 s); window = ceil(2 x 100 x p99 ~5 s)"}}
+}
