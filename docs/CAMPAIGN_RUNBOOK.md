@@ -248,41 +248,79 @@ rules that differ from campaign rows (`StepLadder.java`):
   stopping steps are the two directly below the first skipped step, and
   every step above it is listed).
 
-**Commands** (laptop, repo root, after `preflight.sh` passes). Two plans,
-the four E1 ladders first: the step-5 baselines need only their `r_max`,
-and the three E3 ladders can move to the campaign session when the clock is
-short (budget below).
+**Commands** (laptop, repo root, after `preflight.sh` passes). Three plans,
+each with its own `--out` (one tree holds one plan): the four E1 ladders,
+then the step-5 baselines (they need only the E1 `r_max`), then the three E3
+ladders, only if they still fit before `expires_at` (else at the start of
+the campaign session).
 
 ```bash
+launch() {  # launch <plan.tsv> <out>: campaign-run on the loadgen, detached
+  ( . scripts/inv.sh deploy/inventory.env
+    put "$1" "$PUBLIC_LOADGEN:/root/$1"
+    on "$PUBLIC_LOADGEN" "cd /root && nohup java -jar consensus-bench.jar campaign-run \
+        --plan $1 --inventory deploy/inventory.env --out $2 > $2.log 2>&1 < /dev/null &" )
+}
+# Each plan is done when /root/<out>.log on the loadgen has the line "plan done".
+# Watch it meanwhile: REMOTE_RESULTS=<out> scripts/campaign_watchdog.sh deploy/inventory.env
+
+# 1. The E1 ladders: etcd n=3, Paxos n=3, EPaxos n=3, CometBFT n=4.
 scripts/step_test.py plan --only etcd:3 --only paxos:3 --only epaxos:3 --only tendermint:4 \
     --out step-plan-e1.tsv
 #   56 runs in 4 ladders; at most ~3.7 h, ~2.1 h if r_max is step 6 of 14
+scripts/preflight.sh deploy/inventory.env step-plan-e1.tsv     # includes the dry run
+launch step-plan-e1.tsv pilot-step
+REMOTE_RESULTS=pilot-step scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-step
+E1=~/thesis-archives/pilot-step/<UTC>
+scripts/verify.sh $E1                         # SAFE (a step that threw: see below)
+scripts/step_test.py rates $E1/results --matrix campaign/pilot-baselines.yaml \
+    --out $E1/rates-e1.json                   # checks exactly the four E1 pairs
+
+# 2. The step-5 baselines: 2 per system at 75 % of r_max + 1 Paxos leader_kill (N1).
+scripts/gen_plan.py --matrix campaign/pilot-baselines.yaml --rates $E1/rates-e1.json \
+    --seed <N> --out pilot-baselines.tsv --inventory deploy/inventory.env
+#   9 runs in 2 blocks; <N> is any integer, written into every row
+scripts/preflight.sh deploy/inventory.env pilot-baselines.tsv
+launch pilot-baselines.tsv pilot-baselines
+REMOTE_RESULTS=pilot-baselines scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-baselines
+B=~/thesis-archives/pilot-baselines/<UTC>
+scripts/verify.sh $B
+scripts/step_test.py readout $B/results       # PROVISIONAL gate values and N1 (below)
+
+# 3. The E3 ladders: etcd n=5, n=7, CometBFT n=7. Their worst case (all 42
+#    steps) from the E1 steps' measured wall time, plus 0.5 h:
+jq -s '[.[] | select(.outcome != "skipped") | .duration_s] | add / length * 42 / 3600 + 0.5' \
+    $E1/results/journal.jsonl                 # hours; start only if now + this < expires_at
 scripts/step_test.py plan --only etcd:5 --only etcd:7 --only tendermint:7 --out step-plan-e3.tsv
 #   42 runs in 3 ladders; at most ~2.8 h, ~1.6 h if r_max is step 6 of 14
-scripts/preflight.sh deploy/inventory.env step-plan-e1.tsv   # includes the dry run
-( . scripts/inv.sh deploy/inventory.env
-  put step-plan-e1.tsv "$PUBLIC_LOADGEN:/root/step-plan-e1.tsv"
-  on "$PUBLIC_LOADGEN" 'cd /root && nohup java -jar consensus-bench.jar campaign-run \
-      --plan step-plan-e1.tsv --inventory deploy/inventory.env --out pilot-step \
-      > pilot-step.log 2>&1 < /dev/null &' )
-REMOTE_RESULTS=pilot-step scripts/campaign_watchdog.sh deploy/inventory.env   # in another terminal
-# Done when /root/pilot-step.log on the loadgen has the line "plan done"
-# ("N skipped (K by design: a step ladder stopped, see skipped.tsv)").
-REMOTE_RESULTS=pilot-step scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-step
-scripts/verify.sh ~/thesis-archives/pilot-step/<UTC>
-scripts/step_test.py rates ~/thesis-archives/pilot-step/<UTC>/results \
-    --matrix <the step-5 baseline matrix: the four E1 cells> \
-    --out ~/thesis-archives/pilot-step/<UTC>/rates-e1.json
-# -> the step-5 baselines (PLAN 5.5 step 5). Then, if the clock allows (see
-# the budget), the E3 ladders the same way: preflight step-plan-e3.tsv,
-# --out pilot-step-e3, collect, verify. The campaign's rates.json reads both:
-scripts/step_test.py rates ~/thesis-archives/pilot-step/<UTC>/results \
-    ~/thesis-archives/pilot-step-e3/<UTC>/results --out rates.json
+scripts/preflight.sh deploy/inventory.env step-plan-e3.tsv
+launch step-plan-e3.tsv pilot-step-e3
+REMOTE_RESULTS=pilot-step-e3 scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-step-e3
+E3=~/thesis-archives/pilot-step-e3/<UTC>
+scripts/verify.sh $E3
+# The campaign's rates.json (PLAN 6.1), from both step trees:
+scripts/step_test.py rates $E1/results $E3/results --out rates.json
 ```
 
 `rates` prints one line per step (achieved, errors, unsent, p99, window,
-verdict) and one line per pair with `r_max`, p99 and `window`. Use that
-`rates.json` for `gen_plan.py --rates` (PLAN 6.1).
+verdict) and one line per pair with `r_max`, p99 and `window`. Use the final
+`rates.json` for `gen_plan.py --rates` (PLAN 6.1). If the E3 ladders move to
+the campaign session, run step 3 there first, and build `rates.json` from
+the E1 archive and the new E3 archive before `gen_plan.py`.
+
+**The threshold read-out** (`readout`, PLAN 5.5 step 5). Per baseline run:
+kept (status `complete` and `validity.json` valid) or EXCLUDED with the
+failed gates, and its value for each PROVISIONAL gate:
+`non_committed_rate` (`baseline_error_rate`), peak window occupancy =
+max of `metrics/harness_inflight.csv` / `window` (`window_headroom`), and
+|head − tail| / tail of throughput over the last 60 s of warmup and the
+first 60 s of measurement (`convergence`). Per system: the worst value over
+its kept runs, then the thresholds in force. The author sets each
+threshold from these values (a decision, recorded with its number); a
+change to a constant in `ValidityChecker` is a code change, test-first,
+before the campaign. **N1:** the Paxos leader_kill line must say `kept`
+(the F26 wedge is preregistered E5 data: `error_rate` high, commits after
+the mark 0). If it says EXCLUDED, stop and decide before the campaign.
 
 **When `verify.sh` says NOT SAFE for a step.** A step that threw (its
 journal line says `failed`) has no complete run directory, and neither has
@@ -323,26 +361,27 @@ collect and verify still work after the nodes are gone). The stages:
 | 5.3 canary: B2 checks, then `canary.tsv` | 8 | 1–1.5 | 8 runs ≈ 0.6 h (run shapes + overhead; the Paxos leader_kill verdict took 129 s); the manual checks are an estimate |
 | 5.4 G3 at one rate | 3 | ≈ 0.5 | estimate |
 | 5.5 step test (this section) | 42–98 | 2.8–8.2 | table above |
-| `rates.json`, plan of the baselines | — | ≈ 0.2 | estimate |
-| 5.5 step 5: 2 baselines per system at 75 % | 8 | 0.5–0.7 | 8 × (180 s + 60–120 s) |
+| collect and verify the E1 tree, `rates`, the baseline plan | — | ≈ 0.3 | estimate |
+| 5.5 step 5: `pilot-baselines.yaml` | 9 | 0.65–0.8 | 8 × (180 s + 60–120 s) + 1 leader_kill (240 s + overhead + ≈ 129 s verdict) |
 | 5.6 collect, verify, destroy, `zero.sh` | — | ≈ 0.5 | after the nodes' work; outside the 12 h |
 
 The whole session while the nodes are needed, all 7 ladders in one go:
 
 | Case | Step test | Nodes needed |
 |---|---|---|
-| Nominal: `r_max` at step 6, 60 s, the middle of each estimate | 3.8 h | ≈ 7.0 h |
-| Late saturation: step 10, 120 s, the high estimates | 7.0 h | ≈ 10.9 h |
-| No stop in any ladder, 60 s, high | 6.5 h | ≈ 10.3 h |
-| No stop, 120 s, high | 8.2 h | **≈ 12.1 h: over** |
-| No stop and every ladder extended, 120 s, high | 10.8 h | **≈ 14.7 h: over** |
+| Nominal: `r_max` at step 6, 60 s, the middle of each estimate | 3.8 h | ≈ 7.2 h |
+| Late saturation: step 10, 120 s, the high estimates | 7.0 h | ≈ 11.1 h |
+| No stop in any ladder, 60 s, high | 6.5 h | ≈ 10.5 h |
+| No stop, 120 s, high | 8.2 h | **≈ 12.3 h: over** |
+| No stop and every ladder extended, 120 s, high | 10.8 h | **≈ 14.9 h: over** |
 
 So the session does not fit in its worst cases if the 7 ladders run as one
-plan. With the two-plan launch above, the pilot's must-haves (the E1
-`r_max` and the step-5 baselines) need ≈ 5.4 h nominal and at most ≈ 8.5 h
-(E1 with no stop at 120 s, high estimates), ≈ 10.1 h if all four E1
-ladders also need an extension. The rule for the E3 plan: start it only if
-its worst case (3.5 h, 2.8 h at a measured 60 s overhead) plus 0.5 h fits
+plan. With the launch above, the pilot's must-haves (5.2–5.4, the E1
+ladders, the E1 collect and `rates`, the 9 baseline runs) need ≈ 5.6 h
+nominal and at most ≈ 8.8 h (E1 with no stop at 120 s, high estimates),
+≈ 10.4 h if all four E1 ladders also need an extension. The E3 plan then
+needs 1.6 h nominal, at most 2.8–3.5 h: start it only if the `jq` estimate
+of step 3 (its worst case from the measured wall time, plus 0.5 h) fits
 before `expires_at`. Else, in this order:
 1. Run the E3 ladders at the start of the campaign session, with their own
    `--out`, before `gen_plan.py --rates` (it needs their `r_max`).
