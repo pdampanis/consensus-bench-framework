@@ -6,8 +6,17 @@
 #   2. every row of results/plan.tsv (campaign-run copies the plan to
 #      <out>/plan.tsv; column run_id) has a run directory with
 #      manifest.json, latency.hlog, validity.json, metrics/ and logs/, or is
-#      listed in accepted-missing.txt as "<run_id> <reason>";
-#   3. the Prometheus snapshot is not empty.
+#      listed in accepted-missing.txt as "<run_id> <reason>", or is a step
+#      the runner skipped by design (a step ladder stopped early: a line
+#      "<run_id> TAB <stopped_after> TAB <reason>" in results/skipped.tsv,
+#      for a row whose exp is STEP, stopped_after = 2 distinct run_ids);
+#   3. a plan with a row of exp E1-E5 (the campaign, and the pilot
+#      baselines) has results/rates.json, the r_max it was made from (the
+#      launch puts it into <out>; analyse.py --rates reads it), with an
+#      r_max > 0 for each (system, size) of those rows and, for their
+#      baseline rows, the plan's window (gen_plan.py copies it); a canary or
+#      step plan needs none;
+#   4. the Prometheus snapshot is not empty.
 # Usage: scripts/verify.sh <archive_dir>
 set -uo pipefail
 A=${1:?usage: verify.sh <archive_dir>}
@@ -34,25 +43,82 @@ if [ -s "$P" ]; then
       if [ -n "$reason" ]; then accepted[$id]=1; else no "accepted-missing.txt: $id has no reason"; fi
     done < "$A/accepted-missing.txt"
   fi
-  rows=0 found=0 missing=0
+  declare -A by_design=() is_step=()
+  ecol=$(head -1 "$P" | tr '\t' '\n' | grep -nx exp | cut -d: -f1)
+  if [ -n "$ecol" ] && [ -n "$col" ]; then
+    for id in $(awk -F'\t' -v c="$col" -v e="$ecol" 'NR > 1 && $e == "STEP" {print $c}' "$P"); do
+      is_step[$id]=1
+    done
+  fi
+  if [ -f "$A/results/skipped.tsv" ]; then
+    while IFS= read -r line; do
+      # \x1f, not tab, as IFS: a tab is IFS whitespace, so an empty field would merge away
+      IFS=$'\x1f' read -r id after reason <<<"${line//$'\t'/$'\x1f'}"
+      [ -n "$id" ] && [ "$id" != run_id ] || continue
+      if [ -z "${is_step[$id]:-}" ]; then
+        no "skipped.tsv: $id is not a STEP row of plan.tsv (only a step ladder skips by design)"
+      elif [[ ! "$after" =~ ^[^,]+,[^,]+$ ]] || [ "${after%,*}" = "${after#*,}" ] || [ -z "$reason" ]; then
+        no "skipped.tsv: $id needs stopped_after (2 distinct run_ids) and a reason"
+      else
+        by_design[$id]=1
+      fi
+    done < "$A/results/skipped.tsv"
+  fi
+  rows=0 found=0 missing=0 skipped=0
   for id in $(tail -n +2 "$P" | cut -f"${col:-1}"); do
     rows=$((rows + 1))
     dirs=$(find "$A/results" -type d -name "$id")
     if [ "$(wc -w <<<"$dirs")" = 1 ] && [ -s "$dirs/manifest.json" ] && [ -s "$dirs/latency.hlog" ] \
        && [ -s "$dirs/validity.json" ] && [ -d "$dirs/metrics" ] && [ -d "$dirs/logs" ]; then
       found=$((found + 1))
+    elif [ -n "${by_design[$id]:-}" ]; then
+      skipped=$((skipped + 1))
     elif [ -n "${accepted[$id]:-}" ]; then
       missing=$((missing + 1))
     else
       no "$id: no complete run directory (manifest.json, latency.hlog, validity.json, metrics/, logs/)"
     fi
   done
-  echo "      plan rows $rows: $found complete, $missing accepted as missing"
+  echo "      plan rows $rows: $found complete, $skipped skipped by design (skipped.tsv), $missing accepted as missing"
 else
   no "no results/plan.tsv in $A"
 fi
 
-echo "== 3. Prometheus snapshot"
+echo "== 3. a campaign or baselines plan carries its rates.json"
+R=$A/results/rates.json pairs=""
+if [ -s "$P" ]; then
+  hdr=$(head -1 "$P" | tr '\t' '\n')
+  ec=$(grep -nx exp <<<"$hdr" | cut -d: -f1) sc=$(grep -nx system <<<"$hdr" | cut -d: -f1)
+  zc=$(grep -nx size <<<"$hdr" | cut -d: -f1) oc=$(grep -nx scenario <<<"$hdr" | cut -d: -f1)
+  wn=$(grep -nx window <<<"$hdr" | cut -d: -f1)
+  # system size window, the window only for a baseline row ("-" otherwise)
+  [ -z "$ec" ] || pairs=$(awk -F'\t' -v e="$ec" -v s="${sc:-0}" -v z="${zc:-0}" -v o="${oc:-0}" \
+    -v w="${wn:-0}" 'NR > 1 && $e ~ /^E[1-5]$/ {print (s ? $s : "?"), (z ? $z : "?"),
+    (o && w && $o == "baseline" ? $w : "-")}' "$P" | sort -u)
+fi
+if [ -z "$pairs" ]; then
+  echo "ok    no E1-E5 row: not a campaign plan, no rates.json needed"
+elif ! jq -e 'type == "object"' "$R" >/dev/null 2>&1; then
+  no "results/rates.json is missing or not JSON (a campaign archive carries the r_max its plan came from)"
+else
+  n=0
+  while read -r sys size win; do
+    n=$((n + 1))
+    r=$(jq -r --arg s "$sys" --arg z "$size" '.[$s][$z].r_max | numbers' "$R" 2>/dev/null)
+    if [ -z "$r" ]; then
+      no "results/rates.json has no r_max for $sys n=$size"
+    elif ! jq -en --argjson r "$r" '$r > 0' >/dev/null; then
+      no "results/rates.json: r_max $r for $sys n=$size is not > 0"
+    fi
+    if [ "$win" != - ]; then
+      w=$(jq -r --arg s "$sys" --arg z "$size" '.[$s][$z].window' "$R" 2>/dev/null)
+      [ "$w" = "$win" ] || no "results/rates.json: window $w for $sys n=$size, the plan's baseline rows have $win (not the file the plan came from)"
+    fi
+  done <<<"$pairs"
+  echo "      rates.json read for $n (system, size, window) line(s) of the plan"
+fi
+
+echo "== 4. Prometheus snapshot"
 blocks=$(find "$A/prometheus-snapshot" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
 [ "$blocks" -gt 0 ] && echo "ok    $blocks TSDB block(s)" || no "the Prometheus snapshot is empty or missing"
 
