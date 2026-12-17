@@ -33,6 +33,7 @@ final class StepLadder {
     static final double QUALIFY_SHARE = 0.95;
     static final int STOP_AFTER = 2;
     static final String LEDGER = "skipped.tsv";
+    static final String LEDGER_HEADER = "run_id\tstopped_after\treason";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -57,8 +58,8 @@ final class StepLadder {
         StepLadder s = new StepLadder(out);
         Path ledger = out.resolve(LEDGER);
         if (Files.exists(ledger)) {
-            for (String line : Files.readAllLines(ledger).stream().skip(1).toList()) {
-                if (!line.isBlank()) s.skipped.add(line.split("\t", 2)[0]);
+            for (String line : Files.readAllLines(ledger)) {   // N1: the header only if it is there
+                if (!line.isBlank() && !line.equals(LEDGER_HEADER)) s.skipped.add(line.split("\t", 2)[0]);
             }
         }
         Path journal = out.resolve("journal.jsonl");
@@ -134,7 +135,7 @@ final class StepLadder {
             throws IOException {
         Files.createDirectories(out);
         Path ledger = out.resolve(LEDGER);
-        String head = Files.exists(ledger) ? "" : "run_id\tstopped_after\treason\n";
+        String head = Files.exists(ledger) && Files.size(ledger) > 0 ? "" : LEDGER_HEADER + "\n";
         Files.writeString(ledger, head + step.runId() + "\t" + String.join(",", stoppedAfter)
                         + "\t" + reason.replace('\t', ' ') + "\n",
                 java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
