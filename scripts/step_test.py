@@ -415,22 +415,31 @@ def mean_rows(run_dir, lo, hi):
     return statistics.fmean(vals) if vals else None
 
 
+DRIFT_MAX = 0.10   # PLAN 5.5 step 4: reported, not a gate
+
+
 def gate_values(d, m):
-    """A baseline run's value for each PROVISIONAL gate (PLAN 5.5 step 5)."""
+    """A baseline run's value for each PROVISIONAL gate (PLAN 5.5 step 5), and
+    its warmup latency drift (step 4): |p50 of the first 30 s of measurement -
+    p50 of the last 30 s of warmup| / the latter, from the manifest."""
     w, dur = m.get("warmup_secs") or 0, m.get("duration_secs") or 0
     tail, head = mean_rows(d, max(0, w - 60), w), mean_rows(d, w, min(dur, w + 60))
     f = d / "metrics" / "harness_inflight.csv"
     peak = max((float(x.rsplit(",", 1)[1]) for x in f.read_text().splitlines()[1:] if x.strip()),
                default=None) if f.exists() else None
+    p50_tail, p50_head = m.get("p50_warmup_last30_us"), m.get("p50_measure_first30_us")
     return {"non_committed_rate": m.get("non_committed_rate"),
             "peak_occupancy": round(peak / m["window"], 4) if peak is not None and m.get("window") else None,
-            "convergence": round(abs(head - tail) / tail, 4) if tail and head is not None else None}
+            "convergence": round(abs(head - tail) / tail, 4) if tail and head is not None else None,
+            "warmup_latency_drift": round(abs(p50_head - p50_tail) / p50_tail, 4)
+            if p50_tail and p50_head is not None else None}
 
 
 def readout(roots):
-    """The pilot baselines' read-out: per run, kept or excluded and its
-    PROVISIONAL gate values; per (system, size), the worst kept value next to
-    the threshold in force (from validity.json); per leader_kill run, N1."""
+    """The pilot baselines' read-out: per run, kept or excluded, its
+    PROVISIONAL gate values and its warmup latency drift; per (system, size),
+    the worst kept value next to the threshold in force (from validity.json;
+    the drift against DRIFT_MAX); per leader_kill run, N1."""
     lines, worst, kept_n, thresholds = [], {}, {}, {}
     for f in sorted(p for root in map(Path, roots) for p in root.rglob("manifest.json")):
         d, m = f.parent, json.loads(f.read_text())
@@ -459,7 +468,12 @@ def readout(roots):
         lines.append(f"{system} n={size}: no kept run" if not n else
                      f"{system} n={size} ({n} kept runs): worst " +
                      ", ".join(f"{k} {x}" for k, x in worst.get((system, size), {}).items()))
-    return lines + [f"threshold in force, {g}: {t}" for g, t in thresholds.items()]
+    if not lines:
+        return []
+    return lines + [f"threshold in force, {g}: {t}" for g, t in thresholds.items()] + [
+        "run length (PLAN 5.5 step 4, reported, not a gate): warmup_latency_drift ="
+        f" |p50 first 30 s of measurement - p50 last 30 s of warmup| / the latter <= {DRIFT_MAX},"
+        " else lengthen the warmup"]
 
 
 def main(argv=None):
@@ -923,18 +937,23 @@ def case_canary():
 def case_readout():
     # PLAN 5.5 step 5: the baselines' values for the PROVISIONAL gates, the
     # worst per system next to the threshold in force, and N1 for a kill.
+    # PLAN 5.5 step 4: the drift of the median latency across the warmup end
+    # (the manifest's edge medians), reported against 0.10, not a gate.
     gates = [{"gate": g, "state": "PASS", "threshold": t} for g, t in (
         ("baseline_error_rate", "non_committed_rate < 0.01 (PROVISIONAL until M6.2)"),
         ("window_headroom", "peak occupancy < 0.95 of the window (PROVISIONAL until M6.2)"),
         ("convergence", "|head-tail|/tail <= 0.2 (PROVISIONAL until M6.2)"))]
     with tempfile.TemporaryDirectory() as td:
         root = Path(td) / "results"
-        for rid, head, nc, peak, valid in (("etcd-n3-r75-b1", 100, 0.0, 50, True),
-                                           ("etcd-n3-r75-b2", 90, 0.004, 80, True),
-                                           ("paxos-n3-r75-b1", 100, 0.0, 10, False)):
+        for rid, head, nc, peak, valid, edges in (
+                ("etcd-n3-r75-b1", 100, 0.0, 50, True, (1000, 1050)),
+                ("etcd-n3-r75-b2", 90, 0.004, 80, True, (2000, 1500)),
+                ("paxos-n3-r75-b1", 100, 0.0, 10, False, (None, 900))):
             d = root / rid[:4] / rid
             analyse.mk_run(d, system=rid.split("-")[0], tps=[100] * 4 + [head] * 6, warmup=4,
-                           validity=None, extra={"window": 100, "non_committed_rate": nc})
+                           validity=None, extra={"window": 100, "non_committed_rate": nc,
+                                                 "p50_warmup_last30_us": edges[0],
+                                                 "p50_measure_first30_us": edges[1]})
             (d / "metrics").mkdir()
             (d / "metrics" / "harness_inflight.csv").write_text(
                 f"t_unix,t_iso,value\n1,-,{peak - 5}\n2,-,{peak}\n")
@@ -951,11 +970,18 @@ def case_readout():
             assert main(["readout", str(root)]) == 0
             assert main(["readout", td + "/none"]) == 2
     text = "\n".join(lines)
-    assert "etcd-n3-r75-b2: kept; non_committed_rate 0.004, peak_occupancy 0.8, convergence 0.1" \
+    assert "etcd-n3-r75-b2: kept; non_committed_rate 0.004, peak_occupancy 0.8, convergence 0.1," \
+           " warmup_latency_drift 0.25" in text, text
+    assert "etcd-n3-r75-b1: kept; non_committed_rate 0.0, peak_occupancy 0.5, convergence 0.0," \
+           " warmup_latency_drift 0.05" in text, text
+    assert "paxos-n3-r75-b1: EXCLUDED (status complete, failed gates ['convergence']);" \
+           " non_committed_rate 0.0, peak_occupancy 0.1, convergence 0.0, warmup_latency_drift None" \
         in text, text
-    assert "paxos-n3-r75-b1: EXCLUDED (status complete, failed gates ['convergence'])" in text, text
     assert "etcd n=3 (2 kept runs): worst non_committed_rate 0.004, peak_occupancy 0.8," \
-           " convergence 0.1" in text, text
+           " convergence 0.1, warmup_latency_drift 0.25" in text, text
+    assert "run length (PLAN 5.5 step 4, reported, not a gate): warmup_latency_drift =" \
+           " |p50 first 30 s of measurement - p50 last 30 s of warmup| / the latter <= 0.1," \
+           " else lengthen the warmup" in text, text
     assert "paxos n=3: no kept run" in text, text
     assert "paxos-n3-lk-r50-b2 (N1): kept; error_rate 0.62, pre_mark_non_committed_rate 0.0," \
            " after the mark committed 0, rejected 0, indeterminate 600" in text, text
