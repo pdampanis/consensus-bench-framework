@@ -8,9 +8,9 @@
 %  Style: skills/thesis-clarity (problem -> small example -> rule -> link
 %  to Chapter 6); n nodes, f tolerated faults. US spelling, IEEE cites.
 %
-%  Sources, in the authority order of CLAUDE.md (live code > plan and
-%  methodology > PROJECT_STATE > other docs). Paths are relative to the
-%  repository root; the prose names none of them.
+%  Sources, in the repo's authority order (docs/PROJECT_STATE.md: live
+%  code > plan and methodology > PROJECT_STATE > other docs). Paths are
+%  relative to the repository root; the prose names none of them.
 %   - harness (harness/src/main/java/gr/thesis/bench/): core/
 %     WorkloadEngine.java (open loop, intended send time, window, 5 s
 %     bound, four outcomes, key choice), core/LatencyRecorder.java
@@ -30,8 +30,13 @@
 %     fresh Ed25519 keys and power 1, the Paxos probe write)
 %   - plan: campaign/matrix.yaml, scripts/gen_plan.py (blocks, seeded
 %     shuffle, run length, window rules, 15,000 floor, 900 connections),
-%     PLAN.md 5.4-5.5 (calibration, pilot step test,
+%     PLAN.md 5.3-5.5 (canary, calibration, pilot step test,
 %     window = ceil(2 x r_max x p99), warmup check, thresholds)
+%   - pilot: scripts/step_test.py (ladder x 1.25, 14 steps, D22
+%     qualification, rates, readout: warmup drift <= 0.10, reported),
+%     campaign/StepLadder.java (no retry, early stop after 2), campaign/
+%     canary.yaml (7 runs), campaign/pilot-baselines.yaml (2 per system at
+%     75 % + one Paxos leader_kill, N1), docs/CAMPAIGN_RUNBOOK.md §8
 %   - testbed: infra/main.tf (7 x ccx13 + loadgen ccx13 + obs cx33,
 %     fsn1, Ubuntu 24.04, 10.0.0.0/24, spread placement, firewall SSH and
 %     ICMP), infra/cloud-init.yaml (chrony, node_exporter v1.8.2, image
@@ -45,12 +50,15 @@
 %  Markers for the author: "% AUTHOR CONFIRM AT FREEZE" (the E4 metric,
 %  the claim rule with its capacity rule and the published-results
 %  context check) and "% AUTHOR DECISION" (Paxi's EPaxos ordering
-%  sentence). "% W/PILOT" and "% W/KEYS" mark text that follows a code
-%  branch not yet on main.
+%  sentence; the H-CFT-2b test is in PREDICTIONS.md). "% W/KEYS" marks
+%  text that follows a code branch not yet on main.
 %  Review T4 (reviews/review-T4-ch5.md) applied 17 Dec: H1, M1-M6,
 %  L1-L21. Metrics added by the analysis lane (delta at equal f at every
 %  E1 load; per-node CPU; flush share; block interval) are described as
-%  existing, by what they measure.
+%  existing, by what they measure. 17 Dec, after main 3d02294 (lanes P
+%  and A2): the pilot as built (ladder, canary, baselines, warmup drift,
+%  rates.json in the archive) and review B-A2 C1-C2. The smoke rules
+%  (fault ground truth, convergence before the kill) wait for w/smoke.
 %  No new \meas key: the chapter reports no measurement, and
 %  analyse.py --selftest requires every key of the register to have an
 %  analysis rule.
@@ -485,48 +493,83 @@ quarter of its capacity and another far beyond it. The experiments
 therefore set the load of each system as a percentage of its own
 \emph{maximum sustainable rate} \(r_{\max}\), which a pilot measures on
 the testbed before the campaign. For each system and cluster size, the
-pilot runs a step test: open-loop runs at rising rates, until the
-achieved rate falls below 95\% of the offered rate. \(r_{\max}\) is the
-highest step whose achieved rate was at least 95\% of the offered rate,
-with no failed write. The pilot measures \(r_{\max}\) once for each
-system and size, so its resolution is one step of the test. Suppose that a system achieves 3,990 writes per
-second when 4,000 are offered and 4,100 when 4,500 are offered. The
-first step passes and the second does not, so \(r_{\max} = 4{,}000\),
-and E1 runs this system at 1,000, 3,000 and 4,000 writes per second.
-% W/PILOT: when w/pilot merges, describe the ladder (each step 1.25 times
-% the one before, early stop after two steps that do not qualify, every
-% scheduled write committed) and change the example to 5,000 offered
-% (review T4, "w/pilot" 1). One step is then a factor of 1.25.
+pilot runs a step test, a ladder of open-loop runs with 14 steps by
+default. The rate of each step is 1.25 times the rate of the step
+before. A
+step \emph{qualifies} when every scheduled write was sent, no write
+failed after the warmup, and the achieved rate was at least 95\% of the
+offered rate. \(r_{\max}\) is the highest qualifying step. Suppose that
+a system achieves 3,990 writes per second when 4,000 are offered and
+4,600 when 5,000 are offered. The first step qualifies and the second
+does not, so \(r_{\max} = 4{,}000\), and E1 runs this system at 1,000,
+3,000 and 4,000 writes per second. The pilot measures \(r_{\max}\) once
+for each system and size, so its resolution is one step: the true limit
+lies below the next step, at most 25\% above \(r_{\max}\).
+
+%%blk method.pilot.ladder
+The ladder follows four rules. Each step runs once, as long as a steady
+run of the campaign. A step that fails is never repeated, because a
+failure above saturation is the result that the ladder looks for. The
+ladder stops after two consecutive steps that do not qualify, not after
+one, so that one short stall cannot end it. The window of a step holds
+the rate times 6~s, so the window never limits a step. If the top step
+still qualifies, \(r_{\max}\) is only a lower bound, and the ladder is
+extended before the campaign.
 
 %%blk method.pilot.02
-The pilot fixes three more inputs from the same runs. First, the window
-of in-flight writes for each system and size is
-\(\lceil 2 \cdot r_{\max} \cdot L_{99} \rceil\), where \(L_{99}\) is the
-99th-percentile latency at \(r_{\max}\). At 4,000 writes per second and
-\(L_{99} = 20\)~ms, for example, about 80 writes are in flight, and the
-window holds 160. A run with a node kill needs more room, because the
-writes held by the dead node stay in the window until the bound of 5~s
-expires. Its window therefore holds at least the rate times 6~s.
-Second, the pilot checks the warmup. The median latency of the last
-30~s of the warmup must lie within 10\% of the median of the first 30~s
-of the measurement; otherwise the warmup is lengthened. Third, two baseline runs per
-system at 75\% of \(r_{\max}\) fix the thresholds of the validity checks
-that are still provisional (Section~\ref{sec:validity}).
+The ladder also fixes the window of in-flight writes for each system
+and size, \(\lceil 2 \cdot r_{\max} \cdot L_{99} \rceil\), where
+\(L_{99}\) is the 99th-percentile latency at \(r_{\max}\). At 4,000
+writes per second and \(L_{99} = 20\)~ms, for example, about 80 writes
+are in flight, and the window holds 160. A run with a node kill needs
+more room, because the writes held by the dead node stay in the window
+until the bound of 5~s expires. Its window therefore holds at least the
+rate times 6~s. The pilot writes \(r_{\max}\) and the window of every
+system and size into one file. The plan of the campaign is generated
+from this file, and the archive of the campaign carries it
+(Section~\ref{sec:repro}).
 % OPEN AT THE PILOT (PROJECT_STATE §0): the plan generator refuses a
 % CometBFT row that needs 900 or more connections on one validator. If
 % the E5 cell of CometBFT does not fit on the three surviving validators,
 % its rate is lowered or the RPC limit is raised (a golden change).
 % Update this block with the outcome.
 
+%%blk method.pilot.baselines
+After the ladders of E1, nine more runs check the remaining settings:
+two baseline runs per system at 75\% of its \(r_{\max}\), in the shape
+of the campaign, and one kill of the Paxos leader. Three validity checks
+still have provisional thresholds: the share of failed writes, the peak
+occupancy of the window and the convergence of the throughput
+(Section~\ref{sec:validity}). The two runs per system give the values of
+these checks, and the author sets each threshold from them, with its
+number on record, before the campaign. The same runs check the warmup.
+For the committed and timed-out writes, the median latency of the last
+30~s of the warmup is compared with the median of the first 30~s of the
+measurement, both by intended send time. The \emph{drift} is the
+absolute difference of the two medians divided by the second one. A
+median of 2.0~ms at the end of the warmup and 1.5~ms at the start of
+the measurement, for example, gives a drift of 33\%. If the drift
+exceeds 10\% in any baseline run that is kept, the warmup is lengthened
+before the campaign. The drift is reported, not used as a check of each
+run. The Paxos kill confirms that the stall of Paxos without its leader
+(Section~\ref{sec:experiments}) stays in the data as a valid run. If
+this run is excluded, the author decides how to proceed before the
+campaign starts.
+
 %%blk method.pilot.03
-Before the pilot, a calibration compares the harness with two native
-benchmark tools, on the same cluster and at the same rate. These tools
-are the benchmark tool of etcd v3.4.30 and the client benchmark of Paxi
-at commit 6823d0b. The results of the harness must lie within a factor of 0.8 to
-1.25 of those of the native tool, or the difference must be explained
-before the campaign. None of the pilot or calibration runs enters the
-results. Chapter~\ref{ch:results} reports the measured \(r_{\max}\) of
-every system and size.
+Before the ladders, two shorter checks run on the same testbed. First,
+a canary of seven runs tests the whole chain before any \(r_{\max}\)
+exists: one steady run of each system and one run with a node kill for
+each system of E5. Its rates are fixed in advance, below the first step
+of the ladder of each system, and every failed check of a canary run must have a
+named reason. Second, a calibration compares the harness with two
+native benchmark tools, on the same cluster and at the same rate. These
+tools are the benchmark tool of etcd v3.4.30 and the client benchmark
+of Paxi at commit 6823d0b. The results of the harness must lie within a
+factor of 0.8 to 1.25 of those of the native tool, or the difference
+must be explained before the campaign. None of the canary, calibration,
+ladder or baseline runs enters the results. Chapter~\ref{ch:results}
+reports the measured \(r_{\max}\) of every system and size.
 % If the cut order of PLAN.md drops the Paxi oracle (task 1.10), the
 % calibration compares the harness with etcd's tool only: change the
 % first sentence then.
@@ -876,9 +919,10 @@ The analysis computes \(\delta\) over the per-run p50 and p99 for every
 pair of cells that differ in one factor only. There are five kinds of
 such pairs:
 \begin{itemize}[topsep=3pt,itemsep=0pt]
-  \item two systems in E1 at the same relative load, at every load
-  level, where CometBFT at \(n = 4\) is compared with the crash-fault
-  systems at \(n = 3\), that is, at equal \(f\);
+  \item two systems at equal \(f\): in E1 at the same relative load,
+  at every load level, with CometBFT at \(n = 4\) against the
+  crash-fault systems at \(n = 3\) (\(f = 1\)), and in E3 etcd at
+  \(n = 5\) against CometBFT at \(n = 7\) (\(f = 2\));
   \item each variant of E2 against the E1 cell of etcd at 75\%;
   \item each larger size of E3 against the smallest size of the same
   system;
@@ -950,13 +994,21 @@ never read as a cause.
 Three further quantities decide parts of the predictions. The first is
 the CPU use of each node, from the same node metrics, which shows
 whether the leader of Multi-Paxos is the busiest replica at
-\(r_{\max}\). The second is the share of the latency gap between etcd
-and Paxos that the flush explains. It is the difference between the
-median p50 of etcd in E1 and in E2a, divided by the difference between
-the median p50 of etcd and that of Paxos in E1, all at 75\%. The third
-is the block interval of CometBFT, read from the metrics that every
-validator exports, which shows whether the latency of CometBFT follows
-its blocks. Each is reported with the raw per-run values beside it.
+\(r_{\max}\). The leader is node~1 by design, because the probe write
+at start-up makes it the leader (Section~\ref{sec:commit}); the harness
+does not observe the leader in each run. The second is the share of the
+latency gap between etcd and Paxos that the flush explains. It is the
+difference between the median p50 of etcd in E1 and in E2a, divided by
+the difference between the median p50 of etcd and that of Paxos in E1,
+all at 75\%. The per-run p50 are the all-outcomes values when every run
+of the three cells has them. The interval of the share takes its
+extremes when each of the three medians moves within its own confidence
+interval. At six runs each interval holds with 96.9\%, so the three hold
+together with a probability of at least 90.6\%, not 95\%. The third is
+the mean block interval of CometBFT over the measured window, computed
+from the chain height that every validator exports. It shows whether the
+latency of CometBFT follows its blocks. Each quantity is reported with
+the raw per-run values beside it.
 
 %%blk method.levels.head
 \subsection{Levels of comparability}
@@ -1032,13 +1084,17 @@ runs can show. If the two cells did not differ, it would occur with a
 probability of \(2/924\). For E4, the claim also needs a Holm-adjusted
 \(p\)-value below 0.05. A difference in capacity, such as a fall of
 \(r_{\max}\) with the cluster size in E3, is claimed only when the two
-values of \(r_{\max}\) differ by at least one step of the pilot.
+values of \(r_{\max}\) differ by at least one step of the pilot, a
+factor of 1.25.
 % AUTHOR CONFIRM AT FREEZE: the claim rule (D32) -- a direction only when
 % the medians' 95 % order-statistic CIs do not overlap, Cliff's delta
 % beside it, otherwise "no clear difference at six runs"; E4 also needs
 % the Holm-adjusted Mann-Whitney p < 0.05 (DATA_ANALYSIS_METHODOLOGY §6);
 % a capacity difference needs r_max values at least one pilot step apart
-% (review T4 H1; one step = a factor of 1.25 on w/pilot).
+% (review T4 H1; one step = a factor of 1.25, scripts/step_test.py;
+% verdict in capacity_pairs.csv and register key
+% pilot.verdict.<sys>.n<a>n<b>, r_max in pilot.rmax.<sys>.n<k>; Chapter 6
+% prints them).
 
 %%blk method.claim.02
 A claim must also be explainable by the structure of the protocols,
@@ -1088,7 +1144,9 @@ database and the records of the deployment to the author's computer,
 together with a list of SHA-256 checksums computed on the load
 generator. A verification script then checks every checksum and
 confirms that every row of the plan has a run directory, or is listed
-with a reason, and only then are the machines deleted. Fourth, one
+with a reason. It also confirms that the archive carries the file of
+\(r_{\max}\) and windows that the plan came from, with a value for every
+system and size of the plan. Only then are the machines deleted. Fourth, one
 command of the analysis script rebuilds every figure and every measured
 value of Chapter~\ref{ch:results} from the archive. The predictions,
 finally, were registered in writing before the first run, so the
@@ -1126,7 +1184,9 @@ Chapter~\ref{ch:results} can state its claims within these limits.
   measured time.
   \item \emph{The load levels.} \(r_{\max}\) is an estimate from the
   pilot, measured once for each system and size, with the resolution of
-  one step. The cells at 100\% run at the edge of what each system
+  one step of the ladder, a factor of 1.25. The true limit can lie up to
+  25\% above \(r_{\max}\), and a difference in capacity smaller than
+  one step cannot be shown. The cells at 100\% run at the edge of what each system
   sustains and vary more from run to run, so the cells at 75\% are
   the main comparison point.
   \item \emph{The fault.} \texttt{docker kill} kills a process, not a
