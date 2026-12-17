@@ -58,6 +58,17 @@ check "verify: a changed byte fails sha256sum -c" refused 'FAIL  checksums diffe
 echo 'etcd-r75-b3' > "$A/accepted-missing.txt"
 check "verify: an accepted-missing line without a reason is refused" refused 'etcd-r75-b3 has no reason'
 printf 'etcd-r75-b3 lost\n' > "$A/accepted-missing.txt"
+# Lane P: a step ladder that stopped early lists its remaining steps in
+# <out>/skipped.tsv (run_id, stopped_after, reason): skipped by design.
+sums() { (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS); }
+printf 'etcd-n3-step-r600\t7\t1\tetcd\netcd-n3-step-r700\t7\t1\tetcd\n' >> "$A/results/plan.tsv"; sums
+check "verify: a step row with no run and no ledger line is refused" refused 'FAIL  etcd-n3-step-r600: no complete run directory'
+printf 'run_id\tstopped_after\treason\netcd-n3-step-r600\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\netcd-n3-step-r700\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\n' > "$A/results/skipped.tsv"; sums
+check "verify: steps in skipped.tsv are skipped by design, SAFE" safe
+check "verify: the count line names them" sh -c "'$S/verify.sh' '$A' | grep -q '2 skipped by design (skipped.tsv)'"
+printf 'run_id\tstopped_after\treason\netcd-n3-step-r600\tetcd-n3-step-r400,etcd-n3-step-r500\t\netcd-n3-step-r700\n' > "$A/results/skipped.tsv"; sums
+check "verify: a skipped.tsv line without its stop or reason is refused" refused 'skipped.tsv: etcd-n3-step-r600 has no reason'
+printf 'run_id\tstopped_after\treason\netcd-n3-step-r600\tx,y\tladder stopped\netcd-n3-step-r700\tx,y\tladder stopped\n' > "$A/results/skipped.tsv"; sums
 rm -rf "$A/prometheus-snapshot/01ABC"
 check "verify: an empty TSDB snapshot is refused" refused 'snapshot is empty'
 

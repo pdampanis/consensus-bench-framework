@@ -187,9 +187,10 @@ def judge(run_dir, m):
 
 def load_steps(roots, environment):
     """{(system, size): {rate: [verdict, ...]}} over the STEP rows of every
-    root's plan.tsv (a planned step with no run dir has no verdict), and
-    the problems found on the way."""
-    steps, problems = {}, []
+    root's plan.tsv (a planned step with no run dir has no verdict), the
+    steps the runner skipped by design {(system, size): {rate: note}}, and
+    the problems and warnings found on the way."""
+    steps, skips, problems, warnings = {}, {}, [], []
     for root in map(Path, roots):
         plan = analyse.read_plan(root)
         if plan is None:
@@ -199,7 +200,7 @@ def load_steps(roots, environment):
         if not rows:
             problems.append(f"{root}: its plan.tsv has no {STEP_EXP} rows (not a step-test tree)")
             continue
-        found, other_env = {}, 0
+        found, other_env, judged = {}, 0, {}
         for f in sorted(root.rglob("manifest.json")):
             try:
                 m = json.loads(f.read_text())
@@ -226,12 +227,47 @@ def load_steps(roots, environment):
                 other_env += 1
                 continue
             verdicts.append(judge(d, m))
+            judged[r["run_id"]] = verdicts[-1]
+        read_ledger(root, {r["run_id"]: r for r in rows}, found, judged, skips, problems, warnings)
         if other_env:
             envs = sorted({str(m.get("environment")) for runs in found.values() for _, m in runs})
             problems.append(f"{root}: {other_env} step runs are environment={'/'.join(envs)}, not"
                             f" {environment} (--environment admits another one; never for"
                             f" the campaign's rates)")
-    return steps, problems
+    return steps, skips, problems, warnings
+
+
+def read_ledger(root, rows, found, judged, skips, problems, warnings):
+    """<out>/skipped.tsv (the runner's StepLadder): the steps it skipped by
+    design after 2 consecutive steps that did not qualify. Each line is
+    checked against this script's own D22 judgement, so a drift between
+    the Java and the Python rule shows here, on real data."""
+    f = analyse.find_archive_file(root, "skipped.tsv")
+    if f is None:
+        return
+    with f.open(newline="") as fh:
+        for e in csv.DictReader(fh, delimiter="\t"):
+            rid, after = e.get("run_id"), [x for x in (e.get("stopped_after") or "").split(",") if x]
+            r = rows.get(rid)
+            if r is None:
+                problems.append(f"{f}: {rid} is not a step of the plan")
+                continue
+            if not after or not e.get("reason"):
+                problems.append(f"{f}: {rid} has no stopped_after or no reason")
+                continue
+            if len(after) != 2:
+                problems.append(f"{f}: {rid} stopped after {len(after)} steps, not 2")
+            if found.get(rid):
+                problems.append(f"{f}: {rid} is skipped, yet it has a run")
+            for a in after:
+                if a not in judged:
+                    warnings.append(f"{f}: {rid} stopped after {a}, which has no run (its"
+                                    f" attempt threw: see journal.jsonl)")
+                elif judged[a]["ok"]:
+                    problems.append(f"{f}: {rid} stopped after {a}, but {a} qualifies under"
+                                    f" D22 here: the runner and step_test.py disagree")
+            skips.setdefault((r["system"], int(r["size"])), {})[int(r["rate_ops_s"])] = \
+                f"skipped by design (ladder stopped after {','.join(after)})"
 
 
 def report_line(name, rate, v):
@@ -249,8 +285,8 @@ def evaluate(roots, matrix, environment="hetzner"):
     """r_max, p99 and window per (system, size) of the matrix (and of the
     trees). Returns (rates, report lines, warnings, problems); rates.json
     may be written only when problems is empty."""
-    steps, problems = load_steps(roots, environment)
-    rates, report, warnings = {}, [], []
+    steps, skips, problems, warnings = load_steps(roots, environment)
+    rates, report = {}, []
     for system, size in dict.fromkeys(matrix_pairs(matrix) + list(steps)):
         name = f"{system} n={size}"
         lad = steps.get((system, size))
@@ -258,7 +294,9 @@ def evaluate(roots, matrix, environment="hetzner"):
             problems.append(f"{name}: no step-test ladder in the plan.tsv of {list(map(str, roots))}")
             continue
         for rate in sorted(lad):
-            report += [report_line(name, rate, v) for v in lad[rate] or [None]]
+            skip = skips.get((system, size), {}).get(rate)
+            report += [report_line(name, rate, v) for v in lad[rate]] or \
+                [f"  {name} {rate:>7} ops/s  {skip}" if skip else report_line(name, rate, None)]
         ok = [r for r in lad if lad[r] and all(v["ok"] for v in lad[r])]
         if not ok:
             problems.append(f"{name}: no step qualifies (D22: status complete, 0 errors,"
@@ -276,8 +314,10 @@ def evaluate(roots, matrix, environment="hetzner"):
             continue
         if not lad[above[0]]:
             problems.append(f"{name}: step {above[0]} ops/s, above the best step {top}, has no"
-                            f" run, so saturation is not shown; rerun the plan (campaign-run"
-                            f" resumes) and rebuild")
+                            f" run (it threw, or the plan stopped early), so saturation is not"
+                            f" shown. A step is never rerun in its --out: run step_test.py plan"
+                            f" --only {system}:{size} --start {system}={above[0]} --steps 2 in a"
+                            f" new --out, then give both trees")
             continue
         p99s = [v["p99_us"] for v in lad[top]]
         if None in p99s:
@@ -671,6 +711,68 @@ def case_rates_cli_round_trip():
         assert not out.exists()
 
 
+def ledger(root, *lines):
+    """<out>/skipped.tsv as the runner writes it (StepLadder): run_id,
+    stopped_after (the two run_ids), reason."""
+    (root / "skipped.tsv").write_text("run_id\tstopped_after\treason\n" + "".join(
+        f"{rid}\t{after}\tladder stopped: 2 consecutive steps do not qualify under D22\n"
+        for rid, after in lines))
+
+
+def stopped_tree(td, steps=7):
+    """A 7-step etcd ladder (1000 ... 3815) the runner stopped after 1953 and
+    2441 failed: 3052 and 3815 never ran. Returns (root, skipped run_ids)."""
+    rows = short_plan(steps=steps)
+    root = tree(td, rows, lambda r: None if r["rate_ops_s"] > 2441 else saturates_at(1953)(r))
+    return root, [r["run_id"] for r in rows if r["rate_ops_s"] > 2441]
+
+
+def problems_of(root):
+    rates, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+    assert problems or rates, "a refusal writes nothing"
+    return problems
+
+
+def case_rates_early_stop():
+    # The runner stopped etcd after 1953 and 2441 failed; the steps above
+    # never ran and are in skipped.tsv. r_max is 1562; the skips are
+    # reported as such, and are no "missing step".
+    with tempfile.TemporaryDirectory() as td:
+        root, skipped = stopped_tree(td)
+        assert skipped == ["etcd-n3-step-r3052", "etcd-n3-step-r3815"], skipped
+        ledger(root, *[(x, "etcd-n3-step-r1953,etcd-n3-step-r2441") for x in skipped])
+        rates, report, warnings, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert not problems and not warnings, (problems, warnings)
+        assert rates["etcd"]["3"]["r_max"] == 1562, rates
+        skip = [line for line in report if " 3052 ops/s" in line or " 3815 ops/s" in line]
+        assert len(skip) == 2 and all("skipped by design" in line and "after etcd-n3-step-r1953,"
+                                      "etcd-n3-step-r2441" in line for line in skip), report
+
+
+def case_rates_ledger_must_agree():
+    # The ledger is checked against this script's own D22 judgement: the
+    # two steps that stopped a ladder ran here and do not qualify, a skipped
+    # step has no run, and it is a step of the plan. Else the rules drifted.
+    with tempfile.TemporaryDirectory() as td:
+        root, _ = stopped_tree(td)
+        ledger(root, ("etcd-n3-step-r3052", "etcd-n3-step-r1562,etcd-n3-step-r1953"))
+        assert any("r1562 qualifies" in p for p in problems_of(root)), problems_of(root)
+        ledger(root, ("etcd-n3-step-r3052", "etcd-n3-step-r1953"))
+        assert any("stopped after 1 steps, not 2" in p for p in problems_of(root)), problems_of(root)
+        # A step that threw has no run dir; the runner counts it as not
+        # qualifying. Reported, not refused: r_max's own checks still hold.
+        ledger(root, ("etcd-n3-step-r3052", "etcd-n3-step-r2441,etcd-n3-step-r9999"))
+        _, _, warnings, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert not problems and any("r9999, which has no run" in w for w in warnings), \
+            (problems, warnings)
+        ledger(root, ("etcd-n3-step-r2441", "etcd-n3-step-r1562,etcd-n3-step-r1953"))
+        assert any("skipped, yet it has a run" in p for p in problems_of(root)), problems_of(root)
+        ledger(root, ("paxos-n3-step-r500", "etcd-n3-step-r1953,etcd-n3-step-r2441"))
+        assert any("not a step of the plan" in p for p in problems_of(root)), problems_of(root)
+        ledger(root, ("etcd-n3-step-r3052", ""))
+        assert any("no stopped_after" in p for p in problems_of(root)), problems_of(root)
+
+
 def case_shared_qualification():
     # The SAME cases as the runner's StepLadderTest (Java): one rule decides
     # where a ladder stops and what rates.json says.
@@ -686,7 +788,8 @@ def case_shared_qualification():
     assert not wrong, wrong
 
 
-RATES_CASES = [case_shared_qualification, case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
+RATES_CASES = [case_shared_qualification, case_rates_early_stop, case_rates_ledger_must_agree,
+               case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
                case_rates_failed_run, case_rates_dip, case_rates_no_qualifying_step,
                case_rates_never_saturated, case_rates_step_above_missing,
                case_rates_missing_pair, case_rates_environment, case_rates_two_trees,
