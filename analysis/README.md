@@ -212,7 +212,14 @@ leader); `<sys>.blockintvl.n<k>[.rmax]` the median of the per-run mean
 block interval in ms (pending unless every run has one); `delta` keys Cliff's delta
 over the per-run percentiles (`e2.delta.<m>.nofsync.paxos`: E2's
 no-fsync etcd against E1's Paxos); `pholm` the Holm-corrected E4 p-value;
-`e2.flushshare.<m>` (H-CFT-2b) the share, in %, of the gap between etcd
+`env.fsync.p50` / `env.fsync.p99` / `env.rtt` the testbed, in ms, from
+`<archive>/provenance/node_facts.tsv` (scripts/node_facts.sh, measured
+once when the machines are built): the median over the nodes of each
+node's fsync percentile, and the median of every node-to-node ping
+average. That file lies outside SHA256SUMS (collect.sh seals results/
+only), so these keys fill only when every included run's manifest
+`hw_fingerprint_record` matches the file's fingerprint of each node, and
+no value is NA; `e2.flushshare.<m>` (H-CFT-2b) the share, in %, of the gap between etcd
 and Paxos (E1, 75 %) that E2's no-fsync etcd closes, (etcd - no-fsync) /
 (etcd - Paxos) on the medians of the per-run values (all outcomes when
 every run of the three cells has them, else committed), and `.lo` /

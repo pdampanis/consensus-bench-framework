@@ -242,6 +242,19 @@
 \pendingmeasurement{pilot.window.tendermint.n7}
 
 % ---------------------------------------------------------------------
+%  RQ3, RQ4 — the testbed: fsync and round-trip time, ms
+%  Measured once, when the machines are built (scripts/node_facts.sh;
+%  <archive>/provenance/node_facts.tsv), not per run. env.fsync.p50 and
+%  .p99: the median over the nodes of each node's fsync percentile (1,000
+%  writes of 4 KiB, each followed by fsync). env.rtt: the median of every
+%  node-to-node ping average. Filled only when every run carries the
+%  record's hardware fingerprint.
+% ---------------------------------------------------------------------
+\pendingmeasurement{env.fsync.p50}
+\pendingmeasurement{env.fsync.p99}
+\pendingmeasurement{env.rtt}
+
+% ---------------------------------------------------------------------
 %  RQ3 — comparability, E2 durability and client routing
 %  etcd v3.4.30, n = 3, 75 % of r_max. The baseline is the E1 etcd cell
 %  (fsync on, client round-robin): etcd.p50.n3 and its neighbours.
