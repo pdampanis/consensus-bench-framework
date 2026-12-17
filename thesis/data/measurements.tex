@@ -49,6 +49,9 @@
 % ---------------------------------------------------------------------
 
 % -- Throughput in the r_max cell, operations/s -------------------------
+%  The rate check keeps every valid run within 1 % of its r_max, so these
+%  show that r_max held; they are not a capacity estimate (the pilot keys
+%  below are).
 \pendingmeasurement{etcd.tput.n3}         % etcd (Raft), 3 nodes
 \pendingmeasurement{paxos.tput.n3}        % Paxos in Paxi, 3 nodes
 \pendingmeasurement{epaxos.tput.n3}       % EPaxos in Paxi, 3 nodes
@@ -179,8 +182,13 @@
 \pendingmeasurement{etcd.timedout.n7.rmax}
 \pendingmeasurement{tendermint.timedout.n4.rmax}
 \pendingmeasurement{tendermint.timedout.n7.rmax}
-\pendingmeasurement{scaling.etcd.dropn3n7pct}       % % throughput lost, 3 -> 7
-\pendingmeasurement{scaling.tendermint.dropn4n7pct} % % throughput lost, 4 -> 7
+%  r_max of each larger size as a ratio of the smallest size of the same
+%  system, from the pilot: pilot.ratio.<system>.n<small>n<large>. A
+%  capacity difference is claimed only when the two r_max are at least
+%  one pilot step apart (capacity_pairs.csv of analyse.py).
+\pendingmeasurement{pilot.ratio.etcd.n3n5}
+\pendingmeasurement{pilot.ratio.etcd.n3n7}
+\pendingmeasurement{pilot.ratio.tendermint.n4n7}
 %  Cliff's delta of each larger size against the smallest size of the
 %  same system, over the per-run values of latency percentile p50 or p99
 %  at r_max: e3.delta.<m>.<system>.n<small>n<large>.
@@ -190,6 +198,28 @@
 \pendingmeasurement{e3.delta.p99.etcd.n3n7}
 \pendingmeasurement{e3.delta.p50.tendermint.n4n7}
 \pendingmeasurement{e3.delta.p99.tendermint.n4n7}
+
+% ---------------------------------------------------------------------
+%  RQ4, RQ5 — the pilot: r_max and window per system and size
+%  The maximum sustainable rate r_max, operations/s, and the window of
+%  in-flight writes, from the step test of Chapter 5 (rates.json;
+%  analyse.py --rates). Each is measured once, with the resolution of one
+%  ladder step (x 1.25). Exact integers: the campaign runs at these rates.
+% ---------------------------------------------------------------------
+\pendingmeasurement{pilot.rmax.etcd.n3}
+\pendingmeasurement{pilot.rmax.etcd.n5}
+\pendingmeasurement{pilot.rmax.etcd.n7}
+\pendingmeasurement{pilot.rmax.paxos.n3}
+\pendingmeasurement{pilot.rmax.epaxos.n3}
+\pendingmeasurement{pilot.rmax.tendermint.n4}
+\pendingmeasurement{pilot.rmax.tendermint.n7}
+\pendingmeasurement{pilot.window.etcd.n3}
+\pendingmeasurement{pilot.window.etcd.n5}
+\pendingmeasurement{pilot.window.etcd.n7}
+\pendingmeasurement{pilot.window.paxos.n3}
+\pendingmeasurement{pilot.window.epaxos.n3}
+\pendingmeasurement{pilot.window.tendermint.n4}
+\pendingmeasurement{pilot.window.tendermint.n7}
 
 % ---------------------------------------------------------------------
 %  RQ3 — comparability, E2 durability and client routing

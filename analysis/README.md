@@ -12,8 +12,18 @@ F15 finding asked for.
 python3 analyse.py --selftest                 # end-to-end check, no inputs needed
 python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out
 python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out \
+    --rates rates.json \
     --write-meas ../thesis/data/measurements.tex   # plan 3.3 / 7.1
 ```
+
+`--rates FILE` is the pilot's `rates.json` (`scripts/step_test.py rates`),
+the file `gen_plan.py` made the campaign plan from. `collect.sh` does not
+put it in the archive, so it is given on the command line; keep it with
+the archive. It is tied to the archive by the r_max cells: every included
+run at `rate_pct` 100 must have run at exactly the `r_max` of its system
+and size, or the analysis refuses (exit, nothing about capacity written).
+A malformed file (an entry without `r_max`, `window`, `p99_us`, `run_id`,
+`next_rate` or `dips`, or a `next_rate` not above `r_max`) is refused too.
 
 A run enters the tables only if all of these hold (plan task 3.1):
 `environment=hetzner`, `status=complete`, the manifest declares
@@ -108,13 +118,34 @@ Outputs in `--out` (statistics per D28):
   (p50, p99); p-values carry 3 significant figures. `timedout_share_a/_b`
   stand beside the percentiles. An E4 cell with no partner gets a
   `warning` row, also printed to stderr.
+- `capacity.csv` (with `--rates`) — one row per system and size of
+  `rates.json`: `f`, `r_max`, `next_rate` (the first ladder step above it,
+  which did not qualify), `window`, `p99_us`, the pilot `run_id`, `dips`,
+  `checked_runs` (included campaign runs that held this r_max),
+  `ratio_to_smallest` (r_max over the r_max of the smallest size of the
+  same system, RQ5) and `vs_smallest`, the one-step verdict. Capacity
+  comes from the pilot only: a valid run at 100 % achieves at least 99 %
+  of its rate by the rate check, so the campaign's r_max cells show that
+  r_max held and cannot compare capacities (review H1).
+- `capacity_pairs.csv` (with `--rates`) — each larger size against the
+  smallest size of its system (`kind` size) and two systems at equal f
+  (`kind` equal f): both r_max and next_rate, the ratio and the `verdict`
+  of a against b. A capacity difference is claimed (`higher` / `lower`)
+  only when the two r_max are at least one ladder step apart: the larger
+  r_max is at or above the other ladder's `next_rate`, so the two limits
+  cannot be equal. Otherwise `within one step`. (The ladder rounds to
+  whole ops/s, so one step is not always x 1.25: 1250 -> 1562.)
 - `failover_ecdf.csv` — the failover ECDF per fault cell; an unrecovered
   or censored trial counts as +inf, so the curve stops below 1.
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
   silently, ever. Two directories that claim the same `run_id` are both
   excluded ("duplicate run_id").
-- `figures/*.pdf` (needs matplotlib) — `fig-saturation` (throughput in the
-  r_max cells: median, CI, raw points), `fig-failover-ecdf`,
+- `figures/*.pdf` (needs matplotlib) — `fig-saturation` (the r_max cells
+  of E1 and E3: left, each run's achieved rate as a % of r_max beside the
+  99 % rate check, so it shows that r_max held in every run; right, each
+  run's all-outcomes p99 at r_max with the median as a bar, open where it
+  is a lower bound; a cell with an unknown value is left out with a NOTE.
+  It shows no absolute throughput and compares no capacities), `fig-failover-ecdf`,
   `fig-e4-conflict` (per-run all-outcomes p50 against the conflict rate;
   a cell is left out, with a NOTE, when a run's value or its lower-bound
   status is unknown); with hdrhistogram also `fig-tput-latency` (E1
@@ -140,7 +171,13 @@ are the pooled all-outcomes percentiles in ms, printed as a lower bound
 `\ensuremath{\geq}X` when the percentile lands on timed-out operations
 (at or above the smallest timed-out value); `.timedout` keys the timed-out
 share of the same pooled histograms, in %; `.tput` keys the median of
-the per-run mean throughput in the r_max cell; `.tpcpu` keys the median
+the per-run mean throughput in the r_max cell (it shows that r_max held,
+not capacity); `pilot.rmax` and `pilot.window` keys the pilot's values,
+exact integers (`--rates`); `pilot.ratio.<system>.n<small>n<large>` the
+r_max of the larger size over that of the smaller, 3 significant
+figures, its one-step verdict in `meas.csv`'s source. A pilot key is
+pending without `--rates`, or when no included campaign run held that
+r_max; `.tpcpu` keys the median
 of the per-run `tpcpu` in the r_max cell; `delta` keys Cliff's delta
 over the per-run percentiles; `pholm` the Holm-corrected E4 p-value.
 Each key reads the cell of its own experiment (plan.tsv's `exp`). A key stays

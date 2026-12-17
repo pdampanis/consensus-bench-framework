@@ -49,8 +49,15 @@ Thesis outputs (plan 3.3): PDF figures in <out>/figures (needs matplotlib),
 and --write-meas FILE fills the keys of thesis/data/measurements.tex in
 place (refuses --include-env; needs hdrhistogram; reasons in meas.csv).
 
+Capacity (H1): with --rates, the pilot's rates.json gives r_max per system
+and size (capacity.csv, capacity_pairs.csv): a capacity difference is
+claimed only at one ladder step or more. The campaign's r_max cells show
+that r_max held (a valid run achieves >= 99 % of its rate); they never
+compare capacities.
+
 Usage:
   python3 analyse.py <results_root> [--out DIR] [--include-env ENV ...]
+                     [--rates rates.json]
                      [--write-meas thesis/data/measurements.tex]
   python3 analyse.py --selftest        # synthetic tree end-to-end check
 """
@@ -837,9 +844,136 @@ def compare_cells(cells):
     return rows
 
 
+# ---------------------------------------------------------------- capacity (H1)
+# A valid run at 100 % of r_max achieves >= 99 % of its rate (the rate
+# check), so the campaign's r_max cells cannot compare capacities: they show
+# that r_max held. Capacity comes from the pilot's step test, once per system
+# and size, with the resolution of one ladder step.
+
+RATES_FIELDS = ("r_max", "window", "p99_us", "run_id", "next_rate", "dips")
+
+
+def read_rates(path: Path):
+    """The pilot's rates.json (scripts/step_test.py rates; the file gen_plan.py
+    made the plan from): {(system, size): entry}. A malformed file is an
+    error (SystemExit): an entry without every field, or a next_rate (the
+    first ladder step above r_max, which did not qualify) not above r_max."""
+    try:
+        raw = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as e:
+        raise SystemExit(f"error: --rates {path}: {e}")
+    rates, bad = {}, []
+    for system, sizes in (raw.items() if isinstance(raw, dict) else ()):
+        for size, e in (sizes.items() if isinstance(sizes, dict) else ()):
+            name = f"{system} n={size}"
+            missing = [f for f in RATES_FIELDS if not isinstance(e, dict) or f not in e]
+            if missing or not str(size).isdigit():
+                bad.append(f"{name} lacks {', '.join(missing) or 'a numeric size'}")
+            elif not (isinstance(e["r_max"], int) and isinstance(e["next_rate"], int)
+                      and 0 < e["r_max"] < e["next_rate"]):
+                bad.append(f"{name}: next_rate {e['next_rate']} is not a ladder step above "
+                           f"r_max {e['r_max']}")
+            else:
+                rates[system, int(size)] = e
+    if bad or not rates:
+        raise SystemExit(f"error: --rates {path}: " + ("; ".join(bad) or "no entry"))
+    return rates
+
+
+def rates_problems(rates, runs):
+    """Why rates.json is not the file this archive's plan was made from: an
+    included run of an r_max cell (rate_pct 100) ran at another rate than
+    the r_max of its system and size, or that pair has no entry. [] when
+    every one matches."""
+    problems = []
+    for r in runs:
+        if r.get("rate_pct") == RMAX_PCT:
+            e = rates.get((r["system"], r["cluster_size"]))
+            if e is None or e["r_max"] != r["rate_ops_s"]:
+                problems.append(f"{r['run_id']} ({r['system']} n={r['cluster_size']}) ran its "
+                                f"r_max cell at {r['rate_ops_s']} ops/s, rates.json has "
+                                + ("no entry" if e is None else f"r_max {e['r_max']}"))
+    return problems
+
+
+def capacity_verdict(a, b):
+    """a's capacity against b's, from one pilot ladder each: "higher" or
+    "lower" only when the two r_max are at least one ladder step apart,
+    i.e. the larger r_max is at or above the step at which the other ladder
+    failed (its next_rate), so the true limits cannot be equal; otherwise
+    "within one step". Reading next_rate, not a ratio of 1.25, keeps a
+    step between whole rates (1250 -> 1562) one step."""
+    if a["r_max"] >= b["next_rate"]:
+        return "higher"
+    if b["r_max"] >= a["next_rate"]:
+        return "lower"
+    return "within one step"
+
+
+def capacity_tables(rates, runs):
+    """capacity.csv: one row per system and size of rates.json, with the
+    ratio of its r_max to that of the smallest size of the system (RQ5),
+    the one-step verdict against it, and checked_runs, the included
+    campaign runs that held this r_max. capacity_pairs.csv: each larger
+    size against the smallest size of its system, and two systems at equal
+    tolerated faults f."""
+    checked = Counter((r["system"], r["cluster_size"]) for r in runs
+                      if r.get("rate_pct") == RMAX_PCT)
+    smallest = {}
+    for system, size in rates:
+        smallest[system] = min(size, smallest.get(system, size))
+
+    def pair(kind, ka, kb):
+        ea, eb = rates[ka], rates[kb]
+        return {"kind": kind, "a": f"{ka[0]} n={ka[1]}", "b": f"{kb[0]} n={kb[1]}",
+                "r_max_a": ea["r_max"], "r_max_b": eb["r_max"],
+                "next_rate_a": ea["next_rate"], "next_rate_b": eb["next_rate"],
+                "ratio": sig(ea["r_max"] / eb["r_max"]), "verdict": capacity_verdict(ea, eb)}
+    rows, pairs = [], []
+    for (system, size), e in sorted(rates.items()):
+        small = (system, smallest[system])
+        rows.append({"system": system, "size": size, "f": tolerated_f(system, size),
+                     **{k: e[k] for k in ("r_max", "next_rate", "window", "p99_us", "run_id")},
+                     "dips": "|".join(map(str, e["dips"])),
+                     "checked_runs": checked[system, size], "smallest_size": small[1],
+                     "ratio_to_smallest": sig(e["r_max"] / rates[small]["r_max"]),
+                     "vs_smallest": "" if size == small[1] else capacity_verdict(e, rates[small])})
+        if size != small[1]:
+            pairs.append(pair("size", (system, size), small))
+    for ka, kb in itertools.combinations(sorted(rates), 2):
+        if ka[0] != kb[0] and tolerated_f(*ka) == tolerated_f(*kb):
+            pairs.append(pair("equal f", ka, kb))
+    return rows, pairs
+
+
+def pilot_entry(rates, cells, system, size):
+    """(rates.json entry, source) of one system and size, never a guess:
+    pending without --rates, without the entry, or when no included
+    campaign run held this r_max (then nothing ties it to this archive)."""
+    if rates is None:
+        raise Pending("no --rates: the pilot's rates.json was not given")
+    e = rates.get((system, size))
+    if e is None:
+        raise Pending(f"rates.json has no {system} n={size}")
+    held = sum(len(runs) for _, runs in cells_where(
+        cells, {"E1", "E3"}, system=system, cluster_size=size, rate_pct=RMAX_PCT))
+    if not held:
+        raise Pending(f"no included campaign run at the r_max of {system} n={size} ties "
+                      "rates.json to this archive")
+    return e, (f"pilot rates.json {system} n={size}: r_max {e['r_max']} (step {e['run_id']}; "
+               f"the next step, {e['next_rate']}, did not qualify); {held} campaign runs held it")
+
+
+def tex_int(x):
+    """An exact integer, LaTeX-ready: 1\\,562 (r_max and the window are
+    configured rates, never rounded)."""
+    return f"{int(x):,}".replace(",", "\\,")
+
+
 # ---------------------------------------------------------------- thesis outputs (3.3)
 
 RMAX_PCT, BASE_PCT = 100, 75   # D22: the r_max cell; the load E1 and E2 share
+RATE_HELD = 0.99   # ValidityChecker.RATE_ADHERENCE_MIN: a valid run achieves >= 99 % of its rate
 LAT_KEY = {"p50": "p50", "p99": "p99", "p999": "p99_9"}
 # E2 variant -> (cell field, its value); the baseline is the E1 etcd cell
 VARIANT_KEY = {"nofsync": ("durability", "no-fsync"), "pinned": ("client_routing", "leader")}
@@ -880,7 +1014,9 @@ def one_cell(cells, exp, min_r=MIN_R, **want):
 
 
 def tput(cells, system, size):
-    """Median of the per-run mean throughput in the r_max cell (E1, E3)."""
+    """Median of the per-run mean throughput in the r_max cell (E1, E3). It
+    shows that r_max held (the rate check keeps a valid run within 1 % of
+    it); it is not a second estimate of capacity, which is the pilot's."""
     runs, src = one_cell(cells, {"E1", "E3"}, system=system, cluster_size=size,
                          scenario="baseline", conflict_ratio=0.0, rate_pct=RMAX_PCT)
     return statistics.median(r["throughput"]["mean_ops_s"] for r in runs), src
@@ -970,7 +1106,7 @@ def holm_p(comps, metric, conflict):
         f"comparisons: {r['a']} vs {r['b']}, {metric}, n={r['n_a']}/{r['n_b']}")
 
 
-def resolve(key, cells, comps):
+def resolve(key, cells, comps, rates=None):
     """(value, source) for one measurements.tex key (names: the header of
     thesis/data/measurements.tex). Raises Pending with the reason; None
     when no rule covers the key."""
@@ -1035,9 +1171,16 @@ def resolve(key, cells, comps):
         if v is None:
             raise Pending(f"the {m[2]} lands on a trial that never recovered (inf)")
         return tex_num(v), src
-    if m := re.fullmatch(r"scaling\.([a-z_]+)\.dropn(\d+)n(\d+)pct", key):
-        (a, src_a), (b, src_b) = tput(cells, m[1], int(m[2])), tput(cells, m[1], int(m[3]))
-        return tex_num((a - b) / a * 100), f"{src_a} vs {src_b}"
+    if m := re.fullmatch(r"pilot\.(rmax|window)\.([a-z_]+)\.n(\d+)", key):
+        e, src = pilot_entry(rates, cells, m[2], int(m[3]))
+        return tex_int(e["r_max" if m[1] == "rmax" else "window"]), src
+    if m := re.fullmatch(r"pilot\.ratio\.([a-z_]+)\.n(\d+)n(\d+)", key):   # large / small
+        (a, src_a), (b, src_b) = (pilot_entry(rates, cells, m[1], int(n)) for n in (m[3], m[2]))
+        verdict = capacity_verdict(a, b)
+        return tex_num(a["r_max"] / b["r_max"]), (
+            f"{src_a} vs {src_b}; n={m[3]} " + (f"within one pilot step of n={m[2]}"
+                                                if verdict == "within one step" else
+                                                f"{verdict} by at least one pilot step"))
     return None
 
 
@@ -1111,7 +1254,7 @@ def parse_register(text):
     return found
 
 
-def write_meas_file(path: Path, cells, comps, out: Path):
+def write_meas_file(path: Path, cells, comps, out: Path, rates=None):
     """3.3: rewrite the measurement lines of `path` in place, one per line.
     A key this analysis resolves becomes \\declaremeasurement{k}{v}; a key it
     cannot resolve becomes (or stays) \\pendingmeasurement{k}, the reason in
@@ -1122,7 +1265,7 @@ def write_meas_file(path: Path, cells, comps, out: Path):
     for i, key, m in parse_register(text):
         rest = lines[i][decl_end(lines[i], m):]
         try:
-            got = resolve(key, cells, comps)
+            got = resolve(key, cells, comps, rates)
         except Pending as e:
             lines[i] = f"\\pendingmeasurement{{{key}}}{rest}"
             rows.append({"key": key, "status": "pending", "value": "", "reason": str(e)})
@@ -1198,18 +1341,40 @@ def write_figures(fig_dir: Path, cells, include_env=()):
 
     sat = sorted(cells_where(cells, {"E1", "E3"}, scenario="baseline", rate_pct=RMAX_PCT),
                  key=lambda cr: (cr[0]["system"], cr[0]["cluster_size"]))
-    if sat:     # E1 + E3: throughput in the r_max cells, median, CI, raw points
-        fig, ax = plt.subplots(figsize=(max(6, 0.8 * len(sat)), 3.5))   # room per label
+    if sat:
+        # E1 + E3 r_max cells: that r_max held in every run (the achieved rate
+        # as a % of it, beside the 99 % rate check) and the latency there,
+        # each run's all-outcomes p99 with the median as a bar. No absolute
+        # throughput: the pilot, not these cells, measures capacity (H1).
+        fig, (held, lat) = plt.subplots(1, 2, figsize=(max(8, 1.6 * len(sat)), 3.5))
+        names = [f"{c['system']}\nn={c['cluster_size']}" for c, _ in sat]
+        any_lower, left_out = False, 0
         for x, (c, runs) in enumerate(sat):
-            tp = [r["throughput"]["mean_ops_s"] for r in runs]
-            med, (lo, hi, _) = statistics.median(tp), median_ci(tp)
             s = style(c["system"])
-            ax.errorbar([x], [med], yerr=[[med - lo], [hi - med]], fmt=s["marker"],
-                        color=s["color"], capsize=3)
-            ax.scatter([x] * len(tp), tp, s=8, color=s["color"], alpha=0.4)
-        ax.set_xticks(range(len(sat)), [f"{c['system']}\nn={c['cluster_size']}"
-                                        for c, _ in sat], fontsize=8)
-        save(fig, ax, "fig-saturation.pdf", "", "throughput at r_max (ops/s)", legend=False)
+            share = [100 * r["throughput"]["mean_ops_s"] / r["rate_ops_s"] for r in runs]
+            held.scatter([x] * len(share), share, s=14, color=s["color"], marker=s["marker"])
+            ys = [all_outcomes(r, "p99") for r in runs]
+            lower = [None if y is None else run_lower_bound(r, y) for r, y in zip(runs, ys)]
+            if None in ys or None in lower:
+                left_out += 1
+                continue
+            any_lower |= points(lat, [x] * len(ys), [y / 1000 for y in ys], lower, c["system"])
+            lat.hlines(statistics.median(ys) / 1000, x - 0.25, x + 0.25, color=s["color"])
+        if left_out:
+            print(f"NOTE: fig-saturation leaves out the latency of {left_out} r_max cell(s) with "
+                  "a run that has no all-outcomes p99 or whose lower-bound status is unknown")
+        held.axhline(100 * RATE_HELD, color="#c00000", linestyle="--", linewidth=0.8,
+                     label=f"rate check: {100 * RATE_HELD:.0f} %")
+        for ax in (held, lat):
+            ax.set_xticks(range(len(sat)), names, fontsize=8)
+            ax.set_xlim(-0.5, len(sat) - 0.5)
+        held.set_ylabel("achieved rate, % of r_max (per run)")
+        held.grid(alpha=0.3, linewidth=0.5)
+        held.legend(frameon=False, fontsize=8)
+        lat.set_yscale("log")
+        lower_bound_legend(lat, any_lower)
+        save(fig, lat, "fig-saturation.pdf", "", "per-run p99 at r_max, all outcomes (ms)",
+             legend=any_lower)
 
     kills = cells_where(cells, {"E5"}, scenario="leader_kill")
     if kills:   # E5: ECDF over all trials; an unrecovered trial never reaches the curve
@@ -1301,7 +1466,8 @@ def write_figures(fig_dir: Path, cells, include_env=()):
 # ---------------------------------------------------------------- main
 
 
-def analyse(root: Path, out: Path, include_env, write_meas=None) -> dict:
+def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> dict:
+    pilot = read_rates(rates) if rates is not None else None   # a malformed file: refused
     if write_meas is not None:
         # Only hetzner runs are thesis data, and a thesis latency is pooled.
         if include_env:
@@ -1324,6 +1490,12 @@ def analyse(root: Path, out: Path, include_env, write_meas=None) -> dict:
                      "claim it, so none is trusted") for r, _ in included
                  if claims[r["run_id"]] > 1]
     included = [(r, x) for r, x in included if claims[r["run_id"]] == 1]
+    if pilot is not None:
+        problems = rates_problems(pilot, [r for r, _ in included])
+        if problems:
+            raise SystemExit(f"error: --rates {rates} does not match this archive (the plan was "
+                             f"made from another rates.json?): " + "; ".join(problems[:5])
+                             + (f"; and {len(problems) - 5} more" if len(problems) > 5 else ""))
 
     cells = {}
     for run, _ in included:
@@ -1349,6 +1521,10 @@ def analyse(root: Path, out: Path, include_env, write_meas=None) -> dict:
     write_csv(out / "failover_ecdf.csv", ecdf_rows)
     comps = compare_cells(cells)
     write_csv(out / "comparisons.csv", comps)
+    if pilot is not None:
+        capacity, capacity_pairs = capacity_tables(pilot, [r for r, _ in included])
+        write_csv(out / "capacity.csv", capacity)
+        write_csv(out / "capacity_pairs.csv", capacity_pairs)
 
     print(f"analysed {len(included)} runs into {len(cell_rows)} cells "
           f"({len(excluded)} excluded — see excluded.csv)")
@@ -1372,7 +1548,7 @@ def analyse(root: Path, out: Path, include_env, write_meas=None) -> dict:
     else:
         figures = write_figures(out / "figures", cells, include_env)
     if write_meas is not None:
-        write_meas_file(write_meas, cells, comps, out)
+        write_meas_file(write_meas, cells, comps, out, pilot)
     return {"included": len(included), "excluded": len(excluded),
             "cells": len(cell_rows), "warnings": warnings,
             "figures": figures if plt is not None else {}}
@@ -1485,7 +1661,8 @@ def selftest_summary(hdrh, mpl):
             "variant/warmup/duration cell key, the hand-computed median, the "
             "order-statistic CI, Cliff's delta, Mann-Whitney + Holm, the R<6 "
             "warning, the failover ECDF, the zero-commit gaps, the CPU-normalized "
-            "throughput, the register parse and "
+            "throughput, the pilot capacity table (one-step rule, --rates refusals), "
+            "the system pairs at equal f, the register parse and "
             + ("the --write-meas values (pooled .hlog percentiles, lower bounds, "
                "timed-out shares, gaps) hold" if hdrh else
                "the --write-meas refusals hold (hdrhistogram not installed: no pooled "
@@ -1904,7 +2081,11 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 %    \pendingmeasurement{raft.throughput.n3}          <- before
 %    \declaremeasurement{raft.throughput.n3}{12\,400} <- after
 \pendingmeasurement{etcd.tput.n3}         % etcd (Raft), 3 nodes
-\pendingmeasurement{scaling.etcd.dropn3n7pct}
+\pendingmeasurement{pilot.rmax.etcd.n3}
+\pendingmeasurement{pilot.window.etcd.n3}
+\pendingmeasurement{pilot.rmax.etcd.n5}
+\pendingmeasurement{pilot.ratio.etcd.n3n7}
+\pendingmeasurement{pilot.ratio.etcd.n3n5}
 \pendingmeasurement{etcd.p50.n3}
 \declaremeasurement{etcd.p99.n3}{99}      % stale value: a rerun rewrites it
 \pendingmeasurement{etcd.p999.n3}
@@ -2057,12 +2238,13 @@ def selftest_outputs(td: Path):
     # The E4 figure needs every E4 run's all-outcomes p50: these manifests
     # have no p50_all, so without hdrhistogram it is skipped, never drawn
     # from committed-only values.
+    rates = selftest_capacity(root, td)
     figs = {"fig-saturation.pdf", "fig-failover-ecdf.pdf"}
     if HdrHistogram is None:
-        stats = analyse(root, td / "out", include_env=[])
+        stats = analyse(root, td / "out", include_env=[], rates=rates)
     else:
         figs |= {"fig-e4-conflict.pdf", "fig-tput-latency.pdf", "fig-latency-percentiles.pdf"}
-        stats = selftest_write_meas(root, td, meas)
+        stats = selftest_write_meas(root, td, meas, rates)
     # 3.4 per run: 1000 ops/s over 100 % and 125 % aggregate CPU; unknown
     # (blank) for every run of the 7-node cell.
     runs = {Path(r["dir"]).name: r for r in csv.DictReader((td / "out" / "runs.csv").open())}
@@ -2086,6 +2268,12 @@ def selftest_outputs(td: Path):
     texts = stats["figures"]
     assert set(texts) == figs and not any(
         "NOT THESIS DATA" in t for ts in texts.values() for t in ts), texts
+    # H1: the r_max cells show that r_max held in every run (achieved rate
+    # as a % of it, beside the 99 % rate check) and the latency there; no
+    # absolute throughput, which would read as a capacity comparison.
+    sat = texts["fig-saturation.pdf"]
+    assert {"achieved rate, % of r_max (per run)", "rate check: 99 %"} <= set(sat), sat
+    assert not any("throughput" in t for t in sat), sat
     if HdrHistogram is not None:
         lb = "open marker: lower bound (on timed-out ops)"
         # etcd's pooled p99.9 at 75 % and Paxos's per-run p50 at c = 50 % land
@@ -2102,8 +2290,55 @@ def selftest_outputs(td: Path):
         "NOT THESIS DATA (compose)" in ts for ts in env.values()), env
 
 
-def selftest_write_meas(root: Path, td: Path, meas: Path):
-    stats = analyse(root, td / "out", include_env=[], write_meas=meas)
+def selftest_capacity(root: Path, td: Path):
+    """H1: capacity comes from the pilot's rates.json (--rates), tied to the
+    archive by its r_max cells; a difference is claimed only at one ladder
+    step or more; a rates.json that is malformed or does not match the
+    archive is refused. Returns the path of a good rates.json."""
+    def entry(r_max, next_rate, window=50, p99_us=25000):
+        return {"r_max": r_max, "window": window, "p99_us": p99_us,
+                "run_id": f"step-r{r_max}", "next_rate": next_rate, "dips": []}
+    # The fixture's r_max cells: etcd n = 3 at 1000/s (E1) and n = 7 at 800/s
+    # (E3). n = 5 and CometBFT n = 4 have no r_max cell in this archive.
+    good = {"etcd": {"3": entry(1000, 1250), "5": entry(900, 1125), "7": entry(800, 1000)},
+            "tendermint": {"4": entry(133, 166, window=300, p99_us=1_100_000)}}
+    rates = td / "rates.json"
+    rates.write_text(json.dumps(good))
+    analyse(root, td / "out-cap", include_env=[], rates=rates)
+    cap = {(r["system"], r["size"]): (r["f"], r["r_max"], r["next_rate"], r["smallest_size"],
+                                      r["ratio_to_smallest"], r["vs_smallest"], r["checked_runs"])
+           for r in csv.DictReader((td / "out-cap" / "capacity.csv").open())}
+    assert cap == {("etcd", "3"): ("1", "1000", "1250", "3", "1.0", "", "6"),
+                   ("etcd", "5"): ("2", "900", "1125", "3", "0.9", "within one step", "0"),
+                   ("etcd", "7"): ("3", "800", "1000", "3", "0.8", "lower", "6"),
+                   ("tendermint", "4"): ("1", "133", "166", "4", "1.0", "", "0")}, cap
+    # Each larger size against the smallest of its system, and two systems
+    # at equal f (etcd n = 3, f = 1, against CometBFT n = 4, f = 1).
+    pairs = {(r["a"], r["b"]): (r["kind"], r["verdict"])
+             for r in csv.DictReader((td / "out-cap" / "capacity_pairs.csv").open())}
+    assert pairs == {("etcd n=5", "etcd n=3"): ("size", "within one step"),
+                     ("etcd n=7", "etcd n=3"): ("size", "lower"),
+                     ("etcd n=3", "tendermint n=4"): ("equal f", "higher")}, pairs
+    # One step on a ladder of whole ops/s: 1562 is one step above 1250
+    # although 1562 / 1250 = 1.2496 < 1.25. The rule reads next_rate.
+    assert capacity_verdict(entry(1562, 1953), entry(1250, 1562)) == "higher"
+    assert capacity_verdict(entry(1250, 1562), entry(1561, 1951)) == "within one step"
+    for bad, why in (({**good, "etcd": {**good["etcd"], "3": entry(1200, 1500)}}, "does not match"),
+                     ({**good, "etcd": {"3": good["etcd"]["3"]}}, "does not match"),
+                     ({**good, "etcd": {**good["etcd"], "3": entry(1000, 1000)}}, "next_rate"),
+                     ({"etcd": {"3": {"r_max": 1000}}}, "next_rate")):
+        rates.write_text(json.dumps(bad))
+        try:
+            analyse(root, td / "out-cap-bad", include_env=[], rates=rates)
+            raise AssertionError(f"--rates accepted ({why})")
+        except SystemExit as e:
+            assert why in str(e), (why, e)
+    rates.write_text(json.dumps(good))
+    return rates
+
+
+def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
+    stats = analyse(root, td / "out", include_env=[], write_meas=meas, rates=rates)
     before, after = MEAS_FIXTURE.split("\n"), meas.read_text().split("\n")
     assert len(before) == len(after) and before[:3] == after[:3], after
     lines = {ln.split("{")[1].split("}")[0]: ln for ln in after if ln.startswith("\\")}
@@ -2125,8 +2360,13 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
         "etcd.p50.n3": "2.03", "etcd.p99.n3": "2.05", "etcd.p50.n3.rmax": "1.03",
         "paxos.p50.n3": "1.03", "paxos.p50.c0": "9.03", "etcd.p50.nofsync": "1.53"}, filled
     # Throughput in the r_max cell, and the drop from 3 to 7 nodes.
-    assert (filled["etcd.tput.n3"], filled["scaling.etcd.dropn3n7pct"]) == (
-        "1\\,000", "20.0"), filled
+    assert filled["etcd.tput.n3"] == "1\\,000", filled
+    # H1: capacity comes from the pilot (rates.json), never from the r_max
+    # cells, whose valid runs hold 99-100 % of r_max by the rate check.
+    # r_max and window are exact integers; the ratio has 3 significant
+    # figures, and its source names the one-step verdict.
+    assert (filled["pilot.rmax.etcd.n3"], filled["pilot.window.etcd.n3"],
+            filled["pilot.ratio.etcd.n3n7"]) == ("1\\,000", "50", "0.800"), filled
     # Cliff's delta over the per-run p50s: the variant against the baseline
     # (no-fsync is faster), 7 nodes against 3, etcd against Paxos's E1 runs
     # (with Paxos's 9 ms E4 runs pooled in it would be 0), and EPaxos
@@ -2152,6 +2392,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
     status = {r["key"]: r for r in csv.DictReader((td / "out" / "meas.csv").open())}
     assert status["env.vm.spec"]["status"] == "untouched", status
     assert status["paxos.p50.n3"]["source"].endswith("(6 runs)"), status   # traceable
+    assert "n=7 lower by at least one pilot step" in status["pilot.ratio.etcd.n3n7"]["source"], status
     assert "points >=10|>=11|>=12" in status["paxos.failover.gap"]["source"], status
     assert "lower bound" in status["etcd.p999.n3"]["source"], status
     assert "lower bound" not in status["etcd.p99.n3"]["source"], status
@@ -2161,14 +2402,21 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
                         ("tendermint.p50.n4", "ambiguous"),
                         ("etcd.failover.p95", "never recovered"),
                         ("paxos.tput.n3", "no cell"),
-                        ("etcd.tpcpu.n7.rmax", "5 of 6 runs have no CPU")):
+                        ("etcd.tpcpu.n7.rmax", "5 of 6 runs have no CPU"),
+                        ("pilot.rmax.etcd.n5", "no included campaign run"),
+                        ("pilot.ratio.etcd.n3n5", "no included campaign run")):
         assert lines[key] == f"\\pendingmeasurement{{{key}}}", lines[key]
         assert status[key]["status"] == "pending", status[key]
         assert reason in status[key]["reason"], (key, status[key])
     # Idempotent: a second run changes nothing.
     text = meas.read_text()
-    analyse(root, td / "out2", include_env=[], write_meas=meas)
+    analyse(root, td / "out2", include_env=[], write_meas=meas, rates=rates)
     assert meas.read_text() == text
+    # Without --rates every pilot key is pending, with the reason.
+    analyse(root, td / "out3", include_env=[], write_meas=meas)
+    status3 = {r["key"]: r for r in csv.DictReader((td / "out3" / "meas.csv").open())}
+    assert "no --rates" in status3["pilot.rmax.etcd.n3"]["reason"], status3
+    meas.write_text(text)
 
     # The thesis's own register, on a COPY: every key has a rule (Done means
     # 2: one command fills every value), keys and lines stay as they are.
@@ -2178,7 +2426,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path):
         return
     copy = td / "measurements-real.tex"
     copy.write_text(real.read_text())
-    analyse(root, td / "out-real", include_env=[], write_meas=copy)
+    analyse(root, td / "out-real", include_env=[], write_meas=copy, rates=rates)
     keys = [MEAS_LINE.match(ln)[2] for ln in copy.read_text().split("\n") if MEAS_LINE.match(ln)]
     assert keys == [MEAS_LINE.match(ln)[2] for ln in real.read_text().split("\n")
                     if MEAS_LINE.match(ln)] and len(keys) == len(set(keys)), keys
@@ -2296,13 +2544,17 @@ def main():
     ap.add_argument("--write-meas", type=Path, metavar="FILE",
                     help="fill the \\pendingmeasurement lines of thesis/data/measurements.tex "
                          "in place (refuses --include-env; needs hdrhistogram)")
+    ap.add_argument("--rates", type=Path, metavar="FILE",
+                    help="the pilot's rates.json (the file gen_plan.py made the plan from): "
+                         "capacity.csv, capacity_pairs.csv and the pilot.* keys; refused when "
+                         "an r_max cell of the archive ran at another rate")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         sys.exit(selftest())
     if not a.root:
         ap.error("results_root is required (or use --selftest)")
-    analyse(Path(a.root), Path(a.out), a.include_env, a.write_meas)
+    analyse(Path(a.root), Path(a.out), a.include_env, a.write_meas, a.rates)
 
 
 if __name__ == "__main__":
