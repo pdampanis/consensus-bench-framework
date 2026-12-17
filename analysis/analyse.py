@@ -118,7 +118,7 @@ RUN_FILES = ("latency.csv", "throughput.csv", "latency.hlog")
 # SHA256SUMS with a matching hash (latency_timedout.hlog, node_cpu.csv and
 # outcomes.csv when present; seal_problem adds the events/*.txt whose names it reads).
 SEALED_FILES = ("manifest.json", "validity.json", *RUN_FILES, "latency_timedout.hlog",
-                "metrics/node_cpu.csv", "outcomes.csv")
+                "metrics/node_cpu.csv", "metrics/cmt_height.csv", "outcomes.csv")
 # The manifest's all-outcomes per-run percentile, per comparison metric; a
 # manifest without it falls back to the run's two merged .hlog files.
 ALL_OUTCOMES = {"p50": "p50_all", "p99": "p99_all"}
@@ -253,6 +253,7 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         run["cpu_agg_pct"] = sum(run["cpu_node_pct"].values()) if run["cpu_node_pct"] else None
         run["cpu_leader_host"], run["cpu_leader_basis"] = cpu_leader(
             run, d, run["cpu_node_pct"] or {})
+        run["block_interval_ms"] = read_block_interval(d, run)    # H-BFT-1, CometBFT
         run["tpcpu"] = (run["throughput"]["mean_ops_s"] / run["cpu_agg_pct"]
                         if run["cpu_agg_pct"] else None)
         run["hlog"] = d / "latency.hlog"
@@ -400,6 +401,49 @@ def read_post_mark(run_dir: Path, run):
 CPU_STEP, CPU_RATE_WINDOW, CPU_COVERAGE = 5, 30, 0.8
 
 
+def run_start(run):
+    """The run's start in whole Unix seconds (as the harness counts its
+    measured window), from the manifest's started_at (java.time.Instant,
+    always UTC); None when it is absent or malformed."""
+    stamp = run.get("started_at") or ""
+    if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", stamp):
+        return None
+    return int(datetime.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S")
+               .replace(tzinfo=timezone.utc).timestamp())
+
+
+def read_block_interval(run_dir: Path, run):
+    """H-BFT-1's mechanism: the mean CometBFT block interval over the
+    measured window [start + warmup, start + duration], in ms, from
+    metrics/cmt_height.csv (cometbft_consensus_height every 5 s). The
+    exported cmt_block_intvl is empty: block_interval_seconds is a
+    histogram, and the export query names its base, which has no samples.
+    Per series (one node of one chain): the blocks between its first and
+    last sample in the window over their time span; the run's value is
+    the median over the series that cover the window to within one step
+    at both ends and grew (a stale series of an old chain does not).
+    The resolution is one block at each end of the window. None, never a
+    guess, for another system, a fault run or no such series."""
+    f = run_dir / "metrics" / "cmt_height.csv"
+    start = run_start(run)
+    if (run.get("system") != "tendermint" or run.get("scenario") != "baseline"
+            or not f.exists() or start is None):
+        return None
+    lo, hi = start + run["warmup_secs"], start + run["duration_secs"]
+    series = {}
+    with f.open(newline="") as fh:
+        for row in csv.DictReader(fh):
+            if lo <= int(row["t_unix"]) <= hi:
+                series.setdefault(row["series"], []).append((int(row["t_unix"]),
+                                                             float(row["value"])))
+    intervals = []
+    for samples in series.values():
+        (t0, h0), (t1, h1) = min(samples), max(samples)
+        if t0 - lo <= CPU_STEP and hi - t1 <= CPU_STEP and h1 > h0:
+            intervals.append(1000 * (t1 - t0) / (h1 - h0))
+    return statistics.median(intervals) if intervals else None
+
+
 def read_node_cpu(run_dir: Path, run):
     """{host: CPU %} of the cluster's consensus nodes, from
     metrics/node_cpu.csv: per node the mean busy fraction (averaged over
@@ -414,13 +458,9 @@ def read_node_cpu(run_dir: Path, run):
     window's expected samples (one per 5 s step)."""
     f = run_dir / "metrics" / "node_cpu.csv"
     hosts = {p.stem for p in (run_dir / "events").glob("*.txt")}
-    stamp = run.get("started_at") or ""      # java.time.Instant, always UTC
-    if (not f.exists() or len(hosts) != run["cluster_size"]
-            or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z", stamp)):
+    start = run_start(run)
+    if not f.exists() or len(hosts) != run["cluster_size"] or start is None:
         return None
-    # Whole seconds, as the harness counts its measured window.
-    start = int(datetime.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S")
-                .replace(tzinfo=timezone.utc).timestamp())
     lo, hi = start + run["warmup_secs"] + CPU_RATE_WINDOW, start + run["duration_secs"]
     if hi < lo:
         return None
@@ -753,6 +793,10 @@ def summarize_cell(runs):
     tpcpu = [r.get("tpcpu") for r in runs]
     if all(v is not None for v in tpcpu):
         row.update(median_summary("tpcpu", tpcpu, sig, median_fmt=sig))
+    # H-BFT-1: CometBFT's mean block interval, when every run has it.
+    blocks = [r.get("block_interval_ms") for r in runs]
+    if None not in blocks:
+        row.update(median_summary("block_interval", blocks, lambda v: round(v, 1), "_ms"))
     # H-CFT-1a: the busiest node's CPU %, and the leader's against the
     # busier follower's where every run names its leader.
     one = lambda v: round(v, 1)       # noqa: E731
@@ -1269,6 +1313,13 @@ def resolve(key, cells, comps, rates=None):
                           "(no metrics/node_cpu.csv, or events/ does not name the "
                           "cluster's nodes)")
         return tex_num(statistics.median(r["tpcpu"] for r in runs)), src
+    if m := re.fullmatch(r"([a-z_]+)\.blockintvl\.n(\d+)(\.rmax)?", key):   # ms
+        runs, src = (at_rmax if m[3] else lambda s, n: e1(s, cluster_size=n))(m[1], int(m[2]))
+        unknown = sum(r.get("block_interval_ms") is None for r in runs)
+        if unknown:
+            raise Pending(f"{unknown} of {len(runs)} runs have no block interval (no "
+                          "metrics/cmt_height.csv series that covers the window)")
+        return tex_num(statistics.median(r["block_interval_ms"] for r in runs)), src
     if m := re.fullmatch(r"([a-z_]+)\.cpu\.(leader|follower)\.n(\d+)\.rmax", key):
         runs, src = at_rmax(m[1], int(m[3]))
         leader, follower = cpu_pairs(runs)
@@ -1713,6 +1764,8 @@ def flat_run(r):
     row["timedout_n"], row["timedout_share"] = r.get("timedout_n"), r.get("timedout_share")
     if r.get("cpu_agg_pct") is not None:
         row["cpu_agg_pct"], row["tpcpu"] = round(r["cpu_agg_pct"], 1), sig(r["tpcpu"])
+    v = r.get("block_interval_ms")
+    row["block_interval_ms"] = None if v is None else round(v, 1)
     nodes = r.get("cpu_node_pct")
     if nodes:
         order = sorted(nodes, key=ipaddress.ip_address)
@@ -1807,7 +1860,7 @@ def selftest_summary(hdrh, mpl):
             "warning, the failover ECDF, the zero-commit gaps, the CPU-normalized "
             "throughput, the pilot capacity table (one-step rule, --rates refusals), "
             "the system pairs at equal f, the per-node and leader CPU, the flush share "
-            "and its interval, the register parse and "
+            "and its interval, the CometBFT block interval, the register parse and "
             + ("the --write-meas values (pooled .hlog percentiles, lower bounds, "
                "timed-out shares, gaps) hold" if hdrh else
                "the --write-meas refusals hold (hdrhistogram not installed: no pooled "
@@ -1866,7 +1919,12 @@ def selftest_filter(td: Path):
         "metrics/node_cpu.csv sha256 mismatch": run("x21", cpu={"10.0.0.11": 0.5}),
         # E5 reads the per-second outcome classes.
         "outcomes.csv sha256 mismatch": run("x22"),
+        # H-BFT-1 reads the CometBFT chain height.
+        "metrics/cmt_height.csv sha256 mismatch": run("x23", system="tendermint"),
     }
+    (excluded["metrics/cmt_height.csv sha256 mismatch"] / "metrics").mkdir()
+    (excluded["metrics/cmt_height.csv sha256 mismatch"] / "metrics/cmt_height.csv").write_text(
+        "t_unix,t_iso,series,value\n")
     (excluded["outcomes.csv sha256 mismatch"] / "outcomes.csv").write_text(
         "t_off,committed,rejected,indeterminate\n0,300,0,0\n")
     for name, d in (("latency.csv", excluded["no latency.csv"]),
@@ -1887,13 +1945,16 @@ def selftest_filter(td: Path):
         fh.write("0,-,instance=10.0.0.11:9100,0.0\n")
     with (excluded["outcomes.csv sha256 mismatch"] / "outcomes.csv").open("a") as fh:
         fh.write("1,300,0,0\n")
+    with (excluded["metrics/cmt_height.csv sha256 mismatch"] / "metrics/cmt_height.csv").open(
+            "a") as fh:
+        fh.write("1798279200,-,instance=10.0.0.11,7\n")
     sums = (td / "SHA256SUMS").read_text().splitlines(keepends=True)
     (td / "SHA256SUMS").write_text("".join(
         ln for ln in sums if not ln.rstrip().endswith(("x19/latency.csv",
                                                        "x20/events/10.0.0.11.txt"))))
 
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 24, 5), stats
+    assert (stats["included"], stats["excluded"], stats["cells"]) == (6, 25, 5), stats
     reasons = {r["dir"]: r["reason"] for r in csv.DictReader((out / "excluded.csv").open())}
     for expected, d in excluded.items():
         assert expected in reasons.get(str(d), ""), (expected, reasons.get(str(d)))
@@ -2281,6 +2342,8 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 \pendingmeasurement{paxos.cpu.leader.n3.rmax}
 \pendingmeasurement{paxos.cpu.follower.n3.rmax}
 \pendingmeasurement{e1.delta.cpu.paxos.leader}
+\pendingmeasurement{tendermint.blockintvl.n4.rmax}
+\pendingmeasurement{tendermint.blockintvl.n4}
 \pendingmeasurement{etcd.cpu.leader.n3.rmax}
 \declaremeasurement{env.vm.spec}{\textbf{2} vCPU}
 """
@@ -2370,6 +2433,26 @@ def selftest_outputs(td: Path):
     # Two E1 CometBFT cells at 75 % (a plan error): ambiguous, never a guess.
     cell("tm-a", 6, system="tendermint", rate=100, size=4)
     cell("tm-b", 6, system="tendermint", rate=120, size=4)
+    # H-BFT-1's mechanism: CometBFT's r_max cell (133/s, rates.json's r_max)
+    # with the chain height of 4 validators every 5 s over its 60 s window.
+    # Run i makes a block every 1.0, 1.2, 1.5, 2.0, 2.5, 3.0 s: 60 .. 20
+    # blocks, a mean interval of 1000 .. 3000 ms (median 1750). Node 4 lags
+    # one block at the last step, and a stale series of an old chain stays
+    # at 500: the median over the nodes keeps the interval exact.
+    cell("tm-rmax", 6, system="tendermint", rate=133, rate_pct=100, size=4,
+         tps=lambda i: [133] * 60)
+    for i, every_s in enumerate((1.0, 1.2, 1.5, 2.0, 2.5, 3.0)):
+        start, rows = 1_798_279_200, []
+        for t in range(0, 61, 5):
+            for k in range(1, 5):
+                h = int(t / every_s) - (k == 4 and t == 60)
+                rows.append(f"{start + t},-,__name__=cometbft_consensus_height chain_id=c{i} "
+                            f"instance=10.0.0.1{k} job=cometbft,{h}")
+            rows.append(f"{start + t},-,__name__=cometbft_consensus_height chain_id=old "
+                        f"instance=10.0.0.15 job=cometbft,500")
+        d = root / f"tm-rmax-{i}" / "metrics"
+        d.mkdir()
+        (d / "cmt_height.csv").write_text("t_unix,t_iso,series,value\n" + "\n".join(rows) + "\n")
     # E5: etcd's longest zero-commit gaps are 1 .. 6 s (the lower median of 6
     # is the 3rd); Paxos (3 trials, Paxi has no failure detector) never
     # commits again: 10, 11 and 12 s to the end of the window, all censored.
@@ -2465,6 +2548,15 @@ def selftest_outputs(td: Path):
     (ev / "10.0.0.9.txt").write_text("1797526832 thesis-paxi1 create\n")
     assert cpu_leader(paxos_run, ev.parent, hosts3)[0] == "10.0.0.9"
     assert cpu_leader({"system": "epaxos", "scenario": "baseline"}, ev.parent, hosts3)[0] is None
+    # H-BFT-1: the mean block interval of each CometBFT steady run, in ms;
+    # blank for the other systems and for a run without cmt_height.csv.
+    assert [runs[f"tm-rmax-{i}"]["block_interval_ms"] for i in range(6)] == [
+        "1000.0", "1200.0", "1500.0", "2000.0", "2500.0", "3000.0"], runs
+    assert (runs["tm-a-0"]["block_interval_ms"], runs["etcd-rmax-0"]["block_interval_ms"]) == (
+        "", ""), runs
+    tm = cells["tendermint", "4", "100"]
+    assert (tm["block_interval_median_ms"], tm["block_interval_ci_lo_ms"],
+            tm["block_interval_ci_hi_ms"]) == ("1750.0", "1000.0", "3000.0"), tm
     # The median carries 3 significant figures, as the key does (not 8.9).
     assert cells["etcd", "3", "100"]["tpcpu_median"] == "8.89", cells["etcd", "3", "100"]["tpcpu_median"]
     if plt is None:
@@ -2522,7 +2614,7 @@ def selftest_capacity(root: Path, td: Path):
                    ("etcd", "5"): ("2", "900", "1125", "3", "0.9", "within one step", "0"),
                    ("etcd", "7"): ("3", "800", "1000", "3", "0.8", "lower", "6"),
                    ("paxos", "3"): ("1", "900", "1125", "3", "1.0", "", "6"),
-                   ("tendermint", "4"): ("1", "133", "166", "4", "1.0", "", "0")}, cap
+                   ("tendermint", "4"): ("1", "133", "166", "4", "1.0", "", "6")}, cap
     # Each larger size against the smallest of its system, and two systems
     # at equal f (etcd n = 3, f = 1, against CometBFT n = 4, f = 1).
     pairs = {(r["a"], r["b"]): (r["kind"], r["verdict"])
@@ -2617,6 +2709,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
             filled["e1.delta.cpu.paxos.leader"]) == ("62.5", "35.0", "1.00"), filled
     # 3.4: the median of 1000/100 .. 1000/125 = (1000/110 + 1000/115) / 2.
     assert filled["etcd.tpcpu.n3.rmax"] == "8.89", filled
+    assert filled["tendermint.blockintvl.n4.rmax"] == "1\\,750", filled   # ms
     assert lines["env.vm.spec"] == "\\declaremeasurement{env.vm.spec}{\\textbf{2} vCPU}"
     status = {r["key"]: r for r in csv.DictReader((td / "out" / "meas.csv").open())}
     assert status["env.vm.spec"]["status"] == "untouched", status
@@ -2636,6 +2729,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
                         ("etcd.tpcpu.n7.rmax", "5 of 6 runs have no CPU"),
                         ("pilot.rmax.etcd.n5", "no included campaign run"),
                         ("etcd.cpu.leader.n3.rmax", "not recorded"),
+                        ("tendermint.blockintvl.n4", "ambiguous"),
                         ("pilot.ratio.etcd.n3n5", "no included campaign run")):
         assert lines[key] == f"\\pendingmeasurement{{{key}}}", lines[key]
         assert status[key]["status"] == "pending", status[key]
