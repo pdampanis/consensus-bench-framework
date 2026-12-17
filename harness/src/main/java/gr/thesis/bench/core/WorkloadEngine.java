@@ -215,7 +215,8 @@ public final class WorkloadEngine {
                         // M6: warm by INTENDED send time, the clock latency is
                         // charged from. By completion time, a stall before the
                         // boundary would push warmup ops into the measurement.
-                        final boolean warm = intended - startNanos >= warmupNanos;
+                        // The recorder takes warm as sinceWarmupEnd >= 0.
+                        final long sinceWarmupEnd = intended - startNanos - warmupNanos;
                         if (err != null) {
                             firstError.compareAndSet(null, err);
                             if (OpFailure.outcomeOf(err) == WriteOutcome.REJECTED) {
@@ -231,7 +232,7 @@ public final class WorkloadEngine {
                             // or a driver's equal backstop gave up first: the
                             // op's latency is at least this (R4, censored).
                             if (completed - issued >= boundNanos) {
-                                recorder.recordTimedOut((completed - intended) / 1_000L, warm);
+                                recorder.recordTimedOutAt((completed - intended) / 1_000L, sinceWarmupEnd);
                             }
                             return;
                         }
@@ -239,7 +240,7 @@ public final class WorkloadEngine {
                         // Coordinated-omission-corrected latency: completion minus
                         // INTENDED start, not minus actual send.
                         final long latencyMicros = (completed - intended) / 1_000L;
-                        recorder.record(latencyMicros, warm);
+                        recorder.recordAt(latencyMicros, sinceWarmupEnd);
                         countIn(perSecondCommits, second);
                     } finally {
                         // Released LAST: the drain barrier in run() acquires every
