@@ -8,7 +8,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.LongAdder;
@@ -41,13 +40,17 @@ public final class WorkloadEngine {
     /**
      * @param conflictRatio D7 knob — fraction of ops routed to the designated
      *        conflict key (id 0, exclusive to conflict traffic). 0 disables.
+     * @param keySeed seed of the key sequence: op i's key is a pure function
+     *        of (keySeed, i, conflictRatio) ({@link #keyFor}), so two runs with
+     *        the same seed issue the same keys, op for op
      */
     public record Config(int durationSecs,
                          int warmupSecs,
                          long targetRatePerSec,
                          int maxInFlight,
                          int valueSizeBytes,
-                         double conflictRatio) {
+                         double conflictRatio,
+                         long keySeed) {
         public Config {
             // Fail closed at construction: an out-of-range or NaN ratio would
             // silently skew every number derived from the run. The negated
@@ -56,8 +59,27 @@ public final class WorkloadEngine {
                 throw new IllegalArgumentException(
                         "conflictRatio must be in [0,1], got " + conflictRatio);
             }
+            if (keySeed < 0 || keySeed > MAX_KEY_SEED) {
+                throw new IllegalArgumentException(
+                        "keySeed must be in [0, 2^53 - 1], got " + keySeed);
+            }
+        }
+
+        /** The default key seed ({@link #DEFAULT_KEY_SEED}). */
+        public Config(int durationSecs, int warmupSecs, long targetRatePerSec, int maxInFlight,
+                      int valueSizeBytes, double conflictRatio) {
+            this(durationSecs, warmupSecs, targetRatePerSec, maxInFlight, valueSizeBytes,
+                    conflictRatio, DEFAULT_KEY_SEED);
         }
     }
+
+    /** The key seed of a run that names none (local-run and endpoint-run
+     *  without --key-seed, remote-run and campaign-run outside a plan). */
+    public static final long DEFAULT_KEY_SEED = 0;
+
+    /** The largest key seed, 2^53 - 1: the manifest writes the seed as a JSON
+     *  number, and every JSON reader (jq, JavaScript) holds it exactly up to here. */
+    public static final long MAX_KEY_SEED = (1L << 53) - 1;
 
     /** The one bound on every op (R3), the 5 s of the ConsensusDriver
      *  contract. The engine applies it, so every system gets the same one;
@@ -150,6 +172,7 @@ public final class WorkloadEngine {
         final Thread reporter = startDebugReporter();
 
         long nextIntendedNanos = startNanos;
+        long opIndex = 0;   // ops issued so far; op i gets keyFor(seed, i, c)
 
         try {
             while (System.nanoTime() < endNanos) {
@@ -176,12 +199,13 @@ public final class WorkloadEngine {
                 submitted.increment();
                 final long intended = openLoop ? nextIntendedNanos : System.nanoTime();
                 nextIntendedNanos += interArrivalNanos;
+                final int key = keyFor(cfg.keySeed(), opIndex++, cfg.conflictRatio());
                 final long issued = System.nanoTime();
 
                 // R3: the engine bounds every stage itself, so every system
                 // gets the same bound. orTimeout fails the stage, not the
                 // call: the SUT may still commit the op, so it is INDETERMINATE.
-                driver.write(keyFor(cfg.conflictRatio()), value).toCompletableFuture()
+                driver.write(key, value).toCompletableFuture()
                         .orTimeout(boundMillis, TimeUnit.MILLISECONDS)
                         .whenComplete((v, err) -> {
                     final long completed = System.nanoTime();
@@ -318,10 +342,10 @@ public final class WorkloadEngine {
     }
 
     /**
-     * Key selection over the REUSED keyspace (Paxi Table 3: K = 1000 reused
-     * keys), with the D7 conflict knob — exactly Paxi's benchmark model
-     * (its `Conflicts` percentage routes ops to a shared portion of the
-     * keyspace):
+     * The key of op i (i = ops issued before it), over the REUSED keyspace
+     * (Paxi Table 3: K = 1000 reused keys), with the D7 conflict knob —
+     * exactly Paxi's benchmark model (its `Conflicts` percentage routes ops
+     * to a shared portion of the keyspace):
      *
      *   with probability c        -> key 0, the DESIGNATED conflict key
      *   with probability (1 - c)  -> uniform over [1, KEY_SPACE)
@@ -330,20 +354,56 @@ public final class WorkloadEngine {
      * land on it, the realized conflict fraction would be c + (1-c)/K — a
      * built-in bias of ~0.1% that would matter most exactly at the smallest
      * sweep point (c = 2%). Keeping the hot key out of the uniform range
-     * makes the realized fraction equal c by construction, so the manifest
-     * value IS the truth about the workload, not an approximation of it.
+     * makes the realized fraction equal c in expectation (binomial around c),
+     * so the manifest value IS the truth about the workload.
+     *
+     * The same key sequence for every system: the key is a PURE function of
+     * (keySeed, i, c), with no shared RNG, so it does not depend on the
+     * thread, the system or the timing. Two runs with the same seed issue
+     * the same keys op for op, conflict ops included; only the transport
+     * differs. The draws are outputs 2i+1 (the conflict coin) and 2i+2 (the
+     * uniform key) of the SplitMix64 stream seeded at keySeed — the
+     * generator of java.util.SplittableRandom, computed directly at index i.
+     * A non-conflict op's key does not depend on c, and the conflict ops at
+     * a smaller c are a subset of those at a larger c. The modulo bias of
+     * the uniform key is below 999 / 2^64.
      *
      * Typed int, no per-op allocation. History: a previous version appended
      * the op index, making every key globally unique — zero contention, and
      * this knob could never have fired. The int contract makes that bug
-     * inexpressible.
+     * inexpressible. A later one drew from an unseeded ThreadLocalRandom:
+     * the same key distribution for every system, not the same sequence.
      */
-    private static int keyFor(double conflictRatio) {
-        ThreadLocalRandom rnd = ThreadLocalRandom.current();
-        if (conflictRatio > 0.0 && rnd.nextDouble() < conflictRatio) {
+    static int keyFor(long keySeed, long opIndex, double conflictRatio) {
+        final long base = keySeed + 2 * opIndex * GOLDEN_GAMMA;   // wraps mod 2^64, as SplitMix64
+        final double coin = (mix64(base + GOLDEN_GAMMA) >>> 11) * 0x1.0p-53;   // [0, 1)
+        if (coin < conflictRatio) {
             return 0;
         }
-        return 1 + rnd.nextInt(ConsensusDriver.KEY_SPACE - 1);
+        return 1 + (int) Long.remainderUnsigned(mix64(base + 2 * GOLDEN_GAMMA),
+                ConsensusDriver.KEY_SPACE - 1);
+    }
+
+    /**
+     * The key seed of one campaign block: a fixed function of the plan's seed
+     * and the block number ONLY, never of the system, size or rate. So within
+     * a block every system issues the same key sequence, and the blocks are
+     * independent replicates. Mixed, not added: with a seed of planSeed +
+     * block x gamma, block b+1 would draw block b's numbers, shifted by one.
+     * Shifted to 53 bits so the manifest's JSON number is exact.
+     */
+    public static long keySeedFor(long planSeed, int block) {
+        return mix64(planSeed + block * GOLDEN_GAMMA) >>> 11;
+    }
+
+    /** SplitMix64's increment (the odd integer nearest 2^64 / phi). */
+    private static final long GOLDEN_GAMMA = 0x9e3779b97f4a7c15L;
+
+    /** SplitMix64's output function (Stafford's Mix13), as in SplittableRandom. */
+    private static long mix64(long z) {
+        z = (z ^ (z >>> 30)) * 0xbf58476d1ce4e5b9L;
+        z = (z ^ (z >>> 27)) * 0x94d049bb133111ebL;
+        return z ^ (z >>> 31);
     }
 
     /** One more op in its completion second; a second past the array is
