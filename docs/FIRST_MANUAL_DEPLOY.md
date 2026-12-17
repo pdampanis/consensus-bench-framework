@@ -318,7 +318,7 @@ ls results/etcd/leader_kill/size3/r002/metrics/
 ```
 
 Per run you should have: `throughput.csv`, `latency.csv`, `latency.hlog`,
-`manifest.json`, `validity.json`, `metrics/*.csv` (25 files, one per query in
+`manifest.json`, `validity.json`, `metrics/*.csv` (26 files, one per query in
 `observability/export_queries.txt`), plus `logs/` and `events/` on the fault run.
 Check that chrony sets the kernel sync flag (F-S6, `CAMPAIGN_RUNBOOK.md` §5.7):
 `find results -name clock_sync.csv -exec awk -F, 'FNR>1 && $NF!=1' {} +` prints nothing.
