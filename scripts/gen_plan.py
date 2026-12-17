@@ -119,6 +119,10 @@ def cells_from(matrix, rates):
         missing = REQUIRED_KEYS - set(e)
         if unknown or missing:
             raise Refused(f"{where}: unknown keys {sorted(unknown)}, missing {sorted(missing)}")
+        if e["exp"] == "STEP":
+            raise Refused(f"{where}: exp STEP is reserved for the pilot's step test"
+                          f" (scripts/step_test.py): campaign-run never retries those rows"
+                          f" and stops their ladder early")
         system, size, scenario = e["system"], int(e["size"]), e["scenario"]
         if system not in SYSTEMS:
             raise Refused(f"{where}: unknown system {system}")
@@ -471,6 +475,12 @@ def selftest():
         {"exp": "S", "system": "epaxos", "size": 3, "scenario": "leader_kill",
          "rate_pct": 50, "reps": 1}]}
     refused(lambda: generate(epaxos_kill, rates, 1, "hetzner"), "epaxos has no leader")
+    # review-B-P L6: exp STEP marks the pilot's step test (scripts/step_test.py);
+    # campaign-run gives those rows no retry and an early stop.
+    step = {"blocks": 1, "cells": [
+        {"exp": "STEP", "system": "etcd", "size": 3, "scenario": "baseline",
+         "rate_pct": 75, "reps": 1}]}
+    refused(lambda: generate(step, rates, 1, "hetzner"), "exp STEP is reserved")
 
     # 8. The TSV round-trips through a DictReader (what analyse.py uses).
     with tempfile.TemporaryDirectory() as td:
