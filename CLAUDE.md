@@ -114,8 +114,11 @@ Diagram: `docs/PROJECT_STATE.md` §3. Per-system commit paths:
 
 Invariants the tests pin: every driver-based system gets the same load model
 and, for one key seed, the same key sequence op for op (op i's key is a pure
-function of the seed, i and c; a plan row's seed comes from the plan's seed
-and block only; the manifest records `key_seed`), so only the transport
+function of the seed, i and c; a plan row's seed comes from the plan's seed,
+its block and its rep only (rep = its replicate index among the block's rows
+of the same system and cell), so the k-th replicates of the systems' cells in
+a block share keys and replicates of one cell do not; the manifest records
+`key_seed` and `rep`), so only the transport
 differs (HotStuff's upstream client makes its own requests); a stall inflates
 the tail and never hides it; a run that lost quorum or had mostly errors
 reports `failed`, never data.

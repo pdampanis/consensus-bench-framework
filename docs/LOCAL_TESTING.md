@@ -338,7 +338,7 @@ The key sequence (`--key-seed N`, default 0; `local-run` and endpoint-run):
 op i's key is a pure function of (seed, i, conflict), so two runs with the
 same seed write the same keys, op for op. The manifest records
 `"key_seed": N`. Guard: `--key-seed -1` → `keySeed must be in [0, 2^53 - 1]`.
-Campaign runs take the seed from the plan row's (seed, block), not from a flag.
+Campaign runs take the seed from the plan row's (seed, block, rep), not from a flag.
 
 **Important:** laptop numbers are *functional* evidence only, never
 performance data (`environment=local`, shared CPU, single node) — absolute

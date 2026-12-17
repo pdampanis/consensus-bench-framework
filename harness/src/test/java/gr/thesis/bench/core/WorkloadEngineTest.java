@@ -325,26 +325,33 @@ class WorkloadEngineTest {
     }
 
     @Test
-    void aBlocksKeySeedIsAFixedFunctionOfPlanSeedAndBlock() {
-        long s = WorkloadEngine.keySeedFor(2512, 1);
-        assertEquals(s, WorkloadEngine.keySeedFor(2512, 1), "fixed");
-        assertNotEquals(s, WorkloadEngine.keySeedFor(2512, 2), "another block, another stream");
-        assertNotEquals(s, WorkloadEngine.keySeedFor(2513, 1), "another plan, another stream");
-        for (int block = 1; block <= 100; block++) {
-            long seed = WorkloadEngine.keySeedFor(2512, block);
-            assertTrue(seed >= 0 && seed <= WorkloadEngine.MAX_KEY_SEED,
-                    "block " + block + ": " + seed + " is not exact as a JSON number");
-        }
-        // Blocks are independent replicates: block 2's sequence is not block
-        // 1's moved by a few ops (as a seed of planSeed + block * gamma gives).
-        long s2 = WorkloadEngine.keySeedFor(2512, 2);
-        for (int shift = -3; shift <= 3; shift++) {
-            int same = 0;
-            for (int i = 3; i < 10_003; i++) {
-                if (WorkloadEngine.keyFor(s, i, 0.10)
-                        == WorkloadEngine.keyFor(s2, i + shift, 0.10)) same++;
+    void aRowsKeySeedIsAFixedFunctionOfPlanSeedBlockAndRep() {
+        long s = WorkloadEngine.keySeedFor(2512, 1, 0);
+        assertEquals(s, WorkloadEngine.keySeedFor(2512, 1, 0), "fixed");
+        assertNotEquals(s, WorkloadEngine.keySeedFor(2512, 2, 0), "another block, another stream");
+        assertNotEquals(s, WorkloadEngine.keySeedFor(2512, 1, 1), "another rep, another stream");
+        assertNotEquals(s, WorkloadEngine.keySeedFor(2513, 1, 0), "another plan, another stream");
+        var seen = new java.util.HashSet<Long>();
+        for (int block = 1; block <= 30; block++) {
+            for (int rep = 0; rep < 30; rep++) {
+                long seed = WorkloadEngine.keySeedFor(2512, block, rep);
+                assertTrue(seed >= 0 && seed <= WorkloadEngine.MAX_KEY_SEED,
+                        "block " + block + " rep " + rep + ": " + seed + " is not exact in JSON");
+                assertTrue(seen.add(seed), "block " + block + " rep " + rep + " repeats a seed");
             }
-            assertTrue(same < 300, "shift " + shift + ": " + same + " of 10000 keys equal");
+        }
+        // Independent sequences: (block 1, rep 1) and (block 2, rep 0) are not
+        // (block 1, rep 0) moved by a few ops (as an added seed would give).
+        for (long other : new long[]{WorkloadEngine.keySeedFor(2512, 2, 0),
+                WorkloadEngine.keySeedFor(2512, 1, 1)}) {
+            for (int shift = -3; shift <= 3; shift++) {
+                int same = 0;
+                for (int i = 3; i < 10_003; i++) {
+                    if (WorkloadEngine.keyFor(s, i, 0.10)
+                            == WorkloadEngine.keyFor(other, i + shift, 0.10)) same++;
+                }
+                assertTrue(same < 300, "shift " + shift + ": " + same + " of 10000 keys equal");
+            }
         }
     }
 

@@ -385,15 +385,18 @@ public final class WorkloadEngine {
     }
 
     /**
-     * The key seed of one campaign block: a fixed function of the plan's seed
-     * and the block number ONLY, never of the system, size or rate. So within
-     * a block every system issues the same key sequence, and the blocks are
-     * independent replicates. Mixed, not added: with a seed of planSeed +
-     * block x gamma, block b+1 would draw block b's numbers, shifted by one.
-     * Shifted to 53 bits so the manifest's JSON number is exact.
+     * The key seed of a campaign row: a fixed function of the plan's seed,
+     * the block and the row's rep (its replicate index in the block,
+     * {@code Plan.Tag#rep}) ONLY, never of the system, size or rate. So in a
+     * block the k-th replicates of every system's cells issue the same key
+     * sequence, and replicates (another rep or another block) are
+     * independent. Mixed, not added: with a seed of planSeed + block x gamma,
+     * block b+1 would draw block b's numbers, shifted by one. Shifted to 53
+     * bits so the manifest's JSON number is exact.
      */
-    public static long keySeedFor(long planSeed, int block) {
-        return mix64(planSeed + block * GOLDEN_GAMMA) >>> 11;
+    public static long keySeedFor(long planSeed, int block, int rep) {
+        final long blockSeed = mix64(planSeed + block * GOLDEN_GAMMA);
+        return mix64(blockSeed + rep * GOLDEN_GAMMA) >>> 11;
     }
 
     /** SplitMix64's increment (the odd integer nearest 2^64 / phi). */
