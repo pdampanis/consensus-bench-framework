@@ -255,9 +255,11 @@ need only the E1 `r_max`), then the three E3 ladders, only if they still fit
 before `expires_at` (else at the start of the campaign session).
 
 ```bash
-launch() {  # launch <plan.tsv> <out>: campaign-run on the loadgen, detached
+launch() {  # launch <plan.tsv> <out> [rates.json]: campaign-run on the loadgen, detached.
+            # A campaign plan's rates.json goes into <out> first: the archive carries it.
   ( . scripts/inv.sh deploy/inventory.env
     put "$1" "$PUBLIC_LOADGEN:/root/$1"
+    [ -z "${3:-}" ] || { on "$PUBLIC_LOADGEN" "mkdir -p /root/$2" && put "$3" "$PUBLIC_LOADGEN:/root/$2/rates.json"; }
     on "$PUBLIC_LOADGEN" "cd /root && nohup java -jar consensus-bench.jar campaign-run \
         --plan $1 --inventory deploy/inventory.env --out $2 > $2.log 2>&1 < /dev/null &" )
 }
@@ -321,6 +323,24 @@ verdict) and one line per pair with `r_max`, p99 and `window`. Use the final
 `rates.json` for `gen_plan.py --rates` (PLAN 6.1). If the E3 ladders move to
 the campaign session, run step 3 there first, and build `rates.json` from
 the E1 archive and the new E3 archive before `gen_plan.py`.
+
+**The campaign launch** (PLAN 6.1–6.3), with the same `launch`. Its third
+argument puts `rates.json` into `<out>`, so `collect.sh` archives it as
+`results/rates.json`, inside the `SHA256SUMS` built on the loadgen, and
+`verify.sh` refuses a campaign archive (a plan row with exp E1–E5) without
+it, or without an `r_max` for each (system, size) of the plan.
+
+```bash
+scripts/gen_plan.py --matrix campaign/matrix.yaml --rates rates.json --seed <logged> \
+    --out plan.tsv --inventory deploy/inventory.env
+scripts/preflight.sh deploy/inventory.env plan.tsv
+launch plan.tsv results rates.json
+scripts/campaign_watchdog.sh deploy/inventory.env      # collects after each block
+scripts/collect.sh deploy/inventory.env ~/thesis-archives/campaign
+A=~/thesis-archives/campaign/<UTC>
+scripts/verify.sh $A                                   # SAFE, rates.json included
+python3 analysis/analyse.py $A/results --rates $A/results/rates.json --out <dir>
+```
 
 **The threshold read-out** (`readout`, PLAN 5.5 step 5). Per baseline run:
 kept (status `complete` and `validity.json` valid) or EXCLUDED with the

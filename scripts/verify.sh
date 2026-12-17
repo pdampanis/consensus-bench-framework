@@ -10,7 +10,11 @@
 #      the runner skipped by design (a step ladder stopped early: a line
 #      "<run_id> TAB <stopped_after> TAB <reason>" in results/skipped.tsv,
 #      for a row whose exp is STEP, stopped_after = 2 distinct run_ids);
-#   3. the Prometheus snapshot is not empty.
+#   3. a campaign plan (a row with exp E1-E5) has results/rates.json, the
+#      r_max it was made from (the launch puts it into <out>; analyse.py
+#      --rates reads it), with an r_max for each (system, size) of those
+#      rows; a canary, step or baseline plan needs none;
+#   4. the Prometheus snapshot is not empty.
 # Usage: scripts/verify.sh <archive_dir>
 set -uo pipefail
 A=${1:?usage: verify.sh <archive_dir>}
@@ -78,7 +82,30 @@ else
   no "no results/plan.tsv in $A"
 fi
 
-echo "== 3. Prometheus snapshot"
+echo "== 3. a campaign plan carries its rates.json"
+R=$A/results/rates.json pairs=""
+if [ -s "$P" ]; then
+  hdr=$(head -1 "$P" | tr '\t' '\n')
+  ec=$(grep -nx exp <<<"$hdr" | cut -d: -f1) sc=$(grep -nx system <<<"$hdr" | cut -d: -f1)
+  zc=$(grep -nx size <<<"$hdr" | cut -d: -f1)
+  [ -z "$ec" ] || pairs=$(awk -F'\t' -v e="$ec" -v s="${sc:-0}" -v z="${zc:-0}" \
+    'NR > 1 && $e ~ /^E[1-5]$/ {print (s ? $s : "?"), (z ? $z : "?")}' "$P" | sort -u)
+fi
+if [ -z "$pairs" ]; then
+  echo "ok    no E1-E5 row: not a campaign plan, no rates.json needed"
+elif ! jq -e 'type == "object"' "$R" >/dev/null 2>&1; then
+  no "results/rates.json is missing or not JSON (a campaign archive carries the r_max its plan came from)"
+else
+  n=0
+  while read -r sys size; do
+    n=$((n + 1))
+    jq -e --arg s "$sys" --arg z "$size" '.[$s][$z].r_max | numbers' "$R" >/dev/null 2>&1 \
+      || no "results/rates.json has no r_max for $sys n=$size"
+  done <<<"$pairs"
+  echo "      rates.json read for $n (system, size) pair(s) of the plan"
+fi
+
+echo "== 4. Prometheus snapshot"
 blocks=$(find "$A/prometheus-snapshot" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
 [ "$blocks" -gt 0 ] && echo "ok    $blocks TSDB block(s)" || no "the Prometheus snapshot is empty or missing"
 
