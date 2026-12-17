@@ -496,10 +496,10 @@ class RemoteRunnerTest {
         var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
                 0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"));
         var spec = planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, out, "etcd-n3-r75-b3",
-                RunOptions.defaultsFor(SystemUnderTest.ETCD), new Plan.Tag(42, 3, 7, 75, null));
+                RunOptions.defaultsFor(SystemUnderTest.ETCD), new Plan.Tag(42, 3, 7, 75, null, 2));
         var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
                 Optional.empty(), Path.of("key"), "hetzner");
-        var cfg = new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0);
+        var cfg = RemoteRunner.engineConfig(spec);
 
         RemoteRunner.finishRun(cannedLogs(), nodes, java.util.List.<String[]>of(), spec, inv,
                 spec.identity(), steadyResult(), cfg,
@@ -511,6 +511,9 @@ class RemoteRunnerTest {
         assertEquals(42, m.get("seed").asLong());
         assertEquals(3, m.get("block").asInt());
         assertEquals(7, m.get("position").asInt());
+        assertEquals(2, m.get("rep").asInt(), "the key seed's inputs: seed, block, rep");
+        assertEquals(gr.thesis.bench.core.WorkloadEngine.keySeedFor(42, 3, 2),
+                m.get("key_seed").asLong(), text);
         assertEquals(75, m.get("rate_pct").asInt());
         assertTrue(m.get("rate_pct").isIntegralNumber(), "75, not 75.0: " + text);
         assertTrue(text.contains("\"status\": \"complete\""), "resume still reads it: " + text);
@@ -544,9 +547,9 @@ class RemoteRunnerTest {
         // Lane K: a plan row's keys come from its (seed, block); a run
         // outside a plan uses the default seed. The rest is the spec's.
         var spec = planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, out, "etcd-n3-r75-b3",
-                RunOptions.defaultsFor(SystemUnderTest.ETCD), new Plan.Tag(42, 3, 7, 75, null));
+                RunOptions.defaultsFor(SystemUnderTest.ETCD), new Plan.Tag(42, 3, 7, 75, null, 2));
         assertEquals(new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0,
-                        gr.thesis.bench.core.WorkloadEngine.keySeedFor(42, 3)),
+                        gr.thesis.bench.core.WorkloadEngine.keySeedFor(42, 3, 2)),
                 RemoteRunner.engineConfig(spec));
         var plain = planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, out, "r001",
                 RunOptions.defaultsFor(SystemUnderTest.ETCD), null);
@@ -571,7 +574,7 @@ class RemoteRunnerTest {
 
         var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
                 spec.identity().dir(out).resolve("manifest.json").toFile());
-        for (String k : List.of("seed", "block", "position", "rate_pct")) {
+        for (String k : List.of("seed", "block", "position", "rep", "rate_pct")) {
             assertTrue(m.has(k) && m.get(k).isNull(), k + " in " + m);
         }
     }

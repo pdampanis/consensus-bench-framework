@@ -68,11 +68,16 @@ part of a cell's identity, so E4 is never pooled with E1: where Paxos's E4
 rate equals its E1 75 % rate, its 6 E1 runs and its 20 E4 runs are two
 cells. The key sequence follows the blocks: op i's key is a pure function
 of a key seed, i and c (`WorkloadEngine.keyFor`, SplitMix64), and a row's
-key seed is a fixed function of the plan's seed and its block only. So
-within a block every system writes the same keys in the same order,
-conflict-key ops included; each block draws a new sequence; the manifest
-records `key_seed`. Runs of one cell inside one block (E4's extra runs, the
-failover trials) share that block's sequence.
+key seed is a fixed function of the plan's seed, its block and its rep
+only. The rep is the row's replicate index in its block: the number of
+earlier rows of that block with the same system and cell (exp, size,
+scenario, rate, conflict, durability, routing), counted when the plan is
+read. So in a block the k-th replicate of a cell and the k-th replicate of
+another system's matching cell write the same keys in the same order,
+conflict-key ops included (E4's Paxos and EPaxos runs pair this way), while
+two replicates of one cell, in one block (E4's extra runs, the failover
+trials) or in two, never share a sequence. The manifest records `key_seed`
+and `rep`.
 
 **Command conflicts** (E4, D28): conflict ratio c ∈ {0 %, 50 %}, applied to
 the Paxi pair Paxos/EPaxos (the knob EPaxos's fast path depends on), to

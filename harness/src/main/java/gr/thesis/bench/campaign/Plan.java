@@ -40,13 +40,26 @@ public final class Plan {
      * @param faultTargetIndex the node a leader_kill row kills (0-based), or
      *        null when the row says "leader" (the leader detected at
      *        injection time, F13/F19) or the row has no fault
+     * @param rep the row's replicate index in its block: how many earlier
+     *        rows of the same block have the same system and cell (exp, size,
+     *        scenario, rate_ops_s, conflict, durability, routing), counted
+     *        when the plan is read, so it needs no column and a resume, which
+     *        re-reads the plan, gets the same rep
      */
-    public record Tag(long seed, int block, int position, double ratePct, Integer faultTargetIndex) {
-        /** The seed of the row's key sequence: from the plan's seed and the
-         *  block only, so every system in a block issues the same keys, op
-         *  for op, and each block is an independent replicate. */
+    public record Tag(long seed, int block, int position, double ratePct, Integer faultTargetIndex,
+                      int rep) {
+        /** A tag with rep 0. */
+        public Tag(long seed, int block, int position, double ratePct, Integer faultTargetIndex) {
+            this(seed, block, position, ratePct, faultTargetIndex, 0);
+        }
+
+        /** The seed of the row's key sequence: from the plan's seed, the
+         *  block and the rep only, never the system or the cell. So the k-th
+         *  replicate of a cell and the k-th replicate of another system's
+         *  matching cell in a block issue the same keys, op for op, and two
+         *  replicates of one cell (another rep or block) do not. */
         public long keySeed() {
-            return gr.thesis.bench.core.WorkloadEngine.keySeedFor(seed, block);
+            return gr.thesis.bench.core.WorkloadEngine.keySeedFor(seed, block, rep);
         }
     }
 
@@ -85,6 +98,7 @@ public final class Plan {
 
         List<Row> rows = new ArrayList<>();
         Set<String> ids = new HashSet<>();
+        Map<String, Integer> reps = new HashMap<>();   // block|system|cell -> rows so far
         Long seed = null;
         int lastBlock = 0, lastPosition = 0;
         Map<String, Long> ladderTop = new HashMap<>();   // STEP rows: (system, size) -> last rate
@@ -97,7 +111,7 @@ public final class Plan {
                         + header.length);
             }
             try {
-                Row row = row(f, col);
+                Row row = row(f, col, reps);
                 Tag tag = row.template().plan();
                 if (!ids.add(row.runId())) {
                     throw new IllegalArgumentException("duplicate run_id " + row.runId());
@@ -137,7 +151,7 @@ public final class Plan {
         return List.copyOf(rows);
     }
 
-    private static Row row(String[] f, Map<String, Integer> col) {
+    private static Row row(String[] f, Map<String, Integer> col, Map<String, Integer> reps) {
         java.util.function.Function<String, String> v = name -> f[col.get(name)].strip();
         String runId = v.apply("run_id");
         var system = SystemUnderTest.valueOf(v.apply("system").toUpperCase(Locale.ROOT));
@@ -170,15 +184,19 @@ public final class Plan {
         if (!(ratePct > 0 && ratePct <= 100)) {   // NaN too
             throw new IllegalArgumentException("rate_pct must be in (0, 100], got " + ratePct);
         }
+        long rate = Long.parseLong(v.apply("rate_ops_s"));
+        double conflict = Double.parseDouble(v.apply("conflict"));
+        String cell = String.join("|", String.valueOf(block), system.name(), v.apply("exp"),
+                String.valueOf(size), scenario.name(), String.valueOf(rate),
+                String.valueOf(conflict), v.apply("durability"), v.apply("routing"));
+        int rep = reps.merge(cell, 1, Integer::sum) - 1;
         var tag = new Tag(Long.parseLong(v.apply("seed")), block, position, ratePct,
-                targetIndex);
+                targetIndex, rep);
         // The Spec validates the rest (fault inside the run, ...) — now, at
         // load time, against a placeholder output path.
-        var spec = new RemoteRunner.Spec(system, scenario, size,
-                Long.parseLong(v.apply("rate_ops_s")),
+        var spec = new RemoteRunner.Spec(system, scenario, size, rate,
                 Integer.parseInt(v.apply("duration")), Integer.parseInt(v.apply("warmup")),
-                Integer.parseInt(v.apply("window")), VALUE_SIZE_BYTES,
-                Double.parseDouble(v.apply("conflict")),
+                Integer.parseInt(v.apply("window")), VALUE_SIZE_BYTES, conflict,
                 faultAt.equals("-") ? 0 : Integer.parseInt(faultAt), 0,
                 targetIndex == null ? 0 : targetIndex, Path.of("."), runId, Path.of("."), "root",
                 new RunOptions(v.apply("durability"), v.apply("routing")), tag);

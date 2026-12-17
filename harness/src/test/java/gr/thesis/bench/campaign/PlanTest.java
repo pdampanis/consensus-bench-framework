@@ -67,27 +67,86 @@ class PlanTest {
         assertEquals(new RunOptions("in-memory", "single-entry"), paxosKill.options());
     }
 
+    /** Block 1: two replicates each of the E4 Paxos and EPaxos c = 50 % cells,
+     *  interleaved, beside an E1 and an E4 Paxos c = 0 cell of one rate;
+     *  block 2: one more Paxos c = 50 % replicate. */
+    static final String REPLICATES = ""
+            + "paxos-n3-r75-c50-b1-1\t42\t1\t1\tE4\tpaxos\t3\tbaseline\t75\t2000\t0.5\tin-memory\tsingle-entry\t400\t60\t180\t-\t-\n"
+            + "epaxos-n3-r56-c50-b1-1\t42\t1\t2\tE4\tepaxos\t3\tbaseline\t56.3\t2000\t0.5\tin-memory\tround_robin\t400\t60\t180\t-\t-\n"
+            + "paxos-n3-r75-b1\t42\t1\t3\tE1\tpaxos\t3\tbaseline\t75\t2000\t0.0\tin-memory\tsingle-entry\t400\t60\t180\t-\t-\n"
+            + "epaxos-n3-r56-c50-b1-2\t42\t1\t4\tE4\tepaxos\t3\tbaseline\t56.3\t2000\t0.5\tin-memory\tround_robin\t400\t60\t180\t-\t-\n"
+            + "paxos-n3-r75-c50-b1-2\t42\t1\t5\tE4\tpaxos\t3\tbaseline\t75\t2000\t0.5\tin-memory\tsingle-entry\t400\t60\t180\t-\t-\n"
+            + "paxos-n3-r75-b1-1\t42\t1\t6\tE4\tpaxos\t3\tbaseline\t75\t2000\t0.0\tin-memory\tsingle-entry\t400\t60\t180\t-\t-\n"
+            + "paxos-n3-r75-c50-b2-1\t42\t2\t1\tE4\tpaxos\t3\tbaseline\t75\t2000\t0.5\tin-memory\tsingle-entry\t400\t60\t180\t-\t-\n";
+
+    private static long keySeed(Plan.Row row) {
+        return row.template().plan().keySeed();
+    }
+
     @Test
-    void aRowsKeySeedDependsOnTheSeedAndTheBlockOnly(@TempDir Path dir) throws Exception {
-        // Lane K: within a block every system issues the same key sequence,
-        // and the blocks are independent replicates. Rows 1-2 differ only in
-        // the system, rows 1 and 3 only in the block.
+    void replicatesOfOneCellInOneBlockGetDifferentKeysAndPairAcrossSystems(@TempDir Path dir)
+            throws Exception {
+        // Lane K: rep = earlier rows of the same block, system and cell (exp,
+        // size, scenario, rate, conflict, durability, routing), in plan order.
+        List<Plan.Row> rows = Plan.parse(write(dir, HEADER + REPLICATES));
+        assertEquals(List.of(0, 0, 0, 1, 1, 0, 0),
+                rows.stream().map(r -> r.template().plan().rep()).toList());
+        for (Plan.Row r : rows) {
+            Plan.Tag t = r.template().plan();
+            assertEquals(gr.thesis.bench.core.WorkloadEngine.keySeedFor(42, t.block(), t.rep()),
+                    keySeed(r), r.runId());
+        }
+        assertNotEquals(keySeed(rows.get(0)), keySeed(rows.get(4)), "two replicates differ");
+        assertEquals(keySeed(rows.get(0)), keySeed(rows.get(1)), "Paxos rep 0 = EPaxos rep 0");
+        assertEquals(keySeed(rows.get(4)), keySeed(rows.get(3)), "Paxos rep 1 = EPaxos rep 1");
+        assertNotEquals(keySeed(rows.get(0)), keySeed(rows.get(6)), "another block, new keys");
+        // E1 and E4 are two cells even at one rate (methodology §1).
+        assertEquals(keySeed(rows.get(2)), keySeed(rows.get(5)), "E1 rep 0 and E4 rep 0");
+    }
+
+    @Test
+    void aRowsKeySeedDoesNotDependOnItsSystemOrCell(@TempDir Path dir) throws Exception {
+        // One run per cell per block (E1, E2, E5 of the real rows): every row
+        // of the block has rep 0, so all of them share the block's keys.
         String plan = HEADER
                 + "etcd-n3-r75-b1\t42\t1\t1\tE1\tetcd\t3\tbaseline\t75\t7500\t0.0\tfsync\tround_robin\t400\t60\t180\t-\t-\n"
                 + "paxos-n3-r75-b1\t42\t1\t2\tE1\tpaxos\t3\tbaseline\t75\t7500\t0.0\tin-memory\tsingle-entry\t400\t60\t180\t-\t-\n"
                 + "etcd-n3-r75-b2\t42\t2\t1\tE1\tetcd\t3\tbaseline\t75\t7500\t0.0\tfsync\tround_robin\t400\t60\t180\t-\t-\n";
         List<Plan.Row> rows = Plan.parse(write(dir, plan));
-        long etcdB1 = rows.get(0).template().plan().keySeed();
-        assertEquals(gr.thesis.bench.core.WorkloadEngine.keySeedFor(42, 1), etcdB1);
-        assertEquals(etcdB1, rows.get(1).template().plan().keySeed(), "another system, same keys");
-        assertNotEquals(etcdB1, rows.get(2).template().plan().keySeed(), "another block, new keys");
-
-        // Block 1 of the real rows: other scenarios, rates, windows and
-        // durability, one key seed.
+        long etcdB1 = keySeed(rows.get(0));
+        assertEquals(gr.thesis.bench.core.WorkloadEngine.keySeedFor(42, 1, 0), etcdB1);
+        assertEquals(etcdB1, keySeed(rows.get(1)), "another system, same keys");
+        assertNotEquals(etcdB1, keySeed(rows.get(2)), "another block, new keys");
         List<Plan.Row> real = Plan.parse(write(dir, HEADER + ROWS));
         for (int i = 0; i < 3; i++) {
-            assertEquals(etcdB1, real.get(i).template().plan().keySeed(), real.get(i).runId());
+            assertEquals(etcdB1, keySeed(real.get(i)), real.get(i).runId());
         }
+    }
+
+    @Test
+    void aRetryAndAResumeRunARowWithTheSameKeySeed(@TempDir Path dir) throws Exception {
+        // The runner retries an incomplete row at the end of its block, and a
+        // resume re-reads the plan: both must replay the row's own keys.
+        Path planFile = write(dir, HEADER + REPLICATES);
+        Path out = dir.resolve("results");
+        String incomplete = "paxos-n3-r75-c50-b1-2";
+        var seen = new java.util.LinkedHashMap<String, List<Long>>();
+        MatrixRunner.CellRunner runner = spec -> {
+            seen.computeIfAbsent(spec.runId(), k -> new java.util.ArrayList<>())
+                    .add(RemoteRunner.engineConfig(spec).keySeed());
+            if (!spec.runId().equals(incomplete)) {
+                Path run = spec.identity().dir(spec.out());
+                Files.createDirectories(run);
+                Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
+            }
+        };
+        MatrixRunner.runPlan(Plan.parse(planFile), runner, false, out, Path.of("inv"), "root");
+        MatrixRunner.runPlan(Plan.parse(planFile), runner, false, out, Path.of("inv"), "root");
+
+        long expected = gr.thesis.bench.core.WorkloadEngine.keySeedFor(42, 1, 1);
+        assertEquals(List.of(expected, expected, expected, expected), seen.get(incomplete),
+                "attempt + retry, then resume attempt + retry: the same rep every time");
+        assertEquals(1, seen.get("paxos-n3-r75-c50-b1-1").size(), "a complete row is not rerun");
     }
 
     @Test

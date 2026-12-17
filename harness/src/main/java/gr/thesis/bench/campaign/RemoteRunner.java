@@ -416,8 +416,8 @@ public final class RemoteRunner {
      *  routing (1.8.6; closed vocabularies, so quoting is enough), and the
      *  plan tags (null outside a plan, never a made-up 0). */
     /** The engine's Config for a spec. A plan row's key seed comes from its
-     *  (seed, block), {@link Plan.Tag#keySeed}; a run outside a plan has the
-     *  default seed. */
+     *  (seed, block, rep), {@link Plan.Tag#keySeed}; a run outside a plan has
+     *  the default seed. */
     static WorkloadEngine.Config engineConfig(Spec spec) {
         return new WorkloadEngine.Config(spec.durationSecs(), spec.warmupSecs(),
                 spec.ratePerSec(), spec.window(), spec.valueSizeBytes(), spec.conflictRatio(),
@@ -432,6 +432,8 @@ public final class RemoteRunner {
         f.put("seed", t == null ? "null" : String.valueOf(t.seed()));
         f.put("block", t == null ? "null" : String.valueOf(t.block()));
         f.put("position", t == null ? "null" : String.valueOf(t.position()));
+        // key_seed = WorkloadEngine.keySeedFor(seed, block, rep)
+        f.put("rep", t == null ? "null" : String.valueOf(t.rep()));
         f.put("rate_pct", t == null ? "null"
                 : java.math.BigDecimal.valueOf(t.ratePct()).stripTrailingZeros().toPlainString());
         return f;
