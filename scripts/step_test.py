@@ -466,9 +466,14 @@ def readout(roots):
                 if x is not None:
                     worst.setdefault(key, {})[k] = max(worst.get(key, {}).get(k, x), x)
     for (system, size), n in kept_n.items():
-        lines.append(f"{system} n={size}: no kept run" if not n else
-                     f"{system} n={size} ({n} kept runs): worst " +
-                     ", ".join(f"{k} {x}" for k, x in worst.get((system, size), {}).items()))
+        if not n:
+            lines.append(f"{system} n={size}: no kept run")
+            continue
+        w = dict(worst.get((system, size), {}))
+        d = w.pop("warmup_latency_drift", None)
+        lines.append(f"{system} n={size} ({n} kept runs): worst " + ", ".join(
+            [f"{k} {x}" for k, x in w.items()] + ["warmup_latency_drift none" if d is None else
+             f"warmup_latency_drift {d}" + (f" (> {DRIFT_MAX}: lengthen the warmup)" if d > DRIFT_MAX else "")]))
     if not lines:
         return []
     return lines + [f"threshold in force, {g}: {t}" for g, t in thresholds.items()] + [
@@ -982,7 +987,9 @@ def case_readout():
     assert "epaxos-n3-r75-b1: kept; non_committed_rate 0.0, peak_occupancy 0.1, convergence 0.0," \
            " warmup_latency_drift None" in text, text   # no head median
     assert "etcd n=3 (2 kept runs): worst non_committed_rate 0.004, peak_occupancy 0.8," \
-           " convergence 0.1, warmup_latency_drift 0.3333" in text, text
+           " convergence 0.1, warmup_latency_drift 0.3333 (> 0.1: lengthen the warmup)" in text, text
+    assert "epaxos n=3 (1 kept runs): worst non_committed_rate 0.0, peak_occupancy 0.1," \
+           " convergence 0.0, warmup_latency_drift none" in text, text   # said, not left out
     assert "run length (PLAN 5.5 step 4, reported, not a gate): warmup_latency_drift =" \
            " |p50 first 30 s of measurement - p50 last 30 s of warmup| / the former <= 0.1," \
            " else lengthen the warmup" in text, text
