@@ -259,7 +259,8 @@ launch() {  # launch <plan.tsv> <out> [rates.json]: campaign-run on the loadgen,
             # A campaign plan's rates.json goes into <out> first: the archive carries it.
   ( . scripts/inv.sh deploy/inventory.env
     put "$1" "$PUBLIC_LOADGEN:/root/$1"
-    [ -z "${3:-}" ] || { on "$PUBLIC_LOADGEN" "mkdir -p /root/$2" && put "$3" "$PUBLIC_LOADGEN:/root/$2/rates.json"; }
+    [ -z "${3:-}" ] || { on "$PUBLIC_LOADGEN" "mkdir -p /root/$2" && put "$3" "$PUBLIC_LOADGEN:/root/$2/rates.json"; } \
+      || { echo "launch: $3 not on the loadgen, $1 not started" >&2; exit 1; }
     on "$PUBLIC_LOADGEN" "cd /root && nohup java -jar consensus-bench.jar campaign-run \
         --plan $1 --inventory deploy/inventory.env --out $2 > $2.log 2>&1 < /dev/null &" )
 }
