@@ -332,7 +332,7 @@ public final class MatrixRunner {
                     }
                 } else {
                     t.skipped++;
-                    stopped += skip.startsWith("ladder stopped") ? 1 : 0;
+                    stopped += skip.startsWith("ladder stopped") || skip.startsWith("skipped by design") ? 1 : 0;
                     journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(), skip);
                     writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
                 }

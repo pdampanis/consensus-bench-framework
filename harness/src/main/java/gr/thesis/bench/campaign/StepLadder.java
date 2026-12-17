@@ -128,7 +128,7 @@ final class StepLadder {
         if (Files.exists(dir.resolve("manifest.json"))) {
             return notQualifying(dir);
         }
-        return attempted.contains(step.runId()) ? List.of("no manifest (the attempt threw)") : null;
+        return attempted.contains(step.runId()) ? List.of("no manifest after its attempt (it threw or wrote none)") : null;
     }
 
     private void record(RemoteRunner.Spec step, List<String> stoppedAfter, String reason)

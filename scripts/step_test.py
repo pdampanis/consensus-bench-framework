@@ -285,8 +285,8 @@ def read_ledger(root, rows, found, judged, skips, problems, warnings):
                 problems.append(f"{f}: {rid} is skipped, yet it has a run")
             for a in after:
                 if a not in judged:
-                    warnings.append(f"{f}: {rid} stopped after {a}, which has no run (its"
-                                    f" attempt threw: see journal.jsonl)")
+                    warnings.append(f"{f}: {rid} stopped after {a}, which has no run (its attempt"
+                                    f" threw or wrote no manifest: see journal.jsonl)")
                 elif judged[a]["ok"]:
                     problems.append(f"{f}: {rid} stopped after {a}, but {a} qualifies under"
                                     f" D22 here: the runner and step_test.py disagree")
