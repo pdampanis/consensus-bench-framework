@@ -57,9 +57,10 @@ Thesis outputs (plan 3.3): PDF figures in <out>/figures (needs matplotlib),
 and --write-meas FILE fills the keys of thesis/data/measurements.tex in
 place (refuses --include-env; needs hdrhistogram; reasons in meas.csv).
 
-Capacity (H1): with --rates, the pilot's rates.json gives r_max per system
-and size (capacity.csv, capacity_pairs.csv): a capacity difference is
-claimed only at one ladder step or more. The campaign's r_max cells show
+Capacity (H1): with --rates (default: <results_root>/rates.json when it
+exists), the pilot's rates.json gives r_max per system and size
+(capacity.csv, capacity_pairs.csv): a capacity difference is claimed only
+at one ladder step or more. The campaign's r_max cells show
 that r_max held (a valid run achieves >= 99 % of its rate); they never
 compare capacities.
 
@@ -1725,6 +1726,13 @@ def write_figures(fig_dir: Path, cells, include_env=()):
 
 
 def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> dict:
+    if rates is None and (root / "rates.json").is_file():
+        rates = root / "rates.json"               # the pilot's file, kept in the results tree
+        print(f"NOTE: --rates {rates} (the pilot's rates.json in the results tree)")
+    if rates is not None:
+        digest = (read_sealed(root) or {}).get(Path(rates).resolve())
+        if digest is not None and digest != hashlib.sha256(Path(rates).read_bytes()).hexdigest():
+            raise SystemExit(f"error: --rates {rates}: its sha256 does not match SHA256SUMS")
     pilot = read_rates(rates) if rates is not None else None   # a malformed file: refused
     if write_meas is not None:
         # Only hetzner runs are thesis data, and a thesis latency is pooled.
@@ -2780,6 +2788,24 @@ def selftest_capacity(root: Path, td: Path):
         except SystemExit as e:
             assert why in str(e), (why, e)
     rates.write_text(json.dumps(good))
+    # The pilot's file inside the results tree (results/rates.json, as the
+    # archive keeps it) is the default --rates. When SHA256SUMS lists it,
+    # its sha256 must match: an edited next_rate would change a verdict.
+    archived, sums = root / "rates.json", root / "SHA256SUMS"
+    archived.write_text(rates.read_text())
+    analyse(root, td / "out-cap-default", include_env=[])
+    assert ((td / "out-cap-default" / "capacity_pairs.csv").read_text()
+            == (td / "out-cap" / "capacity_pairs.csv").read_text())
+    listed = sums.read_text()
+    for digest, ok in (("0" * 64, False), (hashlib.sha256(archived.read_bytes()).hexdigest(), True)):
+        sums.write_text(listed + f"{digest}  ./rates.json\n")
+        try:
+            analyse(root, td / "out-cap-sealed", include_env=[])
+            assert ok, "a rates.json that does not match SHA256SUMS was used"
+        except SystemExit as e:
+            assert not ok and "SHA256SUMS" in str(e), e
+    sums.write_text(listed)
+    archived.unlink()
     return rates
 
 
@@ -3099,7 +3125,9 @@ def main():
     ap.add_argument("--rates", type=Path, metavar="FILE",
                     help="the pilot's rates.json (the file gen_plan.py made the plan from): "
                          "capacity.csv, capacity_pairs.csv and the pilot.* keys; refused when "
-                         "an r_max cell of the archive ran at another rate")
+                         "an r_max cell of the archive ran at another rate, or when SHA256SUMS "
+                         "lists the file with another sha256 (default: ROOT/rates.json when "
+                         "it exists)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
