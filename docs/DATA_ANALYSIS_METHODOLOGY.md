@@ -66,7 +66,13 @@ are spread over the blocks, at most one apart per block. The plan generator
 each row names the one experiment that asked for it. The experiment is
 part of a cell's identity, so E4 is never pooled with E1: where Paxos's E4
 rate equals its E1 75 % rate, its 6 E1 runs and its 20 E4 runs are two
-cells.
+cells. The key sequence follows the blocks: op i's key is a pure function
+of a key seed, i and c (`WorkloadEngine.keyFor`, SplitMix64), and a row's
+key seed is a fixed function of the plan's seed and its block only. So
+within a block every system writes the same keys in the same order,
+conflict-key ops included; each block draws a new sequence; the manifest
+records `key_seed`. Runs of one cell inside one block (E4's extra runs, the
+failover trials) share that block's sequence.
 
 **Command conflicts** (E4, D28): conflict ratio c ∈ {0 %, 50 %}, applied to
 the Paxi pair Paxos/EPaxos (the knob EPaxos's fast path depends on), to
