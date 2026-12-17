@@ -5,6 +5,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -43,6 +46,31 @@ class StepLadderTest {
     @Test
     void aStepWithoutAManifestDoesNotQualify(@TempDir Path dir) throws Exception {
         assertEquals(List.of("no manifest"), StepLadder.notQualifying(dir));
+    }
+
+    @Test
+    void aCorruptStepFileIsAnIOExceptionThatNamesTheFile(@TempDir Path dir) throws Exception {
+        // review L5: the runner aborts on an IOException with its message; a
+        // RuntimeException would end the run with a stack trace instead, and
+        // a message without the file sends the operator searching.
+        Path m = dir.resolve("manifest.json");
+        Files.writeString(m, "{\"status\": \"compl");
+        IOException e = assertThrows(IOException.class, () -> StepLadder.notQualifying(dir));
+        assertTrue(e.getMessage().contains(m.toString()), e.getMessage());
+
+        Files.copy(CASES.resolve("clean/manifest.json"), m, StandardCopyOption.REPLACE_EXISTING);
+        for (String file : List.of("throughput.csv", "outcomes.csv")) {
+            Files.copy(CASES.resolve("error-in-window/" + file), dir.resolve(file),
+                    StandardCopyOption.REPLACE_EXISTING);
+        }
+        for (String file : List.of("throughput.csv", "outcomes.csv")) {
+            Path f = dir.resolve(file);
+            byte[] good = Files.readAllBytes(f);
+            Files.writeString(f, "3,x\nbroken\n", StandardOpenOption.APPEND);
+            e = assertThrows(IOException.class, () -> StepLadder.notQualifying(dir), file);
+            assertTrue(e.getMessage().contains(f.toString()), e.getMessage());
+            Files.write(f, good);
+        }
     }
 
     // ---- the step test in campaign-run --plan: no retry, early stop, ledger ----

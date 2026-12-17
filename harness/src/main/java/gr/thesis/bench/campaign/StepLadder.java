@@ -158,7 +158,12 @@ final class StepLadder {
         if (!Files.exists(manifest)) {
             return List.of("no manifest");
         }
-        JsonNode m = JSON.readTree(Files.readString(manifest));
+        JsonNode m;
+        try {
+            m = JSON.readTree(Files.readString(manifest));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw malformed(manifest, e);
+        }
         List<String> why = new ArrayList<>();
         String status = m.path("status").asText("");
         if (!"complete".equals(status)) {
@@ -196,17 +201,21 @@ final class StepLadder {
             return 0;
         }
         List<String> lines = Files.readAllLines(f);
-        List<String> head = List.of(lines.get(0).strip().split(","));
-        int t = head.indexOf("t_off"), rej = head.indexOf("rejected"), ind = head.indexOf("indeterminate");
-        long sum = 0;
-        for (String line : lines.subList(1, lines.size())) {
-            if (line.isBlank()) continue;
-            String[] c = line.strip().split(",");
-            if (Integer.parseInt(c[t]) < warmup) {
-                sum += Long.parseLong(c[rej]) + Long.parseLong(c[ind]);
+        try {
+            List<String> head = List.of(lines.get(0).strip().split(","));
+            int t = head.indexOf("t_off"), rej = head.indexOf("rejected"), ind = head.indexOf("indeterminate");
+            long sum = 0;
+            for (String line : lines.subList(1, lines.size())) {
+                if (line.isBlank()) continue;
+                String[] c = line.strip().split(",");
+                if (Integer.parseInt(c[t]) < warmup) {
+                    sum += Long.parseLong(c[rej]) + Long.parseLong(c[ind]);
+                }
             }
+            return sum;
+        } catch (RuntimeException e) {
+            throw malformed(f, e);
         }
-        return sum;
     }
 
     /** throughput.csv's mean over every second t in [from, to), a missing
@@ -217,17 +226,28 @@ final class StepLadder {
             return null;
         }
         Map<Integer, Double> perSecond = new HashMap<>();
-        for (String line : Files.readAllLines(f)) {
-            line = line.strip();
-            if (line.isEmpty()) continue;
-            int comma = line.indexOf(',');
-            perSecond.put(Integer.parseInt(line.substring(0, comma).strip()),
-                    Double.parseDouble(line.substring(comma + 1).strip()));
+        try {
+            for (String line : Files.readAllLines(f)) {
+                line = line.strip();
+                if (line.isEmpty()) continue;
+                int comma = line.indexOf(',');
+                perSecond.put(Integer.parseInt(line.substring(0, comma).strip()),
+                        Double.parseDouble(line.substring(comma + 1).strip()));
+            }
+        } catch (RuntimeException e) {
+            throw malformed(f, e);
         }
         double sum = 0;
         for (int t = from; t < to; t++) {
             sum += perSecond.getOrDefault(t, 0.0);
         }
         return sum / (to - from);
+    }
+
+    /** review L5: a corrupt step file stops the plan (the runner aborts on an
+     *  IOException) with a message that names the file. */
+    private static IOException malformed(Path f, Exception e) {
+        return new IOException(f + ": malformed (" + e.getClass().getSimpleName() + ": "
+                + e.getMessage() + ")", e);
     }
 }
