@@ -126,6 +126,25 @@ class PrometheusExporterTest {
         assertEquals(Instant.ofEpochSecond(2015), seen[1]);
     }
 
+    @Test
+    void theWindowIsReadOnlyAfterItsLastScrape(@TempDir Path run) throws Exception {
+        // PLAN 2.5 on the fake cloud: the runner exports the moment the load
+        // stops, so the last 15 s of the padded window lie in the future.
+        // Prometheus evaluates rate() there over a partly scraped range and
+        // extrapolates: loadgen_cpu was exported as 0.75 at ended + 15 s and
+        // read 0.36 when the same range was queried again later, and the
+        // loadgen_cpu gate FAILed on the 0.75. The window's last sample must
+        // be scraped (one 5 s interval after its end) before it is read.
+        Instant ended = Instant.now().minusSeconds(18);
+        var askedAt = new Instant[1];
+        PrometheusExporter.export(run, List.of(new PrometheusExporter.Query("x", "up")),
+                ended.minusSeconds(30), ended,
+                (q, s, e) -> { askedAt[0] = Instant.now(); return matrixJson(); });
+        Instant scraped = ended.plusSeconds(15 + 5);
+        assertFalse(askedAt[0].isBefore(scraped), "queried at " + askedAt[0]
+                + ", before the padded window's last scrape at " + scraped);
+    }
+
     // ---- the layer canned JSON cannot give us: a REAL Prometheus ----
 
     @Test
