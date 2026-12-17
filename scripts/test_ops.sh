@@ -65,6 +65,16 @@ check "verify: a rates.json without a plan pair's r_max is refused" refused 'FAI
 cp -r "$A" "$T/canary"; rm "$T/canary/results/rates.json"; sed -i 's/\tE1\t/\tCANARY\t/' "$T/canary/results/plan.tsv"
 (cd "$T/canary/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 check "verify: a canary archive needs no rates.json, SAFE" sh -c "'$S/verify.sh' '$T/canary' | tail -1 | grep -qx 'SAFE TO DESTROY'"
+# review-B-P6 H1: the pilot baselines (exp E1 + one E5 kill) are launched
+# with rates-e1.json, so their archive carries it like a campaign's.
+cp -r "$T/canary" "$T/base"; sed -i 's/\tCANARY\t/\tE1\t/; /^etcd-r75-b2/s/\tE1\t/\tE5\t/' "$T/base/results/plan.tsv"
+(cd "$T/base/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+check "verify: a baselines archive (E1 + E5) without rates.json is refused" \
+  sh -c "! '$S/verify.sh' '$T/base' > '$T/base.out' 2>&1 && grep -q 'FAIL  results/rates.json is missing or not JSON' '$T/base.out' && grep -q '	E5	' '$T/base/results/plan.tsv'"
+cp "$T/rates.json" "$T/base/results/rates.json"
+(cd "$T/base/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+check "verify: a baselines archive (E1 + E5) with its rates.json is SAFE" \
+  sh -c "'$S/verify.sh' '$T/base' | tail -1 | grep -qx 'SAFE TO DESTROY'"
 mv "$T/rates.json" "$A/results/rates.json"; (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 check "verify: rates.json back, SAFE again" safe
 printf 'x' >> "$A/results/etcd/baseline/size3/etcd-r75-b1/latency.hlog"
