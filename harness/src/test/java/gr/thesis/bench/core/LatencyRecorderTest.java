@@ -63,6 +63,47 @@ class LatencyRecorderTest {
     }
 
     @Test
+    void edgeWindowsHoldTheCommittedOpsOfTheLastAndFirst30sAroundTheWarmupEnd() {
+        // PLAN 5.5 step 4: the median of the last 30 s of warmup against the
+        // first 30 s of measurement, by INTENDED send time relative to the
+        // warmup end (negative = warmup). Each bound is half-open.
+        final long s = 1_000_000_000L;
+        var rec = new LatencyRecorder();
+        assertEquals(30, rec.edgeSecs());
+        assertTrue(rec.warmupTailMedianMicros().isEmpty(), "no op yet: no median");
+        assertTrue(rec.measureHeadMedianMicros().isEmpty(), "no op yet: no median");
+
+        rec.recordAt(500_000, -30 * s - 1);          // before the tail: warmup only
+        rec.recordAt(1_000, -30 * s);                // tail
+        rec.recordAt(1_000, -1);                     // tail
+        rec.recordAt(1_000, -1);                     // tail
+        rec.recordAt(4_000, 0);                      // head, measured
+        rec.recordAt(4_000, 30 * s - 1);             // head, measured
+        rec.recordAt(4_000, 30 * s - 1);             // head, measured
+        rec.recordAt(900_000, 30 * s);               // after the head: measured only
+
+        assertWithinPrecision(1_000, rec.warmupTailMedianMicros().getAsLong(), "tail p50");
+        assertWithinPrecision(4_000, rec.measureHeadMedianMicros().getAsLong(), "head p50");
+        // The measured statistics are what record(micros, warm) gives:
+        // warm <=> sent at or after the warmup end.
+        assertEquals(4, rec.countAfterWarmup());
+        assertWithinPrecision(900_000, rec.percentileMicros(100), "max of the measured ops");
+        assertWithinPrecision(4_000, rec.percentileMicros(50), "p50 of the measured ops");
+    }
+
+    @Test
+    void anEdgeWindowCanBeShorterForTests() {
+        final long s = 1_000_000_000L;
+        var rec = new LatencyRecorder(1);
+        assertEquals(1, rec.edgeSecs());
+        rec.recordAt(7_000, -s);
+        rec.recordAt(9_000, s - 1);
+        rec.recordAt(1, s);
+        assertWithinPrecision(7_000, rec.warmupTailMedianMicros().getAsLong(), "tail p50");
+        assertWithinPrecision(9_000, rec.measureHeadMedianMicros().getAsLong(), "head p50");
+    }
+
+    @Test
     void snapshotMergingEqualsPoolingTheRawSamples() {
         // The methodology's pooling path: per-run histograms are MERGED, and
         // the pooled distribution must equal a histogram of all raw samples.

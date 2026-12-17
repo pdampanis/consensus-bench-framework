@@ -3,6 +3,8 @@ package gr.thesis.bench.core;
 import org.HdrHistogram.ConcurrentHistogram;
 import org.HdrHistogram.Histogram;
 
+import java.util.OptionalLong;
+
 /**
  * Thread-safe latency recorder on real HdrHistogram (Gil Tene) — the
  * industry standard used by YCSB, Cassandra, and Kafka's own tooling.
@@ -15,7 +17,11 @@ import org.HdrHistogram.Histogram;
  *   warm - post-warmup only. Every reported statistic and the persisted
  *          .hlog come from THIS one — the measurement window is the only
  *          window that produces thesis figures.
- * Both hold COMMITTED ops only. A third, timedOut, holds the post-warmup ops
+ * Two edge histograms around the warmup end, by intended send time (PLAN
+ * 5.5 step 4: is the warmup long enough?):
+ *   warmupTail  - the last {@link #EDGE_SECS} s of warmup, [warmup - 30 s, warmup);
+ *   measureHead - the first {@link #EDGE_SECS} s of measurement, [warmup, warmup + 30 s).
+ * All four hold COMMITTED ops only. A fifth, timedOut, holds the post-warmup ops
  * the engine's bound ended (R4): intended send to give-up time. Such an op
  * may still commit later, so each value is a lower bound (right-censored at
  * the bound) — kept apart, so the success statistics stay what they were.
@@ -30,9 +36,35 @@ public final class LatencyRecorder {
 
     private static final int SIGNIFICANT_DIGITS = 3;
 
+    /** The length of each edge window (PLAN 5.5 step 4). */
+    public static final int EDGE_SECS = 30;
+
     private final ConcurrentHistogram all  = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
     private final ConcurrentHistogram warm = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
     private final ConcurrentHistogram timedOut = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
+    private final ConcurrentHistogram warmupTail = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
+    private final ConcurrentHistogram measureHead = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
+    private final int edgeSecs;
+    private final long edgeNanos;
+
+    public LatencyRecorder() {
+        this(EDGE_SECS);
+    }
+
+    /** Tests shorten the edge windows so a run that fills them stays short. */
+    LatencyRecorder(int edgeSecs) {
+        this.edgeSecs = edgeSecs;
+        this.edgeNanos = edgeSecs * 1_000_000_000L;
+    }
+
+    /** A committed op, by its INTENDED send time relative to the warmup end
+     *  (negative = warmup): measured when at or after it, and in an edge
+     *  window when within {@link #edgeSecs()} of it. The engine's one call. */
+    public void recordAt(long micros, long sinceWarmupEndNanos) {
+        record(micros, sinceWarmupEndNanos >= 0);
+        if (sinceWarmupEndNanos < -edgeNanos || sinceWarmupEndNanos >= edgeNanos) return;
+        (sinceWarmupEndNanos < 0 ? warmupTail : measureHead).recordValue(Math.max(1, micros));
+    }
 
     public void record(long micros, boolean afterWarmup) {
         long v = Math.max(1, micros); // clamp sub-us artifacts of clock math
@@ -81,6 +113,27 @@ public final class LatencyRecorder {
 
     public long timedOutCountAfterWarmup() {
         return timedOut.getTotalCount();
+    }
+
+    public int edgeSecs() {
+        return edgeSecs;
+    }
+
+    /** Median of the last {@link #edgeSecs()} s of warmup; empty when no op
+     *  sent then committed. */
+    public OptionalLong warmupTailMedianMicros() {
+        return median(warmupTail);
+    }
+
+    /** Median of the first {@link #edgeSecs()} s of measurement; empty when
+     *  no op sent then committed. */
+    public OptionalLong measureHeadMedianMicros() {
+        return median(measureHead);
+    }
+
+    private static OptionalLong median(Histogram h) {
+        return h.getTotalCount() == 0 ? OptionalLong.empty()
+                : OptionalLong.of(h.getValueAtPercentile(50.0));
     }
 
     /** Copy of the post-warmup timed-out histogram (latency_timedout.hlog). */
