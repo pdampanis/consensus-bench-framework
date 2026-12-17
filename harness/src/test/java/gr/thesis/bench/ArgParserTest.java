@@ -97,6 +97,28 @@ class ArgParserTest {
         assertFalse(gr.thesis.bench.campaign.Simulations.byName().containsKey("stanadrd"));
     }
 
+    // ---- Lane K: --key-seed for local-run and endpoint-run ----
+
+    @Test
+    void localAndEndpointRunTakeAKeySeedWithADocumentedDefault() {
+        Map<String, String> a = Main.parse(new String[]{"--key-seed", "7"});
+        Main.requireKnownKeys(a, Main.LOCAL_RUN_KEYS);
+        Main.requireKnownKeys(a, Main.ENDPOINT_RUN_KEYS);
+        assertEquals(7, Main.keySeed(a));
+        assertEquals(gr.thesis.bench.core.WorkloadEngine.DEFAULT_KEY_SEED, Main.keySeed(Map.of()),
+                "without the flag: the default seed, so two plain local runs issue the same keys");
+    }
+
+    @Test
+    void aBadKeySeedFailsClosed() {
+        // Not a number: refused by the parse. Outside [0, 2^53 - 1]: refused
+        // by the engine's Config, before the run (see WorkloadEngineTest).
+        assertThrows(IllegalArgumentException.class,
+                () -> Main.keySeed(Main.parse(new String[]{"--key-seed", "seven"})));
+        assertThrows(IllegalArgumentException.class,
+                () -> Main.keySeed(Main.parse(new String[]{"--key-seed", "1.5"})));
+    }
+
     // ---- 1.8.7: the E2 variant flags of remote-run ----
 
     @Test
