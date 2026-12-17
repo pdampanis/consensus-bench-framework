@@ -21,8 +21,12 @@
 #  * Every cometbft container runs `--user root`, as the formation test's
 #    withUser("root") does: the image user (tmuser) can neither write the
 #    root-owned bind mounts (testnet's /testnet, init's config.toml) nor
-#    read the 0600 keys a root keygen writes. Fake cloud, 2026-12-17:
-#    without it all three steps fail "permission denied" (PLAN 2.5, F-S2).
+#    read the 0600 keys a root keygen writes. Probed on the fake cloud,
+#    2026-12-17 17:51Z, each step without the flag (PLAN 2.5, F-S2):
+#    testnet "mkdir /testnet/node0: permission denied"; show-node-id
+#    "open /testnet/node0/config/node_key.json: permission denied"; the
+#    node's `cometbft init` "open /cometbft/config/config.toml: permission
+#    denied". With the flag all three succeed.
 #  * data/priv_validator_state.json MUST travel too: init's FilePV loader
 #    requires it once priv_validator_key.json is pre-placed (probed).
 #  * `rm -rf` of the state dirs comes FIRST: a stale data/ dir would
