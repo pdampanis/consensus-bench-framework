@@ -6,6 +6,7 @@
         [--steps K] [--inventory deploy/inventory.env] [--warmup S] [--measure S]
     scripts/step_test.py rates RESULTS [RESULTS ...] --out rates.json
         [--matrix campaign/matrix.yaml] [--environment hetzner]
+    scripts/step_test.py readout RESULTS [RESULTS ...]
     scripts/step_test.py --selftest
 
 plan: one ladder of absolute open-loop rates per (system, size) of the
@@ -56,6 +57,18 @@ readers, and writes rates.json in the shape gen_plan.py reads:
   --environment (default hetzner); a tree whose plan.tsv has no STEP rows;
   a run_id with two run dirs; a skipped.tsv line that disagrees with this
   script's judgement or with its ladder (see read_ledger).
+
+readout (PLAN 5.5 step 5): for the pilot baselines' tree
+(campaign/pilot-baselines.yaml), per run: kept (status complete and
+validity.json valid) or EXCLUDED and why, and its value for each
+PROVISIONAL gate (non_committed_rate from the manifest; peak window
+occupancy = max of metrics/harness_inflight.csv / window; convergence =
+|head - tail| / tail over throughput.csv's rows in the last 60 s of warmup
+and the first 60 s of measurement, as the gate reads them). Per (system,
+size): the worst kept value, then the thresholds in force (validity.json).
+Per leader_kill run, N1: kept or excluded, error_rate, the pre-mark rate
+and the outcomes after the mark (outcomes.csv). It reports; the author sets
+the thresholds.
 """
 import argparse
 import contextlib
@@ -63,6 +76,7 @@ import csv
 import io
 import json
 import math
+import statistics
 import sys
 import tempfile
 from pathlib import Path
@@ -390,6 +404,64 @@ def evaluate(roots, matrix, environment="hetzner"):
     return rates, report, warnings, problems
 
 
+PROVISIONAL_GATES = ("baseline_error_rate", "window_headroom", "convergence")
+
+
+def mean_rows(run_dir, lo, hi):
+    """throughput.csv's mean over the rows present with lo <= t < hi, as
+    ValidityChecker's convergence gate reads it; None without such rows."""
+    vals = [float(v) for t, v in (line.split(",") for line in
+                                  (run_dir / "throughput.csv").read_text().split()) if lo <= int(t) < hi]
+    return statistics.fmean(vals) if vals else None
+
+
+def gate_values(d, m):
+    """A baseline run's value for each PROVISIONAL gate (PLAN 5.5 step 5)."""
+    w, dur = m.get("warmup_secs") or 0, m.get("duration_secs") or 0
+    tail, head = mean_rows(d, max(0, w - 60), w), mean_rows(d, w, min(dur, w + 60))
+    f = d / "metrics" / "harness_inflight.csv"
+    peak = max((float(x.rsplit(",", 1)[1]) for x in f.read_text().splitlines()[1:] if x.strip()),
+               default=None) if f.exists() else None
+    return {"non_committed_rate": m.get("non_committed_rate"),
+            "peak_occupancy": round(peak / m["window"], 4) if peak is not None and m.get("window") else None,
+            "convergence": round(abs(head - tail) / tail, 4) if tail and head is not None else None}
+
+
+def readout(roots):
+    """The pilot baselines' read-out: per run, kept or excluded and its
+    PROVISIONAL gate values; per (system, size), the worst kept value next to
+    the threshold in force (from validity.json); per leader_kill run, N1."""
+    lines, worst, kept_n, thresholds = [], {}, {}, {}
+    for f in sorted(p for root in map(Path, roots) for p in root.rglob("manifest.json")):
+        d, m = f.parent, json.loads(f.read_text())
+        v = json.loads((d / "validity.json").read_text()) if (d / "validity.json").exists() else {}
+        thresholds.update({g["gate"]: g["threshold"] for g in v.get("gates", [])
+                           if g.get("gate") in PROVISIONAL_GATES and g.get("threshold")})
+        fails = [g["gate"] for g in v.get("gates", []) if g.get("state") == "FAIL"]
+        kept = m.get("status") == "complete" and v.get("valid") is True
+        verdict = "kept" if kept else (f"EXCLUDED (status {m.get('status')}, failed gates {fails}"
+                                       f"{'' if v else ', no validity.json'})")
+        if m.get("scenario") != "baseline":
+            post = analyse.read_post_mark(d, m)
+            lines.append(f"  {m['run_id']} (N1): {verdict}; error_rate {m.get('error_rate')},"
+                         f" pre_mark_non_committed_rate {m.get('pre_mark_non_committed_rate')}, after"
+                         f" the mark " + ", ".join(f"{k[10:]} {n}" for k, n in post.items()))
+            continue
+        vals, key = gate_values(d, m), (m["system"], m["cluster_size"])
+        lines.append(f"  {m['run_id']}: {verdict}; " + ", ".join(f"{k} {x}" for k, x in vals.items()))
+        kept_n.setdefault(key, 0)
+        if kept:
+            kept_n[key] += 1
+            for k, x in vals.items():
+                if x is not None:
+                    worst.setdefault(key, {})[k] = max(worst.get(key, {}).get(k, x), x)
+    for (system, size), n in kept_n.items():
+        lines.append(f"{system} n={size}: no kept run" if not n else
+                     f"{system} n={size} ({n} kept runs): worst " +
+                     ", ".join(f"{k} {x}" for k, x in worst.get((system, size), {}).items()))
+    return lines + [f"threshold in force, {g}: {t}" for g, t in thresholds.items()]
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--selftest", action="store_true")
@@ -409,13 +481,19 @@ def main(argv=None):
     ra.add_argument("--out", required=True)
     ra.add_argument("--matrix", default=str(REPO / "campaign" / "matrix.yaml"))
     ra.add_argument("--environment", default=analyse.ADMITTED_ENV)
+    ro = sub.add_parser("readout", help="the pilot baselines' PROVISIONAL gate values and N1")
+    ro.add_argument("results", nargs="+", help="the baseline plan's results tree(s)")
     a = p.parse_args(argv)
     if a.selftest:
         return selftest()
     if a.cmd is None:
-        p.error("a command (plan or rates) or --selftest is required")
+        p.error("a command (plan, rates or readout) or --selftest is required")
     if a.cmd == "rates":
         return rates_main(a)
+    if a.cmd == "readout":
+        lines = readout(a.results)
+        print("\n".join(lines) if lines else "no run (no manifest.json) under the trees given")
+        return 0 if lines else 2
     try:
         pairs = parse_pairs(a.only) or matrix_pairs(gen_plan.load_matrix(a.matrix))
         rows = build_plan(pairs, parse_starts(a.start), a.factor, a.steps,
@@ -814,6 +892,48 @@ def case_pilot_baselines():
     assert {b["seed"] for b in back} == {"11"} and len(back) == 9
 
 
+def case_readout():
+    # PLAN 5.5 step 5: the baselines' values for the PROVISIONAL gates, the
+    # worst per system next to the threshold in force, and N1 for a kill.
+    gates = [{"gate": g, "state": "PASS", "threshold": t} for g, t in (
+        ("baseline_error_rate", "non_committed_rate < 0.01 (PROVISIONAL until M6.2)"),
+        ("window_headroom", "peak occupancy < 0.95 of the window (PROVISIONAL until M6.2)"),
+        ("convergence", "|head-tail|/tail <= 0.2 (PROVISIONAL until M6.2)"))]
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td) / "results"
+        for rid, head, nc, peak, valid in (("etcd-n3-r75-b1", 100, 0.0, 50, True),
+                                           ("etcd-n3-r75-b2", 90, 0.004, 80, True),
+                                           ("paxos-n3-r75-b1", 100, 0.0, 10, False)):
+            d = root / rid[:4] / rid
+            analyse.mk_run(d, system=rid.split("-")[0], tps=[100] * 4 + [head] * 6, warmup=4,
+                           validity=None, extra={"window": 100, "non_committed_rate": nc})
+            (d / "metrics").mkdir()
+            (d / "metrics" / "harness_inflight.csv").write_text(
+                f"t_unix,t_iso,value\n1,-,{peak - 5}\n2,-,{peak}\n")
+            (d / "validity.json").write_text(json.dumps({"valid": valid, "gates": gates if valid
+                                                        else [{"gate": "convergence", "state": "FAIL"}]}))
+        d = root / "paxos" / "paxos-n3-lk-r50-b2"
+        analyse.mk_run(d, system="paxos", scenario="leader_kill", tps=[100] * 6, warmup=2,
+                       validity="valid", extra={"error_rate": 0.62, "pre_mark_non_committed_rate": 0.0,
+                                                "fault_injected_at_ms": 4000})
+        (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n"
+                                        "3,100,0,0\n4,0,0,300\n5,0,0,300\n")
+        lines = readout([root])
+        with quiet():
+            assert main(["readout", str(root)]) == 0
+            assert main(["readout", td + "/none"]) == 2
+    text = "\n".join(lines)
+    assert "etcd-n3-r75-b2: kept; non_committed_rate 0.004, peak_occupancy 0.8, convergence 0.1" \
+        in text, text
+    assert "paxos-n3-r75-b1: EXCLUDED (status complete, failed gates ['convergence'])" in text, text
+    assert "etcd n=3 (2 kept runs): worst non_committed_rate 0.004, peak_occupancy 0.8," \
+           " convergence 0.1" in text, text
+    assert "paxos n=3: no kept run" in text, text
+    assert "paxos-n3-lk-r50-b2 (N1): kept; error_rate 0.62, pre_mark_non_committed_rate 0.0," \
+           " after the mark committed 0, rejected 0, indeterminate 600" in text, text
+    assert "convergence: |head-tail|/tail <= 0.2 (PROVISIONAL until M6.2)" in text, text
+
+
 def ledger(root, *lines):
     """<out>/skipped.tsv as the runner writes it (StepLadder): run_id,
     stopped_after (the two run_ids), reason."""
@@ -904,7 +1024,7 @@ def case_shared_qualification():
 
 
 RATES_CASES = [case_shared_qualification, case_rates_early_stop, case_rates_ledger_must_agree,
-               case_pilot_baselines,
+               case_pilot_baselines, case_readout,
                case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
                case_rates_failed_run, case_rates_dip, case_rates_no_qualifying_step,
                case_rates_never_saturated, case_rates_step_above_missing,
