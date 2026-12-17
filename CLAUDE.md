@@ -109,8 +109,8 @@ Diagram: `docs/PROJECT_STATE.md` §3. Per-system commit paths:
   `<system>/<scenario>/size<N>[/c<pct>]/<runId>/` with `throughput.csv`,
   `latency.csv`, `latency.hlog` and `manifest.json` (v2, honest `status`).
   `analysis/analyse.py` reads this tree.
-- `validity.ValidityChecker`: the six per-run validity gates (methodology §4).
-  Built as a library; not yet called per run (M5.4).
+- `validity.ValidityChecker`: the per-run validity gates (methodology §4).
+  `RemoteRunner` calls it after every remote run and writes `validity.json`.
 
 Invariants the tests pin: every system gets the same key stream and load
 model (only the transport differs); a stall inflates the tail and never hides
