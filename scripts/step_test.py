@@ -892,6 +892,34 @@ def case_pilot_baselines():
     assert {b["seed"] for b in back} == {"11"} and len(back) == 9
 
 
+def case_canary():
+    # PLAN 5.3, before any r_max exists: campaign/canary.yaml + the fixed
+    # stand-in campaign/canary-rates.json -> gen_plan.py, unchanged -> one
+    # baseline per system and one leader_kill per system with a leader, in
+    # the campaign's shapes, below every ladder's first step.
+    matrix, rates = REPO / "campaign" / "canary.yaml", REPO / "campaign" / "canary-rates.json"
+    with tempfile.TemporaryDirectory() as td, quiet():
+        plan = Path(td) / "canary.tsv"
+        assert gen_plan.main(["--matrix", str(matrix), "--rates", str(rates), "--seed", "3",
+                              "--out", str(plan)]) == 0
+        back = list(csv.DictReader(plan.open(), delimiter="\t"))
+    stand_in = json.loads(rates.read_text())
+    got = sorted((b["system"], int(b["size"]), b["scenario"], int(b["rate_ops_s"]), int(b["window"]),
+                  b["warmup"], b["duration"], b["fault_at"], b["target"]) for b in back)
+    assert got == [("epaxos", 3, "baseline", 225, 720, "60", "180", "-", "-"),
+                   ("etcd", 3, "baseline", 225, 1200, "60", "180", "-", "-"),
+                   ("etcd", 3, "leader_kill", 150, 900, "60", "240", "120", "leader"),
+                   ("paxos", 3, "baseline", 225, 1200, "60", "180", "-", "-"),
+                   ("paxos", 3, "leader_kill", 150, 900, "60", "240", "120", "1"),
+                   ("tendermint", 4, "baseline", 75, 1000, "60", "260", "-", "-"),
+                   ("tendermint", 4, "leader_kill", 50, 300, "60", "240", "120", "1")], got
+    assert {(b["exp"], b["block"], b["seed"]) for b in back} == {("CANARY", "1", "3")}
+    for b in back:   # a stand-in, never a measured r_max; below the step test's start
+        assert int(b["rate_ops_s"]) < DEFAULT_START[b["system"]], b
+        assert int(b["rate_ops_s"]) == round(int(b["rate_pct"]) / 100 *
+                                             stand_in[b["system"]][b["size"]]["r_max"]), b
+
+
 def case_readout():
     # PLAN 5.5 step 5: the baselines' values for the PROVISIONAL gates, the
     # worst per system next to the threshold in force, and N1 for a kill.
@@ -1024,7 +1052,7 @@ def case_shared_qualification():
 
 
 RATES_CASES = [case_shared_qualification, case_rates_early_stop, case_rates_ledger_must_agree,
-               case_pilot_baselines, case_readout,
+               case_pilot_baselines, case_readout, case_canary,
                case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
                case_rates_failed_run, case_rates_dip, case_rates_no_qualifying_step,
                case_rates_never_saturated, case_rates_step_above_missing,
