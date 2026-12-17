@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -64,6 +65,29 @@ class PlanTest {
         RemoteRunner.Spec paxosKill = spec(rows.get(3), dir);
         assertEquals(1, paxosKill.plan().faultTargetIndex(), "node 2 is index 1");
         assertEquals(new RunOptions("in-memory", "single-entry"), paxosKill.options());
+    }
+
+    @Test
+    void aRowsKeySeedDependsOnTheSeedAndTheBlockOnly(@TempDir Path dir) throws Exception {
+        // Lane K: within a block every system issues the same key sequence,
+        // and the blocks are independent replicates. Rows 1-2 differ only in
+        // the system, rows 1 and 3 only in the block.
+        String plan = HEADER
+                + "etcd-n3-r75-b1\t42\t1\t1\tE1\tetcd\t3\tbaseline\t75\t7500\t0.0\tfsync\tround_robin\t400\t60\t180\t-\t-\n"
+                + "paxos-n3-r75-b1\t42\t1\t2\tE1\tpaxos\t3\tbaseline\t75\t7500\t0.0\tin-memory\tsingle-entry\t400\t60\t180\t-\t-\n"
+                + "etcd-n3-r75-b2\t42\t2\t1\tE1\tetcd\t3\tbaseline\t75\t7500\t0.0\tfsync\tround_robin\t400\t60\t180\t-\t-\n";
+        List<Plan.Row> rows = Plan.parse(write(dir, plan));
+        long etcdB1 = rows.get(0).template().plan().keySeed();
+        assertEquals(gr.thesis.bench.core.WorkloadEngine.keySeedFor(42, 1), etcdB1);
+        assertEquals(etcdB1, rows.get(1).template().plan().keySeed(), "another system, same keys");
+        assertNotEquals(etcdB1, rows.get(2).template().plan().keySeed(), "another block, new keys");
+
+        // Block 1 of the real rows: other scenarios, rates, windows and
+        // durability, one key seed.
+        List<Plan.Row> real = Plan.parse(write(dir, HEADER + ROWS));
+        for (int i = 0; i < 3; i++) {
+            assertEquals(etcdB1, real.get(i).template().plan().keySeed(), real.get(i).runId());
+        }
     }
 
     @Test

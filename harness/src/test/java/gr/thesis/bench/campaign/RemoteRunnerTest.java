@@ -540,6 +540,21 @@ class RemoteRunnerTest {
     }
 
     @Test
+    void theEngineRunsWithThePlanRowsKeySeed(@TempDir Path out) {
+        // Lane K: a plan row's keys come from its (seed, block); a run
+        // outside a plan uses the default seed. The rest is the spec's.
+        var spec = planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, out, "etcd-n3-r75-b3",
+                RunOptions.defaultsFor(SystemUnderTest.ETCD), new Plan.Tag(42, 3, 7, 75, null));
+        assertEquals(new gr.thesis.bench.core.WorkloadEngine.Config(6, 2, 100, 64, 1024, 0.0,
+                        gr.thesis.bench.core.WorkloadEngine.keySeedFor(42, 3)),
+                RemoteRunner.engineConfig(spec));
+        var plain = planSpec(SystemUnderTest.ETCD, Scenario.BASELINE, out, "r001",
+                RunOptions.defaultsFor(SystemUnderTest.ETCD), null);
+        assertEquals(gr.thesis.bench.core.WorkloadEngine.DEFAULT_KEY_SEED,
+                RemoteRunner.engineConfig(plain).keySeed());
+    }
+
+    @Test
     void aRunOutsideAPlanSaysSoWithNullsNotZeros(@TempDir Path out) throws Exception {
         var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
                 0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"));
