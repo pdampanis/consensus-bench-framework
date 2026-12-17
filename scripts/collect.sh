@@ -7,7 +7,9 @@
 #   results/               the campaign's --out tree, frozen on the loadgen
 #                          first: run dirs, plan.tsv, journal.jsonl,
 #                          heartbeat.json, grades.csv, campaign-log.jsonl,
-#                          and SHA256SUMS (built ON the loadgen)
+#                          rates.json (a campaign plan's r_max, put into
+#                          <out> by the launch; analyse.py --rates), and
+#                          SHA256SUMS (built ON the loadgen)
 #   failed-attempts/       only when the loadgen has one: run dirs of failed
 #                          attempts that a retry or resume moved aside
 #                          (<out>/../failed-attempts/<run_id>-<n>), kept as

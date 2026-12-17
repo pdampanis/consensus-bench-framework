@@ -132,6 +132,50 @@ class WorkloadEngineTest {
     }
 
     @Test
+    void edgeMediansSeparateASlowWarmupEndFromAFastMeasurementStart() throws Exception {
+        // PLAN 5.5 step 4 with 1 s edges: 4 s at 100 ops/s, warmup 2 s. The
+        // driver holds every completion in [1 s, 2 s) until 2 s, so the ops
+        // SENT in the warmup's last second wait up to 1 s (median ~0.5 s,
+        // charged from the intended send time); those sent in [2 s, 3 s)
+        // take ~1 ms.
+        var driver = FakeDriver.stalling(1, 1_000, 2_000);
+        var cfg = new WorkloadEngine.Config(4, 2, 100, 1024, 8, 0.0);
+        var rec = new LatencyRecorder(1);
+        var r = new WorkloadEngine(driver, cfg, rec).run();
+
+        assertEquals(0, r.errors());
+        assertTrue(rec.warmupTailMedianMicros().isPresent(), "the engine fills the warmup tail");
+        assertTrue(rec.measureHeadMedianMicros().isPresent(), "the engine fills the measurement head");
+        long tail = rec.warmupTailMedianMicros().getAsLong();
+        long head = rec.measureHeadMedianMicros().getAsLong();
+        assertTrue(tail >= 300_000 && tail <= 700_000, "tail median ~0.5 s, got " + tail + "us");
+        assertTrue(head < 100_000, "head median stays fast, got " + head + "us");
+        // The stalled ops are warmup ops: the measured statistics never see them.
+        assertTrue(rec.percentileMicros(99) < 100_000,
+                "measured p99 excludes the warmup stall, got " + rec.percentileMicros(99) + "us");
+    }
+
+    @Test
+    void timeoutsInTheWarmupTailShowInItsMedian() throws Exception {
+        // review-B-P6 L1, 1 s edges and a 300 ms bound: 4 s at 100 ops/s,
+        // warmup 2 s. Writes sent in [1.0 s, 1.6 s) never complete, so ~60 %
+        // of the tail's ops time out (>= 300 ms each) and the rest commit in
+        // ~1 ms. The tail median must be a timed-out value, not the
+        // survivors' 1 ms; the head stays fast.
+        var driver = FakeDriver.responding(1).blackholing(1_000, 1_600);
+        var cfg = new WorkloadEngine.Config(4, 2, 100, 1024, 8, 0.0);
+        var rec = new LatencyRecorder(1);
+        var r = new WorkloadEngine(driver, cfg, rec, null, 300).run();
+
+        assertTrue(r.errors() >= 40, "the black hole ends ~60 ops by the bound, got " + r.errors());
+        long tail = rec.warmupTailMedianMicros().getAsLong();
+        long head = rec.measureHeadMedianMicros().getAsLong();
+        assertTrue(tail >= 300_000, "tail median is a timed-out op's, got " + tail + "us");
+        assertTrue(head < 100_000, "head median stays fast, got " + head + "us");
+        assertEquals(0, rec.timedOutCountAfterWarmup(), "warmup timeouts stay out of timedOut");
+    }
+
+    @Test
     void stallLatencyIsChargedAgainstIntendedTime() throws Exception {
         // 3 s run @ 100 ops/s; the driver holds every completion arriving in
         // [1.0 s, 2.0 s) until 2.0 s — a 1 s leader-election-like pause. With

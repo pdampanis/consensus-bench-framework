@@ -42,7 +42,14 @@ max(120 s, 15 000 / rate), so every run measures at least 15 000 operations
 (the floor that gives p99.9 at least 15 samples above it). A failover run
 uses `--warmup 60 --fault-at 120 --duration 240`: 60 s measured before the
 kill and 120 s after it. The convergence gate (§4.5) still checks that the
-end of the warmup agrees with the start of the measurement.
+end of the warmup agrees with the start of the measurement. The pilot also
+checks the warmup length on latency (PLAN 5.5 step 4): each manifest has the
+median latency of the ops sent in the last 30 s of warmup
+(`p50_warmup_last30_us`) and in the first 30 s of measurement
+(`p50_measure_first30_us`): committed ops, and timed-out ops at their
+lower-bound value as in `p50_all`, so a warmup that ends in timeouts shows
+as drift; null when a window is not whole or holds no such op; `scripts/step_test.py readout` reports |head − tail| / head (the warmup's
+end within 10 % of the measurement's start) against 0.10. A larger drift lengthens the warmup; it is not a per-run gate.
 
 **Campaign matrix** (plan, D20–D23, D28):
 
