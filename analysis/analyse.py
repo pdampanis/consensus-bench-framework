@@ -884,7 +884,8 @@ def pairing(ka, kb):
     if ka[SYSTEM] != kb[SYSTEM]:
         if ka[EXP] != kb[EXP] or ka[EXP] not in SYSTEM_EXPS:
             return None
-        if tolerated_f(ka[SYSTEM], ka[SIZE]) != tolerated_f(kb[SYSTEM], kb[SIZE]):
+        f = tolerated_f(ka[SYSTEM], ka[SIZE])
+        if f is None or f != tolerated_f(kb[SYSTEM], kb[SIZE]):     # unknown f: no pair
             return None
         by_pct = by_pct and ka[EXP] != "E4"
         skip = SYSTEM_SKIP | {RATE if by_pct else RATE_PCT}
@@ -2135,6 +2136,16 @@ def selftest_stats(td: Path):
     assert zero_gaps([5, 0, 0, 5, 0]) == ([2, 1], True)
     assert zero_gaps([5, 0, 0, 5, 0, 0, 0, 5]) == ([2, 3], False)
     assert zero_gaps([5, 5]) == ([], False)
+    # Two systems pair at equal f (etcd n = 3 and CometBFT n = 4: f = 1),
+    # never when a size is unknown (f unknown is not "equal f").
+    def key(system, size):
+        return tuple({"system": system, "scenario": "baseline", "cluster_size": size,
+                      "conflict_ratio": 0.0, "rate_ops_s": 300, "rate_pct": 75,
+                      "warmup_secs": 0, "duration_secs": 60, "environment": "hetzner",
+                      "exp": "E1"}.get(k) for k in CELL_KEY)
+    assert pairing(key("etcd", 3), key("tendermint", 4)) == (SYSTEM, "rate_pct")
+    assert pairing(key("etcd", 3), key("tendermint", 7)) is None
+    assert pairing(key("etcd", None), key("tendermint", None)) is None
 
     root, out = td / "results", td / "out"
     every, e4_runs = [], []
