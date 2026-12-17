@@ -4,6 +4,8 @@
     scripts/step_test.py plan --out step-plan.tsv [--matrix campaign/matrix.yaml]
         [--only SYSTEM:SIZE ...] [--start SYSTEM=RATE ...] [--factor F]
         [--steps K] [--inventory deploy/inventory.env] [--warmup S] [--measure S]
+    scripts/step_test.py rates RESULTS [RESULTS ...] --out rates.json
+        [--matrix campaign/matrix.yaml] [--environment hetzner]
     scripts/step_test.py --selftest
 
 plan: one ladder of absolute open-loop rates per (system, size) of the
@@ -28,6 +30,27 @@ ops/s). `campaign-run --plan step-plan.tsv` runs it unchanged.
 Refusals (exit 2, every reason listed): gen_plan.py's row checks (the D22
 N floor unless the inventory says compose; T12), a system with no start
 rate, F <= 1, K < 2.
+
+rates: reads the STEP rows of each tree's plan.tsv (beside the tree or one
+level up, as analyse.py finds it) and their run dirs, with analyse.py's
+readers, and writes rates.json in the shape gen_plan.py reads:
+{system: {size: {r_max, window, p99_us, run_id, next_rate, dips}}}.
+- A step qualifies (D22) when its manifest says status complete, errors 0
+  and omitted_by_schedule 0 (every scheduled op committed), and the mean
+  committed ops/s over [warmup, duration) is >= 95 % of rate_ops_s. Several
+  trees (an extension ladder in its own --out) form one ladder; a rate with
+  several runs qualifies only if all of them do.
+- r_max = the highest qualifying step (D22). A step below it that did not
+  qualify is a dip: a warning, and listed in "dips".
+- window = ceil(2 x r_max [ops/s] x p99 at r_max [s]), in ops in flight;
+  p99 is latency.csv's (us, committed ops; at r_max there are no failed ops).
+- Refused (exit 2, nothing written, every reason listed): a pair of the
+  matrix with no ladder or no qualifying step; a ladder whose top step
+  qualified (never saturated: r_max would be only a lower bound, and the
+  100 % cells would not run at saturation); a ladder whose step above r_max
+  has no run (saturation not shown); runs of another environment than
+  --environment (default hetzner); a tree whose plan.tsv has no STEP rows;
+  a run_id with two run dirs.
 """
 import argparse
 import contextlib
@@ -44,7 +67,11 @@ sys.path.insert(0, str(HERE))
 import gen_plan  # noqa: E402  (lane C's generator: row checks, TSV writer, constants)
 
 REPO = HERE.parent
+sys.path.insert(0, str(REPO / "analysis"))
+import analyse  # noqa: E402  (its run-dir readers: plan.tsv, throughput.csv, latency.csv)
+
 STEP_EXP = "STEP"
+QUALIFY_SHARE = 0.95          # D22: achieved >= 95 % of offered
 DEFAULT_START = {"etcd": 1000, "paxos": 500, "epaxos": 500, "tendermint": 100}
 DEFAULT_FACTOR = 1.25
 DEFAULT_STEPS = 10
@@ -128,6 +155,146 @@ def parse_starts(values):
     return starts
 
 
+def judge(run_dir, m):
+    """One step against D22: status complete, 0 errors, 0 unsent, achieved
+    >= 95 % of offered over the measured window [warmup, duration)."""
+    rate = m.get("rate_ops_s")
+    tp = {}
+    if m.get("duration_secs") is not None:
+        tp = analyse.read_throughput(run_dir, {"warmup_secs": m.get("warmup_secs"),
+                                               "duration_secs": m["duration_secs"]})
+    achieved = tp.get("mean_ops_s")
+    errors, unsent = m.get("errors"), m.get("omitted_by_schedule")
+    why = []
+    if m.get("status") != "complete":
+        why.append(f"status {m.get('status')}")
+    if errors is None or unsent is None:
+        why.append("the manifest has no errors or omitted_by_schedule count")
+    else:
+        why += [f"{errors} errors"] * (errors > 0) + [f"{unsent} unsent"] * (unsent > 0)
+    if achieved is None:
+        why.append("no throughput in [warmup, duration)")
+    elif achieved < QUALIFY_SHARE * rate:
+        why.append(f"achieved {100 * achieved / rate:.1f} % < {100 * QUALIFY_SHARE:.0f} %")
+    return dict(run_id=m.get("run_id"), rate=rate, achieved=achieved, errors=errors,
+                unsent=unsent, status=m.get("status"), window=m.get("window"),
+                p99_us=analyse.read_latency(run_dir).get("p99"), ok=not why, why=why)
+
+
+def load_steps(roots, environment):
+    """{(system, size): {rate: [verdict, ...]}} over the STEP rows of every
+    root's plan.tsv (a planned step with no run dir has no verdict), and
+    the problems found on the way."""
+    steps, problems = {}, []
+    for root in map(Path, roots):
+        plan = analyse.read_plan(root)
+        if plan is None:
+            problems.append(f"{root}: no plan.tsv beside the tree or one level up")
+            continue
+        rows = [r for r in plan.values() if r.get("exp") == STEP_EXP]
+        if not rows:
+            problems.append(f"{root}: its plan.tsv has no {STEP_EXP} rows (not a step-test tree)")
+            continue
+        found, other_env = {}, 0
+        for f in sorted(root.rglob("manifest.json")):
+            try:
+                m = json.loads(f.read_text())
+            except (OSError, ValueError) as e:
+                problems.append(f"{f}: unreadable manifest: {e}")
+                continue
+            found.setdefault(m.get("run_id"), []).append((f.parent, m))
+        for r in rows:
+            system, size, rate = r["system"], int(r["size"]), int(r["rate_ops_s"])
+            verdicts = steps.setdefault((system, size), {}).setdefault(rate, [])
+            runs = found.get(r["run_id"], [])
+            if len(runs) > 1:
+                problems.append(f"{r['run_id']}: {len(runs)} run dirs under {root} (give the"
+                                f" results tree, not the archive with failed-attempts/)")
+                continue
+            if not runs:
+                continue
+            d, m = runs[0]
+            if (m.get("system"), m.get("cluster_size"), m.get("rate_ops_s")) != (system, size, rate):
+                problems.append(f"{d}: the manifest says {m.get('system')} n={m.get('cluster_size')}"
+                                f" at {m.get('rate_ops_s')} ops/s, the plan {system} n={size} at {rate}")
+                continue
+            if m.get("environment") != environment:
+                other_env += 1
+                continue
+            verdicts.append(judge(d, m))
+        if other_env:
+            envs = sorted({str(m.get("environment")) for runs in found.values() for _, m in runs})
+            problems.append(f"{root}: {other_env} step runs are environment={'/'.join(envs)}, not"
+                            f" {environment} (--environment admits another one; never for"
+                            f" the campaign's rates)")
+    return steps, problems
+
+
+def report_line(name, rate, v):
+    if v is None:
+        return f"  {name} {rate:>7} ops/s  no run"
+    achieved = "-" if v["achieved"] is None else \
+        f"{v['achieved']:.1f} ({100 * v['achieved'] / rate:.1f} %)"
+    p99 = "-" if v["p99_us"] is None else f"{v['p99_us'] / 1000:.1f} ms"
+    return (f"  {name} {rate:>7} ops/s  achieved {achieved}  errors {v['errors']}"
+            f"  unsent {v['unsent']}  p99 {p99}  window {v['window']}  {v['status']}"
+            f"  -> {'qualifies' if v['ok'] else 'no: ' + '; '.join(v['why'])}")
+
+
+def evaluate(roots, matrix, environment="hetzner"):
+    """r_max, p99 and window per (system, size) of the matrix (and of the
+    trees). Returns (rates, report lines, warnings, problems); rates.json
+    may be written only when problems is empty."""
+    steps, problems = load_steps(roots, environment)
+    rates, report, warnings = {}, [], []
+    for system, size in dict.fromkeys(matrix_pairs(matrix) + list(steps)):
+        name = f"{system} n={size}"
+        lad = steps.get((system, size))
+        if not lad:
+            problems.append(f"{name}: no step-test ladder in the plan.tsv of {list(map(str, roots))}")
+            continue
+        for rate in sorted(lad):
+            report += [report_line(name, rate, v) for v in lad[rate] or [None]]
+        ok = [r for r in lad if lad[r] and all(v["ok"] for v in lad[r])]
+        if not ok:
+            problems.append(f"{name}: no step qualifies (D22: status complete, 0 errors,"
+                            f" 0 unsent, achieved >= {100 * QUALIFY_SHARE:.0f} % of offered);"
+                            f" start the ladder lower")
+            continue
+        top = max(ok)
+        above = sorted(r for r in lad if r > top)
+        if not above:
+            problems.append(
+                f"{name}: the top step {top} ops/s qualified, so the ladder never saturated"
+                f" and r_max is only a lower bound. Extend it in a new --out:"
+                f" step_test.py plan --only {system}:{size} --start {system}="
+                f"{round(top * DEFAULT_FACTOR)} --steps 4, run it, then give both trees")
+            continue
+        if not lad[above[0]]:
+            problems.append(f"{name}: step {above[0]} ops/s, above the best step {top}, has no"
+                            f" run, so saturation is not shown; rerun the plan (campaign-run"
+                            f" resumes) and rebuild")
+            continue
+        p99s = [v["p99_us"] for v in lad[top]]
+        if None in p99s:
+            problems.append(f"{name}: no p99 in latency.csv at r_max {top} ops/s")
+            continue
+        p99 = max(p99s)
+        dips = sorted(r for r in lad if r < top and r not in ok)
+        if dips:
+            warnings.append(f"{name}: steps below r_max {top} ops/s did not qualify or did not"
+                            f" run: {dips}. D22 takes the highest qualifying step; rerun those"
+                            f" steps if in doubt")
+        # ops/s x s = ops in flight: Little's law with 2x headroom (PLAN 5.5).
+        window = max(1, math.ceil(2 * top * p99 / 1e6))
+        report.append(f"  {name}: r_max {top} ops/s, p99 {p99 / 1000:.1f} ms, window {window}"
+                      f" (next step {above[0]} does not qualify)")
+        rates.setdefault(system, {})[str(size)] = {
+            "r_max": top, "window": window, "p99_us": p99, "run_id": lad[top][0]["run_id"],
+            "next_rate": above[0], "dips": dips}
+    return rates, report, warnings, problems
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--selftest", action="store_true")
@@ -142,11 +309,18 @@ def main(argv=None):
     pl.add_argument("--inventory")
     pl.add_argument("--warmup", type=int)
     pl.add_argument("--measure", type=int)
+    ra = sub.add_parser("rates", help="read the step-test result trees, write rates.json")
+    ra.add_argument("results", nargs="+", help="results tree(s), plan.tsv beside or one up")
+    ra.add_argument("--out", required=True)
+    ra.add_argument("--matrix", default=str(REPO / "campaign" / "matrix.yaml"))
+    ra.add_argument("--environment", default=analyse.ADMITTED_ENV)
     a = p.parse_args(argv)
     if a.selftest:
         return selftest()
     if a.cmd is None:
-        p.error("a command (plan) or --selftest is required")
+        p.error("a command (plan or rates) or --selftest is required")
+    if a.cmd == "rates":
+        return rates_main(a)
     try:
         pairs = parse_pairs(a.only) or matrix_pairs(gen_plan.load_matrix(a.matrix))
         rows = build_plan(pairs, parse_starts(a.start), a.factor, a.steps,
@@ -159,6 +333,21 @@ def main(argv=None):
     print(f"{len(rows)} runs in {len(pairs)} ladders -> {a.out}\n"
           f"cloud time: ~{lo:.1f} h at ~{OVERHEAD_S} s overhead per run; each step that"
           f" fails is retried once (campaign-run), so up to ~{hi:.1f} h")
+    return 0
+
+
+def rates_main(a):
+    rates, report, warnings, problems = evaluate(a.results, gen_plan.load_matrix(a.matrix),
+                                                 a.environment)
+    print("\n".join(report))
+    for w in warnings:
+        print("WARNING:", w, file=sys.stderr)
+    if problems:
+        print("rates.json refused (nothing written):\n  " + "\n  ".join(problems),
+              file=sys.stderr)
+        return 2
+    Path(a.out).write_text(json.dumps(rates, indent=2) + "\n")
+    print(f"{sum(len(v) for v in rates.values())} system/size pairs -> {a.out}")
     return 0
 
 
@@ -266,8 +455,227 @@ PLAN_CASES = [case_ladder, case_default_plan, case_d22_run_length, case_window,
               case_only_and_start, case_refusals, case_tsv_and_cli, case_estimate]
 
 
+def one_cell(*pairs):
+    """A matrix that needs exactly these (system, size) pairs."""
+    return {"blocks": 1, "cells": [
+        {"exp": "E1", "system": s, "size": n, "scenario": "baseline", "rate_pct": 100,
+         "reps": 1} for s, n in pairs]}
+
+
+def short_plan(pairs=(("etcd", 3),), starts=None, steps=4):
+    """A step plan with 6 s runs (2 s warmup): etcd 1000, 1250, 1562, 1953."""
+    return build_plan(list(pairs), starts or DEFAULT_START, 1.25, steps, "compose",
+                      warmup=2, measure=4)
+
+
+def tree(td, rows, outcome, env="hetzner", name="results"):
+    """The results tree of a step plan, as campaign-run leaves it: plan.tsv
+    and <system>/baseline/size<N>/<run_id>/ (analyse.mk_run writes the run
+    files). outcome(row) -> None (no run) or a dict: share (achieved /
+    offered, default 1), errors, unsent, status, p99_us (default 30 ms)."""
+    root = Path(td) / name
+    root.mkdir(parents=True)
+    (root / "plan.tsv").write_text(gen_plan.to_tsv(rows))
+    for r in rows:
+        o = outcome(r)
+        if o is None:
+            continue
+        d = root / r["system"] / "baseline" / f"size{r['size']}" / r["run_id"]
+        errors = o.get("errors", 0)
+        analyse.mk_run(d, system=r["system"], env=env, status=o.get("status", "complete"),
+                       tps=[r["rate_ops_s"] * o.get("share", 1.0)] * r["duration"],
+                       p50=o.get("p99_us", 30000) // 3, warmup=r["warmup"],   # p99 = 3 x p50
+                       extra={"cluster_size": r["size"], "rate_ops_s": r["rate_ops_s"],
+                              "window": r["window"], "errors": errors, "rejected": 0,
+                              "indeterminate": errors,
+                              "omitted_by_schedule": o.get("unsent", 0)})
+    return root
+
+
+def saturates_at(limit, **at_limit):
+    """Steps below `limit` qualify; from it on the system falls behind."""
+    sat = dict(share=0.8, errors=40, status="failed")
+    sat.update(at_limit)
+    return lambda r: {} if r["rate_ops_s"] < limit else sat
+
+
+def case_rates_basic():
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, short_plan(), saturates_at(1953))
+        rates, report, warnings, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert not problems and not warnings, (problems, warnings)
+        # window = ceil(2 x 1562 ops/s x 0.030 s) = ceil(93.72) = 94 in-flight ops
+        assert rates == {"etcd": {"3": {"r_max": 1562, "window": 94, "p99_us": 30000.0,
+                                        "run_id": "etcd-n3-step-r1562", "next_rate": 1953,
+                                        "dips": []}}}, rates
+        assert any(" 1953 ops/s" in line and "-> no: status failed" in line
+                   for line in report), report
+
+
+def case_rates_errors_and_unsent():
+    # An otherwise qualifying step with 1 error, or 1 unsent op, does not qualify.
+    for flaw in ({"errors": 1}, {"unsent": 1}):
+        with tempfile.TemporaryDirectory() as td:
+            root = tree(td, short_plan(), saturates_at(1562, share=1.0, status="complete",
+                                                       **({"errors": 0} | flaw)))
+            rates, report, _, problems = evaluate([root], one_cell(("etcd", 3)))
+            assert not problems, problems
+            assert rates["etcd"]["3"]["r_max"] == 1250, (flaw, rates)
+            assert rates["etcd"]["3"]["next_rate"] == 1562
+            word = "1 errors" if "errors" in flaw else "1 unsent"
+            verdicts = [line.split("->")[1] for line in report if " 1562 ops/s" in line]
+            assert verdicts and word in verdicts[0], (word, report)
+
+
+def case_rates_95_boundary():
+    # achieved >= 95 % of offered qualifies; 94.9 % does not.
+    with tempfile.TemporaryDirectory() as td:
+        rows = short_plan(starts={"etcd": 1000}, steps=2)        # 1000, 1250
+        root = tree(td, rows, lambda r: {"share": 0.95} if r["rate_ops_s"] == 1000
+                    else {"share": 0.949})
+        rates, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert not problems and rates["etcd"]["3"]["r_max"] == 1000, (problems, rates)
+
+
+def case_rates_failed_run():
+    # status failed alone (complete counts, 100 % achieved) disqualifies.
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, short_plan(), saturates_at(1562, share=1.0, errors=0))
+        rates, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert not problems and rates["etcd"]["3"]["r_max"] == 1250, (problems, rates)
+
+
+def case_rates_dip():
+    # Not monotonic: 1250 fails, 1562 qualifies, 1953 fails. D22 takes the
+    # highest qualifying step; the dip is a warning and is kept in rates.json.
+    with tempfile.TemporaryDirectory() as td:
+        bad = {"share": 0.9, "errors": 3, "status": "failed"}
+        root = tree(td, short_plan(), lambda r: bad if r["rate_ops_s"] in (1250, 1953) else {})
+        rates, _, warnings, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert not problems, problems
+        assert rates["etcd"]["3"]["r_max"] == 1562 and rates["etcd"]["3"]["dips"] == [1250]
+        assert len(warnings) == 1 and "1250" in warnings[0], warnings
+
+
+def case_rates_no_qualifying_step():
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, short_plan(), saturates_at(1000))
+        rates, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert rates == {} and len(problems) == 1, (rates, problems)
+        assert "etcd n=3" in problems[0] and "no step qualifies" in problems[0], problems
+
+
+def case_rates_never_saturated():
+    # The top step qualified: r_max is only a lower bound -> refused, with
+    # the command for an extension ladder (start = top x 1.25).
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, short_plan(), lambda r: {})
+        rates, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert rates == {} and len(problems) == 1, problems
+        assert "never saturated" in problems[0] and "lower bound" in problems[0], problems
+        assert "--only etcd:3 --start etcd=2441" in problems[0], problems
+
+
+def case_rates_step_above_missing():
+    # The step above r_max never ran: saturation is not shown -> refused.
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, short_plan(), lambda r: None if r["rate_ops_s"] == 1562
+                    else saturates_at(1953)(r))
+        rates, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert rates == {} and len(problems) == 1, problems
+        assert "1562" in problems[0] and "no run" in problems[0], problems
+
+
+def case_rates_missing_pair():
+    # The matrix needs paxos n=3 too; the tree has only etcd n=3.
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, short_plan(), saturates_at(1953))
+        rates, _, _, problems = evaluate([root], one_cell(("etcd", 3), ("paxos", 3)))
+        assert list(rates) == ["etcd"] and len(problems) == 1, (rates, problems)
+        assert "paxos n=3" in problems[0] and "no step-test ladder" in problems[0], problems
+
+
+def case_rates_environment():
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, short_plan(), saturates_at(1953), env="compose")
+        _, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert any("environment=compose" in p for p in problems), problems
+        rates, _, _, problems = evaluate([root], one_cell(("etcd", 3)), "compose")
+        assert not problems and rates["etcd"]["3"]["r_max"] == 1562, problems
+
+
+def case_rates_two_trees():
+    # A ladder that never saturated, extended by a second plan in its own
+    # --out: the builder reads both trees as one ladder.
+    with tempfile.TemporaryDirectory() as td:
+        first = tree(td, short_plan(), lambda r: {}, name="pass1")
+        ext = short_plan(starts={"etcd": 2441}, steps=2)        # 2441, 3051
+        second = tree(td, ext, saturates_at(3051), name="pass2")
+        rates, _, _, problems = evaluate([first, second], one_cell(("etcd", 3)))
+        assert not problems, problems
+        assert (rates["etcd"]["3"]["r_max"], rates["etcd"]["3"]["next_rate"]) == (2441, 3051)
+
+
+def case_rates_not_a_step_tree():
+    # A tree whose plan has no STEP rows (e.g. the canary's) is refused, and
+    # so is a run_id with two run dirs (the archive root passed by mistake).
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, short_plan(), saturates_at(1953))
+        plan = root / "plan.tsv"
+        plan.write_text(plan.read_text().replace("\tSTEP\t", "\tE1\t"))
+        _, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert any("no STEP rows" in p for p in problems), problems
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, short_plan(), saturates_at(1953))
+        src = root / "etcd" / "baseline" / "size3" / "etcd-n3-step-r1000"
+        dup = root / "etcd" / "baseline" / "size3" / "copy" / "etcd-n3-step-r1000"
+        dup.mkdir(parents=True)
+        for f in src.iterdir():
+            (dup / f.name).write_bytes(f.read_bytes())
+        _, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert any("2 run dirs" in p for p in problems), problems
+    with tempfile.TemporaryDirectory() as td:   # a corrupt manifest is a problem, not a crash
+        root = tree(td, short_plan(), saturates_at(1953))
+        (root / "etcd" / "baseline" / "size3" / "etcd-n3-step-r1953" / "manifest.json") \
+            .write_text("{broken")
+        _, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert any("unreadable manifest" in p for p in problems), problems
+
+
+def case_rates_cli_round_trip():
+    # Every pair of the committed matrix -> rates.json -> gen_plan.py takes
+    # it and writes the full campaign plan.
+    matrix_file = REPO / "campaign" / "matrix.yaml"
+    pairs = matrix_pairs(gen_plan.load_matrix(matrix_file))
+    limit = {"etcd": 3815, "paxos": 1907, "epaxos": 2384, "tendermint": 477}
+    rows = build_plan(pairs, DEFAULT_START, 1.25, 8, "compose", warmup=2, measure=4)
+    with tempfile.TemporaryDirectory() as td, quiet():
+        root = tree(td, rows, lambda r: saturates_at(limit[r["system"]])(r) | (
+            {"p99_us": 1_500_000} if r["system"] == "tendermint" else {}))
+        out, plan = Path(td) / "rates.json", Path(td) / "plan.tsv"
+        assert main(["rates", str(root), "--out", str(out)]) == 0
+        rates = json.loads(out.read_text())
+        assert sorted((s, int(n)) for s in rates for n in rates[s]) == sorted(pairs), rates
+        assert rates["tendermint"]["4"]["r_max"] == 381, rates["tendermint"]
+        assert rates["tendermint"]["4"]["window"] == math.ceil(2 * 381 * 1.5)   # 1143
+        assert gen_plan.main(["--matrix", str(matrix_file), "--rates", str(out), "--seed", "7",
+                              "--out", str(plan)]) == 0
+        assert len(plan.read_text().splitlines()) == 1 + 245
+        #    A refusal writes nothing and exits 2.
+        out.unlink()
+        assert main(["rates", str(root), "--out", str(out), "--environment", "compose"]) == 2
+        assert not out.exists()
+
+
+RATES_CASES = [case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
+               case_rates_failed_run, case_rates_dip, case_rates_no_qualifying_step,
+               case_rates_never_saturated, case_rates_step_above_missing,
+               case_rates_missing_pair, case_rates_environment, case_rates_two_trees,
+               case_rates_not_a_step_tree, case_rates_cli_round_trip]
+
+
 def selftest():
-    cases = PLAN_CASES
+    cases = PLAN_CASES + RATES_CASES
     failed = []
     for case in cases:
         try:
