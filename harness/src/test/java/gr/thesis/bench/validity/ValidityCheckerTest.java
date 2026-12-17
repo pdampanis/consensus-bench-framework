@@ -110,6 +110,20 @@ class ValidityCheckerTest {
     }
 
     @Test
+    void aFaultRunConvergesOnItsPreFaultWindowNotOnTheFault(@TempDir Path dir)
+            throws IOException {
+        // PLAN 2.5 (F-S7): Paxos leader_kill, warmup 10, fault at 20 s: the
+        // tail of warmup read 200 ops/s and [10, 40) read 67 because the
+        // wedge commits nothing after the kill -> "still ramping". The kill
+        // is not a ramp: judge [warmup, mark), as rate_adherence does.
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("manifest.json"),
+                manifest(100, 2, 6, "leader_kill", "4000"));
+        Files.writeString(dir.resolve("throughput.csv"), "0,100\n1,100\n2,100\n3,100\n4,0\n5,0\n");
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "convergence"));
+    }
+
+    @Test
     void saturationRunHasNoRateToAdhereTo(@TempDir Path dir) throws IOException {
         // Coordinator decision 4: no target rate, so the gate does not apply
         // (NA, no grade cost); it was not left unevaluated (SKIP).
