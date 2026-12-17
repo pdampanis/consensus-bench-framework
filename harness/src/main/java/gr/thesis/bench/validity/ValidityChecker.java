@@ -82,6 +82,10 @@ public final class ValidityChecker {
     static final double CLOCK_OFFSET_MAX_S = 0.005;
     /** Gate 3: the witness must move in [mark, mark + 60 s] (§4.3, F-S8). */
     static final long FAULT_WINDOW_MS = 60_000;
+    /** Gate 3, CometBFT (review B-S M1): consecutive samples > 0 that make
+     *  cmt_missing_vals a witness — 15 s at the 5 s step. The real kill on
+     *  the fake cloud gave 7 or more; the noise in no-fault runs gave 1. */
+    static final int MISSING_VALIDATOR_MIN_SAMPLES = 3;
 
     /** Every metrics/<name>.csv this checker reads. Pinned by test against
      *  export_queries.txt (the file M5.4 executes verbatim): a gate that
@@ -648,10 +652,13 @@ public final class ValidityChecker {
      *  - tendermint: cmt_rounds rises above zero (a height needed extra
      *    rounds — a healthy chain sits at round 0). A GAUGE (the current
      *    round, 1.1/M2): a recovered chain reads 0 -> 2 -> 0; OR
-     *    cmt_missing_vals rises above zero (a validator signed no commit).
-     *    The second is needed (F-S5, PLAN 2.5): an extra round after a kill
-     *    lasts less than one 5 s scrape, so no cmt_rounds sample saw one,
-     *    while missing_validators stays 1 from the kill to the end;
+     *    cmt_missing_vals stays above zero in one series for at least
+     *    {@value #MISSING_VALIDATOR_MIN_SAMPLES} consecutive samples (a
+     *    validator signed no commit). The second is needed (F-S5, PLAN 2.5):
+     *    an extra round after a kill lasts less than one 5 s scrape, so no
+     *    cmt_rounds sample saw one, while missing_validators stays 1 from
+     *    the kill to the end. ONE sample is not enough (review B-S M1): two
+     *    no-fault baselines showed single noisy samples of 1;
      *  - kraft/kafka_zk: kafka_urp rises above zero (replication degraded —
      *    the broker-fault signature the F6 dashboards read);
      *  - paxos/epaxos/hotstuff: NO server-side metric exists (documented
@@ -739,7 +746,7 @@ public final class ValidityChecker {
                 ? seriesExceedsZeroInWindow(dir, witness, faultEpochSec)
                 : counterIncreasesInWindow(dir, witness, faultEpochSec);
         if (!witnessMoved && system.equals("tendermint")
-                && seriesExceedsZeroInWindow(dir, "cmt_missing_vals", faultEpochSec)) {
+                && missingValidatorPersists(dir, faultEpochSec)) {
             witness = "cmt_missing_vals";
             witnessMoved = true;
         }
@@ -754,8 +761,12 @@ public final class ValidityChecker {
         // empty-series FAIL; if present but unmoved, it's a real reclassify.
         boolean anyPresent = !metricValues(dir, witness).isEmpty()
                 || !metricValues(dir, "node_up").isEmpty();
+        String named = system.equals("tendermint")
+                ? "cmt_rounds movement, no cmt_missing_vals above zero for "
+                        + MISSING_VALIDATOR_MIN_SAMPLES + " samples"
+                : witness + " movement";
         return GateResult.fail("fault_ground_truth", anyPresent
-                ? "no " + witness + " movement and no node_up drop within 60 s after the mark — "
+                ? "no " + named + " and no node_up drop within 60 s after the mark — "
                         + "reclassify (the fault may not have hit the leader)"
                 : "neither " + witness + " nor node_up present in metrics/ — broken retrieval"
                         + " (§4 meta-rule)");
@@ -884,6 +895,28 @@ public final class ValidityChecker {
     private static boolean seriesExceedsZeroInWindow(Path dir, String name, double faultEpochSec)
             throws IOException {
         return inWindow(metricValues(dir, name), faultEpochSec).stream().anyMatch(v -> v[1] > 0.0);
+    }
+
+    /** CometBFT's second witness (F-S5, review B-S M1): one series of
+     *  cmt_missing_vals above zero for {@value #MISSING_VALIDATOR_MIN_SAMPLES}
+     *  consecutive samples inside [mark, mark + 60 s]. */
+    private static boolean missingValidatorPersists(Path dir, double faultEpochSec)
+            throws IOException {
+        Map<String, List<Sample>> bySeries = new LinkedHashMap<>();
+        for (Sample s : metricSamples(dir, "cmt_missing_vals")) {
+            if (inWindow(s.t(), faultEpochSec)) {
+                bySeries.computeIfAbsent(s.series(), k -> new ArrayList<>()).add(s);
+            }
+        }
+        for (List<Sample> series : bySeries.values()) {
+            series.sort(java.util.Comparator.comparingDouble(Sample::t));
+            int run = 0;
+            for (Sample s : series) {
+                run = s.value() > 0 ? run + 1 : 0;
+                if (run >= MISSING_VALIDATOR_MIN_SAMPLES) return true;
+            }
+        }
+        return false;
     }
 
     /** Samples whose epoch-second timestamp falls in [mark, mark + 60 s]. */
