@@ -47,11 +47,17 @@ class PrometheusExporterTest {
     @Test
     void everyQueryInTheRepoFileParses() throws Exception {
         List<PrometheusExporter.Query> qs = PrometheusExporter.parseQueries(QUERIES);
-        assertEquals(24, qs.size(),
+        assertEquals(25, qs.size(),
                 "the query set is pinned; if this changes, ValidityChecker's"
                         + " CONSULTED_METRICS contract test is the other half to check");
         assertTrue(qs.stream().anyMatch(q -> q.name().equals("clock_offset")),
                 "F40's addition must still be there");
+        // F-S6 (PLAN 2.5): on an unsynchronised kernel node_timex_offset_seconds
+        // reads 0, so gate 6 passes with no evidence. The sync flag is exported
+        // now so every run carries it; the gate reads it after the canary.
+        assertTrue(qs.stream().anyMatch(q -> q.name().equals("clock_sync")
+                        && q.promql().strip().equals("node_timex_sync_status")),
+                "F-S6: the kernel clock-sync flag must be exported with every run");
         assertTrue(qs.stream().allMatch(q -> !q.promql().isBlank()));
     }
 

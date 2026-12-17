@@ -166,6 +166,16 @@ Mechanics, in order:
    count); paxi/hotstuff
    have no server metrics and SKIP loudly until the P4.5 docker-events
    audit (methodology §4.3, F41).
+7. **Clock sync flag (F-S6), exported but not yet a gate:** `metrics/clock_sync.csv`
+   is `node_timex_sync_status` (1 = kernel clock synchronised). On an
+   unsynchronised kernel `clock_offset` reads 0, so gate 6 passes with no
+   evidence (fake cloud, 2026-12-17 16:03–16:05Z).
+   **CANARY CHECK (PLAN 5.3):** after the canary plan, every `clock_sync`
+   sample on every VM must be 1:
+   `find results -name clock_sync.csv -exec awk -F, 'FNR>1 && $NF!=1' {} +` prints
+   nothing. If so, make gate 6 also require `clock_sync` = 1 (test-first,
+   before the pilot). If chrony leaves it at 0, gate 6 stays as it is and the
+   methodology states the limitation.
 
 Worked example — leader-change corroboration for a leader_kill run:
 
