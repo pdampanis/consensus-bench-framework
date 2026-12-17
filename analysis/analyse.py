@@ -2434,11 +2434,12 @@ def selftest_outputs(td: Path):
 
     def cell(name, n, system="etcd", lat=1000, rate=300, rate_pct=75, exp="E1",
              size=3, conflict=0.0, durability=None, routing=None, scenario="baseline",
-             failovers=None, cpu=None, timeouts=None, ops=100, tps=None):
+             failovers=None, cpu=None, timeouts=None, ops=100, tps=None, warmup=0):
         for i in range(n):
             d = root / f"{name}-{i}"
             node_cpu, hosts = cpu(i) if cpu else (None, None)
             mk_run(d, system=system, scenario=scenario, tps=tps(i) if tps else [rate] * 3,
+                   warmup=warmup,
                    lat_values=[lat + 10 * i] * ops,
                    timedout_values=timeouts(i) if timeouts else [5_000_000],
                    durability=durability, client_routing=routing,
@@ -2511,18 +2512,20 @@ def selftest_outputs(td: Path):
     cell("tm-a", 6, system="tendermint", rate=100, size=4)
     cell("tm-b", 6, system="tendermint", rate=120, size=4)
     # H-BFT-1's mechanism: CometBFT's r_max cell (133/s, rates.json's r_max)
-    # with the chain height of 4 validators every 5 s over its 60 s window.
-    # Run i makes a block every 1.0, 1.2, 1.5, 2.0, 2.5, 3.0 s: 60 .. 20
-    # blocks, a mean interval of 1000 .. 3000 ms (median 1750). Node 4 lags
-    # one block at the last step, and a stale series of an old chain stays
-    # at 500: the median over the nodes keeps the interval exact.
+    # with the chain height of 4 validators every 5 s over a 60 s run with
+    # a 30 s warmup. In the warmup every run makes a block every 0.5 s; in
+    # the measured window [30, 60] s run i makes one every 1.0, 1.2, 1.5,
+    # 2.0, 2.5, 3.0 s: 30 .. 10 blocks, a mean interval of 1000 .. 3000 ms
+    # (median 1750). Node 4 lags one block at the last step, and a stale
+    # series of an old chain stays at 500: the median over the nodes keeps
+    # the interval exact.
     cell("tm-rmax", 6, system="tendermint", rate=133, rate_pct=100, size=4,
-         tps=lambda i: [133] * 60)
+         tps=lambda i: [133] * 60, warmup=30)
     for i, every_s in enumerate((1.0, 1.2, 1.5, 2.0, 2.5, 3.0)):
         start, rows = 1_798_279_200, []
         for t in range(0, 61, 5):
             for k in range(1, 5):
-                h = int(t / every_s) - (k == 4 and t == 60)
+                h = (2 * t if t <= 30 else 60 + int((t - 30) / every_s)) - (k == 4 and t == 60)
                 rows.append(f"{start + t},-,__name__=cometbft_consensus_height chain_id=c{i} "
                             f"instance=10.0.0.1{k} job=cometbft,{h}")
             rows.append(f"{start + t},-,__name__=cometbft_consensus_height chain_id=old "
@@ -2639,6 +2642,25 @@ def selftest_outputs(td: Path):
     tm = cells["tendermint", "4", "100"]
     assert (tm["block_interval_median_ms"], tm["block_interval_ci_lo_ms"],
             tm["block_interval_ci_hi_ms"]) == ("1750.0", "1000.0", "3000.0"), tm
+    # A series counts only when it covers the window to within one 5 s step
+    # at both ends. Beside one full series (a block every 2 s), a validator
+    # that joins 20 s in and catches up (a block every 0.2 s), or one that
+    # stops 20 s early after lagging (every 4 s), must not move the value.
+    blk = td / "blk-check"
+    (blk / "metrics").mkdir(parents=True)
+    t0 = 1_798_279_200                                            # FIXTURE_START
+    run = {"system": "tendermint", "scenario": "baseline",
+           "started_at": "2026-12-26T10:00:00Z", "warmup_secs": 0, "duration_secs": 60}
+    full = [f"{t0 + t},-,instance=10.0.0.11 chain_id=c,{t // 2}" for t in range(0, 61, 5)]
+    for other in ([f"{t0 + t},-,instance=10.0.0.12 chain_id=c,{5 * (t - 20)}"
+                   for t in range(20, 61, 5)],
+                  [f"{t0 + t},-,instance=10.0.0.13 chain_id=c,{t // 4}" for t in range(0, 41, 5)]):
+        (blk / "metrics" / "cmt_height.csv").write_text(
+            "t_unix,t_iso,series,value\n" + "\n".join(full + other) + "\n")
+        assert read_block_interval(blk, run) == 2000.0, read_block_interval(blk, run)
+        (blk / "metrics" / "cmt_height.csv").write_text(
+            "t_unix,t_iso,series,value\n" + "\n".join(other) + "\n")
+        assert read_block_interval(blk, run) is None
     # The median carries 3 significant figures, as the key does (not 8.9).
     assert cells["etcd", "3", "100"]["tpcpu_median"] == "8.89", cells["etcd", "3", "100"]["tpcpu_median"]
     if plt is None:
