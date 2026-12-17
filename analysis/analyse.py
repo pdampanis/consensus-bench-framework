@@ -1417,13 +1417,16 @@ def resolve(key, cells, comps, rates=None, facts=None):
         (a, src_a), (b, src_b) = (pilot_entry(rates, cells, m[1], int(n)) for n in (m[2], m[3]))
         return tex_num((a["r_max"] - b["r_max"]) / a["r_max"] * 100), (
             f"{src_a} vs {src_b}; n={m[3]} {capacity_verdict(b, a)} (one-step rule)")
-    if m := re.fullmatch(r"pilot\.ratio\.([a-z_]+)\.n(\d+)n(\d+)", key):   # large / small
-        (a, src_a), (b, src_b) = (pilot_entry(rates, cells, m[1], int(n)) for n in (m[3], m[2]))
+    if m := re.fullmatch(r"pilot\.(ratio|verdict)\.([a-z_]+)\.n(\d+)n(\d+)", key):
+        # The larger size against the smaller: r_max ratio, or the one-step
+        # verdict in the predictions' words.
+        (a, src_a), (b, src_b) = (pilot_entry(rates, cells, m[2], int(n)) for n in (m[4], m[3]))
         verdict = capacity_verdict(a, b)
-        return tex_num(a["r_max"] / b["r_max"]), (
-            f"{src_a} vs {src_b}; n={m[3]} " + (f"within one pilot step of n={m[2]}"
-                                                if verdict == "within one step" else
-                                                f"{verdict} by at least one pilot step"))
+        words = ("within one pilot step" if verdict == "within one step" else
+                 f"{verdict} by at least one pilot step")
+        return (tex_num(a["r_max"] / b["r_max"]) if m[1] == "ratio" else words), (
+            f"{src_a} vs {src_b}; n={m[4]} {words}" + (f" of n={m[3]}" if verdict ==
+                                                         "within one step" else ""))
     return None
 
 
@@ -2819,6 +2822,13 @@ def selftest_resolve(root: Path, rates: Path):
                                 "pilot.ratio.etcd.n3n7", "scaling.etcd.dropn3n7pct")] == [
         "1\\,000", "50", "0.800", "20.0"]      # (1000 - 800) / 1000, not / 800
     assert "no included campaign run" in pending("pilot.rmax.etcd.n5")
+    # The capacity verdict as the predictions word it (one-step rule): n = 3's
+    # r_max (1000) reaches n = 7's next step (1000), so n = 7 is lower. With
+    # n = 7 at 900 (next 1125), neither reaches the other's next step.
+    assert got("pilot.verdict.etcd.n3n7")[0] == "lower by at least one pilot step"
+    near = {**pilot, ("etcd", 7): {**pilot["etcd", 7], "r_max": 900, "next_rate": 1125}}
+    assert got("pilot.verdict.etcd.n3n7", pilot=near)[0] == "within one pilot step"
+    assert "no included campaign run" in pending("pilot.verdict.etcd.n3n5")
     assert "no --rates" in pending("pilot.rmax.etcd.n3", pilot=None)
     # H-CFT-2b: per-run p50 etcd E1 2000 .. 2050, no-fsync 1500 .. 1550,
     # Paxos E1 1000 .. 1050: share 50 %, interval [450 / 1050, 550 / 950].
