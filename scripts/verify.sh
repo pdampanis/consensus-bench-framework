@@ -6,7 +6,9 @@
 #   2. every row of results/plan.tsv (campaign-run copies the plan to
 #      <out>/plan.tsv; column run_id) has a run directory with
 #      manifest.json, latency.hlog, validity.json, metrics/ and logs/, or is
-#      listed in accepted-missing.txt as "<run_id> <reason>";
+#      listed in accepted-missing.txt as "<run_id> <reason>", or is a step
+#      the runner skipped by design (a step ladder stopped early: a line
+#      "<run_id> TAB <stopped_after> TAB <reason>" in results/skipped.tsv);
 #   3. the Prometheus snapshot is not empty.
 # Usage: scripts/verify.sh <archive_dir>
 set -uo pipefail
@@ -34,20 +36,29 @@ if [ -s "$P" ]; then
       if [ -n "$reason" ]; then accepted[$id]=1; else no "accepted-missing.txt: $id has no reason"; fi
     done < "$A/accepted-missing.txt"
   fi
-  rows=0 found=0 missing=0
+  declare -A by_design=()
+  if [ -f "$A/results/skipped.tsv" ]; then
+    while IFS=$'\t' read -r id after reason; do
+      [ -n "$id" ] && [ "$id" != run_id ] || continue
+      if [ -n "$after" ] && [ -n "$reason" ]; then by_design[$id]=1; else no "skipped.tsv: $id has no reason"; fi
+    done < "$A/results/skipped.tsv"
+  fi
+  rows=0 found=0 missing=0 skipped=0
   for id in $(tail -n +2 "$P" | cut -f"${col:-1}"); do
     rows=$((rows + 1))
     dirs=$(find "$A/results" -type d -name "$id")
     if [ "$(wc -w <<<"$dirs")" = 1 ] && [ -s "$dirs/manifest.json" ] && [ -s "$dirs/latency.hlog" ] \
        && [ -s "$dirs/validity.json" ] && [ -d "$dirs/metrics" ] && [ -d "$dirs/logs" ]; then
       found=$((found + 1))
+    elif [ -n "${by_design[$id]:-}" ]; then
+      skipped=$((skipped + 1))
     elif [ -n "${accepted[$id]:-}" ]; then
       missing=$((missing + 1))
     else
       no "$id: no complete run directory (manifest.json, latency.hlog, validity.json, metrics/, logs/)"
     fi
   done
-  echo "      plan rows $rows: $found complete, $missing accepted as missing"
+  echo "      plan rows $rows: $found complete, $skipped skipped by design (skipped.tsv), $missing accepted as missing"
 else
   no "no results/plan.tsv in $A"
 fi
