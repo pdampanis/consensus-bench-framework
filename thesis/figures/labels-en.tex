@@ -14,6 +14,27 @@
 \deflabel{equivocation.byzantine.title}{Byzantine}
 \deflabel{equivocation.crash.note}{$C$ stops\\same message to everyone}
 \deflabel{equivocation.crash.title}{Crash}
+% harness.*: Figure 5.1 (fig-harness), the harness on the testbed.
+\deflabel{harness.cluster}{cluster\\$n$ consensus VMs}
+\deflabel{harness.driver}{system driver\\one per system}
+\deflabel{harness.engine}{workload engine\\open-loop schedule}
+\deflabel{harness.note.loadgen}{Every box except the cluster and Prometheus runs on the load-generator VM.}
+\deflabel{harness.prom}{Prometheus\\observability VM}
+\deflabel{harness.provider}{cluster provider and\\fault injector (SSH)}
+\deflabel{harness.recorder}{latency recorder\\(HdrHistogram)}
+\deflabel{harness.rundir}{run directory: histograms,\\series, manifest, validity}
+\deflabel{harness.tag.commit}{write, commit}
+\deflabel{harness.tag.latency}{latency from the\\intended send time}
+\deflabel{harness.tag.scrape}{node metrics,\\every 5 s}
+\deflabel{harness.tag.start}{start, kill, stop}
+\deflabel{harness.tag.write}{write}
+% openloop.*: Figure 5.2 (fig-openloop), open versus closed loop.
+\deflabel{openloop.note.closed}{one write charged 600 ms; five writes never sent}
+\deflabel{openloop.note.open}{six writes charged 600, 500, \dots, 100 ms}
+\deflabel{openloop.row.closed}{closed loop}
+\deflabel{openloop.row.open}{open loop}
+\deflabel{openloop.stall}{stall: no replies}
+\deflabel{openloop.time}{time (s)}
 \deflabel{quorum.byzantine}{Byzantine}
 \deflabel{quorum.crash}{crash}
 \deflabel{quorum.fairorder}{fair ordering}
