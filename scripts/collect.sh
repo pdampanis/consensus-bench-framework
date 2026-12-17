@@ -84,7 +84,11 @@ cp "$INV" "$DEST/provenance/inventory.env"
 
 echo "== 4/4 check on the laptop"
 (cd "$DEST/results" && sha256sum -c --quiet SHA256SUMS) || { echo "SHA256SUMS does not check: rerun collect.sh" >&2; exit 1; }
-[ ! -d "$DEST/failed-attempts" ] || (cd "$DEST/failed-attempts" && sha256sum -c --quiet SHA256SUMS) \
+# An attempt killed before it wrote a file (4.1: JVM killed in the export
+# wait) leaves only directories, so SHA256SUMS is empty; then there must be
+# no file to check, rather than sha256sum -c refusing the empty list.
+[ ! -d "$DEST/failed-attempts" ] || (cd "$DEST/failed-attempts" && if [ -s SHA256SUMS ]; then
+    sha256sum -c --quiet SHA256SUMS; else [ -z "$(find . -type f ! -name SHA256SUMS -print -quit)" ]; fi) \
   || { echo "failed-attempts/SHA256SUMS does not check: rerun collect.sh" >&2; exit 1; }
 local_n=$(find "$DEST/results" -name manifest.json | wc -l)
 [ "$remote_n" = "$local_n" ] || { echo "manifests: loadgen $remote_n, laptop $local_n: rerun collect.sh" >&2; exit 1; }

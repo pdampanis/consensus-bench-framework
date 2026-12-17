@@ -278,5 +278,13 @@ mv "$LGD/failed-attempts" "$C/fa-aside"
 A2=$(collect "$C/dest2")
 check "collect: no failed-attempts/ on the loadgen -> none in the archive, SAFE" \
   sh -c "test -n '$A2' && test ! -e '$A2/failed-attempts' && '$S/verify.sh' '$A2' | tail -1 | grep -qx 'SAFE TO DESTROY'"
+# PLAN 4.1 (fake cloud, 2026-12-17): a loadgen JVM killed during the 20 s
+# export wait leaves a run dir with only an empty metrics/; the resume moves
+# it to failed-attempts/. No file, so an empty SHA256SUMS: collect must keep
+# the attempt and succeed, not fail on "no properly formatted checksum lines".
+mkdir -p "$LGD/failed-attempts/paxos-n3-r100-b1-1/metrics"
+A3=$(collect "$C/dest3")
+check "collect: a killed attempt with no files is kept, collect succeeds, SAFE" \
+  sh -c "test -n '$A3' && test -d '$A3/failed-attempts/paxos-n3-r100-b1-1/metrics' && '$S/verify.sh' '$A3' | tail -1 | grep -qx 'SAFE TO DESTROY'"
 
 [ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }
