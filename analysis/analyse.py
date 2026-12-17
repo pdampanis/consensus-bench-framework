@@ -919,7 +919,7 @@ def delta(cell_a, cell_b, metric, strict=False):
 
 
 def gap_tex(runs, src):
-    """failover.gap: the lower median of each trial's longest zero-commit gap
+    r"""failover.gap: the lower median of each trial's longest zero-commit gap
     in whole seconds, with its unit; a lower bound reads
     \ensuremath{\geq}X\,s (c of n censored). CI and points go to the source."""
     g = gap_summary(runs)
@@ -1404,6 +1404,7 @@ def write_csv(path: Path, rows):
 def selftest() -> int:
     """Synthetic trees end-to-end: known inputs -> asserted outputs."""
     import tempfile
+    selftest_source()
     with tempfile.TemporaryDirectory() as td:
         selftest_filter(Path(td) / "filter")
         selftest_stats(Path(td) / "stats")
@@ -1417,6 +1418,16 @@ def selftest() -> int:
     print(selftest_summary(HdrHistogram is not None, plt is not None)
           + ("; requirements.txt pins the whole dependency closure" if pinned else ""))
     return 0
+
+
+def selftest_source():
+    """This file compiles with no warning: an invalid escape (a backslash
+    before a letter that is no escape) is a SyntaxWarning in Python 3.12
+    and an error in a later Python."""
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        compile(Path(__file__).read_text(), __file__, "exec")
 
 
 def selftest_requirements():
