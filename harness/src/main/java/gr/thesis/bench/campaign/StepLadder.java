@@ -142,12 +142,14 @@ final class StepLadder {
     }
 
     /**
-     * D22 for one step's run directory: status complete, errors 0,
-     * omitted_by_schedule 0, and the mean committed ops/s over [warmup,
-     * duration) >= 95 % of rate_ops_s, a missing second counting as 0 ops
-     * (analyse.py's read_throughput). scripts/step_test.py judge() is the
-     * same rule; both are tested on the shared cases in
-     * src/test/resources/step-qualification.
+     * D22 for one step's run directory: status complete, 0 errors in the
+     * status window [warmup, end) (the manifest's errors less those that
+     * completed in a warmup second per outcomes.csv; without outcomes.csv
+     * the whole-run count, which is stricter), omitted_by_schedule 0, and
+     * the mean committed ops/s over [warmup, duration) >= 95 % of
+     * rate_ops_s, a missing second counting as 0 ops (analyse.py's
+     * read_throughput). scripts/step_test.py judge() is the same rule; both
+     * are tested on the shared cases in src/test/resources/step-qualification.
      *
      * @return why the step does not qualify; empty when it qualifies
      */
@@ -166,7 +168,9 @@ final class StepLadder {
         if (errors == null || !errors.isNumber() || unsent == null || !unsent.isNumber()) {
             why.add("the manifest has no errors or omitted_by_schedule count");
         } else {
-            if (errors.asLong() > 0) why.add(errors.asLong() + " errors");
+            long inWindow = errors.asLong() - warmupErrors(runDir, m.path("warmup_secs").asInt(0));
+            if (inWindow < 0) why.add("outcomes.csv counts more warmup errors than the manifest has");
+            if (inWindow > 0) why.add(inWindow + " errors");
             if (unsent.asLong() > 0) why.add(unsent.asLong() + " unsent");
         }
         long rate = m.path("rate_ops_s").asLong(0);
@@ -182,6 +186,27 @@ final class StepLadder {
                     100 * achieved / rate, 100 * QUALIFY_SHARE));
         }
         return why;
+    }
+
+    /** outcomes.csv's rejected + indeterminate that completed in a second
+     *  t < warmup; 0 without the file. */
+    private static long warmupErrors(Path runDir, int warmup) throws IOException {
+        Path f = runDir.resolve("outcomes.csv");
+        if (!Files.exists(f)) {
+            return 0;
+        }
+        List<String> lines = Files.readAllLines(f);
+        List<String> head = List.of(lines.get(0).strip().split(","));
+        int t = head.indexOf("t_off"), rej = head.indexOf("rejected"), ind = head.indexOf("indeterminate");
+        long sum = 0;
+        for (String line : lines.subList(1, lines.size())) {
+            if (line.isBlank()) continue;
+            String[] c = line.strip().split(",");
+            if (Integer.parseInt(c[t]) < warmup) {
+                sum += Long.parseLong(c[rej]) + Long.parseLong(c[ind]);
+            }
+        }
+        return sum;
     }
 
     /** throughput.csv's mean over every second t in [from, to), a missing
