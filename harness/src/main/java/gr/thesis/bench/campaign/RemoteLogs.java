@@ -51,9 +51,15 @@ public final class RemoteLogs {
                                         java.time.Duration deadline) throws Exception {
         String gz = "/tmp/thesis-log-" + container + ".gz";
         String rc = gz + ".rc";
-        ssh.execOrThrow(host, SSH_PORT, "rm -f " + gz + " " + rc + "; setsid sh -c '{ docker logs "
-                + container + " 2>&1; echo $? > " + rc + ".tmp; } | gzip -1 > " + gz
-                + "; mv " + rc + ".tmp " + rc + "' < /dev/null > /dev/null 2>&1 &");
+        // Review B-S L1/L2: the rc file holds docker's status, or
+        // "gzip-failed" when the pipeline (gzip) failed, so a short .gz is
+        // never read as a log; `timeout` ends the job 5 s before the
+        // harness stops polling (rc 124), so no job outlives its caller.
+        long jobSecs = Math.max(1, deadline.toSeconds() - 5);
+        ssh.execOrThrow(host, SSH_PORT, "rm -f " + gz + " " + rc + " " + rc + ".tmp; setsid sh -c"
+                + " '{ timeout " + jobSecs + " docker logs " + container + " 2>&1; echo $? > "
+                + rc + ".tmp; } | gzip -1 > " + gz + " || echo gzip-failed > " + rc + ".tmp; mv "
+                + rc + ".tmp " + rc + "' < /dev/null > /dev/null 2>&1 &");
         long end = System.nanoTime() + deadline.toNanos();
         try {
             String code;

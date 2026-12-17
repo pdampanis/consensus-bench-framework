@@ -83,9 +83,10 @@ class RemoteLogsTest {
 
         assertTrue(java.util.Arrays.equals(gz, got), "the .gz bytes, unchanged");
         assertEquals(List.of(
-                "10.0.0.12:22$ rm -f " + f + " " + f + ".rc; setsid sh -c '{ docker logs"
-                        + " thesis-paxi2 2>&1; echo $? > " + f + ".rc.tmp; } | gzip -1 > " + f
-                        + "; mv " + f + ".rc.tmp " + f + ".rc' < /dev/null > /dev/null 2>&1 &",
+                "10.0.0.12:22$ rm -f " + f + " " + f + ".rc " + f + ".rc.tmp; setsid sh -c"
+                        + " '{ timeout 1 docker logs thesis-paxi2 2>&1; echo $? > " + f + ".rc.tmp; }"
+                        + " | gzip -1 > " + f + " || echo gzip-failed > " + f + ".rc.tmp; mv "
+                        + f + ".rc.tmp " + f + ".rc' < /dev/null > /dev/null 2>&1 &",
                 "10.0.0.12:22$ cat " + f + ".rc 2>/dev/null || true",
                 "10.0.0.12:22$ stat -c %s " + f,
                 "10.0.0.12:22$ dd if=" + f + " bs=1048576 skip=0 count=1 status=none | base64 -w0",
@@ -105,6 +106,60 @@ class RemoteLogsTest {
         assertTrue(e.getMessage().contains("exited 1"), e.getMessage());
         assertEquals("10.0.0.11:22$ rm -f /tmp/thesis-log-thesis-x.gz /tmp/thesis-log-thesis-x.gz.rc",
                 ssh.commands.get(ssh.commands.size() - 1), "the remote files are removed");
+    }
+
+    /** Runs each command in a real local {@code sh}, with stub binaries first
+     *  on PATH: the detached dump script itself is exercised, not its text. */
+    private static final class LocalShell implements SshExecutor {
+        final java.nio.file.Path bin;
+        LocalShell(java.nio.file.Path bin) { this.bin = bin; }
+        @Override public ExecResult exec(String host, int port, String command) throws Exception {
+            var pb = new ProcessBuilder("sh", "-c", command);
+            pb.environment().put("PATH", bin + ":" + System.getenv("PATH"));
+            Process p = pb.start();
+            String out = new String(p.getInputStream().readAllBytes());
+            String err = new String(p.getErrorStream().readAllBytes());
+            return new ExecResult(p.waitFor(), out, err);
+        }
+        @Override public void close() { }
+    }
+
+    private static void stub(java.nio.file.Path bin, String name, String body) throws Exception {
+        java.nio.file.Path f = bin.resolve(name);
+        java.nio.file.Files.writeString(f, "#!/bin/sh\n" + body + "\n");
+        assertTrue(f.toFile().setExecutable(true));
+    }
+
+    private static String uniqueContainer() {
+        return "thesis-test-" + ProcessHandle.current().pid() + "-" + System.nanoTime();
+    }
+
+    @Test
+    void aGzipFailureIsReportedNotReadAsALog(@org.junit.jupiter.api.io.TempDir java.nio.file.Path bin)
+            throws Exception {
+        // Review B-S L1: the exit-code file held only docker's status, so a
+        // gzip that failed (a full /tmp) left a short .gz behind an rc of 0,
+        // and the archive got a corrupt log with no warning.
+        stub(bin, "docker", "echo some log line");
+        stub(bin, "gzip", "cat > /dev/null; exit 1");
+        var e = assertThrows(IllegalStateException.class, () -> RemoteLogs.dockerLogsGzip(
+                new LocalShell(bin), "10.0.0.11", uniqueContainer(), java.time.Duration.ofSeconds(10)));
+        assertTrue(e.getMessage().contains("gzip-failed"), e.getMessage());
+    }
+
+    @Test
+    void aHungDockerLogsIsStoppedAndReportedWithItsOwnExitCode(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path bin) throws Exception {
+        // Review B-S L2: past the deadline the harness gave up, but the
+        // detached job ran on (and could later mv a stale rc into place).
+        // `timeout` inside the job ends it first, with an honest 124.
+        stub(bin, "docker", "exec sleep 30");
+        long t0 = System.nanoTime();
+        var e = assertThrows(IllegalStateException.class, () -> RemoteLogs.dockerLogsGzip(
+                new LocalShell(bin), "10.0.0.11", uniqueContainer(), java.time.Duration.ofSeconds(6)));
+        assertTrue(e.getMessage().contains("exited 124"), e.getMessage());
+        assertTrue(System.nanoTime() - t0 < 5_000_000_000L,
+                "the job ends at deadline - 5 s (1 s here), not at the harness deadline");
     }
 
     @Test
