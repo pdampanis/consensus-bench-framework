@@ -159,7 +159,8 @@ Mechanics, in order:
    retrieval path is broken, precisely when a gate must not wave runs through.
 6. **Fault alignment:** the harness stamps the fault-injection time into the
    manifest (P1.4); gate 3 (fault ground truth) then checks the PER-SYSTEM
-   witness (`etcd_leader_chg` increment / `cmt_rounds` jump / `kafka_urp`
+   witness (`etcd_leader_chg` increment / `cmt_rounds` jump or
+   `cmt_missing_vals` above zero (F-S5) / `kafka_urp`
    above zero; `node_up` as a generic extra — it only moves for VM-level
    faults) inside the ±60 s window around that timestamp; paxi/hotstuff
    have no server metrics and SKIP loudly until the P4.5 docker-events

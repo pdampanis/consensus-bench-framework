@@ -49,8 +49,8 @@ injection point) and `failover_ms: 890` — the client-measured gap from the
 kill to the first subsequent commit. For a Paxi leader_kill this field
 would be `null` WITH status complete — the preregistered F26 wedge
 (no failure detector = no recovery), a documented absence, not a bug.
-A real fault run's directory also contains `logs/<container>.log` — full
-SUT logs pulled after the run for forensics.
+A real fault run's directory also contains `logs/<container>.log.gz` — full
+SUT logs, gzip'd on the node and pulled after the run for forensics (F-S3).
 
 ## SYNTHETIC-hotstuff-example/ — HotStuff's different (honest) contract
 
