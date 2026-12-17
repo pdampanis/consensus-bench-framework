@@ -199,6 +199,10 @@
 \pendingmeasurement{pilot.ratio.etcd.n3n5}
 \pendingmeasurement{pilot.ratio.etcd.n3n7}
 \pendingmeasurement{pilot.ratio.tendermint.n4n7}
+%  The same fall as a percentage of the smaller size's r_max, from the
+%  pilot (not from the throughput of the r_max cells).
+\pendingmeasurement{scaling.etcd.dropn3n7pct}       % % r_max lost, 3 -> 7
+\pendingmeasurement{scaling.tendermint.dropn4n7pct} % % r_max lost, 4 -> 7
 %  Cliff's delta of each larger size against the smallest size of the
 %  same system, over the per-run values of latency percentile p50 or p99
 %  at r_max: e3.delta.<m>.<system>.n<small>n<large>.

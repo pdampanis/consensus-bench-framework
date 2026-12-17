@@ -187,7 +187,10 @@ the per-run mean throughput in the r_max cell (it shows that r_max held,
 not capacity); `pilot.rmax` and `pilot.window` keys the pilot's values,
 exact integers (`--rates`); `pilot.ratio.<system>.n<small>n<large>` the
 r_max of the larger size over that of the smaller, 3 significant
-figures, its one-step verdict in `meas.csv`'s source. A pilot key is
+figures, its one-step verdict in `meas.csv`'s source;
+`scaling.<system>.dropn<small>n<large>pct` the fall of the pilot's r_max
+from the smaller size to the larger, in % of the smaller (never the r_max
+cells' throughput, which the rate check holds at r_max). A pilot key is
 pending without `--rates`, or when no included campaign run held that
 r_max; `.tpcpu` keys the median
 of the per-run `tpcpu` in the r_max cell; `<sys>.cpu.leader|follower.n<k>.rmax`

@@ -1234,6 +1234,13 @@ def resolve(key, cells, comps, rates=None):
     if m := re.fullmatch(r"pilot\.(rmax|window)\.([a-z_]+)\.n(\d+)", key):
         e, src = pilot_entry(rates, cells, m[2], int(m[3]))
         return tex_int(e["r_max" if m[1] == "rmax" else "window"]), src
+    if m := re.fullmatch(r"scaling\.([a-z_]+)\.dropn(\d+)n(\d+)pct", key):
+        # The fall of r_max from the smaller size to the larger, in %, from
+        # the pilot (never from the r_max cells' throughput, which the rate
+        # check holds at r_max).
+        (a, src_a), (b, src_b) = (pilot_entry(rates, cells, m[1], int(n)) for n in (m[2], m[3]))
+        return tex_num((a["r_max"] - b["r_max"]) / a["r_max"] * 100), (
+            f"{src_a} vs {src_b}; n={m[3]} {capacity_verdict(b, a)} (one-step rule)")
     if m := re.fullmatch(r"pilot\.ratio\.([a-z_]+)\.n(\d+)n(\d+)", key):   # large / small
         (a, src_a), (b, src_b) = (pilot_entry(rates, cells, m[1], int(n)) for n in (m[3], m[2]))
         verdict = capacity_verdict(a, b)
@@ -2168,6 +2175,7 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 \pendingmeasurement{pilot.rmax.etcd.n5}
 \pendingmeasurement{pilot.ratio.etcd.n3n7}
 \pendingmeasurement{pilot.ratio.etcd.n3n5}
+\pendingmeasurement{scaling.etcd.dropn3n7pct}
 \pendingmeasurement{etcd.p50.n3}
 \declaremeasurement{etcd.p99.n3}{99}      % stale value: a rerun rewrites it
 \pendingmeasurement{etcd.p999.n3}
@@ -2495,6 +2503,10 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     # figures, and its source names the one-step verdict.
     assert (filled["pilot.rmax.etcd.n3"], filled["pilot.window.etcd.n3"],
             filled["pilot.ratio.etcd.n3n7"]) == ("1\\,000", "50", "0.800"), filled
+    # The drop of r_max from 3 to 7 nodes, in %, is the pilot's too: (1000 -
+    # 800) / 1000. (The r_max cells' throughput would give the same 20 %
+    # here; the source and the pending case below tell the two apart.)
+    assert filled["scaling.etcd.dropn3n7pct"] == "20.0", filled
     # Cliff's delta over the per-run p50s: the variant against the baseline
     # (no-fsync is faster), 7 nodes against 3, etcd against Paxos's E1 runs
     # (with Paxos's 9 ms E4 runs pooled in it would be 0), and EPaxos
@@ -2525,6 +2537,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     assert status["env.vm.spec"]["status"] == "untouched", status
     assert status["paxos.p50.n3"]["source"].endswith("(6 runs)"), status   # traceable
     assert "n=7 lower by at least one pilot step" in status["pilot.ratio.etcd.n3n7"]["source"], status
+    assert status["scaling.etcd.dropn3n7pct"]["source"].startswith("pilot rates.json"), status
     assert "points >=10|>=11|>=12" in status["paxos.failover.gap"]["source"], status
     assert "lower bound" in status["etcd.p999.n3"]["source"], status
     assert "lower bound" not in status["etcd.p99.n3"]["source"], status
@@ -2549,6 +2562,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     analyse(root, td / "out3", include_env=[], write_meas=meas)
     status3 = {r["key"]: r for r in csv.DictReader((td / "out3" / "meas.csv").open())}
     assert "no --rates" in status3["pilot.rmax.etcd.n3"]["reason"], status3
+    assert "no --rates" in status3["scaling.etcd.dropn3n7pct"]["reason"], status3
     meas.write_text(text)
 
     # The thesis's own register, on a COPY: every key has a rule (Done means
