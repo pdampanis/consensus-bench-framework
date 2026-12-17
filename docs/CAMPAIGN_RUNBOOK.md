@@ -350,7 +350,7 @@ max of `metrics/harness_inflight.csv` / `window` (`window_headroom`), and
 |head − tail| / tail of throughput over the last 60 s of warmup and the
 first 60 s of measurement (`convergence`). Also, for PLAN 5.5 step 4 (run
 length; reported, not a gate): `warmup_latency_drift` = |`p50_measure_first30_us`
-− `p50_warmup_last30_us`| / `p50_warmup_last30_us`, the median latency of the
+− `p50_warmup_last30_us`| / `p50_measure_first30_us`, the median latency of the
 first 30 s of measurement against the last 30 s of warmup (manifest fields,
 committed and timed-out ops by intended send time). Per system: the worst value over
 its kept runs, then the thresholds in force, then the step-4 rule: a drift
