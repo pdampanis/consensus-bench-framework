@@ -14,7 +14,8 @@ research-question map of Chapter 1 (Table 1.1). Chapter 5 gives the method;
 Chapter 6 tests each prediction against this file.
 
 Draft of 17 Dec 2026, from main `8dfe9a9` plus the Chapter 5 draft
-(branch `w/ch5`). Wording of each prediction is quoted from the chapter
+(branch `w/ch5`); revised the same day after review T4
+(`reviews/review-T4-ch5.md`, P1–P7 and H1, M2, M4, M5). Wording of each prediction is quoted from the chapter
 block named in its "Source" line; if the chapter changes before the freeze,
 this file follows it.
 
@@ -31,7 +32,7 @@ Each prediction ends in exactly one of these outcomes:
 | **Supported** | The predicted direction meets the claim rule (1.2), and every threshold of the prediction is met. |
 | **Refuted** | The opposite direction meets the claim rule, or a threshold of the prediction is violated by a result that meets the claim rule. |
 | **No clear difference at six runs** | Neither direction meets the claim rule. The prediction is not supported, and it is not refuted. |
-| **Not testable** | Too few valid runs (a cell with fewer than six valid runs, or fewer valid E5 trials than planned, is reported with its lower coverage), or the metric has no value (for example, no all-outcomes percentile for E4). |
+| **Not testable** | Too few valid runs (a cell with fewer than six valid runs is reported with its lower coverage), or fewer valid E5 trials than **SET AT FREEZE (author)** (starting point: 20 of 30 for etcd and for CometBFT, the cut-order minimum; Paxos: 3 of 3), or the metric has no value (for example, no all-outcomes percentile for E4). |
 
 A prediction with several parts (H-CFT-1, H-CFT-2, H-CFT-5, H-BFT-3) gets one
 outcome per part, and is supported as a whole only if every part is.
@@ -39,7 +40,8 @@ outcome per part, and is supported as a whole only if every part is.
 ### 1.2 Claim rule
 
 <!-- AUTHOR CONFIRM AT FREEZE: the claim rule (PROJECT_STATE D32,
-DATA_ANALYSIS_METHODOLOGY §6, Chapter 5 §5.7.2). -->
+DATA_ANALYSIS_METHODOLOGY §6, Chapter 5 §5.7.2), with its capacity rule
+and the published-results context check (review T4 H1, M4). -->
 
 - A directional claim ("A has a lower median than B") is made only when the
   95 % order-statistic confidence intervals of the two cell medians do not
@@ -51,8 +53,19 @@ DATA_ANALYSIS_METHODOLOGY §6, Chapter 5 §5.7.2). -->
 - E4 only: the claim also needs a Holm-adjusted Mann–Whitney U p-value
   below 0.05 (two-sided; Holm family = the p50 and p99 tests of one conflict
   ratio).
+- Capacity: a difference in r_max (for example its fall with the cluster size
+  in E3) is claimed only when the two pilot values of r_max differ by at
+  least one step of the pilot's ladder (a factor of 1.25 on `w/pilot`). The
+  campaign's 100 % cells do not re-measure capacity: the rate check holds
+  their throughput within 1 % of r_max. They show that r_max was sustained
+  in every block and give the latency at saturation.
 - A claim must have a mechanism from the protocol structure, and its caveat
   in the same sentence (block interval for CometBFT, in-memory log for Paxi).
+- Context check, not a gate: where a published measurement of the same system
+  exists, the text reports beside the claim whether its direction agrees, and
+  explains a disagreement (Chapter 5, Table 5.5, level 4). This does not
+  decide the claim. (DATA_ANALYSIS_METHODOLOGY §6 lists it as a gate; §6 must
+  follow the author's choice.)
 
 ### 1.3 Metrics
 
@@ -72,6 +85,11 @@ DATA_ANALYSIS_METHODOLOGY §6, Chapter 5 §5.7.2). -->
   `cells.csv` and `comparisons.csv` of `analysis/analyse.py`. The E1 keys
   (`<system>.p50.n3`, `e1.delta.*`) are the cells at 75 % of r_max; the
   `.rmax` and `.tput` keys are the cells at 100 %.
+- Metrics being added by the analysis lane (review T4 M2, M5), described in
+  Chapter 5 §5.7 as existing: Cliff's δ at equal f (CometBFT n = 4 against
+  the n = 3 systems) at every E1 load level; the CPU use of each node; the
+  share of the etcd–Paxos gap that the flush explains; the CometBFT block
+  interval. Their output names are filled in here when the code lands.
 
 ### 1.4 Thresholds
 
@@ -128,9 +146,9 @@ starting point; the author fixes the final value at the freeze.
 - Supported: the six per-run leader values and the six per-run
   busier-follower values meet the claim rule with the leader higher.
 - Refuted: they meet the claim rule with a follower higher.
-- Note: no analysis rule computes per-node CPU yet; `analyse.py` sums the
-  nodes (`cpu_agg_pct`). The raw series is archived. **Code follow-up**, or
-  the author reports part (a) descriptively.
+- Note: the per-node CPU comes from the analysis lane's new rule (1.3); until
+  it lands, `analyse.py` only sums the nodes (`cpu_agg_pct`). The raw series
+  is archived either way.
 
 **Part (b) — no recovery after a leader kill.**
 - Metric: commits after the kill mark; failover time; longest gap
@@ -139,8 +157,8 @@ starting point; the author fixes the final value at the freeze.
   the end of the run (failover "unknown", gap reaching the end of the
   window, a lower bound).
 - Refuted: any valid trial commits a write more than **SET AT FREEZE
-  (author)** after the mark (starting point: zero; a reply already in
-  transit at the mark is the only way a commit can follow it).
+  (author)** after the mark (starting point: 5 s, the per-write bound: a
+  write already in flight at the kill can only complete within it).
 - Caveat in the claim: a property of the Paxi prototype (no failure
   detector), not of Multi-Paxos.
 
@@ -173,9 +191,12 @@ starting point; the author fixes the final value at the freeze.
   Paxos median under the claim rule (the flush explains all of the gap).
 - Notes: a level-3 comparison (Chapter 5, Table 5.5): different durability
   classes (E2a is page-cache, not memory-only) and different code bases. The
-  share is a ratio of medians with no confidence interval, and no register key
-  holds it yet. **Code follow-up** (for example `e2.flushshare.p50`), or the
-  author reads it from the three medians.
+  share is a ratio of medians with no confidence interval; the analysis
+  lane's rule computes it (1.3).
+- The "not all" part needs Cliff's δ of E2a etcd against E1 Paxos beside it
+  (claim rule), a pair across experiments and systems that the analysis does
+  not form. Added to the analysis lane's list; if it is not there at the
+  freeze, δ is computed by hand from the per-run points in `runs.csv`.
 
 **Part (c) — leader-pinned is faster.**
 - Metric: per-run p50; keys `etcd.p50.pinned`, `etcd.p50.n3`,
@@ -203,8 +224,9 @@ starting point; the author fixes the final value at the freeze.
   factor, for example 0.5× to 3×).
 - Refuted: more than **SET AT FREEZE (author)** valid trials never recover
   (starting point: none), or the median failover time lies outside the
-  bound. A censored trial counts as larger than any time; a median that lands
-  on one is "unknown", which refutes the upper bound.
+  bound. A trial that never recovers counts against the prediction; a
+  censored trial measures the client's window, not etcd, and makes the
+  prediction **Not testable** if the median lands on it.
 - Paxos part: tested as H-CFT-1 (b).
 
 ### H-CFT-4 — cluster size (etcd)
@@ -214,14 +236,21 @@ starting point; the author fixes the final value at the freeze.
   r_max) with the E1 etcd cell at 100 % (n = 3).
 - **Statement:** As n grows from 3 to 7, the maximum sustainable rate of etcd
   is expected to fall, and its latency at that rate to rise.
-- Metric: pilot r_max per size; campaign throughput at 100 % per size
-  (`etcd.tput.n3`, `etcd.tput.n5`, `etcd.tput.n7`); `scaling.etcd.dropn3n7pct`;
-  p50 and p99 at r_max (`etcd.p50.n3.rmax` … `etcd.p99.n7.rmax`);
-  `e3.delta.*.etcd.*`.
-- Supported: throughput n = 7 below n = 3 under the claim rule, and p50 at
-  r_max n = 7 above n = 3 under the claim rule. n = 5 is reported between
-  them; monotonicity across all three sizes is descriptive.
-- Refuted: either comparison meets the claim rule in the opposite direction.
+- Metric: the pilot's r_max per size and its ratio to n = 3 (RQ5's ratio
+  to the smallest size); the campaign's 100 % cells per size
+  (`etcd.tput.n3/n5/n7`, which confirm that r_max was sustained), p50 and p99
+  at r_max (`etcd.p50.n3.rmax` … `etcd.p99.n7.rmax`), `e3.delta.*.etcd.*`.
+  `scaling.etcd.dropn3n7pct` today divides the 100 % cell throughputs; it
+  should use the pilot r_max (analysis lane).
+- Supported: r_max at n = 7 is at least one pilot step below r_max at n = 3,
+  and the campaign's 100 % cells at both sizes are valid (r_max sustained);
+  and p50 at r_max is higher at n = 7 than at n = 3 under the claim rule.
+  n = 5 is reported between them; monotonicity across all three sizes is
+  descriptive.
+- Refuted: r_max at n = 7 is at least one pilot step above r_max at n = 3, or
+  the p50 comparison meets the claim rule in the opposite direction.
+- Otherwise (r_max values less than one step apart): no clear difference in
+  capacity.
 - Note: each size runs at its own r_max, so the latencies are compared at
   different absolute rates by design.
 
@@ -283,8 +312,10 @@ as in Matte, Charapko and Aghayev.
   default). The median of CometBFT is therefore expected to be the highest of
   the four measured systems at every load level of E1.
 - Metric: per-run p50. At 75 %: keys `tendermint.p50.n4` and
-  `e1.delta.p50.*.tendermint` (one per pair). At 25 % and 100 %: the
-  system pairs of `comparisons.csv` (no register key).
+  `e1.delta.p50.*.tendermint` (one per pair). At 25 % and 100 %: Cliff's δ at
+  equal f (CometBFT n = 4 against each n = 3 system), from the analysis
+  lane's rule (1.3; review T4 M2). Until it lands, `comparisons.csv` has no
+  such pair: the CIs of `cells.csv` decide, and δ is computed by hand.
 - Supported: at each of the three load levels, the CometBFT p50 is above the
   p50 of each of the other three systems under the claim rule (9 pairs).
 - Refuted: at any load level, another system's p50 is above CometBFT's under
@@ -292,10 +323,8 @@ as in Matte, Charapko and Aghayev.
 - Otherwise: supported for the pairs that meet the rule; "no clear
   difference at six runs" for the others.
 - Mechanism check ("follows the block interval"): the CometBFT median lies
-  within **SET AT FREEZE (author)** of the measured block interval. Note: the
-  block interval is exported by CometBFT to Prometheus, but no analysis rule
-  reads it yet. **Code follow-up**, or the author reports the check from the
-  configured `timeout_commit` only.
+  within **SET AT FREEZE (author)** of the measured block interval, which
+  every validator exports and the analysis lane's rule reads (1.3).
 - Caveat in the claim: the block interval, a configuration choice
   (`timeout_commit`), not the vote exchange.
 
@@ -307,17 +336,24 @@ as in Matte, Charapko and Aghayev.
 - **Statement:** From n = 4 to n = 7, the maximum sustainable rate of CometBFT
   is expected to fall, and its latency at that rate to rise. Because
   `timeout_commit` is the same at both sizes, the fall is expected to be small.
-- Metric: throughput at r_max (`tendermint.tput.n4`, `tendermint.tput.n7`);
-  `scaling.tendermint.dropn4n7pct`; p50 and p99 at r_max
+- Metric: the pilot's r_max at n = 4 and n = 7 and their ratio; the
+  campaign's 100 % cells (`tendermint.tput.n4`, `tendermint.tput.n7`, which
+  confirm that r_max was sustained); p50 and p99 at r_max
   (`tendermint.p50.n4.rmax`, `tendermint.p50.n7.rmax`, …);
-  `e3.delta.*.tendermint.n4n7`.
-- Supported: n = 7 throughput below n = 4 under the claim rule, and the drop
-  at most **SET AT FREEZE (author)** % ("small"; no value is given in the
-  chapters).
-- Refuted: n = 7 throughput above n = 4 under the claim rule, or the drop above
-  the threshold.
-- Otherwise: no clear difference (the "fall" part is not supported, the
-  "small" part is not refuted).
+  `e3.delta.*.tendermint.n4n7`. `scaling.tendermint.dropn4n7pct` should use the
+  pilot r_max (analysis lane), as in H-CFT-4.
+- Resolution: the pilot measures r_max once per size, in steps of a factor of
+  1.25 (`w/pilot`). A fall smaller than one step cannot be told apart from no
+  fall.
+- Supported: r_max at n = 7 is lower than at n = 4 by at most **SET AT FREEZE
+  (author)** pilot steps ("small"; starting point: exactly one step), the
+  campaign's 100 % cells at both sizes are valid, and p50 at r_max is higher
+  at n = 7 under the claim rule.
+- Refuted: r_max at n = 7 is higher than at n = 4 by at least one step, the
+  fall exceeds the threshold, or the p50 comparison meets the claim rule in the
+  opposite direction.
+- Otherwise (the same r_max step at both sizes): the "fall" part is not
+  supported and the "small" part is not refuted.
 - Pair at equal tolerated faults: f = 2 is etcd n = 5 against CometBFT n = 7
   (level-3 comparison, read next to H-CFT-4).
 
@@ -344,13 +380,15 @@ as in Matte, Charapko and Aghayev.
   times a factor for "of the order of").
 - Refuted: any valid trial never commits again after the kill, or the median
   longest gap above the bound.
-- Descriptive only: the dependence on the place in the rotation, and the
+- Described, not tested: the dependence on the place in the rotation, and the
   repetition every four heights. The harness does not record which validator
   was the proposer at the kill, so this part is read from the spread of the
-  failover ECDF and the spacing of the gaps, not tested.
+  failover ECDF and the spacing of the gaps (Chapter 5 §5.7 says the same).
+  CometBFT's blocks are about 1 s apart, so a single second without a commit
+  can occur without a fault; the E1 CometBFT runs give the reference.
 - Caveats: `docker kill` kills a process, not a machine; a small share of
-  the writes after the kill go to the stopped validator before the driver
-  skips it, and fail at the client (Chapter 5 §5.9). A gap of about 5 s is at the per-write bound of 5 s, so
+  the writes after the kill (about one each second, when the driver tries the
+  stopped validator again) fail at the client (Chapter 5 §5.9). A gap of about 5 s is at the per-write bound of 5 s, so
   writes held across the gap can time out; the gap is measured from commits,
   so it is not affected, but the timed-out share is reported beside it.
 
@@ -369,14 +407,13 @@ as in Matte, Charapko and Aghayev.
 ## 5. Open items for the author at the freeze
 
 1. Confirm the claim rule (1.2) and the E4 metric (1.3).
-2. Set every **SET AT FREEZE** threshold: H-CFT-1 (b) grace, H-CFT-2 (b)
-   share, H-CFT-3 bound and unrecovered count, H-CFT-5 (a) equivalence margin
-   (yes or no), H-BFT-1 mechanism band, H-BFT-2 drop, H-BFT-3 gap bound.
+2. Set every **SET AT FREEZE** threshold: the minimum of valid E5 trials
+   (1.1), H-CFT-1 (b) grace, H-CFT-2 (b) share, H-CFT-3 bound and
+   unrecovered count, H-CFT-5 (a) equivalence margin (yes or no), H-BFT-1
+   mechanism band, H-BFT-2 drop in pilot steps, H-BFT-3 gap bound.
 3. Decide the open sentence on Paxi's EPaxos ordering (H-CFT-5 caveat).
-4. Decide how to handle the three metrics with no analysis rule yet:
-   per-node CPU (H-CFT-1 a), the flush share (H-CFT-2 b), the block interval
-   (H-BFT-1 mechanism). Either a code task before the campaign or a
-   descriptive report.
+4. Check that the analysis lane's new metrics (1.3) and the hand-computed δ
+   of H-CFT-2 (b) exist before the freeze, and fill in their output names.
 5. Check that the wording of each "Statement" still matches its chapter
    block, then fill in the freeze record.
 
