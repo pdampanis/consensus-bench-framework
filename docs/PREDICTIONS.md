@@ -15,8 +15,10 @@ Chapter 6 tests each prediction against this file.
 
 Draft of 17 Dec 2026, from main `8dfe9a9` plus the Chapter 5 draft
 (branch `w/ch5`); revised the same day after review T4
-(`reviews/review-T4-ch5.md`, P1–P7 and H1, M2, M4, M5). Wording of each prediction is quoted from the chapter
-block named in its "Source" line; if the chapter changes before the freeze,
+(`reviews/review-T4-ch5.md`, P1–P7 and H1, M2, M4, M5), and again after main
+`3d02294` (the pilot as built; the analysis outputs of review B-A2, C3–C7).
+Wording of each prediction is quoted from the chapter block named in its
+"Source" line; if the chapter changes before the freeze,
 this file follows it.
 
 ---
@@ -55,10 +57,18 @@ and the published-results context check (review T4 H1, M4). -->
   ratio).
 - Capacity: a difference in r_max (for example its fall with the cluster size
   in E3) is claimed only when the two pilot values of r_max differ by at
-  least one step of the pilot's ladder (a factor of 1.25 on `w/pilot`). The
-  campaign's 100 % cells do not re-measure capacity: the rate check holds
-  their throughput within 1 % of r_max. They show that r_max was sustained
-  in every block and give the latency at saturation.
+  least one step of the pilot's ladder (a factor of 1.25,
+  `scripts/step_test.py`). The campaign's 100 % cells do not re-measure
+  capacity: the rate check holds their throughput within 1 % of r_max. They
+  show that r_max was sustained in every block and give the latency at
+  saturation.
+- The capacity verdict is computed, not judged by eye: `analysis/analyse.py
+  --rates` writes `capacity.csv` and `capacity_pairs.csv` (column `verdict`),
+  and the register prints it in words ("lower by at least one pilot step",
+  "higher by at least one pilot step" or "within one pilot step", the larger
+  size against the smaller) as `pilot.verdict.etcd.n3n5`,
+  `pilot.verdict.etcd.n3n7` and `pilot.verdict.tendermint.n4n7`. Each r_max
+  is `pilot.rmax.<system>.n<size>`, each ratio `pilot.ratio.<system>.n<a>n<b>`.
 - A claim must have a mechanism from the protocol structure, and its caveat
   in the same sentence (block interval for CometBFT, in-memory log for Paxi).
 - Context check, not a gate: where a published measurement of the same system
@@ -85,11 +95,20 @@ and the published-results context check (review T4 H1, M4). -->
   `cells.csv` and `comparisons.csv` of `analysis/analyse.py`. The E1 keys
   (`<system>.p50.n3`, `e1.delta.*`) are the cells at 75 % of r_max; the
   `.rmax` and `.tput` keys are the cells at 100 %.
-- Metrics being added by the analysis lane (review T4 M2, M5), described in
-  Chapter 5 §5.7 as existing: Cliff's δ at equal f (CometBFT n = 4 against
-  the n = 3 systems) at every E1 load level; the CPU use of each node; the
-  share of the etcd–Paxos gap that the flush explains; the CometBFT block
-  interval. Their output names are filled in here when the code lands.
+- The metrics that decide the predictions (Chapter 5 §5.7), by output of
+  `analysis/analyse.py`:
+  - `comparisons.csv`: `factor=system` rows at equal f, for E1 at 25, 75 and
+    100 % (`size_a` 3, `size_b` 4: CometBFT n = 4 against each n = 3 system)
+    and for E3 (etcd n = 5 against CometBFT n = 7, f = 2).
+  - `runs.csv`: `cpu_node_pct`, `cpu_leader_pct`, `cpu_follower_max_pct`,
+    `block_interval_ms`.
+  - `cells.csv`: `cpu_leader_*`, `cpu_follower_max_*`, `block_interval_*_ms`
+    (median, CI, points).
+  - `capacity.csv`, `capacity_pairs.csv` (1.2).
+  - Register keys: `paxos.cpu.leader.n3.rmax`, `paxos.cpu.follower.n3.rmax`,
+    `e1.delta.cpu.paxos.leader`, `e2.flushshare.p50` (with `.lo` and `.hi`),
+    `e2.delta.p50.nofsync.paxos`, `tendermint.blockintvl.n4`,
+    `pilot.rmax.*`, `pilot.window.*`, `pilot.ratio.*`, `pilot.verdict.*`.
 
 ### 1.4 Thresholds
 
@@ -142,13 +161,18 @@ starting point; the author fixes the final value at the freeze.
 **Part (a) — the leader has the highest CPU use at r_max.**
 - Metric: per-run mean CPU busy fraction of node 1 (the leader) and of the
   busier follower, over the measured window of each E1 Paxos run at 100 %
-  (`metrics/node_cpu.csv`).
+  (`metrics/node_cpu.csv`). Keys `paxos.cpu.leader.n3.rmax`,
+  `paxos.cpu.follower.n3.rmax` and `e1.delta.cpu.paxos.leader` (Cliff's δ of
+  the leader against the busier follower); per run `runs.csv`
+  `cpu_leader_pct`, `cpu_follower_max_pct`; per cell `cells.csv`
+  `cpu_leader_*`, `cpu_follower_max_*`.
 - Supported: the six per-run leader values and the six per-run
   busier-follower values meet the claim rule with the leader higher.
 - Refuted: they meet the claim rule with a follower higher.
-- Note: the per-node CPU comes from the analysis lane's new rule (1.3); until
-  it lands, `analyse.py` only sums the nodes (`cpu_agg_pct`). The raw series
-  is archived either way.
+- Note: the leader is node 1 by design (the probe write at start-up makes it
+  the leader, and every write enters through it); it is not observed in each
+  run. If `events/` of any run contradicts the node order, that run has no
+  leader value, the keys stay pending, and the part is **Not testable** (1.1).
 
 **Part (b) — no recovery after a leader kill.**
 - Metric: commits after the kill mark; failover time; longest gap
@@ -183,20 +207,27 @@ starting point; the author fixes the final value at the freeze.
 
 **Part (b) — the flush explains a large part, but not all, of the gap.**
 - Metric: share = (median p50 etcd E1 − median p50 etcd E2a) /
-  (median p50 etcd E1 − median p50 Paxos E1), all at 75 %.
-- Supported: share ≥ **SET AT FREEZE (author)** (starting point from the
+  (median p50 etcd E1 − median p50 Paxos E1), all at 75 %, key
+  `e2.flushshare.p50`. The per-run p50 are the all-outcomes values when every
+  run of the three cells has them. Its interval `e2.flushshare.p50.lo` /
+  `.hi` takes the extremes of the share over the three order-statistic CIs;
+  the three hold together with probability **at least 90.6 %** at six runs
+  (Bonferroni), not 95 %. The "not all" part: `e2.delta.p50.nofsync.paxos`
+  (Cliff's δ of E2a etcd against E1 Paxos).
+- <!-- AUTHOR DECISION (review B-A2 C5): the threshold below is tested on
+  the point share `e2.flushshare.p50` or on its lower bound
+  `e2.flushshare.p50.lo`; the claim states the 90.6 % level either way. -->
+  Supported: share ≥ **SET AT FREEZE (author)** (starting point from the
   Chapter 3 review, S13: at least one half), **and** the E2a etcd median
   stays above the E1 Paxos median under the claim rule ("not all").
 - Refuted: share below the threshold, or the E2a etcd median at or below the
   Paxos median under the claim rule (the flush explains all of the gap).
 - Notes: a level-3 comparison (Chapter 5, Table 5.5): different durability
-  classes (E2a is page-cache, not memory-only) and different code bases. The
-  share is a ratio of medians with no confidence interval; the analysis
-  lane's rule computes it (1.3).
-- The "not all" part needs Cliff's δ of E2a etcd against E1 Paxos beside it
-  (claim rule), a pair across experiments and systems that the analysis does
-  not form. Added to the analysis lane's list; if it is not there at the
-  freeze, δ is computed by hand from the per-run points in `runs.csv`.
+  classes (E2a is page-cache, not memory-only) and different code bases.
+- No value, so **Not testable** (1.1): the E1 etcd median is not above the E1
+  Paxos median (no gap to explain; the key stays pending), or, if the author
+  chooses `.lo`, the CI of the etcd–Paxos gap reaches 0 (the share is
+  unbounded and `.lo` stays pending).
 
 **Part (c) — leader-pinned is faster.**
 - Metric: per-run p50; keys `etcd.p50.pinned`, `etcd.p50.n3`,
@@ -236,21 +267,22 @@ starting point; the author fixes the final value at the freeze.
   r_max) with the E1 etcd cell at 100 % (n = 3).
 - **Statement:** As n grows from 3 to 7, the maximum sustainable rate of etcd
   is expected to fall, and its latency at that rate to rise.
-- Metric: the pilot's r_max per size and its ratio to n = 3 (RQ5's ratio
-  to the smallest size); the campaign's 100 % cells per size
-  (`etcd.tput.n3/n5/n7`, which confirm that r_max was sustained), p50 and p99
-  at r_max (`etcd.p50.n3.rmax` … `etcd.p99.n7.rmax`), `e3.delta.*.etcd.*`.
-  `scaling.etcd.dropn3n7pct` today divides the 100 % cell throughputs; it
-  should use the pilot r_max (analysis lane).
-- Supported: r_max at n = 7 is at least one pilot step below r_max at n = 3,
+- Metric: the pilot's r_max per size (`pilot.rmax.etcd.n3/n5/n7`) and its
+  ratio to n = 3 (`pilot.ratio.etcd.n3n5`, `pilot.ratio.etcd.n3n7`; RQ5's
+  ratio to the smallest size), the one-step verdict
+  (`pilot.verdict.etcd.n3n5`, `pilot.verdict.etcd.n3n7`; 1.2) and the fall in
+  % (`scaling.etcd.dropn3n7pct`, from the pilot r_max); the campaign's 100 %
+  cells per size (`etcd.tput.n3/n5/n7`, which confirm that r_max was
+  sustained), p50 and p99 at r_max (`etcd.p50.n3.rmax` … `etcd.p99.n7.rmax`),
+  `e3.delta.*.etcd.*`.
+- Supported: `pilot.verdict.etcd.n3n7` is "lower by at least one pilot step",
   and the campaign's 100 % cells at both sizes are valid (r_max sustained);
   and p50 at r_max is higher at n = 7 than at n = 3 under the claim rule.
   n = 5 is reported between them; monotonicity across all three sizes is
   descriptive.
-- Refuted: r_max at n = 7 is at least one pilot step above r_max at n = 3, or
-  the p50 comparison meets the claim rule in the opposite direction.
-- Otherwise (r_max values less than one step apart): no clear difference in
-  capacity.
+- Refuted: `pilot.verdict.etcd.n3n7` is "higher by at least one pilot step",
+  or the p50 comparison meets the claim rule in the opposite direction.
+- Otherwise ("within one pilot step"): no clear difference in capacity.
 - Note: each size runs at its own r_max, so the latencies are compared at
   different absolute rates by design.
 
@@ -313,9 +345,9 @@ as in Matte, Charapko and Aghayev.
   the four measured systems at every load level of E1.
 - Metric: per-run p50. At 75 %: keys `tendermint.p50.n4` and
   `e1.delta.p50.*.tendermint` (one per pair). At 25 % and 100 %: Cliff's δ at
-  equal f (CometBFT n = 4 against each n = 3 system), from the analysis
-  lane's rule (1.3; review T4 M2). Until it lands, `comparisons.csv` has no
-  such pair: the CIs of `cells.csv` decide, and δ is computed by hand.
+  equal f (CometBFT n = 4 against each n = 3 system), from the
+  `comparisons.csv` `factor=system` rows (`size_a` 3, `size_b` 4; 1.3), with
+  the medians and CIs of `cells.csv`.
 - Supported: at each of the three load levels, the CometBFT p50 is above the
   p50 of each of the other three systems under the claim rule (9 pairs).
 - Refuted: at any load level, another system's p50 is above CometBFT's under
@@ -323,8 +355,10 @@ as in Matte, Charapko and Aghayev.
 - Otherwise: supported for the pairs that meet the rule; "no clear
   difference at six runs" for the others.
 - Mechanism check ("follows the block interval"): the CometBFT median lies
-  within **SET AT FREEZE (author)** of the measured block interval, which
-  every validator exports and the analysis lane's rule reads (1.3).
+  within **SET AT FREEZE (author)** of the measured block interval: the mean
+  over the measured window, from the chain height that every validator
+  exports (`metrics/cmt_height.csv`). At 75 %: `tendermint.blockintvl.n4`;
+  at 25 % and 100 %: `cells.csv` `block_interval_*_ms`.
 - Caveat in the claim: the block interval, a configuration choice
   (`timeout_commit`), not the vote exchange.
 
@@ -336,16 +370,22 @@ as in Matte, Charapko and Aghayev.
 - **Statement:** From n = 4 to n = 7, the maximum sustainable rate of CometBFT
   is expected to fall, and its latency at that rate to rise. Because
   `timeout_commit` is the same at both sizes, the fall is expected to be small.
-- Metric: the pilot's r_max at n = 4 and n = 7 and their ratio; the
-  campaign's 100 % cells (`tendermint.tput.n4`, `tendermint.tput.n7`, which
-  confirm that r_max was sustained); p50 and p99 at r_max
-  (`tendermint.p50.n4.rmax`, `tendermint.p50.n7.rmax`, …);
-  `e3.delta.*.tendermint.n4n7`. `scaling.tendermint.dropn4n7pct` should use the
-  pilot r_max (analysis lane), as in H-CFT-4.
+- Metric: the pilot's r_max at n = 4 and n = 7 (`pilot.rmax.tendermint.n4`,
+  `pilot.rmax.tendermint.n7`), their ratio (`pilot.ratio.tendermint.n4n7`),
+  the one-step verdict (`pilot.verdict.tendermint.n4n7`; 1.2) and the fall in
+  % (`scaling.tendermint.dropn4n7pct`, from the pilot r_max); the campaign's
+  100 % cells (`tendermint.tput.n4`, `tendermint.tput.n7`, which confirm that
+  r_max was sustained); p50 and p99 at r_max (`tendermint.p50.n4.rmax`,
+  `tendermint.p50.n7.rmax`, …); `e3.delta.*.tendermint.n4n7`.
 - Resolution: the pilot measures r_max once per size, in steps of a factor of
-  1.25 (`w/pilot`). A fall smaller than one step cannot be told apart from no
-  fall.
-- Supported: r_max at n = 7 is lower than at n = 4 by at most **SET AT FREEZE
+  1.25. A fall smaller than one step cannot be told apart from no fall.
+- <!-- OPEN (review B-A2 C6), SET AT FREEZE with the threshold: the analysis
+  gives only the direction ("lower", "higher" or "within one pilot step"),
+  not the number of steps. Count the steps from the two `pilot.rmax` values
+  (both sizes start their ladder at the same rate, so the count is
+  log_1.25(r_max n=4 / r_max n=7), a whole number unless `--start` was
+  changed), or add a step count to `capacity_pairs.csv` before the freeze. -->
+  Supported: r_max at n = 7 is lower than at n = 4 by at most **SET AT FREEZE
   (author)** pilot steps ("small"; starting point: exactly one step), the
   campaign's 100 % cells at both sizes are valid, and p50 at r_max is higher
   at n = 7 under the claim rule.
@@ -355,7 +395,8 @@ as in Matte, Charapko and Aghayev.
 - Otherwise (the same r_max step at both sizes): the "fall" part is not
   supported and the "small" part is not refuted.
 - Pair at equal tolerated faults: f = 2 is etcd n = 5 against CometBFT n = 7
-  (level-3 comparison, read next to H-CFT-4).
+  (level-3 comparison, read next to H-CFT-4): latency in `comparisons.csv`
+  (E3, `factor=system`), capacity in `capacity_pairs.csv` (`kind` "equal f").
 
 ### H-BFT-3 — validator failure (CometBFT)
 
@@ -410,10 +451,11 @@ as in Matte, Charapko and Aghayev.
 2. Set every **SET AT FREEZE** threshold: the minimum of valid E5 trials
    (1.1), H-CFT-1 (b) grace, H-CFT-2 (b) share, H-CFT-3 bound and
    unrecovered count, H-CFT-5 (a) equivalence margin (yes or no), H-BFT-1
-   mechanism band, H-BFT-2 drop in pilot steps, H-BFT-3 gap bound.
+   mechanism band, H-BFT-2 drop in pilot steps (and how the steps are
+   counted, H-BFT-2 note), H-BFT-3 gap bound.
 3. Decide the open sentence on Paxi's EPaxos ordering (H-CFT-5 caveat).
-4. Check that the analysis lane's new metrics (1.3) and the hand-computed δ
-   of H-CFT-2 (b) exist before the freeze, and fill in their output names.
+4. Decide whether the H-CFT-2 (b) threshold is tested on the point share or
+   on its lower bound `.lo` (joint coverage at least 90.6 %).
 5. Check that the wording of each "Statement" still matches its chapter
    block, then fill in the freeze record.
 
