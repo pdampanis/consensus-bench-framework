@@ -265,10 +265,13 @@ def read_ledger(root, rows, found, judged, skips, problems, warnings):
     """<out>/skipped.tsv (the runner's StepLadder): the steps it skipped by
     design after 2 consecutive steps that did not qualify. Each line is
     checked against this script's own D22 judgement, so a drift between
-    the Java and the Python rule shows here, on real data."""
+    the Java and the Python rule shows here, on real data, and against the
+    ladder: the two stopping steps are the two directly below the first
+    skipped step, and every step above that one is in the ledger."""
     f = analyse.find_archive_file(root, "skipped.tsv")
     if f is None:
         return
+    listed = {}
     with f.open(newline="") as fh:
         for e in csv.DictReader(fh, delimiter="\t"):
             rid, after = e.get("run_id"), [x for x in (e.get("stopped_after") or "").split(",") if x]
@@ -279,6 +282,7 @@ def read_ledger(root, rows, found, judged, skips, problems, warnings):
             if not after or not e.get("reason"):
                 problems.append(f"{f}: {rid} has no stopped_after or no reason")
                 continue
+            listed[rid] = after
             if len(after) != 2:
                 problems.append(f"{f}: {rid} stopped after {len(after)} steps, not 2")
             if found.get(rid):
@@ -292,6 +296,23 @@ def read_ledger(root, rows, found, judged, skips, problems, warnings):
                                     f" D22 here: the runner and step_test.py disagree")
             skips.setdefault((r["system"], int(r["size"])), {})[int(r["rate_ops_s"])] = \
                 f"skipped by design (ladder stopped after {','.join(after)})"
+    ladders = {}
+    for rid, r in rows.items():
+        ladders.setdefault((r["system"], int(r["size"])), []).append((int(r["rate_ops_s"]), rid))
+    for (system, size), steps in ladders.items():
+        ids = [rid for _, rid in sorted(steps)]
+        first = next((i for i, rid in enumerate(ids) if rid in listed), None)
+        if first is None:
+            continue
+        below = ids[max(0, first - 2):first]
+        for rid in ids[first:]:
+            if rid not in listed:
+                problems.append(f"{f}: {rid} is above the stop of {system} n={size} but not in"
+                                f" {f.name}")
+            elif len(listed[rid]) == 2 and listed[rid] != below:
+                problems.append(f"{f}: {rid} stopped after {','.join(listed[rid])}, not the 2"
+                                f" steps directly below the first skipped step"
+                                f" ({','.join(below)})")
 
 
 def report_line(name, rate, v):
@@ -782,27 +803,39 @@ def case_rates_early_stop():
 
 
 def case_rates_ledger_must_agree():
-    # The ledger is checked against this script's own D22 judgement: the
-    # two steps that stopped a ladder ran here and do not qualify, a skipped
-    # step has no run, and it is a step of the plan. Else the rules drifted.
+    # The ledger is checked against this script's own D22 judgement and
+    # against the ladder: the two stopping steps are the two steps directly
+    # below the first skipped one, ran here and do not qualify; a skipped
+    # step has no run and is a step of the plan; every step above the stop
+    # is in the ledger. Else the rules drifted.
     with tempfile.TemporaryDirectory() as td:
         root, _ = stopped_tree(td)
-        ledger(root, ("etcd-n3-step-r3052", "etcd-n3-step-r1562,etcd-n3-step-r1953"))
-        assert any("r1562 qualifies" in p for p in problems_of(root)), problems_of(root)
-        ledger(root, ("etcd-n3-step-r3052", "etcd-n3-step-r1953"))
-        assert any("stopped after 1 steps, not 2" in p for p in problems_of(root)), problems_of(root)
-        # A step that threw has no run dir; the runner counts it as not
-        # qualifying. Reported, not refused: r_max's own checks still hold.
-        ledger(root, ("etcd-n3-step-r3052", "etcd-n3-step-r2441,etcd-n3-step-r9999"))
-        _, _, warnings, problems = evaluate([root], one_cell(("etcd", 3)))
-        assert not problems and any("r9999, which has no run" in w for w in warnings), \
-            (problems, warnings)
+        stop, both = "etcd-n3-step-r1953,etcd-n3-step-r2441", "etcd-n3-step-r3815"
+        for after, needle in (
+                ("etcd-n3-step-r1562,etcd-n3-step-r1953", "r1562 qualifies"),
+                ("etcd-n3-step-r1953", "stopped after 1 steps, not 2"),
+                ("etcd-n3-step-r2441,etcd-n3-step-r9999", "not the 2 steps directly below"),
+                ("etcd-n3-step-r2441,etcd-n3-step-r2441", "not the 2 steps directly below"),
+                ("", "no stopped_after")):
+            ledger(root, ("etcd-n3-step-r3052", after), (both, stop))
+            assert any(needle in p for p in problems_of(root)), (needle, problems_of(root))
+        ledger(root, ("etcd-n3-step-r3052", stop))
+        assert any("r3815 is above the stop of etcd n=3 but not in" in p
+                   for p in problems_of(root)), problems_of(root)
         ledger(root, ("etcd-n3-step-r2441", "etcd-n3-step-r1562,etcd-n3-step-r1953"))
         assert any("skipped, yet it has a run" in p for p in problems_of(root)), problems_of(root)
-        ledger(root, ("paxos-n3-step-r500", "etcd-n3-step-r1953,etcd-n3-step-r2441"))
+        ledger(root, ("paxos-n3-step-r500", stop))
         assert any("not a step of the plan" in p for p in problems_of(root)), problems_of(root)
-        ledger(root, ("etcd-n3-step-r3052", ""))
-        assert any("no stopped_after" in p for p in problems_of(root)), problems_of(root)
+    with tempfile.TemporaryDirectory() as td:
+        # r2441 threw (no run dir): the runner counts it as not qualifying.
+        # Reported, not refused: r_max's own checks still hold (1953 ran).
+        rows = short_plan(steps=7)
+        root = tree(td, rows, lambda r: None if r["rate_ops_s"] >= 2441 else saturates_at(1953)(r))
+        ledger(root, ("etcd-n3-step-r3052", "etcd-n3-step-r1953,etcd-n3-step-r2441"),
+               ("etcd-n3-step-r3815", "etcd-n3-step-r1953,etcd-n3-step-r2441"))
+        rates, _, warnings, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert not problems and rates["etcd"]["3"]["r_max"] == 1562, (problems, rates)
+        assert any("r2441, which has no run" in w for w in warnings), warnings
 
 
 def case_shared_qualification():
