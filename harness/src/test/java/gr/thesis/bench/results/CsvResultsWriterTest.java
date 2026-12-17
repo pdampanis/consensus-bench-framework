@@ -543,6 +543,27 @@ class CsvResultsWriterTest {
     }
 
     @Test
+    void manifestRecordsTheKeySeedAndReplicatesShareTheConfigHash() throws IOException {
+        // Lane K: the keys a run issued are a pure function of its key seed,
+        // so the manifest records it, exactly. The seed identifies a
+        // replicate (like the plan's seed and block), not a cell: two
+        // replicates of one cell keep one config_hash.
+        var seeded = new WorkloadEngine.Config(10, 2, 100, 64, 256, 0.0,
+                WorkloadEngine.MAX_KEY_SEED);
+        writeRun(ID, result(tenGoodSeconds(), 0, 100), seeded);
+        var m = json(manifest(ID));
+        assertTrue(m.path("key_seed").isIntegralNumber(), manifest(ID));
+        assertEquals(WorkloadEngine.MAX_KEY_SEED, m.path("key_seed").asLong(), manifest(ID));
+        String hash = m.path("config_hash").asText();
+
+        writeRun(ID, result(tenGoodSeconds(), 0, 100), CFG);   // the default seed
+        var d = json(manifest(ID));
+        assertEquals(WorkloadEngine.DEFAULT_KEY_SEED, d.path("key_seed").asLong(-1), manifest(ID));
+        assertEquals(hash, d.path("config_hash").asText(),
+                "the key seed is a replicate's, not the cell's: same config_hash");
+    }
+
+    @Test
     void faultFieldsAreNullForBaselineAndRealForFaultRuns() throws IOException {
         // Baseline: no events -> explicit nulls (absent number, not zero).
         writeRun(ID, result(tenGoodSeconds(), 0, 100), CFG);
