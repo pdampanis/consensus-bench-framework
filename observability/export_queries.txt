@@ -37,6 +37,9 @@ etcd_leader_chg  | etcd_server_leader_changes_seen_total
 etcd_has_leader  | etcd_server_has_leader
 cmt_height       | cometbft_consensus_height
 cmt_rounds       | cometbft_consensus_rounds
+# A validator that signed no commit (gate 3's CometBFT witness with
+# cmt_rounds: an extra round is shorter than a scrape, this stays 1).
+cmt_missing_vals | cometbft_consensus_missing_validators
 
 # --- explanation layer (F8, discussion) ------------------------------------
 etcd_fsync_p99   | histogram_quantile(0.99, rate(etcd_disk_wal_fsync_duration_seconds_bucket[30s]))

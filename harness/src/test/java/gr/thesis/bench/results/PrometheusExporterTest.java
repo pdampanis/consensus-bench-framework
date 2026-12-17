@@ -47,7 +47,7 @@ class PrometheusExporterTest {
     @Test
     void everyQueryInTheRepoFileParses() throws Exception {
         List<PrometheusExporter.Query> qs = PrometheusExporter.parseQueries(QUERIES);
-        assertEquals(23, qs.size(),
+        assertEquals(24, qs.size(),
                 "the query set is pinned; if this changes, ValidityChecker's"
                         + " CONSULTED_METRICS contract test is the other half to check");
         assertTrue(qs.stream().anyMatch(q -> q.name().equals("clock_offset")),
