@@ -66,7 +66,17 @@ Outputs in `--out` (statistics per D28):
   node's private IP, Prometheus's `instance <ip>:9100`). Blank (unknown,
   never a partial sum) when there is no CSV, `events/` does not name
   `cluster_size` hosts, or a node has under 80 % of the window's expected
-  samples (one per 5 s export step).
+  samples (one per 5 s export step). Per node (H-CFT-1a): `cpu_node_pct`
+  (`host=CPU %` for every consensus node, same window and rule),
+  `cpu_busiest_host` / `_pct`, and where the leader is known
+  `cpu_leader_host`, `cpu_leader_pct` and `cpu_follower_max_pct` (the
+  busier follower); `cpu_leader_basis` says how the leader was found or
+  why not. Only Paxos's leader is known: node 1 (the probe write makes
+  endpoint 0 the leader; D33), and node k is the k-th lowest private IP
+  (infra/main.tf); a `thesis-<sys><k>` container name in `events/` that
+  contradicts that order leaves it unknown. etcd's leader is in neither
+  the manifest nor the exported metrics, EPaxos has none, CometBFT's
+  proposer rotates: for them only the busiest node is reported.
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
   conflict, rate, rate_pct, durability, client_routing, warmup, duration,
   environment, exp): a variant, a different run length, another
@@ -81,7 +91,9 @@ Outputs in `--out` (statistics per D28):
   `lat_*` from the merged `latency.hlog` files (percentiles are never
   averaged), then `lat_all_*` (merged with `latency_timedout.hlog`;
   timed-out values are lower bounds), `timedout_n` and `timedout_share`;
-  `tpcpu_*` (median, CI, points) when every run has it; failover
+  `tpcpu_*` (median, CI, points) when every run has it;
+  `cpu_busiest_*` when every run has per-node CPU, and `cpu_leader_*` /
+  `cpu_follower_max_*` when every run also names its leader; failover
   counts (`failover_reported_n`, `failover_censored_n`,
   `failover_unreported_n`), median and p95 (the ⌈q·n⌉-th smallest over
   all trials, so the median of an even n is the lower middle one; `inf`
@@ -178,7 +190,11 @@ r_max of the larger size over that of the smaller, 3 significant
 figures, its one-step verdict in `meas.csv`'s source. A pilot key is
 pending without `--rates`, or when no included campaign run held that
 r_max; `.tpcpu` keys the median
-of the per-run `tpcpu` in the r_max cell; `delta` keys Cliff's delta
+of the per-run `tpcpu` in the r_max cell; `<sys>.cpu.leader|follower.n<k>.rmax`
+the median of the leader's / busier follower's CPU % in the r_max cell,
+and `e1.delta.cpu.<sys>.leader` Cliff's delta of the leader against the
+busier follower (pending unless every run has per-node CPU and a known
+leader); `delta` keys Cliff's delta
 over the per-run percentiles; `pholm` the Holm-corrected E4 p-value.
 Each key reads the cell of its own experiment (plan.tsv's `exp`). A key stays
 pending, with its reason in `meas.csv`, when no cell or several cells
