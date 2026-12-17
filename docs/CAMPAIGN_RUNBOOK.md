@@ -203,8 +203,23 @@ mutation — the whole design is built around disposable, reproducible VMs.
 
 ## 8. Pilot step test — `r_max` and `rates.json` (PLAN 5.5 steps 1–2, D22)
 
-`scripts/step_test.py` writes the step plan and reads its results. No
-harness change: `campaign-run --plan` runs the plan as it is.
+`scripts/step_test.py` writes the step plan and reads its results.
+`campaign-run --plan` runs its rows (`exp` = `STEP`) as ladders, with three
+rules that differ from campaign rows (`StepLadder.java`):
+
+- **No retry.** A step runs once. A step that fails above saturation is
+  data, not an accident. A resume never reruns a step that finished (its
+  manifest exists, or `journal.jsonl` shows that its attempt threw).
+- **Early stop.** A ladder stops after 2 CONSECUTIVE steps that do not
+  qualify (the D22 rule below; a step that threw does not qualify). Two,
+  not one: one transient stall must not end a ladder. The other ladders
+  run on.
+- **Ledger.** Each step skipped by a stop gets one line in
+  `<out>/skipped.tsv` (`run_id`, `stopped_after` = the two run_ids,
+  `reason`) and a journal line `skipped`. `verify.sh` counts these rows as
+  skipped by design, not as missing. A resume after a loadgen kill reads
+  the ledger, the journal and the manifests again: it reruns only the step
+  that did not finish and makes the same stop decision.
 
 - **`plan`**: one ladder per (system, size) of `campaign/matrix.yaml`, in
   matrix order: start × 1.25^k, 10 steps. Starts: etcd 1000, Paxos and
@@ -222,13 +237,17 @@ harness change: `campaign-run --plan` runs the plan as it is.
   exits 2 when a pair has no qualifying step, when the top step qualified
   (the ladder never saturated, so `r_max` is only a lower bound), or when
   the step above `r_max` has no run. A failed step below `r_max` (a dip) is
-  a warning only.
+  a warning only. The rule is the same in Java (the runner's stop) and
+  Python (`rates`): both test it on the same cases,
+  `harness/src/test/resources/step-qualification/`. `rates` also reads
+  `skipped.tsv` and refuses a line that disagrees with its own judgement
+  (for example a stopping step that qualifies).
 
 **Commands** (laptop, repo root, after `preflight.sh` passes):
 
 ```bash
 scripts/step_test.py plan --out step-plan.tsv
-#   70 runs in 7 ladders -> step-plan.tsv; cloud time: ~4.7 h ... up to ~9.4 h
+#   70 runs in 7 ladders; at most ~4.7 h, ~3.8 h if r_max is step 6 of 10
 scripts/preflight.sh deploy/inventory.env step-plan.tsv      # includes the dry run
 ( . scripts/inv.sh deploy/inventory.env
   put step-plan.tsv "$PUBLIC_LOADGEN:/root/step-plan.tsv"
@@ -237,7 +256,7 @@ scripts/preflight.sh deploy/inventory.env step-plan.tsv      # includes the dry 
       > pilot-step.log 2>&1 < /dev/null &' )
 REMOTE_RESULTS=pilot-step scripts/campaign_watchdog.sh deploy/inventory.env   # in another terminal
 # Done when /root/pilot-step.log on the loadgen has the line "plan done"
-# (retries run after cells_done reaches 70).
+# ("N skipped (K by design: a step ladder stopped, see skipped.tsv)").
 REMOTE_RESULTS=pilot-step scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-step
 scripts/verify.sh ~/thesis-archives/pilot-step/<UTC>
 scripts/step_test.py rates ~/thesis-archives/pilot-step/<UTC>/results \
@@ -248,21 +267,55 @@ scripts/step_test.py rates ~/thesis-archives/pilot-step/<UTC>/results \
 verdict) and one line per pair with `r_max`, p99 and `window`. Use that
 `rates.json` for `gen_plan.py --rates` (PLAN 6.1).
 
-**Run count and cloud time** (default plan; ~60 s overhead per run is an
-estimate, the Compose smoke test took ~50 s; the pilot measures it):
+**Run count and cloud time** (default plan: 7 ladders of 10 steps, each
+step 180 s, CometBFT's first step 210 s; overhead per run 60 s, from the
+fake cloud: start/teardown ≈ 25 s + post-run export ≈ 21 s, review-B-S
+check 5; at the runbook's ~2 min the hours grow by ≈ 25 %). With the early
+stop a ladder costs `k + 2` steps when `r_max` is step `k`:
 
-| Ladder | Steps (ops/s) | Runs | Time |
+| `r_max` at step | 4 | 5 | 6 | 7 | 8–10 (no stop) |
+|---|---|---|---|---|---|
+| Runs per ladder | 6 | 7 | 8 | 9 | 10 |
+| Runs, 7 ladders | 42 | 49 | 56 | 63 | 70 |
+| Hours at 60 s overhead | 2.8 | 3.3 | **3.8** | 4.2 | 4.7 |
+| Hours at 120 s overhead | 3.5 | 4.1 | 4.7 | 5.3 | 5.8 |
+
+A ladder whose top step qualifies needs an extension (below): 2–4 steps,
+≈ 8–20 min per ladder. Without the early stop and with the old retry, the
+same plan took ≈ 98 runs (≈ 6.5 h), up to 140 (≈ 9.4 h).
+
+**Pilot session budget** (PLAN 5.2: the nodes expire at `expires_at` = now
++ 12 h; the dead-man deletes the loadgen and obs only 24 h later, so
+collect and verify still work after the nodes are gone):
+
+| Stage | Runs | Hours | Source |
 |---|---|---|---|
-| etcd n = 3, 5, 7 (each) | 1000 … 7451 | 10 | ≈ 40 min |
-| Paxos n = 3, EPaxos n = 3 (each) | 500 … 3725 | 10 | ≈ 40 min |
-| CometBFT n = 4, 7 (each) | 100 … 745 | 10 | ≈ 40 min |
-| **All 7 ladders** | | **70** | **≈ 4.7 h** |
+| 5.2 apply, bootstrap, images, obs, preflight, node_facts | — | 0.5–1 | bootstrap_loadgen took 7 min 35 s on the fake cloud; the rest is an estimate |
+| 5.3 canary: B2 checks, then `canary.tsv` | 8 | 1–1.5 | 8 runs ≈ 0.6 h (run shapes + overhead; the Paxos leader_kill verdict took 129 s); the manual checks are an estimate |
+| 5.4 G3 at one rate | 3 | ≈ 0.5 | estimate |
+| 5.5 step test (this section) | 49–63 | 3.3–5.3 | table above, `r_max` at step 5–7 |
+| extension, if a ladder never saturates | 2–4 each | 0.1–0.3 each | table above |
+| `rates.json`, plan of the baselines | — | ≈ 0.2 | estimate |
+| 5.5 step 5: 2 baselines per system at 75 % | 8 | 0.5–0.7 | 8 × (180 s + 60–120 s) |
+| **Total while the nodes are needed** | **68–86** | **≈ 6.0–9.5** | |
+| 5.6 collect, verify, destroy, `zero.sh` | — | ≈ 0.5 | after the step-5 baselines; outside the 12 h |
 
-There is no early stop. `campaign-run` runs every step, also the steps
-above saturation, and it retries each failed step once at the end of its
-ladder (≈ 4 min each). With `r_max` at step 6 of 10, a ladder costs 14
-runs: the pilot takes ≈ 98 runs, ≈ 6.5 h. The upper bound (every step
-fails and is retried) is 140 runs, ≈ 9.4 h.
+The nominal case (`r_max` at step 6, 60 s overhead, no extension, the
+middle of each estimate) needs ≈ 7.0 h of the 12 h. The worst case above
+(step 7, 120 s overhead, one extension) needs ≈ 9.5 h. Check the clock
+before the step test: it needs ≈ 4–5.5 h, and the baselines and the
+`rates` step ≈ 1 h after it. If that does not fit (a slow canary or G3),
+cut in this order:
+1. Plan only the four E1 ladders: `step_test.py plan --only etcd:3 --only
+   paxos:3 --only epaxos:3 --only tendermint:4` (≈ 2.1 h at step 6; do not
+   kill a running plan, verify.sh would call its unrun rows missing). The
+   three E3 ladders (etcd n = 5, 7, CometBFT n = 7, ≈ 1.6 h) then run at the
+   start of the campaign session with their own `--out`, before `gen_plan.py
+   --rates`, which needs their `r_max`.
+2. The author extends the session: relabel the servers' `expires`
+   (`deadman.sh`). This is an `hcloud` write, the author's action.
+5.5 step 3 (CometBFT client switch, TDD and a golden re-sign) does not
+fit in this session. If it is needed, it is a second pilot session.
 
 **When `rates` refuses:**
 - *Never saturated*: run the extension command that it prints (for
@@ -272,8 +325,13 @@ fails and is retried) is 140 runs, ≈ 9.4 h.
   `step_test.py rates <archive1>/results <archive2>/results --out rates.json`.
 - *No qualifying step*: plan that pair again with a lower `--start`, in a
   new `--out`.
-- *No run at the step above `r_max`*: run the same `campaign-run` command
-  again (it resumes), collect again.
+- *No run at the step above `r_max`* (its attempt threw): the runner never
+  reruns a step in its `--out`. Run the command that `rates` prints
+  (`step_test.py plan --only S:N --start S=<that step> --steps 2`) with a
+  new `--out`, collect it, and give both trees.
+- *A `skipped.tsv` line disagrees*: the Java and the Python rule differ
+  on real data. Stop and fix the rule (both sides test the shared cases)
+  before you use any `r_max`.
 - *Dip warning*: `r_max` stays the highest qualifying step (D22). Read the
   dip step's manifest (`first_cause_*`) before you accept it.
 
@@ -285,7 +343,7 @@ scripts/step_test.py plan --only etcd:3 --only paxos:3 --only epaxos:3 --only te
     --start etcd=50 --start paxos=50 --start epaxos=50 --start tendermint=25 \
     --factor 2 --steps 5 --warmup 10 --measure 30 \
     --inventory deploy/inventory.compose.env --out step-plan-compose.tsv
-#   20 runs in 4 ladders; cloud time: ~0.6 h ... up to ~1.1 h
+#   20 runs in 4 ladders; at most ~0.6 h
 ```
 
 Run it as above with `deploy/inventory.compose.env`, then
