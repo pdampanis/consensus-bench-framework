@@ -203,6 +203,9 @@ not capacity); `pilot.rmax` and `pilot.window` keys the pilot's values,
 exact integers (`--rates`); `pilot.ratio.<system>.n<small>n<large>` the
 r_max of the larger size over that of the smaller, 3 significant
 figures, its one-step verdict in `meas.csv`'s source;
+`pilot.verdict.<system>.n<small>n<large>` that verdict as text: "lower by
+at least one pilot step", "higher by at least one pilot step" or "within
+one pilot step" (the larger size against the smaller);
 `scaling.<system>.dropn<small>n<large>pct` the fall of the pilot's r_max
 from the smaller size to the larger, in % of the smaller (never the r_max
 cells' throughput, which the rate check holds at r_max). A pilot key is
