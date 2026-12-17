@@ -44,8 +44,9 @@ public final class RemoteLogs {
      * of that size outlasts the 30 s command bound, and the plain text
      * would cost hundreds of MB per run in the archive. So the dump runs
      * detached ({@code setsid}, every stream redirected, else the SSH
-     * channel waits for it), writes docker's exit code when gzip is done,
-     * and is polled for up to {@code deadline}. Gzip'd: 319 MB -> 2 MB.
+     * channel waits for it), writes docker's exit code (or "gzip-failed")
+     * when gzip is done, and is polled for up to {@code deadline}; the job
+     * stops itself 5 s before that. Gzip'd, smoke pass 3: 302 MB -> 19 MB.
      */
     public static byte[] dockerLogsGzip(SshExecutor ssh, String host, String container,
                                         java.time.Duration deadline) throws Exception {

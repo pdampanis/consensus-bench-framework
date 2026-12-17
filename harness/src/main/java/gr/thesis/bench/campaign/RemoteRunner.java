@@ -252,10 +252,13 @@ public final class RemoteRunner {
      * (F41), so the loss is not cosmetic: the "9 of 11 gates" figure is not
      * what a {@code remote-run} produces.
      *
-     * <p>Order, and each step earns its place: the CSVs and manifest are
-     * written FIRST, so the collectors' "the measurement is already on disk"
-     * licence is true when they run; the collectors follow; the verdict is
-     * last, when every artifact a gate reads exists.
+     * <p>Order, and each step earns its place: the metrics export comes
+     * first and waits ~20 s for the window's last scrape (F-S1), with the
+     * measurement held in memory meanwhile (nothing interrupts this thread
+     * there); then the CSVs and manifest, so the collectors' "the
+     * measurement is already on disk" licence is true when they run; the
+     * collectors follow; the verdict is last, when every artifact a gate
+     * reads exists.
      */
     static void finishRun(SshExecutor ssh, List<NodeHandle> nodes, List<String[]> aux,
                           Spec spec, Inventory inv, CsvResultsWriter.RunIdentity id,
@@ -621,8 +624,9 @@ public final class RemoteRunner {
      *  teardown, so the load does not lift while the last ops are landing. */
     static final int SLOW_NODE_SLACK_SECS = 30;
 
-    /** How long one container's forensic log dump may take on its node
-     *  (a 319 MB log took 27 s on the fake cloud). */
+    /** How long one container's forensic log dump may take on its node.
+     *  Smoke pass 3 (fake cloud): the two Paxos survivors' dumps, about
+     *  600 MB of plain log, took about 109 s together. */
     static final java.time.Duration LOG_DUMP_DEADLINE = java.time.Duration.ofMinutes(5);
 
     /** Forensics (P4.5): full SUT logs beside the CSVs, gzip'd on the node

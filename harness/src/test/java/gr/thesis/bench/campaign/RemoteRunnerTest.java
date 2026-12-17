@@ -457,7 +457,7 @@ class RemoteRunnerTest {
                 java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
 
         // F-S3: kept gzip'd, so a 300 MB log of one repeated line (paxi's
-        // EOF loop after a kill) costs about 2 MB and the dump is not bound
+        // EOF loop after a kill) costs about 19 MB and the dump is not bound
         // by the 30 s SSH command limit.
         Path logs = id.dir(out).resolve("logs");
         assertEquals(NODE_LOG, gunzip(logs.resolve("thesis-kafka1.log.gz")));
