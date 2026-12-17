@@ -120,7 +120,7 @@ public final class PrometheusExporter {
      *
      * @return how many queries returned NO samples. Non-zero is not an error
      *         here — it is the ValidityChecker's business to decide which
-     *         empty series matter — but it is logged, because "all 23 empty"
+     *         empty series matter — but it is logged, because "all empty"
      *         means the obs stack is unreachable and every later gate will
      *         fail for a reason that has nothing to do with the run.
      */
@@ -138,7 +138,7 @@ public final class PrometheusExporter {
             try {
                 csv = toCsv(query.run(q.promql(), from, to));
             } catch (Exception e) {
-                // One unreachable query must not cost the other 22. The file
+                // One unreachable query must not cost the others. The file
                 // is still written (header only) so the gate that needs it
                 // sees an EMPTY series and fails closed, rather than seeing
                 // nothing and skipping.

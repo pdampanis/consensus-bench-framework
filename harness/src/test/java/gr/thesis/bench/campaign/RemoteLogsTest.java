@@ -67,7 +67,7 @@ class RemoteLogsTest {
         // F-S3 (PLAN 2.5): after a Paxos leader kill the survivors log one
         // EOF line in a loop, 323 MB in ~100 s on the fake cloud. A
         // `docker logs > file` that large outlasts the 30 s command bound,
-        // so the dump runs detached and gzip'd (319 MB -> 2 MB, probed);
+        // so the dump runs detached and gzip'd (302 MB -> 19 MB, pass 3);
         // the harness polls for its exit code, then reads the .gz.
         var ssh = new Canned();
         byte[] gz = {31, -117, 8, 0, 1, 2, 3};

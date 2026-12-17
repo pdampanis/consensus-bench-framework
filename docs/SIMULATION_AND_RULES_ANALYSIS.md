@@ -410,7 +410,7 @@ results/<system>/
 └── <scenario>/size<N>/[c<pct>/]<runId>/
     ├── throughput.csv · latency.csv · latency.hlog   (unchanged)
     ├── manifest.json        + loss_percent, events_dropped, simulation_hash
-    ├── metrics/*.csv        (M5.4 — the 23 export queries, per run)
+    ├── metrics/*.csv        (M5.4 — the 25 export queries, per run)
     └── validity.json        + confidence grade + per-gate FP attribution
 ```
 
@@ -587,7 +587,7 @@ believing a regression" instead of just going red.
 ### S3 — C3: collect correctly while the simulation runs
 
 **S3.1 — `PrometheusExporter` (M5.4, already planned).** Runbook §5:
-`query_range`, step 5 s, ±15 s padding, the **23** queries → `metrics/*.csv`
+`query_range`, step 5 s, ±15 s padding, the **25** queries → `metrics/*.csv`
 per run.
 *TDD acceptance*: against a local Prometheus (a compose file already exists
 under `observability/`), a run dir becomes self-contained; a query that
