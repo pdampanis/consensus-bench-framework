@@ -94,7 +94,7 @@ java -jar target/consensus-bench-*.jar remote-run --system etcd --scenario basel
    sub-second-to-seconds in the manifest; throughput.csv shows the gap and
    recovery (zeros preserved).
 5. Prometheus corroboration: `etcd_server_leader_changes_seen_total`
-   increments within ±60 s of `fault_injected_at_ms`.
+   increments within 60 s after `fault_injected_at_ms` (F-S8).
 
 ## 2. KRaft (Kafka, Raft mode)
 

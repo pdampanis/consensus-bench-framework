@@ -162,7 +162,8 @@ Mechanics, in order:
    witness (`etcd_leader_chg` increment / `cmt_rounds` jump or
    `cmt_missing_vals` above zero (F-S5) / `kafka_urp`
    above zero; `node_up` as a generic extra — it only moves for VM-level
-   faults) inside the ±60 s window around that timestamp; paxi/hotstuff
+   faults) in [mark, mark + 60 s] (F-S8: a move before the mark does not
+   count); paxi/hotstuff
    have no server metrics and SKIP loudly until the P4.5 docker-events
    audit (methodology §4.3, F41).
 
@@ -175,7 +176,7 @@ GET /api/v1/query_range
     &end=2026-08-03T14:11:15Z     (manifest ended_at + 15 s)
     &step=5s
 → metrics/etcd_leader_chg.csv ; gate 3 asserts the counter increments
-  within ±60 s of manifest.fault_injected_at, else the run is reclassified.
+  in [fault_injected_at, + 60 s], else the run is reclassified.
 ```
 
 ## 6. Config management decision — Terraform + cloud-init, **no Ansible**
