@@ -6,7 +6,10 @@
 #   2. every row of results/plan.tsv (campaign-run copies the plan to
 #      <out>/plan.tsv; column run_id) has a run directory with
 #      manifest.json, latency.hlog, validity.json, metrics/ and logs/, or is
-#      listed in accepted-missing.txt as "<run_id> <reason>";
+#      listed in accepted-missing.txt as "<run_id> <reason>", or is a step
+#      the runner skipped by design (a step ladder stopped early: a line
+#      "<run_id> TAB <stopped_after> TAB <reason>" in results/skipped.tsv,
+#      for a row whose exp is STEP, stopped_after = 2 distinct run_ids);
 #   3. the Prometheus snapshot is not empty.
 # Usage: scripts/verify.sh <archive_dir>
 set -uo pipefail
@@ -34,20 +37,43 @@ if [ -s "$P" ]; then
       if [ -n "$reason" ]; then accepted[$id]=1; else no "accepted-missing.txt: $id has no reason"; fi
     done < "$A/accepted-missing.txt"
   fi
-  rows=0 found=0 missing=0
+  declare -A by_design=() is_step=()
+  ecol=$(head -1 "$P" | tr '\t' '\n' | grep -nx exp | cut -d: -f1)
+  if [ -n "$ecol" ] && [ -n "$col" ]; then
+    for id in $(awk -F'\t' -v c="$col" -v e="$ecol" 'NR > 1 && $e == "STEP" {print $c}' "$P"); do
+      is_step[$id]=1
+    done
+  fi
+  if [ -f "$A/results/skipped.tsv" ]; then
+    while IFS= read -r line; do
+      # \x1f, not tab, as IFS: a tab is IFS whitespace, so an empty field would merge away
+      IFS=$'\x1f' read -r id after reason <<<"${line//$'\t'/$'\x1f'}"
+      [ -n "$id" ] && [ "$id" != run_id ] || continue
+      if [ -z "${is_step[$id]:-}" ]; then
+        no "skipped.tsv: $id is not a STEP row of plan.tsv (only a step ladder skips by design)"
+      elif [[ ! "$after" =~ ^[^,]+,[^,]+$ ]] || [ "${after%,*}" = "${after#*,}" ] || [ -z "$reason" ]; then
+        no "skipped.tsv: $id needs stopped_after (2 distinct run_ids) and a reason"
+      else
+        by_design[$id]=1
+      fi
+    done < "$A/results/skipped.tsv"
+  fi
+  rows=0 found=0 missing=0 skipped=0
   for id in $(tail -n +2 "$P" | cut -f"${col:-1}"); do
     rows=$((rows + 1))
     dirs=$(find "$A/results" -type d -name "$id")
     if [ "$(wc -w <<<"$dirs")" = 1 ] && [ -s "$dirs/manifest.json" ] && [ -s "$dirs/latency.hlog" ] \
        && [ -s "$dirs/validity.json" ] && [ -d "$dirs/metrics" ] && [ -d "$dirs/logs" ]; then
       found=$((found + 1))
+    elif [ -n "${by_design[$id]:-}" ]; then
+      skipped=$((skipped + 1))
     elif [ -n "${accepted[$id]:-}" ]; then
       missing=$((missing + 1))
     else
       no "$id: no complete run directory (manifest.json, latency.hlog, validity.json, metrics/, logs/)"
     fi
   done
-  echo "      plan rows $rows: $found complete, $missing accepted as missing"
+  echo "      plan rows $rows: $found complete, $skipped skipped by design (skipped.tsv), $missing accepted as missing"
 else
   no "no results/plan.tsv in $A"
 fi

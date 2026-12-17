@@ -139,4 +139,27 @@ class PlanTest {
         String outside = HEADER + ROWS.lines().toList().get(3).replaceFirst("\t2$", "\t4") + "\n";
         assertThrows(IllegalArgumentException.class, () -> Plan.parse(write(dir, outside)));
     }
+
+    private static String step(String system, int size, long rate, int block, int position) {
+        return system + "-n" + size + "-step-r" + rate + "\t0\t" + block + "\t" + position
+                + "\tSTEP\t" + system + "\t" + size + "\tbaseline\t100\t" + rate
+                + "\t0.0\tfsync\tround_robin\t" + rate * 6 + "\t60\t180\t-\t-\n";
+    }
+
+    @Test
+    void aStepLadderMustRiseInPlanOrder(@TempDir Path dir) throws Exception {
+        // review-B-P L6: the runner's early stop reads a ladder (system, size)
+        // in plan order as rising rates; a plan that breaks that is refused.
+        String rising = HEADER + step("etcd", 3, 1000, 1, 1) + step("etcd", 5, 500, 1, 2)
+                + step("etcd", 3, 1250, 1, 3) + step("etcd", 5, 625, 1, 4);
+        assertEquals(4, Plan.parse(write(dir, rising)).size(), "interleaved ladders, each rising");
+        String falling = HEADER + step("etcd", 3, 1250, 1, 1) + step("etcd", 3, 1000, 1, 2);
+        var e = assertThrows(IllegalArgumentException.class, () -> Plan.parse(write(dir, falling)));
+        assertTrue(e.getMessage().contains("etcd-n3-step-r1000")
+                && e.getMessage().contains("does not rise"), e.getMessage());
+        String repeated = HEADER + step("etcd", 3, 1000, 1, 1)
+                + step("etcd", 3, 1000, 1, 2).replace("step-r1000", "step-r1000x");
+        e = assertThrows(IllegalArgumentException.class, () -> Plan.parse(write(dir, repeated)));
+        assertTrue(e.getMessage().contains("does not rise"), e.getMessage());
+    }
 }

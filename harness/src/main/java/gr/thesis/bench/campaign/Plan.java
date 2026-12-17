@@ -80,6 +80,7 @@ public final class Plan {
         Set<String> ids = new HashSet<>();
         Long seed = null;
         int lastBlock = 0, lastPosition = 0;
+        Map<String, Long> ladderTop = new HashMap<>();   // STEP rows: (system, size) -> last rate
         for (int n = 1; n < lines.size(); n++) {
             if (lines.get(n).isBlank()) continue;
             String[] f = lines.get(n).split("\t", -1);
@@ -107,6 +108,16 @@ public final class Plan {
                 }
                 lastBlock = tag.block();
                 lastPosition = tag.position();
+                if (StepLadder.isStep(row)) {   // review-B-P L6: the early stop reads rising rates
+                    RemoteRunner.Spec s = row.template();
+                    Long below = ladderTop.put(s.system() + "|" + s.clusterSize(), s.ratePerSec());
+                    if (below != null && s.ratePerSec() <= below) {
+                        throw new IllegalArgumentException("step " + s.ratePerSec()
+                                + " ops/s does not rise above the ladder's previous step " + below
+                                + " ops/s (" + s.system() + " n=" + s.clusterSize()
+                                + "): a step ladder runs in rising rate order");
+                    }
+                }
                 rows.add(row);
             } catch (RuntimeException e) {
                 throw new IllegalArgumentException(where + " (" + f[col.get("run_id")] + "): "

@@ -40,7 +40,7 @@ run() {  # run <run_id>: a complete run directory
 }
 run etcd-r75-b1; run etcd-r75-b2
 # Lane C: campaign-run copies the plan to <out>/plan.tsv = results/plan.tsv.
-printf 'run_id\tseed\tblock\tsystem\netcd-r75-b1\t7\t1\tetcd\netcd-r75-b2\t7\t2\tetcd\netcd-r75-b3\t7\t3\tetcd\n' > "$A/results/plan.tsv"
+printf 'run_id\tseed\tblock\texp\tsystem\netcd-r75-b1\t7\t1\tE1\tetcd\netcd-r75-b2\t7\t2\tE1\tetcd\netcd-r75-b3\t7\t3\tE1\tetcd\n' > "$A/results/plan.tsv"
 printf 'etcd-r75-b3 node 2 lost its disk; rerun did not fit the window\n' > "$A/accepted-missing.txt"
 mkdir -p "$A/prometheus-snapshot/01ABC" && echo chunk > "$A/prometheus-snapshot/01ABC/index"
 (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
@@ -58,6 +58,28 @@ check "verify: a changed byte fails sha256sum -c" refused 'FAIL  checksums diffe
 echo 'etcd-r75-b3' > "$A/accepted-missing.txt"
 check "verify: an accepted-missing line without a reason is refused" refused 'etcd-r75-b3 has no reason'
 printf 'etcd-r75-b3 lost\n' > "$A/accepted-missing.txt"
+# Lane P: a step ladder that stopped early lists its remaining steps in
+# <out>/skipped.tsv (run_id, stopped_after, reason): skipped by design.
+sums() { (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS); }
+printf 'etcd-n3-step-r600\t7\t1\tSTEP\tetcd\netcd-n3-step-r700\t7\t1\tSTEP\tetcd\n' >> "$A/results/plan.tsv"; sums
+check "verify: a step row with no run and no ledger line is refused" refused 'FAIL  etcd-n3-step-r600: no complete run directory'
+printf 'run_id\tstopped_after\treason\netcd-n3-step-r600\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\netcd-n3-step-r700\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\n' > "$A/results/skipped.tsv"; sums
+check "verify: steps in skipped.tsv are skipped by design, SAFE" safe
+check "verify: the count line names them" sh -c "'$S/verify.sh' '$A' | grep -q '2 skipped by design (skipped.tsv)'"
+printf 'run_id\tstopped_after\treason\netcd-n3-step-r600\tetcd-n3-step-r400,etcd-n3-step-r500\t\netcd-n3-step-r700\n' > "$A/results/skipped.tsv"; sums
+check "verify: a skipped.tsv line without its stop or reason is refused" refused 'skipped.tsv: etcd-n3-step-r600 needs stopped_after'
+# review-B-P L1: only a STEP row can be skipped by design, and the ledger
+# line must be well-formed (an empty field must not shift the next one in).
+G='ladder stopped: 2 consecutive steps do not qualify under D22'
+ledger() { printf 'run_id\tstopped_after\treason\n%s\n' "$@" > "$A/results/skipped.tsv"; sums; }
+ledger "etcd-n3-step-r600	x,y	$G" "etcd-n3-step-r700	x,y	$G" "etcd-r75-b3	x,y	$G"
+check "verify: a campaign row in skipped.tsv is refused" refused 'skipped.tsv: etcd-r75-b3 is not a STEP row'
+ledger "etcd-n3-step-r600		x,y	$G" "etcd-n3-step-r700	x,y	$G"
+check "verify: an empty stopped_after field is refused (no tab merge)" refused 'skipped.tsv: etcd-n3-step-r600 needs stopped_after'
+ledger "etcd-n3-step-r600	x	$G" "etcd-n3-step-r700	x,x	$G"
+check "verify: one stopping step is refused" refused 'skipped.tsv: etcd-n3-step-r600 needs stopped_after'
+check "verify: a repeated stopping step is refused" refused 'skipped.tsv: etcd-n3-step-r700 needs stopped_after'
+printf 'run_id\tstopped_after\treason\netcd-n3-step-r600\tx,y\tladder stopped\netcd-n3-step-r700\tx,y\tladder stopped\n' > "$A/results/skipped.tsv"; sums
 rm -rf "$A/prometheus-snapshot/01ABC"
 check "verify: an empty TSDB snapshot is refused" refused 'snapshot is empty'
 
