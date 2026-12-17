@@ -47,9 +47,22 @@ class PrometheusExporterTest {
     @Test
     void everyQueryInTheRepoFileParses() throws Exception {
         List<PrometheusExporter.Query> qs = PrometheusExporter.parseQueries(QUERIES);
-        assertEquals(25, qs.size(),
+        assertEquals(26, qs.size(),
                 "the query set is pinned; if this changes, ValidityChecker's"
                         + " CONSULTED_METRICS contract test is the other half to check");
+        // CometBFT's block interval is a histogram: its base name has no series,
+        // so cmt_block_intvl exported nothing in every run (fake cloud 17 Dec).
+        // The mean interval per node is rate(_sum) / rate(_count).
+        assertTrue(qs.stream().anyMatch(q -> q.name().equals("cmt_block_intvl")
+                        && q.promql().strip().equals(
+                                "rate(cometbft_consensus_block_interval_seconds_sum[30s])"
+                                + " / rate(cometbft_consensus_block_interval_seconds_count[30s])")),
+                "cmt_block_intvl must read the histogram's _sum and _count");
+        // etcd's leader flag per instance, so the analysis can name the leader
+        // of a steady run (scraped by the etcd job on :2381).
+        assertTrue(qs.stream().anyMatch(q -> q.name().equals("etcd_is_leader")
+                        && q.promql().strip().equals("etcd_server_is_leader")),
+                "etcd's per-instance leader flag must be exported");
         assertTrue(qs.stream().anyMatch(q -> q.name().equals("clock_offset")),
                 "F40's addition must still be there");
         // F-S6 (PLAN 2.5): on an unsynchronised kernel node_timex_offset_seconds

@@ -436,7 +436,7 @@ docker run --rm -v /tmp/eq-rules.yml:/rules.yml:ro \
   --entrypoint promtool prom/prometheus:v2.53.0 check rules /rules.yml
 ```
 
-**Expect:** `wrapped 25 queries` then `SUCCESS: 25 rules found`
+**Expect:** `wrapped 26 queries` then `SUCCESS: 26 rules found`
 (count grows as queries are added; any parse error names the bad query).
 
 This proves *syntax* only — metric **names** (ZK :7000, Kafka JMX) are

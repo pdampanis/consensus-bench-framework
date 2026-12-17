@@ -49,10 +49,15 @@ cmt_missing_vals | cometbft_consensus_missing_validators
 # --- explanation layer (F8, discussion) ------------------------------------
 etcd_fsync_p99   | histogram_quantile(0.99, rate(etcd_disk_wal_fsync_duration_seconds_bucket[30s]))
 etcd_proposals   | rate(etcd_server_proposals_committed_total[30s])
+# 1 on the instance that leads, 0 on the others: names the leader of a
+# steady run (scraped by the etcd job, :2381). Not a gate.
+etcd_is_leader   | etcd_server_is_leader
 kafka_urp        | kafka_server_replicamanager_underreplicatedpartitions
 kafka_isr_shrink | rate(kafka_server_replicamanager_isrshrinks_total[60s])
 cmt_block_txs    | cometbft_consensus_num_txs
-cmt_block_intvl  | cometbft_consensus_block_interval_seconds
+# block_interval_seconds is a histogram: the base name has no series (it
+# exported nothing on the fake cloud). Mean interval per node, in seconds.
+cmt_block_intvl  | rate(cometbft_consensus_block_interval_seconds_sum[30s]) / rate(cometbft_consensus_block_interval_seconds_count[30s])
 
 # --- harness self-metrics (client-side story on the same timeline) ---------
 harness_inflight | bench_inflight_current
