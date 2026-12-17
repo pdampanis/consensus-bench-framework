@@ -35,7 +35,10 @@ import java.util.Map;
  * so boundary samples are not lost to scrape-phase alignment), and each
  * {@code <name> | <promql>} line of {@code observability/export_queries.txt}
  * becomes one {@code query_range} at {@code step=5s} written to
- * {@code metrics/<name>.csv}.
+ * {@code metrics/<name>.csv}. The window is read only after its last
+ * sample is scraped (padded end + one scrape interval): a query over a range
+ * that still lies partly in the future makes {@code rate()} extrapolate from
+ * the few samples it has (PLAN 2.5, F-S1).
  *
  * <p>The output shape is the contract {@link gr.thesis.bench.validity.ValidityChecker}
  * already declared and is deliberately NOT re-invented here: header row,
@@ -58,6 +61,9 @@ public final class PrometheusExporter {
     static final Duration PADDING = Duration.ofSeconds(15);
     /** Runbook §5.3 — matches the 5 s scrape interval in prometheus.yml. */
     static final String STEP_SECONDS = "5";
+    /** The scrape interval in prometheus.yml: the padded window's last sample
+     *  exists one interval after the window ends. */
+    static final Duration SCRAPE_INTERVAL = Duration.ofSeconds(5);
 
     /** The HTTP seam, so the CSV contract is testable without a live
      *  Prometheus — the same pattern {@code SshExecutor} uses for the remote
@@ -124,6 +130,7 @@ public final class PrometheusExporter {
         Files.createDirectories(metrics);
         Instant from = started.minus(PADDING);
         Instant to = ended.plus(PADDING);
+        awaitScrape(to.plus(SCRAPE_INTERVAL));
         int empty = 0;
 
         for (Query q : queries) {
@@ -152,6 +159,30 @@ public final class PrometheusExporter {
             log.warn("{} of {} queries returned no samples for {}", empty, queries.size(), runDir);
         }
         return empty;
+    }
+
+    /** F-S1: the runner exports the moment the load stops, so the last 15 s
+     *  of the padded window are still in the future. Prometheus evaluates
+     *  {@code rate()} there over a partly scraped range and extrapolates
+     *  (loadgen_cpu read 0.75 at once and 0.36 later for the same range).
+     *  Wait until the window's last sample is scraped. */
+    private static void awaitScrape(Instant readable) throws IOException {
+        Duration left = Duration.between(Instant.now(), readable);
+        if (!left.isPositive()) {
+            return;
+        }
+        log.info("waiting {} s for the last scrape of the padded window before the export",
+                left.toSeconds() + 1);
+        try {
+            while (left.isPositive()) {   // a sleep may wake a little early
+                Thread.sleep(left);
+                left = Duration.between(Instant.now(), readable);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new java.io.InterruptedIOException(
+                    "interrupted before the padded window was scraped");
+        }
     }
 
     private static String header() {
