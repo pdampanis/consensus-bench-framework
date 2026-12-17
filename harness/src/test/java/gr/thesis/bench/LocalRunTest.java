@@ -50,14 +50,16 @@ class LocalRunTest {
         String manifest = Files.readString(out.resolve("etcd/baseline/size1/it1/manifest.json"));
         assertTrue(manifest.contains("\"status\": \"complete\""), manifest);
         assertTrue(manifest.contains("\"errors\": 0"), manifest);
+        assertTrue(manifest.contains("\"key_seed\": 0,"), "the default key seed: " + manifest);
         assertEquals(0, thesisContainers(), "teardown + pre-clean leave zero thesis-* containers");
 
         // Second consecutive invocation must be clash-free and just as clean.
         Main.main(new String[]{"local-run", "--size", "1", "--duration", "3", "--warmup", "1",
-                "--rate", "100", "--out", out.toString(), "--run", "it2"});
+                "--rate", "100", "--out", out.toString(), "--run", "it2", "--key-seed", "42"});
 
-        assertTrue(Files.readString(out.resolve("etcd/baseline/size1/it2/manifest.json"))
-                .contains("\"status\": \"complete\""));
+        String second = Files.readString(out.resolve("etcd/baseline/size1/it2/manifest.json"));
+        assertTrue(second.contains("\"status\": \"complete\""), second);
+        assertTrue(second.contains("\"key_seed\": 42,"), "--key-seed reaches the run: " + second);
         assertEquals(0, thesisContainers());
     }
 }
