@@ -167,6 +167,13 @@ check "g3: a rate that is not a positive integer is refused, nothing started" \
   refuses 'positive integers' "$S/g3.sh" "$T/inv.env" "$T/g3" 22.5
 check "g3: a zero measure is refused, nothing started" \
   refuses 'positive integers' "$S/g3.sh" "$T/inv.env" "$T/g3" 225 60 0
+# Review B-R8 M1: the command text. Every native container is named, and the
+# name is removed before and after each oracle-run (a killed CLI leaves it up).
+named() { [ "$(grep -c 'docker run ' "$S/g3.sh")" = "$(grep -c 'docker run --rm --name thesis-g3-native ' "$S/g3.sh")" ]; }
+check "g3: every native docker run is named thesis-g3-native" named
+bracketed() { [ "$(awk '/^ *native_gone \|\|/{printf "gone "} /oracle-run --system/{printf "run "}' "$S/g3.sh")" = "gone run gone " ]; }
+check "g3: the native container is removed before and after the oracle-run" bracketed
+check "g3: etcd's benchmark prints --precise percentiles" grep -q 'oracles benchmark --precise' "$S/g3.sh"
 
 # --- preflight.sh: on hetzner, every VM's dead-man dry run must reach the API
 printf 'PUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=hetzner\n' > "$T/hz.env"

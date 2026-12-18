@@ -95,21 +95,28 @@ public final class OracleRunner {
     }
 
     /** Runs {@code bash -c command} with {@code env} added, its stdout and
-     *  stderr into {@code out}. @return its exit code
-     *  @throws IllegalStateException when it outlives {@code timeout} (it is
-     *          killed first) */
+     *  stderr into {@code out}, in a process group of its own ({@code
+     *  setsid}). @return its exit code
+     *  @throws IllegalStateException when it outlives {@code timeout}: the
+     *          whole group is killed first, a child that left the shell's
+     *          tree included (review B-R8 M1). A container the command
+     *          started is not in the group: its caller removes it (g3.sh). */
     static int runCommand(String command, Map<String, String> env, Path out, Duration timeout)
             throws IOException, InterruptedException {
         if (out.getParent() != null) {
             Files.createDirectories(out.getParent());
         }
-        var pb = new ProcessBuilder("bash", "-c", command)
+        var pb = new ProcessBuilder("setsid", "bash", "-c", command)
                 .redirectErrorStream(true)
                 .redirectOutput(out.toFile());
         pb.environment().putAll(env);
         Process p = pb.start();
         if (!p.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-            p.descendants().forEach(ProcessHandle::destroyForcibly);
+            // setsid made the shell its group's leader (pgid = pid): one
+            // signal reaches every member at once, with no snapshot to race.
+            new ProcessBuilder("kill", "-KILL", "--", "-" + p.pid())
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .start().waitFor(10, TimeUnit.SECONDS);
             p.destroyForcibly();
             p.waitFor(10, TimeUnit.SECONDS);
             throw new IllegalStateException("the oracle command ran longer than " + timeout
