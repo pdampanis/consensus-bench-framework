@@ -296,7 +296,7 @@ launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-
 # Each plan is done when /root/<out>.log on the loadgen has the line "plan done".
 # Loadgen JVM killed or rebooted mid-plan: run the same launch again. Rows whose
 # manifest says complete are skipped (resume); the killed row's partial directory
-# moves to /root/failed-attempts/ and the row runs again, at most 2 attempts in all
+# moves to /root/failed-attempts/<out>/ and the row runs again, at most 2 attempts in all
 # (a row that already had 2 is skipped: "retry budget spent"). Rehearsed in PLAN 4.1.
 # The plan stops with "journal.jsonl in <out> is unreadable" (a write cut inside a
 # character): keep the file, drop only its bad bytes, then launch again. Every whole

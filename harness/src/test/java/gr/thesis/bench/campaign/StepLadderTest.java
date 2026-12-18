@@ -220,7 +220,7 @@ class StepLadderTest {
         // 100 qualified, 200 failed (data, not rerun); 300 never finished, so
         // it runs, fails, and with 200 stops the ladder: 400 and 500 skipped.
         assertEquals(List.of("etcd-n3-step-r300"), executed);
-        assertTrue(Files.isDirectory(dir.resolve("failed-attempts/etcd-n3-step-r300-1")),
+        assertTrue(Files.isDirectory(dir.resolve("failed-attempts/out/etcd-n3-step-r300-1")),
                 "the half run is set aside, as for any attempt");
         List<String> ledger = Files.readAllLines(out.resolve("skipped.tsv"));
         assertEquals(List.of("etcd-n3-step-r400", "etcd-n3-step-r500"),
