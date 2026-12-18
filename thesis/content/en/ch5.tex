@@ -1365,23 +1365,36 @@ results.
   \item \emph{One shape of write.} Every write carries 1~KiB to one of
   1,000 keys, and conflicts come from one hot key. Reads, other value
   sizes and other patterns of conflict are not measured.
-  \item \emph{Paxi's EPaxos.} Paxi's EPaxos executes the committed
-  commands of each command leader in slot order, without the
-  dependency graph (Sections~\ref{sec:scope} and~\ref{sec:epaxos}). It also lacks the
-  optimization of the published protocol for three replicas, with which
-  a command commits after one round trip even when it interferes with
-  another command~\cite{moraru2013epaxos}. In Paxi, a conflict that a
-  replica knows and the command leader does not, or a dependency that is
-  not yet known to be committed, adds a second round
-  trip~\cite{paxi6823d0b}\grey. E4 therefore measures this
-  implementation, with its simple execution step and its stricter fast
-  path, and not the published protocol.
+  \item \emph{Paxi's EPaxos.} Paxi's EPaxos differs from the published
+  protocol in three ways. First, it executes the committed commands of
+  each command leader in slot order, without the dependency graph
+  (Sections~\ref{sec:scope} and~\ref{sec:epaxos}). Second, its command
+  leader always sends PreAccept to every replica, and it has no mode
+  that sends PreAccept to the fast quorum only. Only in that mode does
+  the paper commit every command at \(n = 3\) after one reply. When
+  every replica receives PreAccept, the paper too requires that the
+  reply match the attributes that the leader
+  proposed~\cite[\S4.4]{moraru2013epaxos}. In Paxi, a second round trip
+  follows when a replica knows a conflict that the command leader does
+  not, or when a dependency is not yet known to be
+  committed~\cite{paxi6823d0b}\grey. Third, Paxi's EPaxos cannot
+  recover the commands of a failed command leader, and E5 does not test
+  this. E4 therefore measures this implementation, with its simple
+  execution step and without the one-reply fast path, and not the
+  published protocol.
 % 18 Dec: no claim is made about the order in which replicas apply
 % conflicting commands of different command leaders (decided; Chapters
-% 1-3 do not assert it either). Fast path: Paxi 6823d0b quorum.go:65-67,
-% epaxos/replica.go:205-250 (reviews/paxi-epaxos-fastpath.md); Moraru et
-% al. 2013, Section 7.2 ("With three replicas ... even if that command
-% interferes").
+% 1-3 do not assert it either).
+% Fast path (review T6 B1, corrected 18 Dec): Paxi 6823d0b broadcasts
+% PreAccept (epaxos/replica.go:134) and commits on the fast path only if
+% !i.changed && committed (replica.go:218-220); FastQuorum is n*3/4
+% (quorum.go:65-67), equal to the paper's F + floor((F+1)/2) for every
+% odd n. Moraru et al. 2013, Section 4.4: the one-reply fast path at
+% n = 3 holds "when not sending redundant PreAccepts"; with PreAccept
+% to every replica, the reply must match the leader's initial
+% attributes. The authors' code (efficient/epaxos) applies the same two
+% conditions as Paxi (review T6). No recovery: epaxos/msg.go registers
+% PreAccept, PreAcceptReply, Accept, AcceptReply and Commit only.
 % TODO-merge (w/ch3): add \ref{sec:paxiepaxos}, the subsection
 % "Implementation: EPaxos in Paxi", to the pointer above.
   \item \emph{Paxi without a failure detector.} The Paxos trials of E5
