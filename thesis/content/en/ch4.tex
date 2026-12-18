@@ -49,6 +49,16 @@
 %     Its crash-fault rows follow tab:cft of Chapter 3; when Chapter 3
 %     changes, check them again. The O(n) of Raft, EPaxos, Zab and KRaft
 %     is marked as derived in the table note.
+%   - Review T6 (18 Dec 2026): the group rows of tab:cftbft give the
+%     quorum at the minimum size only, as Equations eq:cftquorum and
+%     eq:bftquorum do (n = 4, f = 1: two crash quorums of 2 can be
+%     disjoint). Note a derives O(n) per row: KRaft voters fetch from the
+%     leader (kafka391raftsource), EPaxos and Zab add a commit message.
+%     The EPaxos row follows tab:cft of w/ch3 1cee465: Paxi sends
+%     PreAccept to every replica (epaxos/replica.go:134), and Moraru et
+%     al. Sec. 4.4 (p. 366) guarantee the fast path of a three-replica
+%     system only without redundant PreAccepts. H-BFT-3: the place in
+%     the rotation is described, not tested (PREDICTIONS.md on w/ch5).
 %   - No figure: every figure label needs a Greek twin. The tables give
 %     the message patterns in words.
 %   - The experiment set and the RQ labels are those of Chapter 1.
@@ -63,7 +73,7 @@
 \label{ch:bft}
 
 %%blk bft.intro.01
-Chapter~\ref{ch:cft} assumed that a faulty server only stops. This
+Chapter~\ref{ch:cft} assumed that a faulty replica only stops. This
 chapter drops that assumption. A \emph{Byzantine} replica can behave
 arbitrarily: it can stop, send wrong messages, or tell different
 replicas different things. In the running example, a faulty replica
@@ -251,9 +261,10 @@ the next two sections read Tendermint and HotStuff.
 
 %%blk bft.pbft.absence.02
 Published measurements fill the gap. Alqahtani and Demirbas implemented
-PBFT, Tendermint, HotStuff and Streamlet in one framework, PaxiBFT, and
-ran all four on Amazon Web Services (AWS) under identical
-conditions~\cite{alqahtani2021bottlenecks}. None of the protocols scaled
+Paxos, PBFT, Tendermint, HotStuff and Streamlet in one framework,
+PaxiBFT. They ran all five on Amazon Web Services (AWS) under identical
+conditions, in a local-area network and in a wide-area network over four
+regions~\cite{alqahtani2021bottlenecks}. None of the protocols scaled
 well as validators were added. PBFT and Tendermint suffered the most,
 because both use all-to-all communication. HotStuff showed better
 throughput and scalability, comparable to that of Paxos, which
@@ -281,10 +292,9 @@ experiments test.
 \subsection{History and primary sources}
 
 %%blk bft.tm.hist.01
-Tendermint started in 2014 as a whitepaper by
-Kwon~\cite{kwon2014tendermint}\grey, which this thesis uses only for its
-date. Buchman described the protocol in his master's thesis of
-2016~\cite{buchman2016masc}. Buchman, Kwon and Milosevic later gave the
+Tendermint started in 2014 with a whitepaper by
+Kwon~\cite{kwon2014tendermint}\grey. Buchman described the protocol in
+his master's thesis of 2016~\cite{buchman2016masc}. Buchman, Kwon and Milosevic later gave the
 current form of the algorithm~\cite{buchman2018gossip}\prep. The README
 of CometBFT points to their paper for the proofs of safety and
 liveness~\cite{cometbft0381spec}\grey, and this chapter follows its
@@ -473,8 +483,9 @@ least three consecutive samples (Chapter~\ref{ch:method}).
 Cason et al.\ measured Tendermint 0.33.8 with up to 128 validators
 spread over a wide-area network~\cite{cason2021tendermint}, and
 Section~\ref{sec:bftscale} gives their results. Performance degraded
-smoothly as the system grew, and the crash of one third of the
-validators cost extra rounds but violated neither safety nor liveness.
+smoothly as the system grew. The crash of almost one third of the
+validators cost extra rounds and 63\% of the throughput, and the
+authors observed no violation of safety or liveness.
 Their setup differs from this thesis in distance, in scale and in the
 load model, so their results anchor only the direction of the
 predictions below.
@@ -517,11 +528,14 @@ Chapter~\ref{ch:results} tests them.
   the first proposer again every four heights, so this loss repeats for
   the rest of the run. The time from the kill to the first commit is
   therefore expected to depend on the place of the stopped validator in
-  the rotation. The longest gap without a commit is expected to stay
-  bounded, of the order of the sum of \texttt{timeout\_commit},
-  \texttt{timeout\_propose} and \texttt{timeout\_precommit}. Cason et
-  al.\ saw the same mechanism with 128 validators: a block whose first
-  proposer had crashed needed further rounds, and its latency was
+  the rotation. The harness does not record the proposer at the kill, so
+  Chapter~\ref{ch:results} describes this dependence and does not test
+  it. The longest gap without a commit is expected to stay bounded, of
+  the order of the sum of \texttt{timeout\_commit},
+  \texttt{timeout\_propose} and \texttt{timeout\_precommit}.
+
+  Cason et al.\ saw the same mechanism with 128 validators: a block whose
+  first proposer had crashed needed further rounds, and its latency was
   dominated by the timeouts~\cite{cason2021tendermint}. The writes that
   the client sends to the stopped validator fail
   (Section~\ref{sec:cometbft}), and the analysis reports them beside the
@@ -650,9 +664,9 @@ and the latency rises.
 %%blk bft.hs.succ.02
 Fast-HotStuff commits a block after two rounds when there is no
 failure~\cite{jalalzai2023fasthotstuff}. Its leader must prove that the
-proposed block extends the latest block seen by a majority of replicas,
-and a replica votes only for a block with this proof, so a Byzantine
-leader cannot form a fork. Chapter~\ref{ch:background} gives the price.
+proposed block extends the latest block seen by a majority of replicas.
+A replica votes only for a block with this proof, so a Byzantine leader
+cannot form a fork. Chapter~\ref{ch:background} gives the price.
 A normal rotation of the leader stays linear, but after a failed leader
 the change of view again moves a quadratic number of messages
 (Table~\ref{tab:viewchange})~\cite{jalalzai2023fasthotstuff}.
@@ -662,8 +676,8 @@ Malkhi and Nayak argue that two phases are enough for
 BFT~\cite{malkhi2023hotstuff2}\prep. HotStuff-2 has two phases per view.
 It keeps linear communication and responsiveness in the optimistic
 case, and it has \(O(n^2)\) communication in the worst case. The authors
-state that it improves the latency of the HotStuff family by 33\% at no
-extra complexity. Their key observation concerns the leader of a new
+state that it improves the optimistic latency of the HotStuff family by
+33\% at no extra complexity. Their key observation concerns the leader of a new
 view. If the leader holds a lock from the previous view, no higher lock
 can exist, and it proposes at once. Otherwise it waits \(O(\Delta)\) to
 hear the locks of all honest parties~\cite{malkhi2023hotstuff2}\prep.
@@ -696,8 +710,8 @@ variant to the Jolteon protocol of Gelashvili
 et~al.~\cite{gelashvili2021jolteon}\prep. Malkhi and Nayak list Jolteon,
 with DiemBFT-v4 and Fast-HotStuff, among the two-phase variants that
 return to a quadratic change of view~\cite{malkhi2023hotstuff2}\prep.
-This thesis has not checked whether the code matches Jolteon in every
-detail.
+Whether the code matches Jolteon in every detail is outside the scope
+of this thesis.
 
 %%blk bft.hs.impl.03
 This thesis does not measure HotStuff, for two reasons. First, the
@@ -731,8 +745,8 @@ run Byzantine protocols with tens or hundreds of validators, and RQ5
 asks how the behavior changes as the quorum grows. For sizes above
 seven, this thesis therefore relies on the literature. This section
 gives three kinds of evidence: one system deployed over a wide-area
-network, several protocols measured on one platform in one datacenter,
-and unmodified implementations run in a network simulator. Each result
+network, several protocols implemented and measured on a common
+platform, and unmodified implementations run in a network simulator. Each result
 comes with its own conditions, because the conditions decide what the
 number means.
 
@@ -742,20 +756,21 @@ validators, spread evenly over 16 AWS regions~\cite{cason2021tendermint}.
 At every size, the same 1536 clients sent transactions of 1~KB from one
 further AWS server, each client in a closed loop. From 16 to 128
 validators, the throughput fell by 18\% and the mean block latency rose
-from 2.14~s to 2.53~s~\cite[p.~29]{cason2021tendermint}. At 128
-validators, 1~s of each block was \texttt{timeout\_commit}, and the
-remaining 1.5~s or so covered the three communication steps. The
+from 2.14~s to 2.53~s. At 128 validators, 1~s of each block was
+\texttt{timeout\_commit}, and the remaining 1.5~s or so covered the
+three communication steps~\cite[p.~29]{cason2021tendermint}. The
 authors relate the longer blocks to the quadratic message complexity of
-consensus. The mean latency of a transaction rose more, by 27\%, and
-they attribute most of this rise to the slower spread of transactions
-between the validators of a larger network~\cite[p.~29]{cason2021tendermint}.
+consensus. The mean latency of a transaction rose more, by 27\%. The
+longer blocks do not fully explain this rise, and the authors attribute
+the rest to the slower spread of transactions to all the validators of
+a larger network~\cite[p.~30]{cason2021tendermint}.
 
 %%blk bft.scale.crash
 The same study crashed 42 of the 128 validators, the largest number
 that still lets the system progress~\cite[p.~30]{cason2021tendermint}.
-About 64\% of the blocks of that run kept a latency close to the
-fault-free one, about 2.65~s. A block whose first proposer had crashed
-needed between two and six rounds, and its latency rose to between
+About 64\% of the blocks of that run had a latency of about 2.65~s,
+similar to the latencies of the fault-free run. A block whose first
+proposer had crashed needed between two and six rounds, and its latency rose to between
 8.4~s and 39~s. The authors conclude that the timeouts dominate the
 latency of these blocks~\cite[p.~30]{cason2021tendermint}. Throughput
 fell by 63\%~\cite[p.~31]{cason2021tendermint}, and the authors
@@ -767,8 +782,8 @@ a stopped first proposer (Section~\ref{sec:cometbft}).
 %%blk bft.scale.platform
 Amiri et al.\ implemented PBFT, HotStuff, Kauri and other protocols on
 one platform, Bedrock. They ran each replica on its own virtual machine
-in one datacenter of Amazon EC2, with 4 to 100 replicas, closed-loop clients, batches of
-400 requests and payloads of 128
+in one datacenter of Amazon EC2, with 4 to 100 replicas, closed-loop
+clients, batches of 400 requests and payloads of 128
 bytes~\cite[pp.~380--381, 398]{amiri2024bedrock}. From the smallest to the
 largest size, the throughput of PBFT fell by 65\% and that of HotStuff
 by 45\%. The authors attribute the difference to the quadratic message
@@ -777,9 +792,10 @@ its messages along a tree, lost 31\%. At 64 replicas, HotStuff had 48\%
 more throughput than PBFT, but PBFT had 32\% lower latency, partly
 because HotStuff needs an extra communication
 round~\cite[pp.~380--381]{amiri2024bedrock}.
-Alqahtani and Demirbas measured 4 to 20 nodes in their framework PaxiBFT
-and found the same order. PBFT and Tendermint suffered the most from
-their all-to-all communication, and HotStuff scaled better than
+Alqahtani and Demirbas measured 4 to 20 nodes in their framework
+PaxiBFT, in a local-area network and in a wide-area network over four
+AWS regions, and found the same order. PBFT and Tendermint suffered the
+most from their all-to-all communication, and HotStuff scaled better than
 both~\cite{alqahtani2021bottlenecks}.
 
 %%blk bft.scale.sim
@@ -788,17 +804,19 @@ unmodified BFT implementations as normal Linux processes on the Phantom
 simulator, which connects the processes through a simulated network on
 one machine~\cite{berger2022dicg,berger2023simulation}. They first
 compared the simulator with real measurements. In a reproduction of the
-HotStuff evaluation with 10~ms between replicas, the simulation gave
+HotStuff evaluation with 10~ms between replicas and empty payloads, the
+simulation gave
 20k against 19.2k operations per second at \(n = 4\), but 19.2k against
 15.1k at \(n = 128\)~\cite{berger2022dicg}. They also reproduced the
-global experiment of the Kauri paper, with 100~ms and 25~Mbit/s between
-replicas. With 400 replicas, the simulation gave 4518 against the
+global experiment of the Kauri paper, with 100~ms between replicas and
+25~Mbit/s per replica. With 400 replicas, the simulation gave 4518 against the
 reported 4584 operations per second for Kauri, and 230 against 252.67 for
 HotStuff with BLS signatures~\cite{berger2023simulation}.
 
 %%blk bft.scale.simres
 The authors then simulated PBFT, two HotStuff implementations and
-Kauri with 64, 128 and 256 replicas, spread over 21 AWS regions with 25~Mbit/s per replica. At 256 replicas,
+Kauri with 64, 128 and 256 replicas, spread over 21 AWS regions with
+25~Mbit/s per replica. At 256 replicas,
 Kauri reached almost 20 times the throughput of HotStuff with
 secp256k1 signatures, 4917 against 246 operations per
 second~\cite{berger2023simulation}. The authors conclude that the
@@ -810,30 +828,41 @@ no time~\cite{berger2022dicg}.
 
 %%blk bft.scale.rq5
 For RQ5, these studies agree on the direction. Throughput falls as the
-quorum grows, and it falls faster for protocols in which every replica
+quorum grows. It falls faster for protocols in which every replica
 sends to every other replica (PBFT, Tendermint) than for protocols that
-route the votes through a leader or a tree (HotStuff, Kauri). In the
-simulations, the network sets most of the limit from about 32 replicas
-on. Tendermint degraded smoothly in the one wide-area study, and a
-crash of one third of its validators cost rounds, not safety. H-BFT-2
+route the votes through a leader or a tree (HotStuff, Kauri). Berger
+et al.\ found that from about 32 replicas on, the network often
+dictates most of the performance, so that the simulation comes close to
+the real measurements~\cite{berger2023simulation}. In the large
+wide-area study of Cason et al., the throughput of Tendermint fell by
+18\% from 16 to 128 validators, and the authors call this degradation
+graceful~\cite[p.~29]{cason2021tendermint}. A crash of 42 of its 128
+validators cost extra rounds and 63\% of the throughput, and the
+authors observed no violation of safety or
+liveness~\cite[pp.~23, 30--31]{cason2021tendermint}. H-BFT-2
 reads the step from four to seven validators against this background:
 a small fall is the expected start of the same curve.
 
 %%blk bft.scale.limits
 The studies leave three questions open. First, their numbers do not
-transfer to this thesis. They used wide-area networks or another cloud,
-closed-loop clients, Tendermint 0.33.8 instead of CometBFT v0.38.17,
-and, in Bedrock and PaxiBFT, new implementations of the protocols. Here
-CometBFT runs in one datacenter under an open-loop load
-(Chapter~\ref{ch:method}). Second, no study measures one system both at
-the sizes of this thesis and at large sizes under the same conditions.
-Cason et al.\ start at 16 validators, so the step from \(n = 4\) to
-\(n = 7\) cannot be placed on their curve.
+transfer to this thesis. They ran on AWS or on a simulated network,
+mostly over wide-area links. Cason et al.\ and Amiri et al.\ used
+closed-loop clients, Cason et al.\ measured Tendermint 0.33.8 instead
+of CometBFT v0.38.17, and Bedrock and PaxiBFT run new implementations
+of the protocols. Here CometBFT runs in one datacenter under an
+open-loop load (Chapter~\ref{ch:method}). Second, no study measures
+Tendermint both at the sizes of this thesis and at large sizes under
+the same conditions. Cason et al.\ start at 16 validators, Alqahtani and
+Demirbas stop at 20 nodes, and Amiri et al.\ start at four replicas but
+do not evaluate Tendermint. The step from \(n = 4\) to
+\(n = 7\) therefore cannot be placed on a curve of Tendermint at large
+sizes.
 
 %%blk bft.scale.use
-Third, the simulations leave out the CPU time of signatures, and like other simulations they do not
-model the flush of a disk (Table~\ref{tab:livesim}). In one validation,
-their gap from the real measurements grew with the size. This thesis
+Third, the simulations leave out the CPU time of signatures, and like
+other simulations they do not model the flush of a disk
+(Table~\ref{tab:livesim}). In the HotStuff validation with empty
+payloads, the gap from the real measurements grew with the size. This thesis
 therefore takes from the literature only the direction and the shape
 of the scaling, and Chapter~\ref{ch:results} reports no number from it.
 
@@ -851,8 +880,9 @@ Chapter~\ref{ch:background}. For each protocol, the table gives the
 commit rule in the normal case, the leader and how it is replaced, the
 number of messages for one decision, and the role of the protocol in
 this thesis. Every cell comes from Chapter~\ref{ch:cft}, from this
-chapter or from the source that the cell cites, and nothing in the
-table is measured.
+chapter or from the source that the cell cites, except the counts
+marked~a, which the note of the table derives. Nothing in the table is
+measured.
 
 %%blk bft.summary.tab.cftbft
 \begin{table}[p]
@@ -872,11 +902,11 @@ is one round trip between replicas. Nothing in the table is measured.}
 \toprule
 \textbf{Protocol (system)} & \textbf{Commit rule, normal case} &
 \textbf{Leader, and how it is replaced} & \textbf{Messages per
-decision} & \textbf{In this thesis} \\
+decision, normal case} & \textbf{In this thesis} \\
 \midrule
-\multicolumn{5}{@{}l}{\textit{Crash faults: \(n \geq 2f + 1\), quorum
-\(f + 1\), two quorums share at least one replica;
-Equation~\eqref{eq:cftquorum}}} \\
+\multicolumn{5}{@{}>{\raggedright\arraybackslash}p{\linewidth}@{}}{\textit{Crash faults at the minimum size
+\(n = 2f + 1\): quorum \(f + 1\), and any two quorums share a
+replica}} \\
 \addlinespace[2pt]
 Multi-Paxos (Paxi 6823d0b) &
 Phase~2 only: 1 RTT from the leader to a majority &
@@ -893,8 +923,9 @@ Strong leader with an up-to-date log, elected after a random timeout
 Measured: E1, E2, E3, E5 (Section~\ref{sec:etcd}) \\
 \addlinespace[2pt]
 EPaxos (Paxi 6823d0b) &
-Fast path: 1 RTT, fast quorum \(f + \lfloor (f+1)/2 \rfloor\). Slow
-path: 2 RTT &
+Fast path: 1 RTT with
+\(f + \lfloor (f+1)/2 \rfloor\)\textsuperscript{b} replicas. Slow path: 2 RTT.
+Paxi: PreAccept to all, so no one-reply fast path at \(n = 3\) &
 Leaderless. Paper: Explicit Prepare completes the instances of a failed
 replica. Paxi: not implemented &
 \(O(n)\)\textsuperscript{a} &
@@ -912,9 +943,9 @@ Raft election among the controllers. Hot-standby controllers &
 \(O(n)\)\textsuperscript{a} &
 Literature only (Section~\ref{sec:zabkraft}) \\
 \midrule
-\multicolumn{5}{@{}l}{\textit{Byzantine faults: \(n \geq 3f + 1\),
-quorum \(2f + 1\), two quorums share at least \(f + 1\) replicas;
-Equation~\eqref{eq:bftquorum}}} \\
+\multicolumn{5}{@{}>{\raggedright\arraybackslash}p{\linewidth}@{}}{\textit{Byzantine faults at the minimum size
+\(n = 3f + 1\): quorum \(2f + 1\), and any two quorums share
+\(f + 1\) replicas}} \\
 \addlinespace[2pt]
 PBFT &
 Pre-prepare, then two all-to-all voting phases: 3 message delays &
@@ -942,7 +973,7 @@ Fast-HotStuff &
 2 rounds. The leader proves that it extends the latest block &
 Linear on a normal rotation, quadratic after a failed leader.
 Responsive &
-\(O(n)\)~\cite{jalalzai2023fasthotstuff} &
+\(O(n)\) on the happy path~\cite{jalalzai2023fasthotstuff} &
 Literature only (Section~\ref{sec:hotstuff}) \\
 \addlinespace[2pt]
 HotStuff-2 &
@@ -957,8 +988,13 @@ Literature only (Section~\ref{sec:hotstuff}) \\
 \vspace{4pt}
 \begin{minipage}{0.94\linewidth}\setstretch{1.08}\small
 \textbf{Notes.} \textsuperscript{a}~Not counted in the sources of
-Chapter~\ref{ch:cft}. It follows from the commit rule: the leader sends
-one message to each other replica, and each answers once.
+Chapter~\ref{ch:cft}. Each decision costs a constant number of messages
+between the leader (in EPaxos, the command leader) and each other
+replica: a request and a reply, plus a commit message in EPaxos and
+Zab. In KRaft, each voter fetches from the leader. The count is
+therefore linear in~\(n\). \textsuperscript{b}~Paxi uses
+\(\lfloor 3n/4 \rfloor\), the same size for every odd~\(n\). The group
+rows follow Equations~\eqref{eq:cftquorum} and~\eqref{eq:bftquorum}.
 \enquote{Responsive} follows Table~\ref{tab:viewchange}, and for
 Fast-HotStuff its paper~\cite{jalalzai2023fasthotstuff}.
 Table~\ref{tab:cft} adds the durability classes and the details of
@@ -982,11 +1018,11 @@ the highest QC.
 
 %%blk bft.summary.rq2price
 Third, most of the differences between the protocols lie in the price
-of these two rules. The Byzantine model raises the quorum from
-\(f + 1\) to \(2f + 1\) and adds phases. The pattern of messages decides whether one
-decision costs \(O(n)\) or \(O(n^2)\) messages. A change of leader is
-paid in messages (PBFT), in a timeout (Tendermint) or in an extra phase
-(HotStuff).
+of these two rules. At the minimum size, the Byzantine model raises
+the quorum from \(f + 1\) to \(2f + 1\), and it adds phases. The
+pattern of messages decides whether one decision costs \(O(n)\) or
+\(O(n^2)\) messages. A change of leader is paid in messages (PBFT), in a
+timeout (Tendermint) or in an extra phase (HotStuff).
 
 %%blk bft.summary.rq2b
 The same reading separates what the experiments can test from what
@@ -1002,14 +1038,16 @@ writing before the campaign starts, and Chapter~\ref{ch:results} tests
 them:
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-BFT-1 (RQ4).] The block interval, not the exchange of votes,
-  sets the median write latency of CometBFT
+  sets the median write latency of CometBFT, so its median is the
+  highest of the four measured systems at every load level of E1
   (Section~\ref{sec:cometbft}).
-  \item[H-BFT-2 (RQ5).] The maximum sustainable rate of CometBFT falls
-  only a little from \(n = 4\) to \(n = 7\)
-  (Section~\ref{sec:tendermint}).
+  \item[H-BFT-2 (RQ5).] From \(n = 4\) to \(n = 7\), the maximum
+  sustainable rate of CometBFT falls only a little, and its latency at
+  that rate rises (Section~\ref{sec:tendermint}).
   \item[H-BFT-3 (RQ4).] CometBFT keeps committing after a validator
-  kill. The gap depends on the place of the stopped validator in the
-  rotation (Section~\ref{sec:tendermint}).
+  kill, and the longest gap without a commit stays bounded, of the order
+  of the sum of \texttt{timeout\_commit}, \texttt{timeout\_propose} and
+  \texttt{timeout\_precommit} (Section~\ref{sec:tendermint}).
 \end{description}
 
 %%blk bft.summary.04
