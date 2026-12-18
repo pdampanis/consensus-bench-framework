@@ -86,9 +86,18 @@ public final class WorkloadEngine {
      *  the drivers keep their own 5 s as a backstop. */
     public static final long OP_BOUND_MILLIS = 5_000;
 
+    /** How the open-loop schedule waits for a slot: {@link
+     *  java.util.concurrent.locks.LockSupport#parkNanos(long)} in a run. A
+     *  test injects one that wakes late, like the park overshoot of a loaded
+     *  machine. */
+    interface Parker {
+        void parkNanos(long nanos);
+    }
+
     private final ConsensusDriver driver;
     private final Config cfg;
     private final long boundMillis;
+    private final Parker parker;
     private final LatencyRecorder recorder;
     private final EventLog events; // null = event recording off (baseline runs)
     private final AtomicLongArray perSecondCommits;
@@ -134,9 +143,17 @@ public final class WorkloadEngine {
     /** Tests shorten the bound so a run that waits on it stays short. */
     WorkloadEngine(ConsensusDriver driver, Config cfg, LatencyRecorder recorder,
                    EventLog events, long boundMillis) {
+        this(driver, cfg, recorder, events, boundMillis,
+                java.util.concurrent.locks.LockSupport::parkNanos);
+    }
+
+    /** Tests also inject the {@link Parker}, to wake the schedule late. */
+    WorkloadEngine(ConsensusDriver driver, Config cfg, LatencyRecorder recorder,
+                   EventLog events, long boundMillis, Parker parker) {
         this.driver = driver;
         this.cfg = cfg;
         this.boundMillis = boundMillis;
+        this.parker = parker;
         this.recorder = recorder;
         this.events = events;
         // Capacity must strictly EXCEED duration + the per-op bound (R3): an
@@ -150,6 +167,13 @@ public final class WorkloadEngine {
     }
 
     public Result run() throws Exception {
+        final boolean openLoop = cfg.targetRatePerSec() > 0;
+        // Open loop: exactly rate x duration slots; slot i is due at
+        // start + slotOffsetNanos(i). i x 1e9 must fit a long for every slot,
+        // or the slot times would wrap: refused before anything connects.
+        final long plannedSlots = openLoop
+                ? Math.multiplyExact((long) cfg.durationSecs(), cfg.targetRatePerSec()) : 0L;
+        Math.multiplyExact(plannedSlots, 1_000_000_000L);
         log.debug("phase: connect ({} driver)", driver.system());
         driver.connect();
         final Semaphore inFlight = new Semaphore(cfg.maxInFlight());
@@ -162,43 +186,47 @@ public final class WorkloadEngine {
 
         final long boundNanos = TimeUnit.MILLISECONDS.toNanos(boundMillis);
         final long warmupNanos = cfg.warmupSecs() * 1_000_000_000L;
-        final boolean openLoop = cfg.targetRatePerSec() > 0;
-        final long interArrivalNanos =
-                openLoop ? 1_000_000_000L / cfg.targetRatePerSec() : 0L;
 
         log.debug("phase: warmup start (mode={}, duration={}s, warmup={}s, window={})",
                 openLoop ? cfg.targetRatePerSec() + " ops/s open-loop" : "saturation",
                 cfg.durationSecs(), cfg.warmupSecs(), cfg.maxInFlight());
         final Thread reporter = startDebugReporter();
 
-        long nextIntendedNanos = startNanos;
-        long opIndex = 0;   // ops issued so far; op i gets keyFor(seed, i, c)
+        // Ops issued so far. Open loop: also the slot index, so the loop runs
+        // by slot, not by wall time. Op i gets keyFor(seed, i, c).
+        long opIndex = 0;
 
         try {
-            while (System.nanoTime() < endNanos) {
+            while (openLoop ? opIndex < plannedSlots : System.nanoTime() < endNanos) {
+                final long slotNanos = openLoop
+                        ? startNanos + slotOffsetNanos(opIndex, cfg.targetRatePerSec()) : 0L;
                 if (openLoop) {
                     // Open loop: wait until the schedule says this op departs.
                     long now = System.nanoTime();
-                    if (now < nextIntendedNanos) {
-                        java.util.concurrent.locks.LockSupport.parkNanos(nextIntendedNanos - now);
+                    if (now < slotNanos) {
+                        parker.parkNanos(slotNanos - now);
                     }
                 }
+                boolean waited = false;
                 if (!inFlight.tryAcquire()) {             // bounded window
                     // Full: the schedule waits on the client, not the SUT.
                     // A wait after a fault mark censors the failover (F7, R8).
                     final long waitFrom = System.nanoTime();
                     inFlight.acquire();
                     if (events != null) events.windowWait(waitFrom, System.nanoTime());
+                    waited = true;
                 }
-                if (System.nanoTime() >= endNanos) {
-                    // The run ended while we waited for a permit: this op is
-                    // part of the backlog (M4), counted below, never sent late.
+                if ((waited || !openLoop) && System.nanoTime() >= endNanos) {
+                    // The run ended while this op waited for a permit: it and
+                    // every later slot are the backlog (M4), counted below,
+                    // never sent late. A planned slot that only WOKE late (park
+                    // overshoot, a stalled loadgen) had room in the window: it
+                    // is sent, and charged from its intended time.
                     inFlight.release();
                     break;
                 }
                 submitted.increment();
-                final long intended = openLoop ? nextIntendedNanos : System.nanoTime();
-                nextIntendedNanos += interArrivalNanos;
+                final long intended = openLoop ? slotNanos : System.nanoTime();
                 final int key = keyFor(cfg.keySeed(), opIndex++, cfg.conflictRatio());
                 final long issued = System.nanoTime();
 
@@ -264,11 +292,9 @@ public final class WorkloadEngine {
         } finally {
             if (reporter != null) reporter.interrupt();
         }
-        // M4: the scheduled slots in [nextIntended, end) were never sent.
-        // They are UNSENT (omitted_by_schedule), not silently dropped.
-        final long unsent = openLoop && nextIntendedNanos < endNanos
-                ? (endNanos - nextIntendedNanos + interArrivalNanos - 1) / interArrivalNanos
-                : 0;
+        // M4: the planned slots the loop never reached (the window was full
+        // when the run ended) are UNSENT (omitted_by_schedule), not dropped.
+        final long unsent = openLoop ? plannedSlots - opIndex : 0;
         var result = new Result(snapshot(perSecondCommits), recorder,
                 new Outcomes(committed.sum(), rejected.sum(), indeterminate.sum(), unsent,
                         snapshot(perSecondRejected), snapshot(perSecondIndeterminate),
@@ -410,6 +436,15 @@ public final class WorkloadEngine {
         return z ^ (z >>> 31);
     }
 
+    /** When slot {@code i} is due, in ns after the run's start:
+     *  floor(i x 1e9 / rate), exact. Adding a truncated floor(1e9 / rate)
+     *  per slot instead drifts early (17.6 us by slot 40499 at 225 ops/s)
+     *  and planned one slot more than rate x duration, due a few us before
+     *  the end, whenever 1e9 / rate is not an integer. */
+    static long slotOffsetNanos(long i, long ratePerSec) {
+        return Math.multiplyExact(i, 1_000_000_000L) / ratePerSec;
+    }
+
     /** One more op in its completion second; a second past the array is
      *  dropped (the array is sized so that a bounded op cannot reach it). */
     private static void countIn(AtomicLongArray perSecond, int second) {
@@ -423,9 +458,10 @@ public final class WorkloadEngine {
     }
 
     /** How the scheduled ops ended (R1): each one in exactly one class.
-     *  {@code unsent}: scheduled, but never issued before the run ended. The
-     *  per-second splits use the commits' completion-second buckets; a first
-     *  cause is null while its class is empty (R6). */
+     *  {@code unsent}: planned, but never issued (the window was full when
+     *  the run ended). The per-second splits use the commits'
+     *  completion-second buckets; a first cause is null while its class is
+     *  empty (R6). */
     public record Outcomes(long committed, long rejected, long indeterminate, long unsent,
                            long[] rejectedPerSecond, long[] indeterminatePerSecond,
                            Throwable firstRejected, Throwable firstIndeterminate) {

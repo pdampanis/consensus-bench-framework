@@ -4,6 +4,8 @@ import gr.thesis.bench.driver.ConsensusDriver;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Arrays;
 import java.util.Optional;
@@ -15,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -680,6 +683,85 @@ class WorkloadEngineTest {
                 "submitted + omitted = the 1000 scheduled ops: " + submitted + " + " + omitted);
         assertTrue(driver.lastIssueMillis() < 5_000,
                 "no op is sent after the run ends, last at " + driver.lastIssueMillis() + " ms");
+    }
+
+    // ---- The schedule's slots (review of G3, 18 Dec): exactly rate x duration ----
+
+    @ParameterizedTest
+    @ValueSource(longs = {225, 781, 1562, 156})
+    void aRateThatDoesNotDivideASecondPlansAndSendsExactlyRateTimesDuration(long rate)
+            throws Exception {
+        // 1e9 / rate is not an integer. A truncated, accumulated inter-arrival
+        // (k x floor(1e9 / rate)) schedules one slot more than rate x duration,
+        // due a few ns to us before the end; the park overshoot (tens of us)
+        // wakes after the end and the slot was counted unsent: every such run
+        // had omitted_by_schedule 1, and a step test step did not qualify.
+        var driver = FakeDriver.responding(0);
+        var cfg = new WorkloadEngine.Config(1, 0, rate, 1024, 8, 0.0);
+        var engine = new WorkloadEngine(driver, cfg, new LatencyRecorder());
+        var r = engine.run();
+
+        assertEquals(0, r.outcomes().unsent(), "the window had room: nothing is unsent");
+        assertEquals(rate, driver.issued(), "1 s at " + rate + " ops/s sends exactly " + rate);
+        assertEquals(rate, r.outcomes().committed());
+    }
+
+    @Test
+    void aRateThatDividesASecondIsUnchanged() throws Exception {
+        var driver = FakeDriver.responding(0);
+        var r = new WorkloadEngine(driver, new WorkloadEngine.Config(1, 0, 200, 1024, 8, 0.0),
+                new LatencyRecorder()).run();
+        assertEquals(0, r.outcomes().unsent());
+        assertEquals(200, driver.issued());
+    }
+
+    @Test
+    void slotIIsDueAtIBillionNanosOverTheRateWithoutAccumulatedTruncation() {
+        // The campaign shape: 180 s. Slot i is due at floor(i x 1e9 / rate) ns:
+        // the last planned slot (i = rate x 180 - 1) is due before the end, and
+        // the next one would be due exactly at the end, so it is not planned.
+        for (long rate : new long[]{225, 781, 1562, 156, 200, 18190}) {
+            long planned = rate * 180;
+            long last = WorkloadEngine.slotOffsetNanos(planned - 1, rate);
+            assertTrue(last < 180_000_000_000L, rate + ": the last slot is due before the end");
+            assertEquals(180_000_000_000L, WorkloadEngine.slotOffsetNanos(planned, rate),
+                    rate + ": slot rate x duration is due at the end itself");
+        }
+        // 225 ops/s: the accumulated truncated step put slot 40499 17.6 us early.
+        assertEquals(179_995_555_555L, WorkloadEngine.slotOffsetNanos(40_499, 225));
+    }
+
+    @Test
+    @Timeout(30)
+    void aSlotDueBeforeTheEndIsSentEvenWhenItsWakeComesAfterTheEnd() throws Exception {
+        // 1 s at 4 ops/s: slots due at 0, 250, 500 and 750 ms. The parker wakes
+        // 400 ms late (a stalled loadgen), so the slot due at 750 ms wakes at
+        // ~1150 ms, after the end. It was planned and the window has room: it
+        // is SENT, late, and its latency is charged from 750 ms.
+        var driver = FakeDriver.responding(0);
+        var rec = new LatencyRecorder();
+        var engine = new WorkloadEngine(driver, new WorkloadEngine.Config(1, 0, 4, 64, 8, 0.0),
+                rec, null, WorkloadEngine.OP_BOUND_MILLIS,
+                nanos -> java.util.concurrent.locks.LockSupport.parkNanos(nanos + 400_000_000L));
+        var r = engine.run();
+
+        assertEquals(4, driver.issued(), "every planned slot is sent");
+        assertEquals(0, r.outcomes().unsent());
+        assertTrue(driver.lastIssueMillis() >= 1_000,
+                "the last slot went out after the end, at " + driver.lastIssueMillis() + " ms");
+        assertTrue(rec.percentileMicros(100) >= 350_000,
+                "a late wake is charged from the intended time, max " + rec.percentileMicros(100));
+    }
+
+    @Test
+    void aScheduleTooLongForNanosecondArithmeticFailsClosed() {
+        // rate x duration x 1e9 must fit a long, or slot times would wrap.
+        var driver = FakeDriver.responding(0);
+        var engine = new WorkloadEngine(driver,
+                new WorkloadEngine.Config(1, 0, 10_000_000_000L, 64, 8, 0.0),
+                new LatencyRecorder());
+        assertThrows(ArithmeticException.class, engine::run);
+        assertEquals(0, driver.issued(), "refused before the first op, not after the run");
     }
 
     @Test
