@@ -237,7 +237,8 @@ rules that differ from campaign rows (`StepLadder.java`):
   matrix order: start × 1.25^k, 14 steps. Starts: etcd 1000, Paxos and
   EPaxos 500, CometBFT 100 ops/s; tops 18190, 9095 and 1819 ops/s. The
   starts are low guesses, not predictions; `--start SYSTEM=RATE`,
-  `--factor`, `--steps` and `--only SYSTEM:SIZE` change them. With the early
+  `--factor`, `--steps` and `--only SYSTEM:SIZE` change them, and
+  `--ladder SYSTEM=R1,R2,...` gives exact steps. With the early
   stop the steps above `r_max` + 2 never run, so a long ladder costs nothing
   when it saturates. One ladder is one block. Every step is a
   campaign-length steady run (D22: warmup 60 s, measure max(120 s,
@@ -249,7 +250,9 @@ rules that differ from campaign rows (`StepLadder.java`):
   `outcomes.csv` the whole-run count), `omitted_by_schedule` = 0, and the
   mean committed ops/s over [warmup, duration) is ≥ 95 % of `rate_ops_s`.
   `r_max` = the highest qualifying step. `window` = ⌈2 × `r_max` [ops/s] ×
-  p99 at `r_max` [s]⌉, in ops in flight (p99 from `latency.csv`, in µs). It
+  p99 [s]⌉, in ops in flight, where p99 is the largest `latency.csv` p99
+  (µs) over every run of every qualifying step (all ≤ `r_max`; a dip never
+  counts); `rates.json` keeps it as `p99_us` and its step as `p99_step`. It
   writes nothing and exits 2 when a pair has no qualifying step, when the
   top step qualified (the ladder never saturated, so `r_max` is only a
   lower bound), or when the step above `r_max` has no run. A failed step
@@ -259,6 +262,13 @@ rules that differ from campaign rows (`StepLadder.java`):
   `skipped.tsv` against its own judgement and against the ladder (the two
   stopping steps are the two directly below the first skipped step, and
   every step above it is listed).
+- **Before gen_plan**, read `p99_step` in `rates.json`: one outlier p99 at
+  an early step (JIT, a leader election) sets the window, and for CometBFT
+  it can trip gen_plan's T12 refusal (⌈window / live nodes⌉ ≥ 900;
+  leader_kill rows have n − 1 live nodes). Never edit `rates.json`. A rerun
+  of that step does not lower the window: `rates` keeps the largest p99 of
+  every run of a qualifying step in all the trees it is given. If T12
+  trips, stop and record it as an open issue (no tool path lowers it yet).
 
 **Commands** (laptop, repo root, after `preflight.sh` passes). Four plans,
 each with its own `--out` (one tree holds one plan): the canary (PLAN 5.3,
@@ -494,17 +504,25 @@ re-sign) does not fit in this session. If it is needed, it is a second
 pilot session.
 
 **When `rates` refuses:**
-- *Never saturated*: run the extension command that it prints (for
-  example `step_test.py plan --only etcd:3 --start etcd=22738 --steps 4
-  --out step-plan-2.tsv`) with `--out pilot-step2`. One tree holds one plan,
-  so the extension needs its own `--out`. Collect it, then give both trees:
+- *Never saturated*: run the extension command that it prints. It gives
+  the original ladder's next 4 steps exactly (`--ladder`), and its
+  `--warmup` and (if that plan set one) `--measure`, read from its
+  `plan.tsv`, so the new steps have the same shape, for example
+  `scripts/step_test.py plan --only etcd:3 --ladder
+  etcd=22737,28422,35527,44409 --warmup 60 --inventory
+  deploy/inventory.env --out step-plan-etcd-n3-ext.tsv`. Do not rebuild it
+  with `--start`: a ladder restarted at a middle step can be 1 op/s off
+  the original (18190 × 1.25 gives 22738). Launch that plan
+  with `--out pilot-step2`. One tree holds one plan, so the extension needs
+  its own `--out`. Collect it, then give both trees:
   `step_test.py rates <archive1>/results <archive2>/results --out rates.json`.
 - *No qualifying step*: plan that pair again with a lower `--start`, in a
   new `--out`.
 - *No run at the step above `r_max`* (its attempt threw): the runner never
   reruns a step in its `--out`. Run the command that `rates` prints
-  (`step_test.py plan --only S:N --start S=<that step> --steps 2`) with a
-  new `--out`, collect it, and give both trees.
+  (`--ladder S=<that step>,<the next step>`, the original ladder's steps,
+  with its warmup and measure), launch it with a new `--out`, collect it,
+  and give both trees.
 - *A `skipped.tsv` line disagrees*: the Java and the Python rule differ
   on real data. Stop and fix the rule (both sides test the shared cases)
   before you use any `r_max`.
