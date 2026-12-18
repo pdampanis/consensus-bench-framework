@@ -23,6 +23,13 @@
 %  defaults to false), Table 1.1 points to it from E4, and §1.6 states
 %  the reasons for its two structural choices (new block
 %  intro.structure.why).
+%  18 Dec 2026: block intro.aims.01 states the three aims of the approved
+%  proposal again and maps them to RQ1-RQ5. The v3 port (84e3abb) had
+%  dropped it. Its Greek twin still exists with the old text, which
+%  points to an Appendix A that the thesis does not have; it is stale.
+%  Same day: Chapter 7 is now "Discussion and decision framework"
+%  (branch w/ch5), so intro.contrib.comparison and intro.structure.body
+%  name the discussion (synthesis and caveats) before the framework.
 %
 %  ENGLISH IS THE MASTER. content/el/ch1.tex follows this file, block
 %  for block. See docs/SYNC.md.
@@ -418,6 +425,18 @@ Reiser~\cite{berger2023simulation} \\
   appears.
 \end{description}
 
+%%blk intro.aims.01
+These five questions make the three aims of the approved thesis
+proposal specific. The first aim is the study of the evolution of
+consensus protocols, and RQ1 answers it. The second aim is the
+theoretical and architectural analysis of the main protocols, and RQ2
+answers it. The third aim is the comparison of the performance of
+selected implementations in representative scenarios, by four criteria:
+consensus latency, throughput, fault tolerance and scaling. Three
+questions answer it. RQ3 states when such a comparison is legitimate,
+RQ4 covers latency, throughput and fault tolerance, and RQ5 covers
+scaling.
+
 %%blk intro.scope.head
 % The heading does not fit one line. Set ragged right so that it breaks
 % between words and does not hyphenate (justified, it hyphenated
@@ -566,8 +585,10 @@ contributions:
   comparison reports medians with order-statistic confidence
   intervals~\cite{hoefler2015benchmarking} and Cliff's
   delta~\cite{romano2006ordinal}\grey, and its predictions are registered
-  before the campaign. Chapter~\ref{ch:decision} turns the results into a
-  decision framework that maps requirements to protocol families.
+  before the campaign. Chapter~\ref{ch:decision} first discusses the
+  results across the experiments, with any caveats that the measurements
+  reveal, and then turns them into a decision framework that maps
+  requirements to protocol families.
 
 %%blk intro.contrib.artifact
   \item \textbf{A reproducible artifact.} The artifact includes Terraform
@@ -600,8 +621,10 @@ Chapter~\ref{ch:method} describes the methodology and its validity: the
 harness, the testbed, the experiments E1--E5, the run order, the
 statistics and the threats to validity. Chapter~\ref{ch:results}
 presents the measurements and reads them against the predictions
-registered before the campaign. Chapter~\ref{ch:decision} gives a
-decision framework that maps requirements to protocol families, and
+registered before the campaign. Chapter~\ref{ch:decision} discusses
+the results together: it first gives the synthesis across the
+experiments and any caveats that the measurements reveal, and then a
+decision framework that maps requirements to protocol families.
 Chapter~\ref{ch:conclusions} gives the conclusions, the limitations and
 future work.
 
