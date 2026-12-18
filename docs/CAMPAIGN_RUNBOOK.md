@@ -250,6 +250,13 @@ rules that differ from campaign rows (`StepLadder.java`):
   `skipped.tsv` against its own judgement and against the ladder (the two
   stopping steps are the two directly below the first skipped step, and
   every step above it is listed).
+- **Before gen_plan**, read `p99_step` in `rates.json`: one outlier p99 at
+  an early step (JIT, a leader election) sets the window, and for CometBFT
+  it can trip gen_plan's T12 refusal (⌈window / live nodes⌉ ≥ 900;
+  leader_kill rows have n − 1 live nodes). Never edit `rates.json`. A rerun
+  of that step does not lower the window: `rates` keeps the largest p99 of
+  every run of a qualifying step in all the trees it is given. If T12
+  trips, stop and record it as an open issue (no tool path lowers it yet).
 
 **Commands** (laptop, repo root, after `preflight.sh` passes). Four plans,
 each with its own `--out` (one tree holds one plan): the canary (PLAN 5.3,
