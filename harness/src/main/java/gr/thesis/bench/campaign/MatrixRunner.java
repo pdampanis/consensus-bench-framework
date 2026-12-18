@@ -293,6 +293,15 @@ public final class MatrixRunner {
      * {@link #setAsideEarlierAttempt}). Step-test rows (exp STEP) are the
      * exception: never retried, never rerun, and a ladder stops early; see
      * {@link StepLadder}.
+     *
+     * <p>S-R1: a row gets at most {@link #MAX_ATTEMPTS_PER_ROW} attempts in
+     * all, across every resume, so repeated loadgen kills cannot retry a row
+     * until it passes. Each attempt journals a "started" line first; the
+     * earlier attempts are counted from journal.jsonl ({@link
+     * #earlierAttempts}), and a started attempt with no outcome (the loadgen
+     * died) counts. With 1 earlier attempt the resume's attempt is the retry
+     * and gets no other; with 2 the row is skipped ("retry budget spent") and
+     * stays non-complete: missing data, never data.
      */
     public static Summary runPlan(List<Plan.Row> rows, CellRunner cellRunner, boolean dryRun,
                                   Path out, Path inventory, String sshUser) {
@@ -305,6 +314,13 @@ public final class MatrixRunner {
         List<RemoteRunner.Spec> retries = new ArrayList<>();
         StepLadder steps = null;
         int stopped = 0;
+        java.util.Map<String, Integer> earlier = java.util.Map.of();
+        try {
+            earlier = dryRun ? earlier : earlierAttempts(out);
+        } catch (IOException e) {   // the journal is the budget's record: no guessing past it
+            t.abortReason = "journal.jsonl in " + out + " is unreadable: " + e;
+            log.error("ABORTED: {}", t.abortReason);
+        }
         for (int i = 0; i < rows.size() && t.abortReason == null; i++) {
             RemoteRunner.Spec spec = rows.get(i).toSpec(out, inventory, sshUser);
             int block = spec.plan().block();
@@ -341,9 +357,21 @@ public final class MatrixRunner {
                 journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(),
                         "already complete (resume)");
                 writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
-            } else if (!attempt(spec, runner, t, out, planTags(spec, false), block,
-                    rows.size())) {
-                retries.add(spec);
+            } else if (earlier.getOrDefault(spec.runId(), 0) >= MAX_ATTEMPTS_PER_ROW) {
+                t.skipped++;
+                journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(),
+                        "retry budget spent (resume): " + earlier.get(spec.runId()) + " attempts");
+                writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
+            } else if (earlier.getOrDefault(spec.runId(), 0) == 1) {   // this attempt is the retry
+                t.retries++;
+                log.info("retry (resume, 1 earlier attempt): {}", cellName(spec));
+                journal(out, cellName(spec), planTags(spec, true), "started", Instant.now(), "");
+                attempt(spec, runner, t, out, planTags(spec, true), block, rows.size());
+            } else {
+                journal(out, cellName(spec), planTags(spec, false), "started", Instant.now(), "");
+                if (!attempt(spec, runner, t, out, planTags(spec, false), block, rows.size())) {
+                    retries.add(spec);
+                }
             }
             boolean blockEnds = i + 1 == rows.size() || rows.get(i + 1).block() != block;
             if (blockEnds) {
@@ -353,6 +381,7 @@ public final class MatrixRunner {
                     }
                     t.retries++;
                     log.info("retry at the end of block {}: {}", block, cellName(r));
+                    journal(out, cellName(r), planTags(r, true), "started", Instant.now(), "");
                     attempt(r, runner, t, out, planTags(r, true), block, rows.size());
                 }
                 retries.clear();
@@ -372,6 +401,53 @@ public final class MatrixRunner {
                 t.failed, t.retries,
                 t.abortReason != null ? " — ABORTED: " + t.abortReason : "");
         return new Summary(t.ran, t.skipped, t.failed, t.abortReason != null);
+    }
+
+    /** S-R1: a plan row's attempts in all, the first and one retry. */
+    static final int MAX_ATTEMPTS_PER_ROW = 2;
+
+    /**
+     * S-R1: the attempts each plan row has already had, from journal.jsonl in
+     * out, by run_id. A "started" line is one attempt, and the outcome line
+     * that ends it (ran, incomplete, failed) adds none. An outcome line with
+     * no open start is one attempt too: a journal written before the start
+     * lines existed. A started attempt with no outcome (the loadgen died
+     * mid-run) counts. A skipped line is no attempt, and a truncated last line
+     * (a killed write) is ignored.
+     */
+    static java.util.Map<String, Integer> earlierAttempts(Path out) throws IOException {
+        var attempts = new java.util.HashMap<String, Integer>();
+        var open = new java.util.HashSet<String>();
+        Path journal = out.resolve("journal.jsonl");
+        if (!Files.exists(journal)) {
+            return attempts;
+        }
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        for (String line : Files.readAllLines(journal)) {
+            com.fasterxml.jackson.databind.JsonNode j;
+            try {
+                j = json.readTree(line);
+            } catch (IOException truncated) {
+                continue;
+            }
+            if (j == null || !j.hasNonNull("run_id")) {
+                continue;
+            }
+            String id = j.get("run_id").asText();
+            switch (j.path("outcome").asText("")) {
+                case "started" -> {
+                    attempts.merge(id, 1, Integer::sum);
+                    open.add(id);
+                }
+                case "ran", "incomplete", "failed" -> {
+                    if (!open.remove(id)) {
+                        attempts.merge(id, 1, Integer::sum);
+                    }
+                }
+                default -> { }
+            }
+        }
+        return attempts;
     }
 
     /**

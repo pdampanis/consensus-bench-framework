@@ -403,7 +403,11 @@ class MatrixRunnerTest {
         assertEquals(3, s.failed());
         assertFalse(s.aborted());
         List<String> journal = Files.readAllLines(out.resolve("journal.jsonl"));
-        assertEquals(2, journal.stream().filter(l -> l.contains("\"retry\":true")).count(),
+        // S-R1: every attempt journals a "started" line, then its outcome.
+        assertEquals(executed.size(), journal.stream()
+                .filter(l -> l.contains("\"outcome\":\"started\"")).count(), String.join("\n", journal));
+        assertEquals(2, journal.stream().filter(l -> l.contains("\"retry\":true"))
+                .filter(l -> !l.contains("\"outcome\":\"started\"")).count(),
                 String.join("\n", journal));
     }
 
@@ -459,9 +463,21 @@ class MatrixRunnerTest {
         assertTrue(Files.readString(aside.resolve("manifest.json")).contains("failed"));
         assertTrue(Files.exists(aside.resolve("metrics/up.csv")));
 
-        // A resume sets aside again, never over an earlier one.
+        // S-R1: a resume does not attempt a row that spent its 2 attempts, so
+        // nothing is set aside again and the row stays non-complete.
         Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"failed\"\n}");
         runPlan(rows, out, spec -> writeComplete(spec));
+        assertFalse(Files.exists(dir.resolve("failed-attempts/a-b1-2")));
+        assertTrue(Files.readString(run.resolve("manifest.json")).contains("failed"));
+
+        // Another tree beside it (same parent, same run_id) sets its failed
+        // attempt aside next to a-b1-1, never over it.
+        List<String> calls = new ArrayList<>();
+        runPlan(rows, dir.resolve("out2"), spec -> {
+            calls.add(spec.runId());
+            if (calls.size() == 1) failedManifest(spec);
+            else writeComplete(spec);
+        });
         assertTrue(Files.isDirectory(dir.resolve("failed-attempts/a-b1-2")));
         assertTrue(Files.exists(aside.resolve("metrics/up.csv")), "a-b1-1 is kept");
     }
@@ -480,6 +496,129 @@ class MatrixRunnerTest {
         assertEquals(List.of("a-b1", "b-b1", "a-b1"), executed);
         assertTrue(s.aborted());
         assertEquals(2, s.exitCode());
+    }
+
+    // ---- S-R1: at most 2 attempts per row (first + one retry), across resumes ----
+
+    /** The loadgen JVM dies mid-run: no outcome is written. attempt() catches
+     *  Exception only, so an Error leaves the journal as a real kill does. */
+    private static final class Killed extends Error {
+        Killed() {
+            super("loadgen JVM killed (simulated)");
+        }
+    }
+
+    private static void failedManifest(RemoteRunner.Spec spec) throws Exception {
+        Path dir = spec.identity().dir(spec.out());
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("manifest.json"), "{\n  \"status\": \"failed\"\n}");
+    }
+
+    private static List<String> endLines(Path out, String runId) throws Exception {
+        return Files.readAllLines(out.resolve("journal.jsonl")).stream()
+                .filter(l -> l.contains("\"run_id\":\"" + runId + "\""))
+                .filter(l -> !l.contains("\"outcome\":\"started\""))
+                .toList();
+    }
+
+    @Test
+    void aResumeGivesARowWithOneEarlierAttemptOnlyItsRetry(@TempDir Path tmp) throws Exception {
+        Path out = tmp.resolve("out");
+        var rows = plan(tmp, planRow("a-b1", 1, 1, "fsync"), planRow("b-b1", 1, 2, "fsync"));
+        // Run 1: a's first attempt ends incomplete, then the loadgen dies in b's
+        // first attempt, before a's end-of-block retry.
+        assertThrows(Killed.class, () -> runPlan(rows, out, spec -> {
+            if (spec.runId().equals("a-b1")) failedManifest(spec);
+            else throw new Killed();
+        }));
+
+        // Run 2 (resume): a and b each have 1 earlier attempt, so this one is
+        // their retry; a fails again and gets no third attempt at block end.
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.Summary s = runPlan(rows, out, spec -> {
+            executed.add(spec.runId());
+            if (spec.runId().equals("a-b1")) failedManifest(spec);
+            else writeComplete(spec);
+        });
+
+        assertEquals(List.of("a-b1", "b-b1"), executed);
+        List<String> a = endLines(out, "a-b1");
+        assertEquals(2, a.size(), String.join("\n", a));
+        assertTrue(a.get(1).contains("\"retry\":true"), a.get(1));
+        assertTrue(endLines(out, "b-b1").get(0).contains("\"retry\":true"));
+        assertEquals(2, s.ran());
+    }
+
+    @Test
+    void aRowWithTwoEarlierAttemptsIsNotAttemptedAgainAndStaysMissing(@TempDir Path tmp)
+            throws Exception {
+        Path out = tmp.resolve("out");
+        var rows = plan(tmp, planRow("a-b1", 1, 1, "fsync"), planRow("c-b1", 1, 2, "fsync"));
+        // Run 1: a fails, c passes, a's retry fails: a has spent its 2 attempts.
+        runPlan(rows, out, spec -> {
+            if (spec.runId().equals("a-b1")) failedManifest(spec);
+            else writeComplete(spec);
+        });
+
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.Summary s = runPlan(rows, out, spec -> {
+            executed.add(spec.runId());
+            writeComplete(spec);
+        });
+
+        assertEquals(List.of(), executed, "no third attempt: repeated kills must not retry a"
+                + " row until it passes");
+        assertEquals(2, s.skipped(), "a (budget spent) and c (complete) are skipped");
+        String last = endLines(out, "a-b1").get(endLines(out, "a-b1").size() - 1);
+        assertTrue(last.contains("\"outcome\":\"skipped\"")
+                && last.contains("retry budget spent (resume): 2 attempts"), last);
+        Path a = rows.get(0).toSpec(out, Path.of("inv"), "root").identity().dir(out);
+        assertTrue(Files.readString(a.resolve("manifest.json")).contains("\"failed\""),
+                "the row stays non-complete: missing data, never data");
+    }
+
+    @Test
+    void anAttemptWithNoOutcomeCountsAsAnAttempt(@TempDir Path tmp) throws Exception {
+        Path out = tmp.resolve("out");
+        var rows = plan(tmp, planRow("a-b1", 1, 1, "fsync"));
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.CellRunner killed = spec -> {
+            executed.add(spec.runId());
+            throw new Killed();
+        };
+        assertThrows(Killed.class, () -> runPlan(rows, out, killed));   // attempt 1, no outcome
+        assertThrows(Killed.class, () -> runPlan(rows, out, killed));   // attempt 2 = the retry
+
+        MatrixRunner.Summary s = runPlan(rows, out, spec -> {
+            executed.add(spec.runId());
+            writeComplete(spec);
+        });
+
+        assertEquals(List.of("a-b1", "a-b1"), executed, "2 started attempts spend the budget");
+        assertEquals(1, s.skipped());
+        assertEquals(0, s.ran());
+        assertTrue(Files.readString(out.resolve("journal.jsonl"))
+                .contains("retry budget spent (resume): 2 attempts"));
+    }
+
+    @Test
+    void aJournalFromAnOlderJarWithoutStartLinesStillCounts(@TempDir Path tmp) throws Exception {
+        Path out = tmp.resolve("out");
+        var rows = plan(tmp, planRow("a-b1", 1, 1, "fsync"));
+        // The 17 Dec fake-cloud trees: one line per attempt, written at its end.
+        Files.createDirectories(out);
+        Files.writeString(out.resolve("journal.jsonl"),
+                "{\"t\":\"2026-12-17T19:47:18Z\",\"cell\":\"x\",\"run_id\":\"a-b1\",\"seed\":42,"
+                        + "\"block\":1,\"position\":1,\"retry\":false,\"outcome\":\"incomplete\","
+                        + "\"duration_s\":76,\"detail\":\"the manifest is not complete\"}\n");
+
+        List<String> executed = new ArrayList<>();
+        runPlan(rows, out, spec -> {
+            executed.add(spec.runId());
+            failedManifest(spec);
+        });
+
+        assertEquals(List.of("a-b1"), executed, "the resume attempt is the retry, and the last");
     }
 
     @Test
