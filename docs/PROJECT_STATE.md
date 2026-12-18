@@ -9,15 +9,18 @@ wins (see §8).
 
 ## 0. State on 2026-12-18 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
 
-**Last verified: 2026-12-18.** `mvn21 clean verify` on `main` at `7c54fbf`
-(every code lane merged), 11:12–11:19 UK: **`Tests run: 432, Failures: 0,
-Errors: 0, Skipped: 1`** (the skip is still the opt-in Ctrl-Z calibration
-test of task 1.11), BUILD SUCCESS, 06:17, 49 test classes (surefire
-reports), shaded jar built. Count read from Maven's own summary line (F76).
-On the same tree: `analyse.py --selftest` OK, `step_test.py --selftest` 30
-cases, `gen_plan.py --selftest` 245 runs and 23 cells, `test_ops.sh` all
-cases pass, and all nine goldens match `.goldens.sha256`. The later commit
-`54fc132` changed only `scripts/step_test.py` (selftest 31 cases).
+**Last verified: 2026-12-18.** `mvn21 clean verify` on `dafd21b` with the
+calibration test of task 1.11 cut, 16:50–16:58 UK: **`Tests run: 431,
+Failures: 0, Errors: 0, Skipped: 0`**, BUILD SUCCESS, 08:08, 48 test
+classes (surefire reports), shaded jar built. Count read from Maven's own
+summary line (F76). The two runs before it on the same tree (16:29, 16:43)
+each had 1 error, the known laptop flake N3: `KafkaPerfTestParityTest` timed
+out in `connect()`'s 10 s topic creation under load; the class alone on a
+settled machine passed (1.34x). On the same tree: `analyse.py --selftest`
+OK, `step_test.py --selftest` 31 cases, `gen_plan.py --selftest` 245 runs
+and 23 cells, `test_ops.sh` all cases pass, and all nine goldens match
+`.goldens.sha256`. (The run before the cut, on `main` at `7c54fbf`: 432
+tests, the one skip being that calibration test.)
 
 Decisions taken since 14 Dec are D34–D43 in §4. Open issues are in §5.0.
 
@@ -448,8 +451,6 @@ update.
 | **PROVISIONAL thresholds** | `baseline_error_rate` 0.01, `window_headroom` 0.95, `convergence` 0.20, and the warm-up drift limit 0.10 (D39) are not yet set from measured data | The author sets each from the pilot read-out (§0); a constant change is test-first, before the campaign |
 | **Clock-sync gate (F-S6)** | `clock_sync` is exported, not gated (D35). On Compose, gate 6 passed once on an unsynchronised kernel clock, because the offset then reads 0 | Canary check (runbook §5 item 7): every `clock_sync` sample is 1. Then gate 6 also requires it, test-first, before the pilot |
 | **N1** | A fault run's status is its pre-mark window (D29), so no `error_rate > 0.5 ⇒ failed` rule remains. `step_test.py readout` prints one N1 line per `leader_kill` run (`7522c3e`) | At the pilot: the Paxos `leader_kill` line says `kept`. If it says EXCLUDED, decide before the campaign |
-| **Optional harness additions** (the author has not decided) | (a) The Paxos leader is node 1 by design (the probe write) and no run observes it: write `PaxiDriver.currentLeaderIndex()` (from the Ballot) into the manifest at the end of a steady run, and let the leader-CPU analysis require node 1. (b) `hw_fingerprint` ties the `env.*` keys to the hardware type, not to the exact `node_facts.tsv`: record that file's sha256 in the manifest. (c) The CometBFT proposer is not recorded, so H-BFT-3's rotation dependence is not computable | The author decides each one. Each is test-first, and is cheaper before the campaign than after |
-| **Calibration test 1.11** | `OpenLoopPauseCalibrationTest` (the Ctrl-Z check) is opt-in (`-Dcalibration=true`), outside the full gate: a loaded laptop etcd stalls by itself. It is the gate's one skipped test | The author decides: keep it opt-in and run it on a quiet machine or a VM, or cut it (it is in the cut order) |
 | **Mixed-jar tree** (review B-R7 R2) | Attempts set aside by a jar older than `4b81dbd` are in the flat `/root/failed-attempts/`, and `collect.sh` no longer copies them. `verify.sh` does not check them | Deploy a new jar only on a fresh tree. The pilot and the campaign use fresh VMs and one jar |
 | **Plan-done line** (review B-R7 L1) | A row whose budget is spent is counted under "skipped (resume)" in the plan-done line and the heartbeat. The runbook says so, and `verify.sh` prints the row's journal reason | Optional: count spent rows apart |
 | **Analysis follow-ups** (review B-A2) | `capacity_pairs.csv` lists entries that no run ties to the archive (L5). H-BFT-2's step count is not computed. The flush-share threshold: on the point share or on `.lo` (90.6 % joint coverage) | The author decides the last one at the predictions freeze |
@@ -468,6 +469,8 @@ update.
 | Launch | The runbook's `launch()` held the laptop until the plan ended; it needed a hard-coded inventory | `ea09960`, `f56c668` |
 | Retry budget | A resume reset the retry budget: up to 3 attempts across one kill. A glued or unwritten journal line lost the count | `b9a9959`, `a184432` (D41) |
 | Tree lock | Two `campaign-run` JVMs could run one plan on one tree | `4772da9` (D42) |
+| Calibration test 1.11 | `OpenLoopPauseCalibrationTest` (the opt-in Ctrl-Z check, the gate's one skipped test) | Cut by the author on 18 Dec 2026. `WorkloadEngineTest.stallLatencyIsChargedAgainstIntendedTime` still pins the coordinated-omission correction |
+| Optional harness additions | (a) the Paxos leader from the Ballot in the manifest would have recorded which node led each steady run; (b) the sha256 of `node_facts.tsv` in the manifest would have tied the `env.*` keys to the exact testbed record; (c) the CometBFT proposer at the kill would have made H-BFT-3's rotation dependence computable | Decided by the author on 18 Dec 2026: not done |
 | Missing rows | `analyse.py` did not name a planned run with no manifest | `b581078` (D41) |
 | Failed attempts | One `failed-attempts/` folder served every tree on the loadgen | `4b81dbd` (D42) |
 | Exports | `cmt_block_intvl` was empty (a histogram base name); no etcd leader flag was exported | `e8879a2` |

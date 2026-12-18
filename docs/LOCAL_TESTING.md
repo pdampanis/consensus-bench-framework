@@ -32,12 +32,12 @@ mvn21 clean verify
 **Expect** (counts as of 2026-12-18 — counts only grow):
 
 ```
-Tests run: 432, Failures: 0, Errors: 0, Skipped: 1
+Tests run: 431, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
-The one skip is the opt-in Ctrl-Z calibration test (task 1.11), which runs
-only when asked for. And a ~77 MB shaded jar at `target/consensus-bench-0.1.0-SNAPSHOT.jar`.
+No test is skipped: the opt-in Ctrl-Z calibration test (task 1.11) was cut
+on 18 Dec 2026. And a ~77 MB shaded jar at `target/consensus-bench-0.1.0-SNAPSHOT.jar`.
 The provider tests need Docker plus BOTH local image builds
 (`docker build -t paxi:6823d0b infra/paxi` and
 `docker build -t hotstuff:dc01ac8 infra/hotstuff`); the first ever run

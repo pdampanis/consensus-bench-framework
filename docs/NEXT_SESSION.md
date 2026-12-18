@@ -54,7 +54,7 @@ Measurements will come from Hetzner VMs. **Nothing has been billed yet.**
 
 | Claim | Command |
 |---|---|
-| `Tests run: 432, Failures: 0, Errors: 0, Skipped: 1`, BUILD SUCCESS, 06:17, 49 classes (`main` at `7c54fbf`, 2026-12-18; was 248 on 2026-09-03) | `cd harness && ~/tools/maven/mvn21.sh clean verify` |
+| `Tests run: 431, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS, 08:08, 48 classes (`dafd21b` with the calibration test 1.11 cut, 2026-12-18; was 248 on 2026-09-03) | `cd harness && ~/tools/maven/mvn21.sh clean verify` |
 | `analyse.py --selftest` OK | `python3 analysis/analyse.py --selftest` |
 | Thesis checks pass (EN/EL parity, citations, corpus↔bib) | `./scripts/check_alignment.sh` |
 | Branch pushed, tree clean | `git status --short && git log --oneline origin/ninth-review-handoff..HEAD` |
