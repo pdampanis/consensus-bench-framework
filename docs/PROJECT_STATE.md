@@ -9,7 +9,14 @@ wins (see §8).
 
 ## 0. State on 2026-12-18 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
 
-**Last verified: 2026-12-18.** `mvn21 clean verify` on `dafd21b` with the
+**Last verified: 2026-12-19.** `mvn21 clean verify` on `a8931e5` (the merge of
+w/smoke: the exact open-loop schedule with its 10 ms end grace, D44, and G3,
+D45), 22:16–22:22 UK on 18 Dec: **`Tests run: 448, Failures: 0, Errors: 0,
+Skipped: 0`**, BUILD SUCCESS, 06:39, 49 test classes, shaded jar built; all
+nine goldens match `.goldens.sha256`. The loadgen jar for Hetzner must be
+built from this commit or later (D44).
+
+The gate before it: `mvn21 clean verify` on `dafd21b` with the
 calibration test of task 1.11 cut, 16:50–16:58 UK: **`Tests run: 431,
 Failures: 0, Errors: 0, Skipped: 0`**, BUILD SUCCESS, 08:08, 48 test
 classes (surefire reports), shaded jar built. Count read from Maven's own
@@ -22,7 +29,7 @@ and 23 cells, `test_ops.sh` all cases pass, and all nine goldens match
 `.goldens.sha256`. (The run before the cut, on `main` at `7c54fbf`: 432
 tests, the one skip being that calibration test.)
 
-Decisions taken since 14 Dec are D34–D43 in §4. Open issues are in §5.0.
+Decisions taken since 14 Dec are D34–D45 in §4. Open issues are in §5.0.
 
 **Merged since 14 Dec** (`git log --first-parent --oneline 35e3480..main`):
 - `7388aee` `collect.sh` keeps failed attempts as evidence beside
@@ -435,6 +442,8 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D41** | Retry budget (`b9a9959`): a plan row gets at most 2 attempts in all, across loadgen kills and resumes, counted from the `started` lines of `journal.jsonl`. An attempt with no outcome counts. A `started` line that cannot be written stops the plan (`a184432`). A row whose budget is spent stays missing: `verify.sh` says NOT SAFE until the operator records it in `accepted-missing.txt` with a reason, and `analyse.py` lists it in `excluded.csv` (`b581078`). Block mode (no `--plan`) has no budget; the runbook launches `--plan` only |
 | **D42** | One `campaign-run` per `--out` (`4772da9`): `FileChannel.tryLock` on `<out>/.lock`, plus a guard in the runbook's `launch()` that stops when a campaign-run JVM is alive on the loadgen. Failed attempts move to `<out>/../failed-attempts/<out name>/`, outside the results tree, one folder per tree; `collect.sh` archives only its tree's (`4b81dbd`) |
 | **D43** | CometBFT containers run `--user root` on the VMs (F-S2, `2b46879`; golden change in `tendermint-size4` and `tendermint-size7`). SUT logs are dumped detached and gzip'd on the node, as `logs/<container>.log.gz` (F-S3, `959df3f`) |
+| **D44** | Open-loop schedule (`6351650`, `9ea5b7e`; reviews B-R8 and its re-check): a run plans exactly R·D slots, slot i due at t0 + ⌊i·10⁹/R⌋ ns; the loop runs by slot index and parks again after an early wake. A slot whose wake comes after the end is still sent only within `END_GRACE_NANOS` = 10 ms, charged from its intended time; every other slot not sent is unsent (`omitted_by_schedule` = planned − issued). So D22's and D37's "0 unsent" means: the window was not full at the end and the generator was never more than 10 ms behind at the end. Until 18 Dec a rate that does not divide 10⁹ (225, 781, 1562, 156 ...) planned one slot too many and usually lost it, so such a step could not qualify and a ladder could stop early with a false low `r_max`. The fake-cloud step rehearsal used only divisor rates and missed it. Saturation mode is unchanged |
+| **D45** | G3, harness against the native tools (`53bd58f`, `421b1f6`; PLAN 5.4): `oracle-run` starts a fresh formation with remote-run's provider and runs one command on the loadgen; `scripts/g3.sh` runs etcd n = 3 (etcd v3.4.30 `benchmark put --precise`) and Paxos n = 3 (the Paxi client) at 225 ops/s after the canary, and `scripts/g3.py` prints harness/native for throughput and p50. Both native tools are rate-limited closed loops; a median is compared only when both sides reach ≥ 95 % of the rate. Band: 15 % (IMPLEMENTATION_PLAN M6.1), with 0.8–1.25× (PLAN 5.4) beside it, PROVISIONAL until the author confirms at G3. Exit 0 within, 1 outside, 2 no comparison (a harness run not complete or not valid, a missing pass), 3 a run failed. The output lies outside every results tree. Kafka has no G3 run (D19) |
 
 ---
 

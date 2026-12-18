@@ -84,7 +84,7 @@ op goes before its slot. A slot whose wake comes after the end by at most
 `END_GRACE_NANOS` (10 ms; the park overshoot is p50 ~80 µs) is still sent,
 and its latency is charged from its intended time. Every other slot not sent
 by the end is unsent (`omitted_by_schedule`): when the window is still full
-at the end, or when the loop is more than 10 ms behind its schedule (a load
+at the end, or when its wake comes more than 10 ms after the end (a load
 generator that cannot keep its rate: CPU, GC, steal; review B-R8 H1). D22's
 0-unsent rule then rejects that step. Until 18 Dec the engine added a truncated ⌊10⁹/R⌋
 per slot. At a rate that does not divide 10⁹ (225, 781, 1562 ops/s ...) it

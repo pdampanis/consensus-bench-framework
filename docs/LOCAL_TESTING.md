@@ -29,10 +29,10 @@ cd $REPO/harness
 mvn21 clean verify
 ```
 
-**Expect** (counts as of 2026-12-18 — counts only grow):
+**Expect** (counts as of 2026-12-19 — counts only grow):
 
 ```
-Tests run: 431, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 448, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
