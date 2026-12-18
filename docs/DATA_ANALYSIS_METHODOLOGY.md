@@ -202,9 +202,12 @@ latency.
 Distributions are presented whole — CDFs and HDR-style percentile plots —
 not as isolated point percentiles.
 
-Throughput series get a within-run stability check (coefficient of
-variation over the measurement window; a drifting series fails validity
-rather than being averaged into respectability). Failover results are
+Each run's throughput series gets its coefficient of variation over the
+measurement window [warmup, duration) (`tp_cov` in `runs.csv`). It is
+reported, not a gate: the validity gate on the series is convergence (§4
+item 5, warmup tail against measurement head), so a drift inside the
+measurement window shows in `tp_cov` and the raw per-second points and
+does not by itself exclude a run. Failover results are
 reported as full ECDFs with median and p95 annotated. Both are read off the
 ECDF over all n trials as its inverse: the ⌈q·n⌉-th smallest time. For an
 even n the median is therefore the lower of the two middle trials, not their
@@ -257,11 +260,25 @@ never to a single run.
 
 ## 4. Validity checks — automated, per run
 
-A run is *valid* only if all of the following hold, evaluated by the
-harness's ValidityChecker into `validity.json` beside the run's CSVs. One
-meta-rule governs all six: **an empty metric series fails the gate that
-needs it** — an empty result means the retrieval path is broken (wrong
-label, dead target), which is exactly when a gate must not pass by default.
+The harness's ValidityChecker evaluates the six checks below and writes
+them into `validity.json` beside the run's CSVs as **13 named gates**, each
+PASS, FAIL, SKIP or NA with a reason. A run is *valid* when no gate FAILs.
+The checks map onto the gates as follows:
+
+| Check | Gates in `validity.json` |
+|---|---|
+| 1 Client-not-bottleneck | `rate_adherence`, `baseline_error_rate`, `window_headroom`, `loadgen_cpu`, `loadgen_steal` |
+| 2 Durability | `durability` (always NA, see item 2) |
+| 3 Fault ground truth | `fault_ground_truth`, `event_log` (a fault run's event buffer did not hide the recovery, F70) |
+| 4 Environment stationarity | `node_cpu_steal`, `container_restarts`, `hw_fingerprint` (every node matches its apply-time `node_facts.tsv` record, PLAN 1.9) |
+| 5 Convergence | `convergence` |
+| 6 Clock discipline | `clock_discipline` |
+
+One meta-rule governs every gate that reads a Prometheus series: **an
+empty metric series fails the gate that needs it** — an empty result means
+the retrieval path is broken (wrong label, dead target), which is exactly
+when a gate must not pass by default. (A run with no `metrics/` directory
+at all SKIPs those gates, with the reason.)
 
 1. **Client-not-bottleneck**: loadgen CPU below 70% and loadgen CPU-steal
    ≈ 0 (dedicated vCPU, D11) for the whole window; for fixed-rate runs,
@@ -274,9 +291,12 @@ label, dead target), which is exactly when a gate must not pass by default.
    [warmup, fault mark) failed (`pre_mark_non_committed_rate`, R7), and a
    fault run without that field fails the gate. Failures after the mark are
    the observation and are never judged.
-2. **Durability**: the per-system correctness probe passes (Kafka end
-   offsets vs sent count; etcd key-scan; CometBFT height/tx audit) — a
-   consensus benchmark that lost acknowledged data is void, not slow.
+2. **Durability**: not judged per run. The `durability` gate is NA by
+   design (P2.6 default): durability is a manifest label (`durability`,
+   1.8: `fsync`, `no-fsync` or `in-memory`), not a probe, so a durability claim
+   rests on the label and its recipe. No per-system correctness probe
+   (Kafka end offsets vs sent count; etcd key-scan; CometBFT height/tx
+   audit) is implemented.
 3. **Fault ground truth**: for injected faults, Prometheus corroborates —
    per-system witnesses (etcd leader-change counter; CometBFT round
    numbers, or a missing validator: `missing_validators` > 0 in one series
@@ -317,7 +337,7 @@ The figures are the ones `analysis/analyse.py` builds (`figures/`):
 | # | Figure (file) | Question it answers | Source |
 |---|--------|--------------------|--------|
 | F1 | Throughput against the pooled all-outcomes p99, per system (E1: 25, 75, 100 % of `r_max`; `fig-tput-latency`) | How does each protocol trade latency for load? | pooled histograms |
-| F2, F7 | Throughput in the `r_max` cells: median, order-statistic CI, raw points (E1 at n = 3/4 and E3 at n = 5, 7; `fig-saturation`) | Who commits most, at what confidence, and what does quorum size cost? | harness |
+| F2, F7 | The `r_max` cells (E1 at n = 3/4 and E3 at n = 5, 7; `fig-saturation`): each run's achieved rate as a % of `r_max` beside the 99 % rate check, and each run's all-outcomes p99 with the median as a bar. No absolute throughput: the pilot's step test, not these cells, measures capacity (H1, `capacity.csv`) | Did `r_max` hold in every run, and what is the tail latency there, per system and quorum size? | harness |
 | F3 | HDR percentile plot of the pooled all-outcomes latency at 75 % of each system's own `r_max` (E1; `fig-latency-percentiles`) | Tail latency at a comparable relative load | pooled histograms |
 | F4 | Failover ECDF over all trials (etcd and CometBFT 30, Paxos 3; `fig-failover-ecdf`) | How fast does each recover from leader loss? | harness |
 | F5 | (dropped: not built; the fault runs' zero-commit gaps are in `runs.csv` and `cells.csv`) | — | — |

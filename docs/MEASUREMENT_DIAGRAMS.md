@@ -150,7 +150,7 @@ quorum-lost jetcd put was bounded only by etcd's ~7 s server-side grace).
 
 ---
 
-## 2. Where the numbers land — and how they become analysis ✅ (writer) / 🔶 (exporter, validity)
+## 2. Where the numbers land — and how they become analysis ✅
 
 ```
                     loadgen (or laptop for dev runs)
@@ -162,21 +162,22 @@ quorum-lost jetcd put was bounded only by etcd's ~7 s server-side grace).
                                                  │                   v1.3) — the POOLING input: per-run
                                                  │                   histograms are MERGED, percentiles
                                                  │                   are never averaged (methodology §3)
-                                                 ├─ manifest.json    v2: params, environment(local|hetzner),
+                                                 ├─ manifest.json    v2: params, environment(local|compose|hetzner),
                                                  │                   image digest, harness_version,
                                                  │                   config_hash (12-hex SHA-256 over every
                                                  │                   cell-defining input), error_rate,
                                                  │                   fault_injected_at_ms, failover_ms,
                                                  │                   honest status
-                                                 ├─ metrics/*.csv 🔶 PrometheusExporter (P4.2): query_range
+                                                 ├─ metrics/*.csv ✅ PrometheusExporter (P4.2): query_range
                                                  │                   over export_queries.txt, ±15 s pad
                                                  └─ validity.json ✅ ValidityChecker (M5.5, hardened
-                                                                     2026-07-21): six gates, per-system
+                                                                     2026-07-21): 13 gates, per-system
                                                                      fault witnesses, empty-series-fails
-                                                                     meta-rule; a LIBRARY until M5.4
-                                                                     calls check(runDir) per run
- rsync → laptop (count-verified BEFORE destroy) → analyse.py v2 🔶 (pooled
- histograms, bootstrap CIs, Holm correction, ECDFs, validity filtering) → 8 figures
+                                                                     meta-rule; RemoteRunner calls
+                                                                     check(runDir) after every run
+ collect.sh → laptop (SHA256SUMS + manifest count; verify.sh BEFORE destroy) →
+ analyse.py ✅ (pooled histograms, order-statistic CIs, Cliff's δ, Mann–Whitney
+ + Holm for the E4 pair only, ECDFs, validity filtering) → 5 figures
 ```
 
 Reliability chain: the manifest makes each cell individually reproducible

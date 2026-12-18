@@ -1,5 +1,21 @@
 # First manual deploy — one etcd cell on real VMs, by hand
 
+> **Superseded (18 Dec 2026): do not run this file as written.** It is the
+> September plan for a hand-driven canary at n=3. The current path is
+> `docs/CAMPAIGN_RUNBOOK.md`: one D21 shape (7 × ccx13 + loadgen ccx13 +
+> obs cx33, 15 resources, ≈ €0.571/h, runbook §2), the bring-up of PLAN 5.2
+> (apply, `scripts/bootstrap_loadgen.sh`, `ship_images.sh`, `deploy_obs.sh`,
+> `preflight.sh`, `node_facts.sh`), and the canary as the 7 runs of
+> `campaign/canary.yaml` (runbook §8 step 0). Stale below: the n=3 shape,
+> the `cpx21` obs and every price (S3: compare with `local.hourly_eur` in
+> `infra/main.tf`), `bench.jar` (the bootstrap ships
+> `/root/consensus-bench.jar`), the `~/Downloads/cbt-main` path (use your
+> own checkout), and `terraform plan/apply/destroy` without
+> `-var expires_at=$(date -d '+12 hours' +%s)` (they fail: "The root
+> module input variable "expires_at" is not set").
+> S0 (tools into `~/bin`), S1 (the key, with `-N ""`) and S2 (the token)
+> still hold.
+
 **Purpose.** Do the whole thing once with your own hands, so the automated
 canary later has nothing left to teach you. Every command is typed by you;
 nothing in this file is run by an agent. `terraform apply` in particular is
@@ -336,8 +352,8 @@ gate that FAILs means S8 is broken, not that etcd is.
 ```bash
 # on the laptop
 cd ~/Downloads/cbt-main
-scripts/collect.sh deploy/inventory.env ~/thesis-data
-scripts/verify.sh ~/thesis-data/<UTC timestamp>
+scripts/collect.sh deploy/inventory.env ~/thesis-archives/first-deploy
+scripts/verify.sh ~/thesis-archives/first-deploy/<UTC timestamp>
 ```
 
 `collect.sh` freezes a copy of `results/` on the loadgen, seals it with
@@ -363,7 +379,7 @@ done
 ## S12 — analyse offline
 
 ```bash
-python3 analysis/analyse.py ~/thesis-data/<timestamp>/results
+python3 analysis/analyse.py ~/thesis-archives/first-deploy/<timestamp>/results
 ```
 
 Read `excluded.csv` first, not `cells.csv`. Every exclusion is listed with a
@@ -373,7 +389,7 @@ interesting output.
 Replay the metrics offline whenever you like:
 
 ```bash
-SNAPSHOT_DIR=~/thesis-data/<timestamp>/prometheus-snapshot \
+SNAPSHOT_DIR=~/thesis-archives/first-deploy/<timestamp>/prometheus-snapshot \
   docker compose -f observability/offline/docker-compose.yml up
 ```
 
@@ -388,7 +404,7 @@ hcloud volume list
 ```
 
 Then read the real cost in the console and write it into
-`docs/CANARY_EVIDENCE.md` beside the estimate. **A forgotten cluster is the
+`docs/PROJECT_STATE.md` §0 beside the estimate. **A forgotten cluster is the
 only financial risk that matters**: this shape left up for a week is ≈€50.
 
 ---
