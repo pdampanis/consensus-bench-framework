@@ -225,7 +225,9 @@ mutation — the whole design is built around disposable, reproducible VMs.
 - `terraform destroy -var expires_at=$(date -d '+12 hours' +%s)` after
   every session (`expires_at` has no default, so destroy needs it too; a
   plan without it stops at "The root module input variable "expires_at" is
-  not set"); then `HCLOUD_TOKEN=... scripts/zero.sh` (`hcloud server
+  not set"); then `scripts/zero.sh`, with `HCLOUD_TOKEN` exported as in
+  FIRST_MANUAL_DEPLOY S2 (`read -rsp`, never typed on the command line,
+  where the shell history keeps it) (`hcloud server
   list` and `hcloud primary-ip list` must be empty) — billing is only
   provably stopped by absence of servers.
 - Never store the token in a file that can be committed; `TF_VAR_hcloud_token`
@@ -358,6 +360,18 @@ scripts/step_test.py readout $C/results       # each run kept, or EXCLUDED with 
 #   PLAN 5.3 passes when every FAIL (and every SKIP in validity.json) has a named reason;
 #   then the clock_sync canary check of §5 (F-S6).
 
+# 0b. G3 (PLAN 5.4, after the canary): the harness against etcd's benchmark and Paxi's
+#     client benchmark (the oracles image), etcd n=3 and Paxos n=3, at 225 ops/s (the
+#     canary's baseline rate), 60 s warmup + 120 s measured, window 1200. Four cluster
+#     formations, one after the other (see "G3" below the code).
+scripts/g3.sh deploy/inventory.env ~/thesis-archives/g3
+#   Prints harness/native for throughput and median latency and writes g3.tsv into
+#   ~/thesis-archives/g3/<UTC>/ (with both tools' output and the harness runs).
+#   Exit 0: every ratio within 15 %; 1: a ratio outside it, or a median NOT COMPARABLE:
+#   explain it in the ledger; 2: an input is missing or a harness run not complete;
+#   3: a run failed (read its log there).
+#   The band is PROVISIONAL: the author confirms it at G3.
+
 # 1. The E1 ladders: etcd n=3, Paxos n=3, EPaxos n=3, CometBFT n=4.
 scripts/step_test.py plan --only etcd:3 --only paxos:3 --only epaxos:3 --only tendermint:4 \
     --out step-plan-e1.tsv
@@ -395,6 +409,26 @@ scripts/verify.sh $E3
 # The campaign's rates.json (PLAN 6.1), from both step trees:
 scripts/step_test.py rates $E1/results $E3/results --out rates.json
 ```
+
+**G3** (`scripts/g3.sh`, read-out `scripts/g3.py report <dir>`). Per
+system it runs `remote-run` (open loop) and then `oracle-run`: the same
+provider recipe starts a fresh cluster on the same VMs (the harness has no
+mode that keeps a cluster up), runs the native tool on the loadgen, and
+stops the cluster. Each native tool runs a discarded warmup pass, then a
+measured pass, at the same rate, with as many clients as the harness's
+window. The tools: etcd `benchmark put --rate` (v3.4.30), one connection
+per node; Paxi's client benchmark (6823d0b), writes only, to node 1, as
+the harness's Paxos driver. Values: 1024 B for etcd on both sides; 10 B
+for Paxos on both sides, because Paxi's client always writes a 10-byte
+value (so the harness's Paxos run uses `--valsize 10`). Both tools are
+rate-limited **closed** loops: a client waits for its reply, and a request
+is timed from its actual send. So a native median is compared only when
+both sides achieved ≥ 95 % of the rate; else the row says NOT COMPARABLE.
+The band: within 15 % (IMPLEMENTATION_PLAN M6.1, KafkaPerfTestParityTest),
+with 0.8–1.25× (PLAN 5.4, PROJECT_STATE 4.2) printed beside it. Kafka has
+no G3 run (D19: the campaign measures etcd, Paxos, EPaxos and CometBFT). The G3 folder is not a
+campaign tree: never give it to `verify.sh` or `analyse.py`, and never
+copy its runs into a results tree (they say `environment` = hetzner).
 
 `rates` prints one line per step (achieved, errors, unsent, p99, window,
 verdict) and one line per pair with `r_max`, p99 and `window`. Use the final
@@ -501,7 +535,7 @@ collect and verify still work after the nodes are gone). The stages:
 |---|---|---|---|
 | 5.2 apply, bootstrap, images, obs, preflight, node_facts | — | 0.5–1 | bootstrap_loadgen took 7 min 35 s on the fake cloud; the rest is an estimate |
 | 5.3 canary: B2 checks, then `campaign/canary.yaml` | 7 | 1–1.5 | 7 runs ≈ 0.6–0.75 h (1520 s of run shapes + 60–120 s overhead each + the Paxos leader_kill verdict, 129 s on the fake cloud); the manual checks are an estimate |
-| 5.4 G3 at one rate | 3 | ≈ 0.5 | estimate |
+| 5.4 G3 at one rate (`scripts/g3.sh`) | 4 (2 harness, 2 native) | ≈ 0.5 | 13 min on the fake cloud (18 Dec: 4 × 180 s of load plus 4 formations); Hetzner's overhead is an estimate |
 | 5.5 step test (this section) | 42–98 | 2.8–8.2 | table above |
 | collect and verify the E1 tree, `rates`, the baseline plan | — | ≈ 0.3 | estimate |
 | 5.5 step 5: `pilot-baselines.yaml` | 9 | 0.65–0.8 | 8 × (180 s + 60–120 s) + 1 leader_kill (240 s + overhead + ≈ 129 s verdict) |

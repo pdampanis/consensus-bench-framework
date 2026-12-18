@@ -82,9 +82,12 @@ D25) DELETEs servers with it: a read-only token passes the dry run (a GET) at
 install and in preflight, but cannot delete anything at the deadline.
 
 ```bash
-export TF_VAR_hcloud_token='<paste>'
+read -rsp 'Hetzner API token: ' TF_VAR_hcloud_token; echo; export TF_VAR_hcloud_token
 export HCLOUD_TOKEN="$TF_VAR_hcloud_token"
 ```
+
+`read -s` keeps the token out of the shell history and off the screen; an
+`export TF_VAR_hcloud_token='<paste>'` line would put it in the history.
 
 ## S3 — price and type reality check (free, and it is a STOP gate)
 
@@ -372,7 +375,8 @@ Also grab, by hand, the things that expire with the hardware:
 ```bash
 for ip in $PUBLIC_NODE1 $PUBLIC_NODE2 $PUBLIC_NODE3 $PUBLIC_LOADGEN; do
   $SSH root@$ip 'echo "== $(hostname)"; nproc; lscpu | grep -E "Model name|Thread|MHz"; \
-                 free -g | head -2; df -h /; chronyc tracking | head -6'
+                 free -g | head -2; df -h /; \
+                 chronyc tracking | grep -E "System time|Last offset|RMS offset|Leap status"'
 done
 ```
 
