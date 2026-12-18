@@ -227,6 +227,12 @@ The outlier policy is: no silent removal, ever. A run is excluded only by
 failing an automated validity check (§4), and every exclusion is listed with
 its reason in the results appendix.
 
+The retry rule: a planned run that fails is retried once, at the end of its
+block, and a run gets at most two attempts in all, across loadgen restarts
+(the journal counts them). A run that fails both attempts is missing data,
+never rerun, and is listed with its cause (`excluded.csv`,
+`accepted-missing.txt`).
+
 The anchors for this section, citable in the thesis: Hoefler & Belli's SC'15
 rules for scientific benchmarking of parallel systems (report distributions,
 never bare means; state everything needed to reproduce), Kalibera & Jones on
