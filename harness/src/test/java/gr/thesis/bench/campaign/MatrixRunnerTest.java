@@ -437,7 +437,8 @@ class MatrixRunnerTest {
         // review-B2 S1: attempt 1's best-effort files (metrics/, validity.json)
         // must never sit beside the retry's manifest. Before any attempt, an
         // earlier attempt's directory moves OUTSIDE <out> (analyse.py reads
-        // only <out>), to <out>/../failed-attempts/<run_id>-<n>, as evidence.
+        // only <out>), to <out>/../failed-attempts/<out name>/<run_id>-<n>, as
+        // evidence (review B-R7 L6: one folder per tree).
         Path out = dir.resolve("out");
         var rows = plan(dir, planRow("a-b1", 1, 1, "fsync"));
         List<Boolean> foundOldFiles = new ArrayList<>();
@@ -459,7 +460,7 @@ class MatrixRunnerTest {
         Path run = rows.get(0).toSpec(out, Path.of("inv"), "root").identity().dir(out);
         assertTrue(Files.readString(run.resolve("manifest.json")).contains("complete"));
         assertFalse(Files.exists(run.resolve("metrics")), "attempt 1's metrics stay out");
-        Path aside = dir.resolve("failed-attempts/a-b1-1");
+        Path aside = dir.resolve("failed-attempts/out/a-b1-1");
         assertTrue(Files.readString(aside.resolve("manifest.json")).contains("failed"));
         assertTrue(Files.exists(aside.resolve("metrics/up.csv")));
 
@@ -467,19 +468,29 @@ class MatrixRunnerTest {
         // nothing is set aside again and the row stays non-complete.
         Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"failed\"\n}");
         runPlan(rows, out, spec -> writeComplete(spec));
-        assertFalse(Files.exists(dir.resolve("failed-attempts/a-b1-2")));
+        assertFalse(Files.exists(dir.resolve("failed-attempts/out/a-b1-2")));
         assertTrue(Files.readString(run.resolve("manifest.json")).contains("failed"));
 
-        // Another tree beside it (same parent, same run_id) sets its failed
-        // attempt aside next to a-b1-1, never over it.
+        // L6: another tree beside it (same parent, same run_id) sets its
+        // failed attempt aside in its own folder, so an archive holds only
+        // its own tree's attempts.
         List<String> calls = new ArrayList<>();
-        runPlan(rows, dir.resolve("out2"), spec -> {
+        MatrixRunner.CellRunner failedThenComplete2 = spec -> {
             calls.add(spec.runId());
-            if (calls.size() == 1) failedManifest(spec);
+            if (calls.size() % 2 == 1) failedManifest(spec);
             else writeComplete(spec);
-        });
-        assertTrue(Files.isDirectory(dir.resolve("failed-attempts/a-b1-2")));
-        assertTrue(Files.exists(aside.resolve("metrics/up.csv")), "a-b1-1 is kept");
+        };
+        runPlan(rows, dir.resolve("out2"), failedThenComplete2);
+        assertTrue(Files.isDirectory(dir.resolve("failed-attempts/out2/a-b1-1")));
+        assertFalse(Files.exists(dir.resolve("failed-attempts/out/a-b1-2")));
+        assertTrue(Files.exists(aside.resolve("metrics/up.csv")), "out's a-b1-1 is kept");
+
+        // A name already taken in the tree's folder is never overwritten:
+        // the first free n.
+        Files.createDirectories(dir.resolve("failed-attempts/out3/a-b1-1/logs"));
+        runPlan(rows, dir.resolve("out3"), failedThenComplete2);
+        assertTrue(Files.isDirectory(dir.resolve("failed-attempts/out3/a-b1-1/logs")));
+        assertTrue(Files.isDirectory(dir.resolve("failed-attempts/out3/a-b1-2")));
     }
 
     @Test

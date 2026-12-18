@@ -481,16 +481,19 @@ public final class MatrixRunner {
      * review-B2 S1: a retry (or a resume) never writes into an earlier
      * attempt's run directory, so that attempt's best-effort files
      * (metrics/, validity.json) cannot sit beside the new manifest. The old
-     * directory moves to {@code <out>/../failed-attempts/<run_id>-<n>}
+     * directory moves to {@code <out>/../failed-attempts/<out name>/<run_id>-<n>}
      * (the first free n): outside the tree analyse.py reads, kept as
      * evidence. A complete run is never here: it is skipped before.
+     * review B-R7 L6: one folder per tree, so collect.sh archives only the
+     * collected tree's attempts and each attempt traces to its tree.
      */
     static void setAsideEarlierAttempt(RemoteRunner.Spec spec, Path out) throws IOException {
         Path dir = spec.identity().dir(spec.out());
         if (!Files.exists(dir)) {
             return;
         }
-        Path aside = out.toAbsolutePath().normalize().resolveSibling("failed-attempts");
+        Path tree = out.toAbsolutePath().normalize();
+        Path aside = tree.resolveSibling("failed-attempts").resolve(tree.getFileName());
         Files.createDirectories(aside);
         int n = 1;
         while (Files.exists(aside.resolve(spec.runId() + "-" + n))) {

@@ -236,7 +236,8 @@ check "bootstrap: nodes 1-3 finish first boot before node_facts (got $booted of 
 # A fake loadgen and obs as folders: stub ssh runs each remote command in
 # $T/hosts/<ip> (/root/ mapped there), stub rsync maps root@<ip>:<path> the
 # same way and calls the real rsync. Lane C moves a failed attempt's run dir
-# to <out>/../failed-attempts/<run_id>-<n>.
+# to <out>/../failed-attempts/<out name>/<run_id>-<n> (one folder per tree,
+# review B-R7 L6).
 C=$T/col H=$T/col/hosts; LGD=$H/192.0.2.20 OBD=$H/192.0.2.21
 mkdir -p "$C/bin" "$C/rbin" "$OBD"
 REAL_RSYNC=$(command -v rsync)
@@ -268,7 +269,8 @@ mkrun() {  # mkrun <dir> <status>
 mkrun "$LGD/results/etcd/baseline/size3/etcd-n3-r75-b1" complete
 mkrun "$LGD/results/etcd/baseline/size3/etcd-n3-r75-b2" complete
 printf 'run_id\tseed\tblock\netcd-n3-r75-b1\t7\t1\netcd-n3-r75-b2\t7\t2\n' > "$LGD/results/plan.tsv"
-mkrun "$LGD/failed-attempts/etcd-n3-r75-b1-1" failed
+mkrun "$LGD/failed-attempts/results/etcd-n3-r75-b1-1" failed
+mkrun "$LGD/failed-attempts/canary/etcd-n1-r75-b1-1" failed   # another tree's
 mkdir -p "$LGD/deploy"; echo "node	ip" > "$LGD/deploy/node_facts.tsv"; echo jar > "$LGD/consensus-bench.jar"
 printf 'PUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n' > "$C/inv.env"
 collect() {  # collect <dest_root>: prints the archive dir
@@ -281,18 +283,20 @@ check "collect: <out>/rates.json arrives as results/rates.json, inside SHA256SUM
   sh -c "cmp -s '$LGD/results/rates.json' '$A1/results/rates.json' && grep -q ' ./rates.json\$' '$A1/results/SHA256SUMS'"
 check "collect: failed-attempts/ beside results/, with its own SHA256SUMS" \
   sh -c "test -s '$A1/failed-attempts/etcd-n3-r75-b1-1/manifest.json' && cd '$A1/failed-attempts' && sha256sum -c --quiet SHA256SUMS"
+check "collect: another tree's failed attempts stay out of the archive (L6)" \
+  sh -c "test ! -e '$A1/failed-attempts/canary' && test ! -e '$A1/failed-attempts/etcd-n1-r75-b1-1' && ! grep -q 'etcd-n1' '$A1/failed-attempts/SHA256SUMS'"
 check "collect: nothing of failed-attempts/ inside results/" \
   sh -c "test -s '$A1/results/SHA256SUMS' && ! grep -q 'failed-attempts\|b1-1' '$A1/results/SHA256SUMS'"
 check "verify: SAFE with failed attempts in the archive" sh -c "'$S/verify.sh' '$A1' | tail -1 | grep -qx 'SAFE TO DESTROY'"
-mv "$LGD/failed-attempts" "$C/fa-aside"
+mv "$LGD/failed-attempts/results" "$C/fa-aside"
 A2=$(collect "$C/dest2")
-check "collect: no failed-attempts/ on the loadgen -> none in the archive, SAFE" \
+check "collect: no failed attempt of this tree (another tree's only) -> none in the archive, SAFE" \
   sh -c "test -n '$A2' && test ! -e '$A2/failed-attempts' && '$S/verify.sh' '$A2' | tail -1 | grep -qx 'SAFE TO DESTROY'"
 # PLAN 4.1 (fake cloud, 2026-12-17): a loadgen JVM killed during the 20 s
 # export wait leaves a run dir with only an empty metrics/; the resume moves
 # it to failed-attempts/. No file, so an empty SHA256SUMS: collect must keep
 # the attempt and succeed, not fail on "no properly formatted checksum lines".
-mkdir -p "$LGD/failed-attempts/paxos-n3-r100-b1-1/metrics"
+mkdir -p "$LGD/failed-attempts/results/paxos-n3-r100-b1-1/metrics"
 A3=$(collect "$C/dest3")
 check "collect: a killed attempt with no files is kept, collect succeeds, SAFE" \
   sh -c "test -n '$A3' && test -d '$A3/failed-attempts/paxos-n3-r100-b1-1/metrics' && '$S/verify.sh' '$A3' | tail -1 | grep -qx 'SAFE TO DESTROY'"

@@ -10,10 +10,11 @@
 #                          rates.json (a campaign plan's r_max, put into
 #                          <out> by the launch; analyse.py --rates), and
 #                          SHA256SUMS (built ON the loadgen)
-#   failed-attempts/       only when the loadgen has one: run dirs of failed
-#                          attempts that a retry or resume moved aside
-#                          (<out>/../failed-attempts/<run_id>-<n>), kept as
-#                          evidence outside the tree analyse.py reads, with
+#   failed-attempts/       only when the loadgen has one for this tree: run
+#                          dirs of failed attempts that a retry or resume
+#                          moved aside (<out>/../failed-attempts/<out
+#                          name>/<run_id>-<n>; another tree's stay out), kept
+#                          as evidence outside the tree analyse.py reads, with
 #                          their own SHA256SUMS. verify.sh does not need it.
 #   prometheus-snapshot/   a TSDB snapshot from obs
 #   provenance/            inventory.env, node_facts.tsv, the preflight
@@ -31,7 +32,7 @@ set -euo pipefail
 DEST=$(realpath -m "${2:?usage: collect.sh <inventory.env> <dest_root>}")/$(date -u +%Y-%m-%dT%H%M%SZ)
 RESULTS=${REMOTE_RESULTS:-results}
 LG=$PUBLIC_LOADGEN O=$PUBLIC_OBS SNAP=collect-snapshot
-FA=$(dirname "$RESULTS")/failed-attempts FSNAP=collect-failed-attempts
+FA=$(dirname "$RESULTS")/failed-attempts/$(basename "$RESULTS") FSNAP=collect-failed-attempts
 SUMS='find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS'
 RSYNC=(rsync -a -e "ssh ${SSH_OPTS[*]}")
 mkdir -p "$DEST/provenance"
