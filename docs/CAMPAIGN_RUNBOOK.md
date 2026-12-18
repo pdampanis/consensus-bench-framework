@@ -237,7 +237,9 @@ rules that differ from campaign rows (`StepLadder.java`):
   `outcomes.csv` the whole-run count), `omitted_by_schedule` = 0, and the
   mean committed ops/s over [warmup, duration) is ≥ 95 % of `rate_ops_s`.
   `r_max` = the highest qualifying step. `window` = ⌈2 × `r_max` [ops/s] ×
-  p99 at `r_max` [s]⌉, in ops in flight (p99 from `latency.csv`, in µs). It
+  p99 [s]⌉, in ops in flight, where p99 is the largest `latency.csv` p99
+  (µs) over every run of every qualifying step (all ≤ `r_max`; a dip never
+  counts); `rates.json` keeps it as `p99_us` and its step as `p99_step`. It
   writes nothing and exits 2 when a pair has no qualifying step, when the
   top step qualified (the ladder never saturated, so `r_max` is only a
   lower bound), or when the step above `r_max` has no run. A failed step
