@@ -89,7 +89,8 @@ Section~\ref{sec:experiments} specifies the experiments E1--E5.
 Sections~\ref{sec:runorder} to~\ref{sec:statistics} cover the run order,
 the checks that decide whether a run counts, and the statistics.
 Section~\ref{sec:repro} lists what makes the campaign reproducible, and
-Section~\ref{sec:threats} names the threats to validity that remain.
+Section~\ref{sec:threats} names the threats to validity that are known
+before the campaign.
 Chapter~\ref{ch:results} reports the measurements that the method
 produces.
 
@@ -1183,17 +1184,20 @@ results cannot reshape them.
 
 %%blk method.threats.01
 The measures of this chapter reduce the threats to validity, but they do
-not remove them. This section names what remains, grouped by the kind of
-conclusion that each threat could weaken, so that
-Chapter~\ref{ch:results} can state its claims within these limits.
+not remove them. This section names the threats that are known before
+the campaign, grouped by the kind of conclusion that each threat could
+weaken, so that Chapter~\ref{ch:results} can state its claims within
+these limits. A threat that only the measurements can reveal is not
+listed here: Chapter~\ref{ch:decision} discusses it together with the
+results.
 
 %%blk method.threats.internal
 \noindent\textbf{Internal validity: is a measured difference real?}
 \begin{itemize}[topsep=3pt]
   \item \emph{Laptop and cloud.} During development the harness ran on
-  a laptop with Docker. Those runs are functional evidence only: every
-  manifest records its environment, and the analysis admits only runs
-  from the cloud testbed.
+  a laptop with Docker. Those runs are functional evidence only and never
+  data: every manifest records its environment, and the analysis admits
+  only runs from the cloud testbed.
   \item \emph{Shared tenancy.} Dedicated vCPUs do not isolate the
   memory bandwidth, the network or the disks of a physical host. The
   steal checks, the spread placement, the hardware fingerprint and the
@@ -1246,16 +1250,30 @@ Chapter~\ref{ch:results} can state its claims within these limits.
   forwarding hop for etcd.
   \item \emph{Relative load.} Except in E4, the systems are compared at
   equal shares of their own \(r_{\max}\), not at one absolute rate.
+  \item \emph{The application of CometBFT.} CometBFT runs its built-in
+  \texttt{kvstore} application, which keeps the application state in
+  memory~\cite{cometbft0381kvstore}\grey, while each validator writes
+  its blocks and its consensus log to disk
+  (Section~\ref{sec:cometbft}). A write to CometBFT therefore pays for
+  durable consensus but not for durable application state, and its
+  durability class in Table~\ref{tab:tiers} records this.
   \item \emph{Paxi's EPaxos.} Paxi's EPaxos executes the committed
   commands of each command leader in slot order, without the
-  dependency graph (Section~\ref{sec:scope}). E4 therefore measures
-  this implementation, with its simple execution step, and not the
-  execution of the published protocol.
-% AUTHOR DECISION: whether to add the sentence "Without the dependency
-% graph, two replicas can apply conflicting commands led by different
-% replicas in different orders, so E4 does not show that the replicas
-% agree on the order of conflicting writes." Left out until the author
-% decides; Chapters 1-3 do not assert it either.
+  dependency graph (Section~\ref{sec:scope}). It also lacks the
+  optimization of the published protocol for three replicas, with which
+  a command commits after one round trip even when it interferes with
+  another command~\cite{moraru2013epaxos}. In Paxi, a conflict that a
+  replica knows and the command leader does not, or a dependency that is
+  not yet known to be committed, adds a second round
+  trip~\cite{paxi6823d0b}\grey. E4 therefore measures this
+  implementation, with its simple execution step and its stricter fast
+  path, and not the published protocol.
+% 18 Dec: no claim is made about the order in which replicas apply
+% conflicting commands of different command leaders (decided; Chapters
+% 1-3 do not assert it either). Fast path: Paxi 6823d0b quorum.go:65-67,
+% epaxos/replica.go:205-250 (reviews/paxi-epaxos-fastpath.md); Moraru et
+% al. 2013, Section 7.2 ("With three replicas ... even if that command
+% interferes").
   \item \emph{Paxi without a failure detector.} The Paxos trials of E5
   record a property of the prototype, not of Multi-Paxos.
 \end{itemize}
@@ -1263,10 +1281,15 @@ Chapter~\ref{ch:results} can state its claims within these limits.
 %%blk method.threats.external
 \noindent\textbf{External validity: how far do the results reach?}
 \begin{itemize}[topsep=3pt]
-  \item \emph{One datacenter and small clusters.} All machines sit in
-  one location, on one machine type, in clusters of 3 to 7 nodes. The
-  results hold for small clusters in a local network; wide-area and
-  large-scale behavior comes from the literature.
+  \item \emph{Small clusters.} The clusters have 3 to 7 nodes, so they
+  tolerate at most three crashes (etcd at \(n = 7\)) or two faulty
+  validators (CometBFT at \(n = 7\)). An effect that grows with \(n\),
+  such as the cost of the votes that every validator of CometBFT
+  receives from all the others, is measured only at its start, and
+  larger clusters come from the literature.
+  \item \emph{One datacenter.} All machines sit in one location, on one
+  machine type, in a local network. Wide-area behavior comes from the
+  literature.
   \item \emph{One implementation per protocol.} Each result is about
   etcd v3.4.30, Paxos and EPaxos in Paxi, or CometBFT v0.38.17, and it
   is about a protocol only through that implementation.
