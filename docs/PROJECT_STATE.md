@@ -169,7 +169,8 @@ disagree with this section, this section and `git log` win.
   15 Jan (D26).
 
 **Goldens:** nine, locked in `.goldens.sha256`. Four are new or changed
-since the last read-through: `etcd-size3-start-stop.txt` (N-20 flags),
+since `3d9d10b`, the locked text before the December changes (no G2
+sign-off has been recorded): `etcd-size3-start-stop.txt` (N-20 flags),
 `etcd-size3-nofsync-start-stop.txt` (new), `tendermint-size7-start-stop.txt`
 (new, then changed by `--user root`, `2b46879`) and
 `tendermint-size4-start-stop.txt` (changed: `--user root` on every cometbft
