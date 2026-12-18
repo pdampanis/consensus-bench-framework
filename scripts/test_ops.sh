@@ -45,13 +45,22 @@ printf 'run_id\tseed\tblock\texp\tsystem\tsize\tscenario\twindow\netcd-r75-b1\t7
 echo '{"etcd": {"3": {"r_max": 1000, "window": 300}}}' > "$A/results/rates.json"
 printf 'etcd-r75-b3 node 2 lost its disk; rerun did not fit the window\n' > "$A/accepted-missing.txt"
 mkdir -p "$A/prometheus-snapshot/01ABC" && echo chunk > "$A/prometheus-snapshot/01ABC/index"
+# review B-R7: the runner's journal; its last line ends cut (a killed write).
+printf '%s\n' '{"t":"2026-12-26T10:00:00Z","run_id":"etcd-r75-b2","outcome":"started","detail":""}' \
+  '{"t":"2026-12-26T10:05:00Z","run_id":"etcd-r75-b2","outcome":"skipped","detail":"retry budget spent (resume): 2 attempts"}' \
+  '{"t":"2026-12-26T10:06:00Z","run_id":"etcd-r75-b1","outcome":"ran","detail":""}' > "$A/results/journal.jsonl"
+printf '{"t":"2026-12-26T10:07:00Z","run_id":"etcd-r' >> "$A/results/journal.jsonl"
 (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 safe() { "$S/verify.sh" "$A" 2>&1 | tail -1 | grep -qx 'SAFE TO DESTROY'; }
 refused() { refuses "$1" "$S/verify.sh" "$A"; }
 
 check "verify: a complete archive is SAFE" safe
 mv "$A/results/etcd/baseline/size3/etcd-r75-b2/validity.json" "$T/v.json"
-check "verify: a deleted validity.json is refused" refused 'FAIL  etcd-r75-b2: no complete run directory'
+check "verify: a deleted validity.json is refused" refused 'FAIL  etcd-r75-b2: no run directory with all files'
+check "verify: the FAIL names the row's last journal line (B-R7)" \
+  refused 'last journal line: 2026-12-26T10:05:00Z skipped: retry budget spent (resume): 2 attempts'
+check "verify: the count line says 'with all files' (N2)" \
+  sh -c "'$S/verify.sh' '$A' | grep -q 'plan rows 3: 1 with all files, 0 skipped by design'"
 mv "$T/v.json" "$A/results/etcd/baseline/size3/etcd-r75-b2/validity.json"
 check "verify: restored, SAFE again" safe
 # A campaign plan (rows with exp E1-E5) needs results/rates.json, the r_max
@@ -93,7 +102,8 @@ printf 'etcd-r75-b3 lost\n' > "$A/accepted-missing.txt"
 # <out>/skipped.tsv (run_id, stopped_after, reason): skipped by design.
 sums() { (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS); }
 printf 'etcd-n3-step-r600\t7\t1\tSTEP\tetcd\t3\tbaseline\t100\netcd-n3-step-r700\t7\t1\tSTEP\tetcd\t3\tbaseline\t100\n' >> "$A/results/plan.tsv"; sums
-check "verify: a step row with no run and no ledger line is refused" refused 'FAIL  etcd-n3-step-r600: no complete run directory'
+check "verify: a step row with no run and no ledger line is refused" refused 'FAIL  etcd-n3-step-r600: no run directory with all files'
+check "verify: a row with no journal line says so" refused 'last journal line: none for etcd-n3-step-r600'
 printf 'run_id\tstopped_after\treason\netcd-n3-step-r600\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\netcd-n3-step-r700\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\n' > "$A/results/skipped.tsv"; sums
 check "verify: steps in skipped.tsv are skipped by design, SAFE" safe
 check "verify: the count line names them" sh -c "'$S/verify.sh' '$A' | grep -q '2 skipped by design (skipped.tsv)'"
