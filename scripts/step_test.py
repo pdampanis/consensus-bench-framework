@@ -38,7 +38,7 @@ rate, F <= 1, K < 2.
 rates: reads the STEP rows of each tree's plan.tsv (beside the tree or one
 level up, as analyse.py finds it) and their run dirs, with analyse.py's
 readers, and writes rates.json in the shape gen_plan.py reads:
-{system: {size: {r_max, window, p99_us, run_id, next_rate, dips}}}.
+{system: {size: {r_max, window, p99_us, p99_step, run_id, next_rate, dips}}}.
 - A step qualifies (D22) when its manifest says status complete, errors 0
   and omitted_by_schedule 0 (every scheduled op committed), and the mean
   committed ops/s over [warmup, duration) is >= 95 % of rate_ops_s; errors
@@ -47,8 +47,12 @@ readers, and writes rates.json in the shape gen_plan.py reads:
   several runs qualifies only if all of them do.
 - r_max = the highest qualifying step (D22). A step below it that did not
   qualify is a dip: a warning, and listed in "dips".
-- window = ceil(2 x r_max [ops/s] x p99 at r_max [s]), in ops in flight;
-  p99 is latency.csv's (us, committed ops; at r_max there are no failed ops).
+- window = ceil(2 x r_max [ops/s] x p99 [s]), in ops in flight, where p99
+  is the largest latency.csv p99 (us, committed ops; a qualifying step has
+  no failed op) over every replicate of every qualifying step, all of them
+  <= r_max; a dip never counts (P-R1: one sample at r_max is a weak basis).
+  rates.json keeps it as p99_us and the step it came from as p99_step (a
+  tie goes to the highest step).
 - Refused (exit 2, nothing written, every reason listed): a pair of the
   matrix with no ladder or no qualifying step; a ladder whose top step
   qualified (never saturated: r_max would be only a lower bound, and the
@@ -384,11 +388,15 @@ def evaluate(roots, matrix, environment="hetzner"):
                             f" --only {system}:{size} --start {system}={above[0]} --steps 2 in a"
                             f" new --out, then give both trees")
             continue
-        p99s = [v["p99_us"] for v in lad[top]]
-        if None in p99s:
-            problems.append(f"{name}: no p99 in latency.csv at r_max {top} ops/s")
+        # P-R1: the largest p99 of every replicate of every qualifying step
+        # (all <= r_max; a dip does not qualify, so it never counts), not one
+        # sample at r_max. A tie goes to the highest step.
+        qualifying = [(v["p99_us"], r) for r in ok for v in lad[r]]
+        no_p99 = sorted({r for p, r in qualifying if p is None})
+        if no_p99:
+            problems.append(f"{name}: no p99 in latency.csv at the qualifying step(s) {no_p99} ops/s")
             continue
-        p99 = max(p99s)
+        p99, p99_step = max(qualifying)
         dips = sorted(r for r in lad if r < top and r not in ok)
         if dips:
             warnings.append(f"{name}: steps below r_max {top} ops/s did not qualify or did not"
@@ -396,11 +404,12 @@ def evaluate(roots, matrix, environment="hetzner"):
                             f" steps if in doubt")
         # ops/s x s = ops in flight: Little's law with 2x headroom (PLAN 5.5).
         window = max(1, math.ceil(2 * top * p99 / 1e6))
-        report.append(f"  {name}: r_max {top} ops/s, p99 {p99 / 1000:.1f} ms, window {window}"
+        report.append(f"  {name}: r_max {top} ops/s, p99 {p99 / 1000:.1f} ms (the largest over the"
+                      f" qualifying steps, at {p99_step} ops/s), window {window}"
                       f" (next step {above[0]} does not qualify)")
         rates.setdefault(system, {})[str(size)] = {
-            "r_max": top, "window": window, "p99_us": p99, "run_id": lad[top][0]["run_id"],
-            "next_rate": above[0], "dips": dips}
+            "r_max": top, "window": window, "p99_us": p99, "p99_step": p99_step,
+            "run_id": lad[top][0]["run_id"], "next_rate": above[0], "dips": dips}
     return rates, report, warnings, problems
 
 
@@ -711,11 +720,44 @@ def case_rates_basic():
         rates, report, warnings, problems = evaluate([root], one_cell(("etcd", 3)))
         assert not problems and not warnings, (problems, warnings)
         # window = ceil(2 x 1562 ops/s x 0.030 s) = ceil(93.72) = 94 in-flight ops
+        # Every step has p99 30 ms: the tie goes to the highest step, r_max.
         assert rates == {"etcd": {"3": {"r_max": 1562, "window": 94, "p99_us": 30000.0,
-                                        "run_id": "etcd-n3-step-r1562", "next_rate": 1953,
-                                        "dips": []}}}, rates
+                                        "p99_step": 1562, "run_id": "etcd-n3-step-r1562",
+                                        "next_rate": 1953, "dips": []}}}, rates
         assert any(" 1953 ops/s" in line and "-> no: status failed" in line
                    for line in report), report
+
+
+def case_rates_window_uses_the_largest_qualifying_p99():
+    # Finding 2 (P-R1): one p99 sample at r_max is a weak basis for the
+    # window. p99 = the largest over EVERY replicate of every qualifying step
+    # (all are <= r_max); a dip (below r_max, not qualifying) never feeds it.
+    # mk_run writes p99 = 3 x (p99 // 3), so the values are multiples of 3.
+    p99 = {1000: 45000, 1250: 90000, 1562: 24000}
+    dip = dict(share=0.9, errors=3, status="failed")
+    with tempfile.TemporaryDirectory() as td:
+        first = tree(td, short_plan(starts={"etcd": 1000}), lambda r: (
+            saturates_at(1953)(r) if r["rate_ops_s"] == 1953 else
+            {"p99_us": p99[r["rate_ops_s"]], **(dip if r["rate_ops_s"] == 1250 else {})}),
+            name="pass1")
+        rates, report, warnings, problems = evaluate([first], one_cell(("etcd", 3)))
+        assert not problems, problems
+        e = rates["etcd"]["3"]
+        # ceil(2 x 1562 ops/s x 0.045 s) = ceil(140.58); the dip's 90 ms is not used
+        assert (e["r_max"], e["p99_us"], e["p99_step"], e["window"], e["dips"]) == (
+            1562, 45000.0, 1000, 141, [1250]), e
+        assert e["run_id"] == "etcd-n3-step-r1562", e          # the r_max run, as before
+        assert "  etcd n=3: r_max 1562 ops/s, p99 45.0 ms (the largest over the qualifying" \
+               " steps, at 1000 ops/s), window 141 (next step 1953 does not qualify)" in report, report
+        # A second replicate of step 1000 (another tree) with 60 ms counts; a
+        # second replicate of the dip (1250, 90 ms) still does not.
+        again = tree(td, short_plan(starts={"etcd": 1000}, steps=2), lambda r: (
+            {"p99_us": 60000} if r["rate_ops_s"] == 1000 else {"p99_us": 90000, **dip}),
+            name="pass2")
+        rates, _, _, problems = evaluate([first, again], one_cell(("etcd", 3)))
+        assert not problems, problems
+        e = rates["etcd"]["3"]
+        assert (e["p99_us"], e["p99_step"], e["window"]) == (60000.0, 1000, 188), e   # 187.44
 
 
 def case_rates_errors_and_unsent():
@@ -1089,7 +1131,7 @@ def case_shared_qualification():
 
 
 RATES_CASES = [case_shared_qualification, case_rates_early_stop, case_rates_ledger_must_agree,
-               case_pilot_baselines, case_readout, case_canary,
+               case_rates_window_uses_the_largest_qualifying_p99, case_pilot_baselines, case_readout, case_canary,
                case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
                case_rates_failed_run, case_rates_dip, case_rates_no_qualifying_step,
                case_rates_never_saturated, case_rates_step_above_missing,
