@@ -110,6 +110,20 @@ class ValidityCheckerTest {
     }
 
     @Test
+    void aFaultRunConvergesOnItsPreFaultWindowNotOnTheFault(@TempDir Path dir)
+            throws IOException {
+        // PLAN 2.5 (F-S7): Paxos leader_kill, warmup 10, fault at 20 s: the
+        // tail of warmup read 200 ops/s and [10, 40) read 67 because the
+        // wedge commits nothing after the kill -> "still ramping". The kill
+        // is not a ramp: judge [warmup, mark), as rate_adherence does.
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("manifest.json"),
+                manifest(100, 2, 6, "leader_kill", "4000"));
+        Files.writeString(dir.resolve("throughput.csv"), "0,100\n1,100\n2,100\n3,100\n4,0\n5,0\n");
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "convergence"));
+    }
+
+    @Test
     void saturationRunHasNoRateToAdhereTo(@TempDir Path dir) throws IOException {
         // Coordinator decision 4: no target rate, so the gate does not apply
         // (NA, no grade cost); it was not left unevaluated (SKIP).
@@ -236,7 +250,7 @@ class ValidityCheckerTest {
         metric(dir, "etcd_leader_chg",
                 (faultEpoch - 5) + ",10.0.0.11,2\n" + (faultEpoch + 5) + ",10.0.0.11,3\n");
         Report r = ValidityChecker.check(dir);
-        assertEquals(State.PASS, stateOf(r, "fault_ground_truth"), "leader changed within ±60 s");
+        assertEquals(State.PASS, stateOf(r, "fault_ground_truth"), "leader changed within 60 s after the mark");
     }
 
     @Test
@@ -375,7 +389,7 @@ class ValidityCheckerTest {
                 (faultEpoch - 5) + ",10.0.0.11,0\n" + (faultEpoch + 5) + ",10.0.0.11,4\n");
         Report r = ValidityChecker.check(dir);
         assertEquals(State.PASS, stateOf(r, "fault_ground_truth"),
-                "URP > 0 within ±60 s corroborates a Kafka broker fault");
+                "URP > 0 within 60 s after the mark corroborates a Kafka broker fault");
     }
 
     @Test
@@ -403,6 +417,26 @@ class ValidityCheckerTest {
         metric(dir, "node_up", faultEpoch + ",10.0.0.12,1\n");
         assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
                 "an extra round inside the window corroborates the fault");
+    }
+
+    @Test
+    void cometBftKillIsSeenByMissingValidatorsWhenNoScrapeCatchesAnExtraRound(@TempDir Path dir)
+            throws IOException {
+        // PLAN 2.5 (F-S5), fake cloud 2026-12-17: after killing validator 0,
+        // heights 14/18/22/26 needed round 1 (CometBFT logs), but round 1
+        // lasts less than one 5 s scrape, so every cmt_rounds sample read 0.
+        // cometbft_consensus_missing_validators went 0 -> 1 on the three
+        // survivors and stayed 1: the dead validator signs no later block.
+        faultRun(dir, "tendermint");
+        long faultEpoch = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "cmt_rounds", (faultEpoch - 5) + ",10.0.0.12,0\n"
+                + (faultEpoch + 5) + ",10.0.0.12,0\n" + (faultEpoch + 15) + ",10.0.0.12,0\n");
+        metric(dir, "cmt_missing_vals", (faultEpoch - 5) + ",10.0.0.12,0\n"
+                + (faultEpoch + 5) + ",10.0.0.12,1\n" + (faultEpoch + 10) + ",10.0.0.12,1\n"
+                + (faultEpoch + 15) + ",10.0.0.12,1\n");
+        metric(dir, "node_up", faultEpoch + ",10.0.0.12,1\n");
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "a validator missing from the commits after the mark corroborates the kill");
     }
 
     @Test
@@ -809,5 +843,160 @@ class ValidityCheckerTest {
         events(dir, "1723600000 thesis-paxi2 health_status\n");
         assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
                 "nothing died, so the fault did not land where the run claims");
+    }
+
+    @Test
+    void aFaultMarkInsideTheWarmupFailsConvergenceForThatReason(@TempDir Path dir)
+            throws IOException {
+        // Review B-S N3: with the mark at 1.5 s and the warmup 2 s, F-S7's
+        // head [warmup, mark) is empty; the mean of nothing (0) used to FAIL
+        // as "still ramping" — closed, but with the wrong reason.
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("manifest.json"),
+                manifest(100, 2, 6, "leader_kill", "1500"));
+        Files.writeString(dir.resolve("throughput.csv"),
+                "0,100\n1,100\n2,0\n3,0\n4,100\n5,100\n");
+        Report r = ValidityChecker.check(dir);
+        assertEquals(State.FAIL, stateOf(r, "convergence"));
+        String detail = r.gates().stream().filter(g -> g.gate().equals("convergence"))
+                .findFirst().orElseThrow().detail();
+        assertTrue(detail.contains("no pre-fault window"), detail);
+    }
+
+    // ---- review B-S M1: one noisy missing-validators sample is not a kill ----
+
+    @Test
+    void oneNoisyMissingValidatorSampleAfterTheMarkDoesNotCorroborate(@TempDir Path dir)
+            throws IOException {
+        // Shape of baseline tendermint-n4-r75-b1 (pass 3, NO fault): one node
+        // read cmt_missing_vals = 1 at a single timestamp, 1 of 44 samples. A
+        // dead validator signs no later block, so after a real kill the gauge
+        // stays above zero on every survivor (run-s 29..59 in the lk run).
+        faultRun(dir, "tendermint");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "cmt_rounds", (f - 5) + ",10.0.0.13,0\n" + (f + 5) + ",10.0.0.13,0\n"
+                + (f + 10) + ",10.0.0.13,0\n" + (f + 15) + ",10.0.0.13,0\n");
+        metric(dir, "cmt_missing_vals", (f - 5) + ",10.0.0.13,0\n" + (f + 5) + ",10.0.0.13,0\n"
+                + (f + 10) + ",10.0.0.13,1\n" + (f + 15) + ",10.0.0.13,0\n"
+                + (f + 20) + ",10.0.0.13,0\n");
+        metric(dir, "node_up", f + ",10.0.0.13,1\n");
+        Report r = ValidityChecker.check(dir);
+        assertEquals(State.FAIL, stateOf(r, "fault_ground_truth"),
+                "a single sample is noise that no-fault runs show, not a missing validator");
+        assertTrue(r.gates().stream().anyMatch(g -> g.gate().equals("fault_ground_truth")
+                        && g.detail().contains("cmt_missing_vals")),
+                "N4: the reclassify text names both CometBFT witnesses");
+    }
+
+    @Test
+    void missingValidatorsOnEveryNodeAtOneTimestampDoNotCorroborate(@TempDir Path dir)
+            throws IOException {
+        // Shape of baseline tendermint-n7-r100-b1 (pass 3, NO fault): four
+        // nodes read 1 at ONE timestamp (17:09:11Z) and 0 on either side.
+        faultRun(dir, "tendermint");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        StringBuilder rows = new StringBuilder();
+        for (String ip : new String[]{"10.0.0.11", "10.0.0.12", "10.0.0.13", "10.0.0.14"}) {
+            for (int dt = 5; dt <= 25; dt += 5) {
+                rows.append(f + dt).append(',').append(ip).append(dt == 15 ? ",1\n" : ",0\n");
+            }
+        }
+        metric(dir, "cmt_missing_vals", rows.toString());
+        metric(dir, "cmt_rounds", (f + 5) + ",10.0.0.11,0\n" + (f + 10) + ",10.0.0.11,0\n");
+        metric(dir, "node_up", f + ",10.0.0.11,1\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "one noisy timestamp across nodes is still one sample per series");
+    }
+
+    @Test
+    void missingValidatorsOnlyBeforeTheMarkDoNotCorroborate(@TempDir Path dir)
+            throws IOException {
+        faultRun(dir, "tendermint");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "cmt_missing_vals", (f - 15) + ",10.0.0.12,1\n" + (f - 10) + ",10.0.0.12,1\n"
+                + (f - 5) + ",10.0.0.12,1\n" + (f + 5) + ",10.0.0.12,0\n"
+                + (f + 10) + ",10.0.0.12,0\n" + (f + 15) + ",10.0.0.12,0\n");
+        metric(dir, "cmt_rounds", (f + 5) + ",10.0.0.12,0\n");
+        metric(dir, "node_up", f + ",10.0.0.12,1\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "a validator missing before the fault is not evidence of the fault");
+    }
+
+    // ---- F-S8 (PLAN 2.5): the witness must move AFTER the mark ----
+
+    @Test
+    void aCometBftRoundBeforeTheMarkDoesNotCorroborateTheKill(@TempDir Path dir)
+            throws IOException {
+        // Fake cloud 2026-12-17, pass 3: a host stall made one height need
+        // round 1 at run-s 14; the kill came at 21.8 s and no later sample
+        // left round 0. The +-60 s window covered the whole 40 s run, so a
+        // movement 8 s BEFORE the fault "corroborated" it.
+        faultRun(dir, "tendermint");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "cmt_rounds", (f - 8) + ",10.0.0.12,1\n" + (f - 3) + ",10.0.0.12,0\n"
+                + (f + 2) + ",10.0.0.12,0\n" + (f + 7) + ",10.0.0.12,0\n");
+        metric(dir, "cmt_missing_vals", (f - 8) + ",10.0.0.12,0\n"
+                + (f + 2) + ",10.0.0.12,0\n" + (f + 7) + ",10.0.0.12,0\n");
+        metric(dir, "node_up", f + ",10.0.0.12,1\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "a round that rose and fell before the fault is not evidence of the fault");
+    }
+
+    @Test
+    void aLeaderChangeBeforeTheMarkDoesNotCorroborateTheKill(@TempDir Path dir)
+            throws IOException {
+        // A pre-fault election (2 -> 3 at f-15) and none after the kill: the
+        // kill did not move the leader, whatever happened earlier in the run.
+        faultRun(dir, "etcd");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "etcd_leader_chg", (f - 25) + ",10.0.0.11,2\n" + (f - 15) + ",10.0.0.11,3\n"
+                + (f - 5) + ",10.0.0.11,3\n" + (f + 5) + ",10.0.0.11,3\n"
+                + (f + 15) + ",10.0.0.11,3\n");
+        metric(dir, "node_up", f + ",10.0.0.11,1\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "the counter stepped before the mark and never after it");
+    }
+
+    @Test
+    void theSmokeEtcdKillCorroboratesOnTheSeriesThatMovedBeforeItsFirstPostMarkSample(
+            @TempDir Path dir) throws IOException {
+        // Review B-S (F-S8 advisory), from the pass-3 archive etcd-n3-lk-r50-b1:
+        // mark at run-s 24.8; 10.0.0.13 reads 1 up to run-s 24.3 and 2 from
+        // its FIRST post-mark sample (29.3); the killed 10.0.0.12 has no
+        // sample after 24.3. 10.0.0.11, which moved one scrape later, is left
+        // out: whether such a series exists depends on the scrape phase.
+        // Written in the exporter's own four columns, offsets from the mark.
+        faultRun(dir, "etcd");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        StringBuilder rows = new StringBuilder("t_unix,t_iso,series,value\n");
+        String s12 = "__name__=etcd_server_leader_changes_seen_total instance=10.0.0.12 job=etcd";
+        String s13 = "__name__=etcd_server_leader_changes_seen_total instance=10.0.0.13 job=etcd";
+        for (int dt : new int[]{-11, -6, -1}) {
+            rows.append(f + dt).append(',').append(Instant.ofEpochSecond(f + dt)).append(',')
+                .append(s12).append(",1\n");
+        }
+        for (int dt : new int[]{-11, -6, -1, 4, 9, 14, 19}) {
+            rows.append(f + dt).append(',').append(Instant.ofEpochSecond(f + dt)).append(',')
+                .append(s13).append(dt < 0 ? ",1\n" : ",2\n");
+        }
+        Files.createDirectories(dir.resolve("metrics"));
+        Files.writeString(dir.resolve("metrics").resolve("etcd_leader_chg.csv"), rows.toString());
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "1 before the mark, 2 from the first sample after it: the kill moved the leader");
+    }
+
+    @Test
+    void aLeaderChangeFirstSeenAtTheFirstScrapeAfterTheMarkCorroborates(@TempDir Path dir)
+            throws IOException {
+        // The election ends ~1 s after the kill, so the first sample at or
+        // after the mark may already carry the new value. The reference is
+        // the series' last sample BEFORE the mark, not its first one inside
+        // the window, else this real failover would read as "no movement".
+        faultRun(dir, "etcd");
+        long f = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+        metric(dir, "etcd_leader_chg", (f - 5) + ",10.0.0.11,2\n" + (f + 3) + ",10.0.0.11,3\n"
+                + (f + 8) + ",10.0.0.11,3\n");
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
+                "2 before the mark, 3 at the first scrape after it: the kill moved the leader");
     }
 }

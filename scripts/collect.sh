@@ -10,10 +10,11 @@
 #                          rates.json (a campaign plan's r_max, put into
 #                          <out> by the launch; analyse.py --rates), and
 #                          SHA256SUMS (built ON the loadgen)
-#   failed-attempts/       only when the loadgen has one: run dirs of failed
-#                          attempts that a retry or resume moved aside
-#                          (<out>/../failed-attempts/<run_id>-<n>), kept as
-#                          evidence outside the tree analyse.py reads, with
+#   failed-attempts/       only when the loadgen has one for this tree: run
+#                          dirs of failed attempts that a retry or resume
+#                          moved aside (<out>/../failed-attempts/<out
+#                          name>/<run_id>-<n>; another tree's stay out), kept
+#                          as evidence outside the tree analyse.py reads, with
 #                          their own SHA256SUMS. verify.sh does not need it.
 #   prometheus-snapshot/   a TSDB snapshot from obs
 #   provenance/            inventory.env, node_facts.tsv, the preflight
@@ -31,7 +32,7 @@ set -euo pipefail
 DEST=$(realpath -m "${2:?usage: collect.sh <inventory.env> <dest_root>}")/$(date -u +%Y-%m-%dT%H%M%SZ)
 RESULTS=${REMOTE_RESULTS:-results}
 LG=$PUBLIC_LOADGEN O=$PUBLIC_OBS SNAP=collect-snapshot
-FA=$(dirname "$RESULTS")/failed-attempts FSNAP=collect-failed-attempts
+FA=$(dirname "$RESULTS")/failed-attempts/$(basename "$RESULTS") FSNAP=collect-failed-attempts
 SUMS='find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS'
 RSYNC=(rsync -a -e "ssh ${SSH_OPTS[*]}")
 mkdir -p "$DEST/provenance"
@@ -84,7 +85,11 @@ cp "$INV" "$DEST/provenance/inventory.env"
 
 echo "== 4/4 check on the laptop"
 (cd "$DEST/results" && sha256sum -c --quiet SHA256SUMS) || { echo "SHA256SUMS does not check: rerun collect.sh" >&2; exit 1; }
-[ ! -d "$DEST/failed-attempts" ] || (cd "$DEST/failed-attempts" && sha256sum -c --quiet SHA256SUMS) \
+# An attempt killed before it wrote a file (4.1: JVM killed in the export
+# wait) leaves only directories, so SHA256SUMS is empty; then there must be
+# no file to check, rather than sha256sum -c refusing the empty list.
+[ ! -d "$DEST/failed-attempts" ] || (cd "$DEST/failed-attempts" && if [ -s SHA256SUMS ]; then
+    sha256sum -c --quiet SHA256SUMS; else [ -z "$(find . -type f ! -name SHA256SUMS -print -quit)" ]; fi) \
   || { echo "failed-attempts/SHA256SUMS does not check: rerun collect.sh" >&2; exit 1; }
 local_n=$(find "$DEST/results" -name manifest.json | wc -l)
 [ "$remote_n" = "$local_n" ] || { echo "manifests: loadgen $remote_n, laptop $local_n: rerun collect.sh" >&2; exit 1; }

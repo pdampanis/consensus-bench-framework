@@ -29,15 +29,15 @@ cd $REPO/harness
 mvn21 clean verify
 ```
 
-**Expect** (counts as of 2026-12-14 — counts only grow):
+**Expect** (counts as of 2026-12-18 — counts only grow):
 
 ```
-Tests run: 377, Failures: 0, Errors: 0, Skipped: 1
+Tests run: 431, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
-The one skip is the opt-in Ctrl-Z calibration test (task 1.11), which runs
-only when asked for. And a ~77 MB shaded jar at `target/consensus-bench-0.1.0-SNAPSHOT.jar`.
+No test is skipped: the opt-in Ctrl-Z calibration test (task 1.11) was cut
+on 18 Dec 2026. And a ~77 MB shaded jar at `target/consensus-bench-0.1.0-SNAPSHOT.jar`.
 The provider tests need Docker plus BOTH local image builds
 (`docker build -t paxi:6823d0b infra/paxi` and
 `docker build -t hotstuff:dc01ac8 infra/hotstuff`); the first ever run
@@ -436,7 +436,7 @@ docker run --rm -v /tmp/eq-rules.yml:/rules.yml:ro \
   --entrypoint promtool prom/prometheus:v2.53.0 check rules /rules.yml
 ```
 
-**Expect:** `wrapped 25 queries` then `SUCCESS: 25 rules found`
+**Expect:** `wrapped 26 queries` then `SUCCESS: 26 rules found`
 (count grows as queries are added; any parse error names the bad query).
 
 This proves *syntax* only — metric **names** (ZK :7000, Kafka JMX) are

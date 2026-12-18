@@ -10,6 +10,8 @@
 #      the runner skipped by design (a step ladder stopped early: a line
 #      "<run_id> TAB <stopped_after> TAB <reason>" in results/skipped.tsv,
 #      for a row whose exp is STEP, stopped_after = 2 distinct run_ids);
+#      the FAIL for a row also prints its last line in results/journal.jsonl
+#      (what the runner did with it: failed, skipped and why), information only;
 #   3. a plan with a row of exp E1-E5 (the campaign, and the pilot
 #      baselines) has results/rates.json, the r_max it was made from (the
 #      launch puts it into <out>; analyse.py --rates reads it), with an
@@ -64,6 +66,13 @@ if [ -s "$P" ]; then
       fi
     done < "$A/results/skipped.tsv"
   fi
+  J=$A/results/journal.jsonl
+  last_journal() {  # review B-R7: the row's last journal line; a cut line is skipped
+    local l=""
+    [ -f "$J" ] && l=$(jq -Rr --arg id "$1" 'fromjson? | select(.run_id == $id)
+      | "\(.t) \(.outcome)" + (if (.detail // "") != "" then ": \(.detail)" else "" end)' "$J" 2>/dev/null | tail -1)
+    echo "      last journal line: ${l:-none for $1}"
+  }
   rows=0 found=0 missing=0 skipped=0
   for id in $(tail -n +2 "$P" | cut -f"${col:-1}"); do
     rows=$((rows + 1))
@@ -76,10 +85,11 @@ if [ -s "$P" ]; then
     elif [ -n "${accepted[$id]:-}" ]; then
       missing=$((missing + 1))
     else
-      no "$id: no complete run directory (manifest.json, latency.hlog, validity.json, metrics/, logs/)"
+      no "$id: no run directory with all files (manifest.json, latency.hlog, validity.json, metrics/, logs/)"
+      last_journal "$id"
     fi
   done
-  echo "      plan rows $rows: $found complete, $skipped skipped by design (skipped.tsv), $missing accepted as missing"
+  echo "      plan rows $rows: $found with all files, $skipped skipped by design (skipped.tsv), $missing accepted as missing"
 else
   no "no results/plan.tsv in $A"
 fi

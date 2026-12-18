@@ -3,7 +3,8 @@
 
     scripts/step_test.py plan --out step-plan.tsv [--matrix campaign/matrix.yaml]
         [--only SYSTEM:SIZE ...] [--start SYSTEM=RATE ...] [--factor F]
-        [--steps K] [--inventory deploy/inventory.env] [--warmup S] [--measure S]
+        [--steps K] [--ladder SYSTEM=R1,R2,... ...]
+        [--inventory deploy/inventory.env] [--warmup S] [--measure S]
     scripts/step_test.py rates RESULTS [RESULTS ...] --out rates.json
         [--matrix campaign/matrix.yaml] [--environment hetzner]
     scripts/step_test.py readout RESULTS [RESULTS ...]
@@ -19,6 +20,8 @@ ops/s). `campaign-run --plan step-plan.tsv` runs it (StepLadder rules below).
   it and prints the command); too high costs 2 steps and a re-plan with a
   lower --start. With the early stop the steps above r_max + 2 never run,
   so a long ladder costs nothing when it saturates.
+- --ladder SYSTEM=R1,R2,... gives that system's steps exactly, in place of
+  its start x F^k. The refusal hints of `rates` use it (see hint).
 - A ladder is one block, a step is one position, in rising order. exp is
   STEP; rate_pct is 100 (each step is offered as a candidate r_max).
 - Run length = the campaign's steady run (D22): warmup 60 s + measure
@@ -33,12 +36,14 @@ ops/s). `campaign-run --plan step-plan.tsv` runs it (StepLadder rules below).
   time: every step once, and the early-stop figure for r_max at step 6.
 Refusals (exit 2, every reason listed): gen_plan.py's row checks (the D22
 N floor unless the inventory says compose; T12), a system with no start
-rate, F <= 1, K < 2.
+rate, F <= 1, K < 2, a --ladder that is malformed, names a system that is
+unknown, not in the plan's pairs or given twice, or is not 2 or more rising
+rates >= 1.
 
 rates: reads the STEP rows of each tree's plan.tsv (beside the tree or one
 level up, as analyse.py finds it) and their run dirs, with analyse.py's
 readers, and writes rates.json in the shape gen_plan.py reads:
-{system: {size: {r_max, window, p99_us, run_id, next_rate, dips}}}.
+{system: {size: {r_max, window, p99_us, p99_step, run_id, next_rate, dips}}}.
 - A step qualifies (D22) when its manifest says status complete, errors 0
   and omitted_by_schedule 0 (every scheduled op committed), and the mean
   committed ops/s over [warmup, duration) is >= 95 % of rate_ops_s; errors
@@ -47,8 +52,12 @@ readers, and writes rates.json in the shape gen_plan.py reads:
   several runs qualifies only if all of them do.
 - r_max = the highest qualifying step (D22). A step below it that did not
   qualify is a dip: a warning, and listed in "dips".
-- window = ceil(2 x r_max [ops/s] x p99 at r_max [s]), in ops in flight;
-  p99 is latency.csv's (us, committed ops; at r_max there are no failed ops).
+- window = ceil(2 x r_max [ops/s] x p99 [s]), in ops in flight, where p99
+  is the largest latency.csv p99 (us, committed ops; a qualifying step has
+  no failed op) over every replicate of every qualifying step, all of them
+  <= r_max; a dip never counts (P-R1: one sample at r_max is a weak basis).
+  rates.json keeps it as p99_us and the step it came from as p99_step (a
+  tie goes to the highest step).
 - Refused (exit 2, nothing written, every reason listed): a pair of the
   matrix with no ladder or no qualifying step; a ladder whose top step
   qualified (never saturated: r_max would be only a lower bound, and the
@@ -56,7 +65,11 @@ readers, and writes rates.json in the shape gen_plan.py reads:
   has no run (saturation not shown); runs of another environment than
   --environment (default hetzner); a tree whose plan.tsv has no STEP rows;
   a run_id with two run dirs; a skipped.tsv line that disagrees with this
-  script's judgement or with its ladder (see read_ledger).
+  script's judgement or with its ladder (see read_ledger). The never-
+  saturated and step-above-missing refusals print a whole plan command
+  between backticks: the original ladder's next steps, or its own steps
+  from the missing one on, as an exact --ladder list, with its warmup and
+  measure, all read from its plan.tsv (see hint).
 
 readout (PLAN 5.5 step 5): for the pilot baselines' tree
 (campaign/pilot-baselines.yaml), per run: kept (status complete and
@@ -76,6 +89,7 @@ import csv
 import io
 import json
 import math
+import shlex
 import statistics
 import sys
 import tempfile
@@ -124,18 +138,26 @@ def matrix_pairs(matrix):
     return list(dict.fromkeys((e["system"], int(e["size"])) for e in matrix["cells"]))
 
 
-def build_plan(pairs, starts, factor, steps, environment, warmup=None, measure=None):
+def build_plan(pairs, starts, factor, steps, environment, warmup=None, measure=None,
+               ladders=None):
+    ladders = ladders or {}
     if factor <= 1 or steps < 2:
         raise Refused(f"step plan refused: factor must be > 1 and steps >= 2"
                       f" (got factor {factor}, steps {steps})")
     w = gen_plan.DEFAULT_WARMUP if warmup is None else warmup
     rows, refusals = [], []
     for block, (system, size) in enumerate(pairs, 1):
-        if system not in gen_plan.SYSTEMS or system not in starts or starts[system] < 1:
+        rates = ladders.get(system)
+        if system not in gen_plan.SYSTEMS or (rates is None and starts.get(system, 0) < 1):
             refusals.append(f"no start rate for {system} (--start {system}=RATE, RATE >= 1)")
             continue
+        if rates is None:
+            rates = ladder(starts[system], factor, steps)
+        elif len(rates) < 2 or rates[0] < 1 or any(b <= a for a, b in zip(rates, rates[1:])):
+            refusals.append(f"--ladder {system}: give 2 or more rising rates >= 1 (got {rates})")
+            continue
         durability, routing = gen_plan.DEFAULTS[system]
-        for position, rate in enumerate(ladder(starts[system], factor, steps), 1):
+        for position, rate in enumerate(rates, 1):
             m = measure if measure is not None else max(
                 gen_plan.STEADY_MIN_MEASURE, math.ceil(gen_plan.N_FLOOR / rate))
             row = dict(run_id=f"{system.replace('_', '')}-n{size}-step-r{rate}", seed=0,
@@ -180,6 +202,32 @@ def parse_starts(values):
         system, _, rate = v.partition("=")
         starts[system] = int(rate)
     return starts
+
+
+def parse_ladders(values, pairs):
+    """["etcd=1562,1953", ...] -> {"etcd": [1562, 1953], ...}. Refused, every
+    reason listed (review-B-R7 R1, R3): a malformed value, a system that is
+    unknown, not in the plan's pairs, or given twice."""
+    ladders, refusals = {}, []
+    for v in values:
+        system, _, text = v.partition("=")   # no "=": text "" fails int()
+        try:
+            rates = [int(r) for r in text.split(",")]
+        except ValueError:
+            rates = None
+        if not system or rates is None:
+            refusals.append(f"--ladder {v}: give SYSTEM=R1,R2,... (whole ops/s, comma-separated)")
+        elif system not in gen_plan.SYSTEMS:
+            refusals.append(f"--ladder {v}: {system} is not a system ({', '.join(gen_plan.SYSTEMS)})")
+        elif system not in {s for s, _ in pairs}:
+            refusals.append(f"--ladder {v}: {system} is not in the plan (--only, or the matrix)")
+        elif system in ladders:
+            refusals.append(f"--ladder {v}: {system} is given twice (one --ladder per system)")
+        else:
+            ladders[system] = rates
+    if refusals:
+        raise Refused("step plan refused:\n  " + "\n  ".join(refusals))
+    return ladders
 
 
 def warmup_errors(run_dir, warmup):
@@ -346,6 +394,57 @@ def report_line(name, rate, v):
             f"  -> {'qualifies' if v['ok'] else 'no: ' + '; '.join(v['why'])}")
 
 
+def ladder_factor(rates):
+    """The factor that rebuilds these ladder rates exactly with ladder(), to
+    the fewest decimals; else the geometric mean step, to 4 decimals."""
+    est = (rates[-1] / rates[0]) ** (1 / (len(rates) - 1))
+    for decimals in range(1, 7):
+        f = round(est, decimals)
+        if f > 1 and ladder(rates[0], f, len(rates)) == rates:
+            return f
+    return round(est, 4)
+
+
+def hint(roots, system, size, rate, steps, out, extend):
+    """A copyable plan command for (system, size) (P-R2): `steps` steps of
+    the ladder in the plan.tsv that has a step at `rate`, from `rate` on, or
+    the `steps` steps above it when `extend`. Above that plan's top step the
+    ladder goes on with its factor from its first step. The steps are given
+    exactly with --ladder (review-B-R7 L4): ladder() rounds from its start,
+    so a ladder restarted at a middle step can be 1 op/s off (1562 x 1.25
+    gives 1952; the 1000 x 1.25 ladder's step is 1953). The warmup and
+    measure come from that plan too; --measure is given only when it
+    overrode D22's max(120 s, 15000 / rate). With no such plan: the default
+    factor and warmup. The plan does not record the inventory, so it names
+    the runbook's deploy/inventory.env. Limit (review-B-R7 R4): if that plan
+    is a 2-step one a hint built, its factor (e.g. 1.2503) can put the new
+    steps 1-2 op/s off the original ladder's; they are above every existing
+    step, so none collides."""
+    warmup, measure = gen_plan.DEFAULT_WARMUP, ""
+    steps_out = ladder(round(rate * DEFAULT_FACTOR) if extend else rate, DEFAULT_FACTOR, steps)
+    for root in map(Path, roots):
+        rows = [r for r in (analyse.read_plan(root) or {}).values() if r.get("exp") == STEP_EXP
+                and r["system"] == system and int(r["size"]) == size]
+        rates = sorted(int(r["rate_ops_s"]) for r in rows)
+        if rate not in rates or len(rates) < 2:
+            continue
+        factor = ladder_factor(rates)
+        full = ladder(rates[0], factor, len(rates) + steps)
+        if full[:len(rates)] != rates:      # not a ladder() ladder: go on from its top
+            full = rates + ladder(rates[-1], factor, steps + 1)[1:]
+        i = rates.index(rate) + extend
+        steps_out = full[i:i + steps]
+        warmup = int(rows[0]["warmup"])
+        m = {int(r["rate_ops_s"]): int(r["duration"]) - int(r["warmup"]) for r in rows}
+        if any(v != max(gen_plan.STEADY_MIN_MEASURE, math.ceil(gen_plan.N_FLOOR / k))
+               for k, v in m.items()):
+            measure = f" --measure {max(m.values())}"
+        break
+    return (f"`scripts/step_test.py plan --only {system}:{size}"
+            f" --ladder {system}={','.join(map(str, steps_out))} --warmup {warmup}{measure}"
+            f" --inventory deploy/inventory.env --out {out}`")
+
+
 def evaluate(roots, matrix, environment="hetzner"):
     """r_max, p99 and window per (system, size) of the matrix (and of the
     trees). Returns (rates, report lines, warnings, problems); rates.json
@@ -371,24 +470,29 @@ def evaluate(roots, matrix, environment="hetzner"):
         top = max(ok)
         above = sorted(r for r in lad if r > top)
         if not above:
+            cmd = hint(roots, system, size, top, 4, f"step-plan-{system}-n{size}-ext.tsv", True)
             problems.append(
                 f"{name}: the top step {top} ops/s qualified, so the ladder never saturated"
-                f" and r_max is only a lower bound. Extend it in a new --out:"
-                f" step_test.py plan --only {system}:{size} --start {system}="
-                f"{round(top * DEFAULT_FACTOR)} --steps 4, run it, then give both trees")
+                f" and r_max is only a lower bound. Extend it: {cmd}, launch that plan with"
+                f" its own --out, then give both trees")
             continue
         if not lad[above[0]]:
+            cmd = hint(roots, system, size, above[0], 2, f"step-plan-{system}-n{size}-rerun.tsv",
+                       False)
             problems.append(f"{name}: step {above[0]} ops/s, above the best step {top}, has no"
                             f" run (it threw, or the plan stopped early), so saturation is not"
-                            f" shown. A step is never rerun in its --out: run step_test.py plan"
-                            f" --only {system}:{size} --start {system}={above[0]} --steps 2 in a"
-                            f" new --out, then give both trees")
+                            f" shown. A step is never rerun in its results tree: {cmd}, launch"
+                            f" that plan with its own --out, then give both trees")
             continue
-        p99s = [v["p99_us"] for v in lad[top]]
-        if None in p99s:
-            problems.append(f"{name}: no p99 in latency.csv at r_max {top} ops/s")
+        # P-R1: the largest p99 of every replicate of every qualifying step
+        # (all <= r_max; a dip does not qualify, so it never counts), not one
+        # sample at r_max. A tie goes to the highest step.
+        qualifying = [(v["p99_us"], r) for r in ok for v in lad[r]]
+        no_p99 = sorted({r for p, r in qualifying if p is None})
+        if no_p99:
+            problems.append(f"{name}: no p99 in latency.csv at the qualifying step(s) {no_p99} ops/s")
             continue
-        p99 = max(p99s)
+        p99, p99_step = max(qualifying)
         dips = sorted(r for r in lad if r < top and r not in ok)
         if dips:
             warnings.append(f"{name}: steps below r_max {top} ops/s did not qualify or did not"
@@ -396,11 +500,12 @@ def evaluate(roots, matrix, environment="hetzner"):
                             f" steps if in doubt")
         # ops/s x s = ops in flight: Little's law with 2x headroom (PLAN 5.5).
         window = max(1, math.ceil(2 * top * p99 / 1e6))
-        report.append(f"  {name}: r_max {top} ops/s, p99 {p99 / 1000:.1f} ms, window {window}"
+        report.append(f"  {name}: r_max {top} ops/s, p99 {p99 / 1000:.1f} ms (the largest over the"
+                      f" qualifying steps, at {p99_step} ops/s), window {window}"
                       f" (next step {above[0]} does not qualify)")
         rates.setdefault(system, {})[str(size)] = {
-            "r_max": top, "window": window, "p99_us": p99, "run_id": lad[top][0]["run_id"],
-            "next_rate": above[0], "dips": dips}
+            "r_max": top, "window": window, "p99_us": p99, "p99_step": p99_step,
+            "run_id": lad[top][0]["run_id"], "next_rate": above[0], "dips": dips}
     return rates, report, warnings, problems
 
 
@@ -491,6 +596,8 @@ def main(argv=None):
     pl.add_argument("--matrix", default=str(REPO / "campaign" / "matrix.yaml"))
     pl.add_argument("--only", action="append", default=[], metavar="SYSTEM:SIZE")
     pl.add_argument("--start", action="append", default=[], metavar="SYSTEM=RATE")
+    pl.add_argument("--ladder", action="append", default=[], metavar="SYSTEM=R1,R2,...",
+                    help="exact rising rates for SYSTEM, in place of its --start/--factor/--steps")
     pl.add_argument("--factor", type=float, default=DEFAULT_FACTOR)
     pl.add_argument("--steps", type=int, default=DEFAULT_STEPS)
     pl.add_argument("--inventory")
@@ -517,17 +624,19 @@ def main(argv=None):
     try:
         pairs = parse_pairs(a.only) or matrix_pairs(gen_plan.load_matrix(a.matrix))
         rows = build_plan(pairs, parse_starts(a.start), a.factor, a.steps,
-                          gen_plan.inventory_environment(a.inventory), a.warmup, a.measure)
+                          gen_plan.inventory_environment(a.inventory), a.warmup, a.measure,
+                          parse_ladders(a.ladder, pairs))
     except Refused as e:
         print(e, file=sys.stderr)
         return 2
     Path(a.out).write_text(gen_plan.to_tsv(rows))
-    k = min(6, a.steps)   # the runbook's nominal case (§8)
+    n = max(r["position"] for r in rows)      # the longest ladder (--ladder sets its own)
+    k = min(6, n)   # the runbook's nominal case (§8)
     print(f"{len(rows)} runs in {len(pairs)} ladders -> {a.out}\n"
           f"cloud time at ~{OVERHEAD_S} s overhead per run: at most ~{estimate_hours(rows):.1f} h"
           f" (every step once; campaign-run never retries a step). A ladder stops 2 steps"
           f" after r_max: ~{estimate_hours(rows, r_max_step=k):.1f} h if r_max is step {k}"
-          f" of {a.steps}")
+          f" of {n}")
     return 0
 
 
@@ -646,6 +755,37 @@ def case_tsv_and_cli():
                      "--warmup", "10", "--measure", "20"]) == 2       # no inventory: hetzner rules
 
 
+def case_ladder_cli_refusals():
+    # review-B-R7 R1, R3: a --ladder the plan cannot use exactly as given is
+    # refused (exit 2, a clean line per reason, no plan written), never
+    # ignored (a typo built the default 14-step ladder) and never a traceback.
+    shape = "give SYSTEM=R1,R2,... (whole ops/s, comma-separated)"
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "p.tsv"
+        for ladders, needle in (
+                (["etdc=1562,1953"], "--ladder etdc=1562,1953: etdc is not a system"),
+                (["paxos=500,600"], "--ladder paxos=500,600: paxos is not in the plan"),
+                (["etcd=1000,1250", "etcd=1562,1953"],
+                 "--ladder etcd=1562,1953: etcd is given twice"),
+                (["etcd"], f"--ladder etcd: {shape}"),
+                (["etcd="], f"--ladder etcd=: {shape}"),
+                (["=1562,1953"], f"--ladder =1562,1953: {shape}"),
+                (["etcd=1562.5,1953"], f"--ladder etcd=1562.5,1953: {shape}"),
+                (["etcd=1562,,1953"], f"--ladder etcd=1562,,1953: {shape}")):
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                rc = main(["plan", "--out", str(out), "--only", "etcd:3",
+                           *[a for v in ladders for a in ("--ladder", v)]])
+            assert (rc, needle in err.getvalue(), out.exists()) == (2, True, False), (
+                ladders, rc, err.getvalue())
+        # Still accepted: one --ladder per system, for every size of it in --only.
+        with quiet():
+            assert main(["plan", "--out", str(out), "--only", "etcd:3", "--only", "etcd:5",
+                         "--ladder", "etcd=1562,1953"]) == 0
+        assert [r["run_id"] for r in csv.DictReader(out.open(), delimiter="\t")] == [
+            "etcd-n3-step-r1562", "etcd-n3-step-r1953", "etcd-n5-step-r1562", "etcd-n5-step-r1953"]
+
+
 def case_estimate():
     # Every step runs at most once (campaign-run never retries a step); a
     # ladder stops 2 steps after r_max, so with r_max at step k it costs its
@@ -658,7 +798,8 @@ def case_estimate():
 
 
 PLAN_CASES = [case_ladder, case_default_plan, case_d22_run_length, case_window,
-              case_only_and_start, case_refusals, case_tsv_and_cli, case_estimate]
+              case_only_and_start, case_refusals, case_tsv_and_cli, case_ladder_cli_refusals,
+              case_estimate]
 
 
 def one_cell(*pairs):
@@ -711,11 +852,138 @@ def case_rates_basic():
         rates, report, warnings, problems = evaluate([root], one_cell(("etcd", 3)))
         assert not problems and not warnings, (problems, warnings)
         # window = ceil(2 x 1562 ops/s x 0.030 s) = ceil(93.72) = 94 in-flight ops
+        # Every step has p99 30 ms: the tie goes to the highest step, r_max.
         assert rates == {"etcd": {"3": {"r_max": 1562, "window": 94, "p99_us": 30000.0,
-                                        "run_id": "etcd-n3-step-r1562", "next_rate": 1953,
-                                        "dips": []}}}, rates
+                                        "p99_step": 1562, "run_id": "etcd-n3-step-r1562",
+                                        "next_rate": 1953, "dips": []}}}, rates
         assert any(" 1953 ops/s" in line and "-> no: status failed" in line
                    for line in report), report
+
+
+def case_rates_window_uses_the_largest_qualifying_p99():
+    # Finding 2 (P-R1): one p99 sample at r_max is a weak basis for the
+    # window. p99 = the largest over EVERY replicate of every qualifying step
+    # (all are <= r_max); a dip (below r_max, not qualifying) never feeds it.
+    # mk_run writes p99 = 3 x (p99 // 3), so the values are multiples of 3.
+    p99 = {1000: 45000, 1250: 90000, 1562: 24000}
+    dip = dict(share=0.9, errors=3, status="failed")
+    with tempfile.TemporaryDirectory() as td:
+        first = tree(td, short_plan(starts={"etcd": 1000}), lambda r: (
+            saturates_at(1953)(r) if r["rate_ops_s"] == 1953 else
+            {"p99_us": p99[r["rate_ops_s"]], **(dip if r["rate_ops_s"] == 1250 else {})}),
+            name="pass1")
+        rates, report, warnings, problems = evaluate([first], one_cell(("etcd", 3)))
+        assert not problems, problems
+        e = rates["etcd"]["3"]
+        # ceil(2 x 1562 ops/s x 0.045 s) = ceil(140.58); the dip's 90 ms is not used
+        assert (e["r_max"], e["p99_us"], e["p99_step"], e["window"], e["dips"]) == (
+            1562, 45000.0, 1000, 141, [1250]), e
+        assert e["run_id"] == "etcd-n3-step-r1562", e          # the r_max run, as before
+        assert "  etcd n=3: r_max 1562 ops/s, p99 45.0 ms (the largest over the qualifying" \
+               " steps, at 1000 ops/s), window 141 (next step 1953 does not qualify)" in report, report
+        # A second replicate of step 1000 (another tree) with 60 ms counts; a
+        # second replicate of the dip (1250, 90 ms) still does not.
+        again = tree(td, short_plan(starts={"etcd": 1000}, steps=2), lambda r: (
+            {"p99_us": 60000} if r["rate_ops_s"] == 1000 else {"p99_us": 90000, **dip}),
+            name="pass2")
+        rates, _, _, problems = evaluate([first, again], one_cell(("etcd", 3)))
+        assert not problems, problems
+        e = rates["etcd"]["3"]
+        assert (e["p99_us"], e["p99_step"], e["window"]) == (60000.0, 1000, 188), e   # 187.44
+
+
+def hint_command(problem):
+    """The command a refusal hint prints between backticks, as argv for main()."""
+    cmd = shlex.split(problem.split("`")[1])
+    assert cmd[:2] == ["scripts/step_test.py", "plan"], cmd
+    return cmd[1:]
+
+
+def run_hint(problem, td):
+    """Run a hint's command (its --out moved into td) -> the plan rows it writes."""
+    argv = hint_command(problem)
+    argv[argv.index("--out") + 1] = str(Path(td) / "hint-plan.tsv")
+    with quiet():
+        assert main(argv) == 0, argv
+    return list(csv.DictReader((Path(td) / "hint-plan.tsv").open(), delimiter="\t"))
+
+
+def case_rates_hints_rebuild_the_ladder():
+    # Finding 3 (P-R2): a refusal hint's command must give the same ladder
+    # shape the original plan used (factor, warmup, measure), not the
+    # defaults. The original: factor 1.5, warmup 30 s, measure 150 s.
+    rows = build_plan([("etcd", 3)], {"etcd": 1000}, 1.5, 3, "hetzner", warmup=30, measure=150)
+    assert [r["rate_ops_s"] for r in rows] == [1000, 1500, 2250]
+    with tempfile.TemporaryDirectory() as td:
+        # Never saturated: extend from the next step, 2250 x 1.5 = 3375.
+        root = tree(td, rows, lambda r: {}, name="never")
+        _, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert len(problems) == 1 and "never saturated" in problems[0], problems
+        ext = run_hint(problems[0], td)
+        assert [int(r["rate_ops_s"]) for r in ext] == ladder(3375, 1.5, 4), ext
+        assert {(r["warmup"], int(r["duration"]) - int(r["warmup"])) for r in ext} == {("30", 150)}, ext
+        # The step above r_max has no run: rerun it and the next one, same shape.
+        root = tree(td, rows, lambda r: None if r["rate_ops_s"] == 1500 else
+                    saturates_at(2250)(r), name="missing")
+        _, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert len(problems) == 1 and "no run" in problems[0], problems
+        again = run_hint(problems[0], td)
+        assert [int(r["rate_ops_s"]) for r in again] == [1500, 2250], again
+        assert {(r["warmup"], int(r["duration"]) - int(r["warmup"])) for r in again} == {("30", 150)}
+    # A ladder on the default D22 measure gets no --measure, so each rebuilt
+    # step keeps max(120 s, 15000 / rate).
+    rows = build_plan([("tendermint", 4)], {"tendermint": 100}, 1.25, 3, "hetzner")
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, rows, lambda r: {})
+        _, _, _, problems = evaluate([root], one_cell(("tendermint", 4)))
+        assert "--measure" not in problems[0] and "--ladder tendermint=195,244,305,381" in \
+            problems[0], problems
+        ext = run_hint(problems[0], td)
+        assert [int(r["rate_ops_s"]) for r in ext] == ladder(195, 1.25, 4), ext
+        assert all(int(r["duration"]) - int(r["warmup"]) == max(120, math.ceil(15000 / int(r["rate_ops_s"])))
+                   and r["warmup"] == "60" for r in ext), ext
+
+
+def case_rates_hints_keep_the_original_rungs():
+    # review-B-R7 L4: ladder() rounds from its start, so a ladder restarted at
+    # a middle rung drifts: ladder(1562, 1.25, 2) = [1562, 1952], while the
+    # original 1000 x 1.25 ladder's next rung is 1953. The hints must give
+    # the original's rungs exactly (rerun) and its exact continuation (extend).
+    rows = build_plan([("etcd", 3)], {"etcd": 1000}, 1.25, 4, "hetzner")
+    assert [r["rate_ops_s"] for r in rows] == [1000, 1250, 1562, 1953]
+    assert ladder(1562, 1.25, 2) == [1562, 1952]          # what --start/--factor would give
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, rows, lambda r: None if r["rate_ops_s"] == 1562 else
+                    saturates_at(1953)(r), name="missing")
+        _, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert len(problems) == 1 and "no run" in problems[0], problems
+        again = run_hint(problems[0], td)
+        assert [int(r["rate_ops_s"]) for r in again] == [1562, 1953], again
+        root = tree(td, rows, lambda r: {}, name="never")
+        _, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        ext = run_hint(problems[0], td)
+        # 1953 x 1.25 restarted would give [2441, 3051, 3814, 4768].
+        assert [int(r["rate_ops_s"]) for r in ext] == ladder(1000, 1.25, 8)[4:] == [
+            2441, 3052, 3815, 4768], ext
+    # --ladder needs no start, and is refused unless it is >= 2 rising rates >= 1.
+    rows = build_plan([("etcd", 3)], {}, 1.25, 14, "hetzner", ladders={"etcd": [1562, 1953]})
+    assert [(r["position"], r["rate_ops_s"]) for r in rows] == [(1, 1562), (2, 1953)], rows
+    # A plan no factor rebuilds with ladder() (here a hand-made --ladder):
+    # the rerun still takes its own steps.
+    rows = build_plan([("etcd", 3)], {}, 1.25, 14, "hetzner", ladders={"etcd": [1000, 1300, 1600]})
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, rows, lambda r: None if r["rate_ops_s"] == 1300 else
+                    saturates_at(1600)(r))
+        _, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        again = run_hint(problems[0], td)
+        assert [int(r["rate_ops_s"]) for r in again] == [1300, 1600], again
+    for bad in ([1562], [1953, 1562], [1562, 1562], [0, 5]):
+        try:
+            build_plan([("etcd", 3)], {}, 1.25, 4, "hetzner", ladders={"etcd": bad})
+        except Refused as e:
+            assert f"--ladder etcd: give 2 or more rising rates >= 1 (got {bad})" in str(e), e
+        else:
+            raise AssertionError(f"--ladder {bad} accepted")
 
 
 def case_rates_errors_and_unsent():
@@ -773,13 +1041,13 @@ def case_rates_no_qualifying_step():
 
 def case_rates_never_saturated():
     # The top step qualified: r_max is only a lower bound -> refused, with
-    # the command for an extension ladder (start = top x 1.25).
+    # the command for an extension ladder (the next 4 steps of 1000 x 1.25).
     with tempfile.TemporaryDirectory() as td:
         root = tree(td, short_plan(), lambda r: {})
         rates, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
         assert rates == {} and len(problems) == 1, problems
         assert "never saturated" in problems[0] and "lower bound" in problems[0], problems
-        assert "--only etcd:3 --start etcd=2441" in problems[0], problems
+        assert "--only etcd:3 --ladder etcd=2441,3052,3815,4768" in problems[0], problems
 
 
 def case_rates_step_above_missing():
@@ -1089,6 +1357,8 @@ def case_shared_qualification():
 
 
 RATES_CASES = [case_shared_qualification, case_rates_early_stop, case_rates_ledger_must_agree,
+               case_rates_window_uses_the_largest_qualifying_p99, case_rates_hints_rebuild_the_ladder,
+               case_rates_hints_keep_the_original_rungs,
                case_pilot_baselines, case_readout, case_canary,
                case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
                case_rates_failed_run, case_rates_dip, case_rates_no_qualifying_step,

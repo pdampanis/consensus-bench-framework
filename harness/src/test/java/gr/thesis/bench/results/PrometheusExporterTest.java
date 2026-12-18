@@ -47,11 +47,30 @@ class PrometheusExporterTest {
     @Test
     void everyQueryInTheRepoFileParses() throws Exception {
         List<PrometheusExporter.Query> qs = PrometheusExporter.parseQueries(QUERIES);
-        assertEquals(23, qs.size(),
+        assertEquals(26, qs.size(),
                 "the query set is pinned; if this changes, ValidityChecker's"
                         + " CONSULTED_METRICS contract test is the other half to check");
+        // CometBFT's block interval is a histogram: its base name has no series,
+        // so cmt_block_intvl exported nothing in every run (fake cloud 17 Dec).
+        // The mean interval per node is rate(_sum) / rate(_count).
+        assertTrue(qs.stream().anyMatch(q -> q.name().equals("cmt_block_intvl")
+                        && q.promql().strip().equals(
+                                "rate(cometbft_consensus_block_interval_seconds_sum[30s])"
+                                + " / rate(cometbft_consensus_block_interval_seconds_count[30s])")),
+                "cmt_block_intvl must read the histogram's _sum and _count");
+        // etcd's leader flag per instance, so the analysis can name the leader
+        // of a steady run (scraped by the etcd job on :2381).
+        assertTrue(qs.stream().anyMatch(q -> q.name().equals("etcd_is_leader")
+                        && q.promql().strip().equals("etcd_server_is_leader")),
+                "etcd's per-instance leader flag must be exported");
         assertTrue(qs.stream().anyMatch(q -> q.name().equals("clock_offset")),
                 "F40's addition must still be there");
+        // F-S6 (PLAN 2.5): on an unsynchronised kernel node_timex_offset_seconds
+        // reads 0, so gate 6 passes with no evidence. The sync flag is exported
+        // now so every run carries it; the gate reads it after the canary.
+        assertTrue(qs.stream().anyMatch(q -> q.name().equals("clock_sync")
+                        && q.promql().strip().equals("node_timex_sync_status")),
+                "F-S6: the kernel clock-sync flag must be exported with every run");
         assertTrue(qs.stream().allMatch(q -> !q.promql().isBlank()));
     }
 
@@ -124,6 +143,25 @@ class PrometheusExporterTest {
         // phase alignment.
         assertEquals(Instant.ofEpochSecond(985), seen[0]);
         assertEquals(Instant.ofEpochSecond(2015), seen[1]);
+    }
+
+    @Test
+    void theWindowIsReadOnlyAfterItsLastScrape(@TempDir Path run) throws Exception {
+        // PLAN 2.5 on the fake cloud: the runner exports the moment the load
+        // stops, so the last 15 s of the padded window lie in the future.
+        // Prometheus evaluates rate() there over a partly scraped range and
+        // extrapolates: loadgen_cpu was exported as 0.75 at ended + 15 s and
+        // read 0.36 when the same range was queried again later, and the
+        // loadgen_cpu gate FAILed on the 0.75. The window's last sample must
+        // be scraped (one 5 s interval after its end) before it is read.
+        Instant ended = Instant.now().minusSeconds(18);
+        var askedAt = new Instant[1];
+        PrometheusExporter.export(run, List.of(new PrometheusExporter.Query("x", "up")),
+                ended.minusSeconds(30), ended,
+                (q, s, e) -> { askedAt[0] = Instant.now(); return matrixJson(); });
+        Instant scraped = ended.plusSeconds(15 + 5);
+        assertFalse(askedAt[0].isBefore(scraped), "queried at " + askedAt[0]
+                + ", before the padded window's last scrape at " + scraped);
     }
 
     // ---- the layer canned JSON cannot give us: a REAL Prometheus ----
