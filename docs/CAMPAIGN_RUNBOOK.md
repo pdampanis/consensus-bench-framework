@@ -368,9 +368,14 @@ scripts/g3.sh deploy/inventory.env ~/thesis-archives/g3
 #   Prints harness/native for throughput and median latency and writes g3.tsv into
 #   ~/thesis-archives/g3/<UTC>/ (with both tools' output and the harness runs).
 #   Exit 0: every ratio within 15 %; 1: a ratio outside it, or a median NOT COMPARABLE:
-#   explain it in the ledger; 2: an input is missing or a harness run not complete;
-#   3: a run failed (read its log there).
+#   explain it in the ledger; 2: an input is missing, or a harness run is not complete
+#   or not valid (validity.json); 3: a run failed (read its log there).
 #   The band is PROVISIONAL: the author confirms it at G3.
+# Before step 1: no native tool may be left on the loadgen. A stray etcd benchmark
+# redials the next cluster on the same IPs and loads the E1 steps (review B-R8 M1).
+# This must print nothing:
+( . scripts/inv.sh deploy/inventory.env
+  on "$PUBLIC_LOADGEN" "docker ps -a --format '{{.Names}} {{.Image}}' | grep -E 'thesis-g3-native|oracles' || true" )
 
 # 1. The E1 ladders: etcd n=3, Paxos n=3, EPaxos n=3, CometBFT n=4.
 scripts/step_test.py plan --only etcd:3 --only paxos:3 --only epaxos:3 --only tendermint:4 \
@@ -414,18 +419,26 @@ scripts/step_test.py rates $E1/results $E3/results --out rates.json
 system it runs `remote-run` (open loop) and then `oracle-run`: the same
 provider recipe starts a fresh cluster on the same VMs (the harness has no
 mode that keeps a cluster up), runs the native tool on the loadgen, and
-stops the cluster. Each native tool runs a discarded warmup pass, then a
-measured pass, at the same rate, with as many clients as the harness's
-window. The tools: etcd `benchmark put --rate` (v3.4.30), one connection
-per node; Paxi's client benchmark (6823d0b), writes only, to node 1, as
-the harness's Paxos driver. Values: 1024 B for etcd on both sides; 10 B
+stops the cluster. On a timeout, oracle-run kills the command's whole
+process group. The tool's container is not in that group, so g3.sh names it
+`thesis-g3-native` and removes it before and after every oracle-run. Each
+native tool runs a discarded warmup pass, then a measured pass, at the same
+rate, with as many clients as the harness's window. The tools: etcd
+`benchmark put --rate --precise` (v3.4.30), one connection per node; Paxi's
+client benchmark (6823d0b), writes only, to node 1, as the harness's Paxos
+driver. Values: 1024 B for etcd on both sides; 10 B
 for Paxos on both sides, because Paxi's client always writes a 10-byte
 value (so the harness's Paxos run uses `--valsize 10`). Both tools are
 rate-limited **closed** loops: a client waits for its reply, and a request
 is timed from its actual send. So a native median is compared only when
 both sides achieved ≥ 95 % of the rate; else the row says NOT COMPARABLE.
 The band: within 15 % (IMPLEMENTATION_PLAN M6.1, KafkaPerfTestParityTest),
-with 0.8–1.25× (PLAN 5.4, PROJECT_STATE 4.2) printed beside it. Kafka has
+with 0.8–1.25× (PLAN 5.4, PROJECT_STATE 4.2) printed beside it. A harness
+run that is not valid (its validity.json) gives no comparison (exit 2);
+its errors, if any, are named on its rows. What G3 cannot show: below
+capacity the throughput ratio is about 1 by construction, so the verdict
+rests on the medians; there is one run per side, harness first; and the
+harness median includes its own wake lag (tens of µs). Kafka has
 no G3 run (D19: the campaign measures etcd, Paxos, EPaxos and CometBFT). The G3 folder is not a
 campaign tree: never give it to `verify.sh` or `analyse.py`, and never
 copy its runs into a results tree (they say `environment` = hetzner).

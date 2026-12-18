@@ -69,8 +69,9 @@ OUTPUT Result(committedPerSecond[], latencies, errors, firstError, events)
       │            the drain barrier must not see a permit │
       │            before the sample is recorded           │
       └────────────────────────────────────────────────────┘
-  ...loop until all R·D slots are issued (open loop; D = durationSecs)
-     or until durationSecs (saturation), then:
+  ...open loop (D = durationSecs): loop until all R·D slots are sent,
+     or until a slot comes after the end with the window full or more than
+     END_GRACE (10 ms) late; saturation: loop until durationSecs. Then:
       inFlight.acquire(maxInFlight)   ← DRAIN BARRIER: run() returns only
                                         when EVERY issued op is completed
                                         AND recorded (no lost samples)
@@ -78,10 +79,14 @@ OUTPUT Result(committedPerSecond[], latencies, errors, firstError, events)
 
 The schedule, exactly: slot i is due at t0 + ⌊i·10⁹/R⌋ ns, for i = 0 …
 R·D − 1, so a run plans exactly R·D slots (`WorkloadEngine.slotOffsetNanos`).
-The loop runs by slot index. A slot whose wake comes late (park overshoot, a
-stalled loadgen) is still sent, and its latency is charged from its intended
-time. Only a window that is still full when the run ends leaves slots unsent
-(`omitted_by_schedule`). Until 18 Dec the engine added a truncated ⌊10⁹/R⌋
+The loop runs by slot index, and it parks again after an early wakeup, so no
+op goes before its slot. A slot whose wake comes after the end by at most
+`END_GRACE_NANOS` (10 ms; the park overshoot is p50 ~80 µs) is still sent,
+and its latency is charged from its intended time. Every other slot not sent
+by the end is unsent (`omitted_by_schedule`): when the window is still full
+at the end, or when the loop is more than 10 ms behind its schedule (a load
+generator that cannot keep its rate: CPU, GC, steal; review B-R8 H1). D22's
+0-unsent rule then rejects that step. Until 18 Dec the engine added a truncated ⌊10⁹/R⌋
 per slot. At a rate that does not divide 10⁹ (225, 781, 1562 ops/s ...) it
 planned one slot or more beyond R·D, the last due a few µs before the end.
 When the park overshoot (tens to hundreds of µs) carried that slot's wake
