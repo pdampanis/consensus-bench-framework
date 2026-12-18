@@ -925,11 +925,12 @@ Measured: E1, E2, E3, E5 (Section~\ref{sec:etcd}) \\
 EPaxos (Paxi 6823d0b) &
 Fast path: 1 RTT with
 \(f + \lfloor (f+1)/2 \rfloor\)\textsuperscript{b} replicas. Slow path: 2 RTT.
-Paxi: PreAccept to all, so no one-reply fast path at \(n = 3\) &
+Paxi: PreAccept to all, so no unconditional one-reply fast path at
+\(n = 3\) &
 Leaderless. Paper: Explicit Prepare completes the instances of a failed
 replica. Paxi: not implemented &
 \(O(n)\)\textsuperscript{a} &
-Measured: E1, E4 (Section~\ref{sec:epaxos}) \\
+Measured: E1, E4 (Section~\ref{sec:paxiepaxos}) \\
 \addlinespace[2pt]
 Zab (ZooKeeper) &
 Commit when a majority has stored and acknowledged the proposal &

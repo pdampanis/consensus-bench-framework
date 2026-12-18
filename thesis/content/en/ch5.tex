@@ -1384,7 +1384,8 @@ results.
   committed~\cite{paxi6823d0b}\grey. Third, Paxi's EPaxos cannot
   recover the commands of a failed command leader, and E5 does not test
   this. E4 therefore measures this implementation, with its simple
-  execution step and without the one-reply fast path, and not the
+  execution step and without the unconditional one-reply fast path,
+  and not the
   published protocol.
 % 18 Dec: no claim is made about the order in which replicas apply
 % conflicting commands of different command leaders (decided; Chapters
@@ -1393,7 +1394,8 @@ results.
 % PreAccept (epaxos/replica.go:134) and commits on the fast path only if
 % !i.changed && committed (replica.go:218-220); FastQuorum is n*3/4
 % (quorum.go:65-67), equal to the paper's F + floor((F+1)/2) for every
-% odd n. Moraru et al. 2013, Section 4.4: the one-reply fast path at
+% odd n. Moraru et al. 2013, Section 4.4: the unconditional one-reply
+% fast path at
 % n = 3 holds "when not sending redundant PreAccepts"; with PreAccept
 % to every replica, the reply must match the leader's initial
 % attributes. The authors' code (efficient/epaxos) applies the same two

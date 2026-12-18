@@ -796,8 +796,10 @@ does~\cite{epaxos791b115}\grey. Otherwise it runs the Paxos accept phase
 on a majority, the slow path. In the running example, the reply of
 \(B\) adds \(C.1\) to the dependencies of \texttt{PUT(x=5)}, so the
 EPaxos of Paxi takes the slow path. Paxi has no mode that sends
-PreAccept to the fast quorum only, so at \(n = 3\) it never uses the
-one-reply fast path of Section~\ref{sec:epaxosalg}.
+PreAccept to the fast quorum only, so at \(n = 3\) it has no
+unconditional one-reply fast path (Section~\ref{sec:epaxosalg}). Its
+fast quorum is still two replicas, the command leader and one peer, so
+one reply is enough when it passes both conditions above.
 
 %%blk cft.epaxos.impl.02
 The second difference is that the EPaxos of Paxi executes the
@@ -1013,8 +1015,8 @@ Automatic \\
 \addlinespace
 EPaxos (Paxi 6823d0b) &
 No designated leader. 1 RTT fast, 2 RTT slow. Paxi: PreAccept to all,
-so no one-reply fast path at \(n = 3\); execution in each command
-leader's slot order &
+so no unconditional one-reply fast path at \(n = 3\); execution in
+each command leader's slot order &
 Paper: \(f + \lfloor (f+1)/2 \rfloor\). Paxi:
 \(\lfloor 3n/4 \rfloor\), equal for every odd \(n\). Slow path:
 \(f + 1\) &
