@@ -293,6 +293,11 @@ launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-
 # manifest says complete are skipped (resume); the killed row's partial directory
 # moves to /root/failed-attempts/ and the row runs again, at most 2 attempts in all
 # (a row that already had 2 is skipped: "retry budget spent"). Rehearsed in PLAN 4.1.
+# The plan stops with "journal.jsonl in <out> is unreadable" (a write cut inside a
+# character): keep the file, drop only its bad bytes, then launch again. Every whole
+# line stays, so every attempt still counts (iconv exits 1 and names the cut):
+#   cd /root/<out> && mv journal.jsonl journal.jsonl.unreadable \
+#     && iconv -f UTF-8 -t UTF-8 -c journal.jsonl.unreadable > journal.jsonl
 # Watch it meanwhile: REMOTE_RESULTS=<out> scripts/campaign_watchdog.sh deploy/inventory.env
 
 # 0. The canary (PLAN 5.3, after the B2 checks): 1 baseline per system, 1 leader_kill per

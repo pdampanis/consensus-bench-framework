@@ -363,12 +363,16 @@ public final class MatrixRunner {
                         "retry budget spent (resume): " + earlier.get(spec.runId()) + " attempts");
                 writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
             } else if (earlier.getOrDefault(spec.runId(), 0) == 1) {   // this attempt is the retry
-                t.retries++;
                 log.info("retry (resume, 1 earlier attempt): {}", cellName(spec));
-                journal(out, cellName(spec), planTags(spec, true), "started", Instant.now(), "");
+                if (!journalStarted(out, spec, true, block, rows.size(), t)) {
+                    break;
+                }
+                t.retries++;
                 attempt(spec, runner, t, out, planTags(spec, true), block, rows.size());
             } else {
-                journal(out, cellName(spec), planTags(spec, false), "started", Instant.now(), "");
+                if (!journalStarted(out, spec, false, block, rows.size(), t)) {
+                    break;
+                }
                 if (!attempt(spec, runner, t, out, planTags(spec, false), block, rows.size())) {
                     retries.add(spec);
                 }
@@ -379,9 +383,11 @@ public final class MatrixRunner {
                     if (t.abortReason != null) {
                         break;
                     }
-                    t.retries++;
                     log.info("retry at the end of block {}: {}", block, cellName(r));
-                    journal(out, cellName(r), planTags(r, true), "started", Instant.now(), "");
+                    if (!journalStarted(out, r, true, block, rows.size(), t)) {
+                        break;
+                    }
+                    t.retries++;
                     attempt(r, runner, t, out, planTags(r, true), block, rows.size());
                 }
                 retries.clear();
@@ -401,6 +407,27 @@ public final class MatrixRunner {
                 t.failed, t.retries,
                 t.abortReason != null ? " — ABORTED: " + t.abortReason : "");
         return new Summary(t.ran, t.skipped, t.failed, t.abortReason != null);
+    }
+
+    /**
+     * review B-R7 M1: an attempt's "started" line is written before the
+     * attempt or the attempt does not run. An attempt the journal cannot
+     * record would escape the retry budget, so a failed write stops the plan
+     * here, with the row not attempted.
+     * @return false when the plan must stop (t.abortReason is set)
+     */
+    private static boolean journalStarted(Path out, RemoteRunner.Spec spec, boolean retry,
+                                          Integer block, int total, Tally t) {
+        try {
+            appendJournal(out, cellName(spec), planTags(spec, retry), "started", Instant.now(), "");
+            return true;
+        } catch (IOException e) {
+            t.abortReason = "could not journal the start of " + spec.runId()
+                    + " (not attempted): " + e;
+            log.error("ABORTED: {}", t.abortReason);
+            writeHeartbeat(out, spec, block, total, t, cellName(spec), null);
+            return false;
+        }
     }
 
     /** S-R1: a plan row's attempts in all, the first and one retry. */
@@ -569,25 +596,44 @@ public final class MatrixRunner {
      * resume" from "never attempted" — and after an 11-hour block that is
      * exactly the question they have.
      *
-     * <p>One line per cell, appended as it finishes, so a block killed
-     * halfway still leaves an accurate record of what it did. JSONL rather
-     * than one JSON document for the same reason: an interrupted write costs
-     * the last line, not the file.
+     * <p>One line per cell outcome, appended as the cell finishes, and in
+     * plan mode one "started" line before each attempt (S-R1), so a block
+     * killed halfway still leaves an accurate record of what it did. JSONL
+     * rather than one JSON document for the same reason: an interrupted
+     * write costs the last line, not the file. An outcome line is best
+     * effort; a started line is not (see {@link #journalStarted}).
      */
     private static void journal(Path out, String cell, String tags, String outcome,
                                 Instant started, String detail) {
         try {
-            Files.createDirectories(out);
-            Files.writeString(out.resolve("journal.jsonl"),
-                    "{\"t\":\"" + Instant.now() + "\",\"cell\":\"" + cell + "\"" + tags
-                            + ",\"outcome\":\"" + outcome
-                            + "\",\"duration_s\":"
-                            + java.time.Duration.between(started, Instant.now()).toSeconds()
-                            + ",\"detail\":\"" + escape(detail) + "\"}\n",
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            appendJournal(out, cell, tags, outcome, started, detail);
         } catch (Exception io) {
             log.error("could not append to journal.jsonl: {}", io.toString());
         }
+    }
+
+    /** One journal line. review B-R7 M1: a last line that lost its newline
+     *  (a crash or a full disk during an append) gets one first, so the new
+     *  line is never glued to it and lost with it. */
+    private static void appendJournal(Path out, String cell, String tags, String outcome,
+                                      Instant started, String detail) throws IOException {
+        Files.createDirectories(out);
+        Path file = out.resolve("journal.jsonl");
+        boolean cut = false;
+        if (Files.exists(file) && Files.size(file) > 0) {
+            try (var ch = java.nio.channels.FileChannel.open(file, StandardOpenOption.READ)) {
+                var last = java.nio.ByteBuffer.allocate(1);
+                ch.read(last, ch.size() - 1);
+                cut = last.get(0) != '\n';
+            }
+        }
+        Files.writeString(file,
+                (cut ? "\n" : "") + "{\"t\":\"" + Instant.now() + "\",\"cell\":\"" + cell + "\"" + tags
+                        + ",\"outcome\":\"" + outcome
+                        + "\",\"duration_s\":"
+                        + java.time.Duration.between(started, Instant.now()).toSeconds()
+                        + ",\"detail\":\"" + escape(detail) + "\"}\n",
+                StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     }
 
     /** A JSON string body: backslash and quote escaped, CR/LF flattened to

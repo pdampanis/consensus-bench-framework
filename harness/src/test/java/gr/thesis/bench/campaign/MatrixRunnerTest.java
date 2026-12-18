@@ -601,6 +601,57 @@ class MatrixRunnerTest {
                 .contains("retry budget spent (resume): 2 attempts"));
     }
 
+    // ---- review B-R7 M1: the journal is the budget's record, so it fails closed ----
+
+    private static final String STARTED_A = "{\"t\":\"2026-12-18T10:31:52Z\",\"cell\":\"x\","
+            + "\"run_id\":\"a-b1\",\"seed\":42,\"block\":1,\"position\":1,\"retry\":false,"
+            + "\"outcome\":\"started\",\"duration_s\":0,\"detail\":\"\"}";
+
+    @Test
+    void aJournalLineWithoutItsNewlineIsNotGluedToTheNextAppend(@TempDir Path tmp) throws Exception {
+        var rows = plan(tmp, planRow("a-b1", 1, 1, "fsync"));
+        // A crash or a full disk during an append: the started line lost its "\n".
+        Path out = tmp.resolve("out");
+        Files.createDirectories(out);
+        Files.writeString(out.resolve("journal.jsonl"), STARTED_A);
+        assertThrows(Killed.class, () -> runPlan(rows, out, spec -> { throw new Killed(); }));
+        assertEquals(java.util.Map.of("a-b1", 2), MatrixRunner.earlierAttempts(out),
+                "the resume's started line must start on its own line: both attempts count");
+
+        // A record cut in the middle is lost; the next one must not be lost with it.
+        Path cut = tmp.resolve("cut");
+        Files.createDirectories(cut);
+        Files.writeString(cut.resolve("journal.jsonl"), STARTED_A.substring(0, 40));
+        assertThrows(Killed.class, () -> runPlan(rows, cut, spec -> { throw new Killed(); }));
+        assertEquals(java.util.Map.of("a-b1", 1), MatrixRunner.earlierAttempts(cut));
+    }
+
+    @Test
+    void aStartedLineThatCannotBeWrittenStopsThePlanBeforeTheAttempt(@TempDir Path tmp)
+            throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse("root".equals(System.getProperty("user.name")),
+                "root ignores the read-only bit");
+        var rows = plan(tmp, planRow("a-b1", 1, 1, "fsync"), planRow("b-b1", 1, 2, "fsync"));
+        Path out = tmp.resolve("out");
+        Files.createDirectories(out);
+        Path journal = Files.writeString(out.resolve("journal.jsonl"), "");
+        assertTrue(journal.toFile().setWritable(false));   // readable, not writable
+
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.Summary s = runPlan(rows, out, spec -> {
+            executed.add(spec.runId());
+            writeComplete(spec);
+        });
+
+        assertEquals(List.of(), executed, "an attempt the budget cannot see must not run");
+        assertTrue(s.aborted());
+        assertEquals(2, s.exitCode());
+        String reason = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(out.resolve("heartbeat.json").toFile()).path("abort_reason").asText();
+        assertTrue(reason.contains("could not journal the start of") && reason.contains("a-b1"),
+                reason);
+    }
+
     @Test
     void aJournalFromAnOlderJarWithoutStartLinesStillCounts(@TempDir Path tmp) throws Exception {
         Path out = tmp.resolve("out");
