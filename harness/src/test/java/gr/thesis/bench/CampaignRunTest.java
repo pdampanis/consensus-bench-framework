@@ -115,6 +115,45 @@ class CampaignRunTest {
         assertTrue(e.getMessage().contains("plan.tsv"), e.getMessage());
     }
 
+    // ---- review B-R7 M2: one campaign-run per results tree ----
+
+    @Test
+    void aSecondCampaignRunOnOneTreeIsRefusedUntilTheFirstProcessIsGone(@TempDir Path dir)
+            throws Exception {
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        Path plan = dir.resolve("plan.tsv");
+        Files.writeString(plan, PLAN.replace("\tetcd\t1\t", "\tetcd\t3\t"));   // fails fast, no SSH
+        Path out = dir.resolve("out");
+        // Runner 1: another JVM that holds the tree as a live campaign-run does.
+        Process first = new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", System.getProperty("java.class.path"), TreeHolder.class.getName(),
+                out.toString()).redirectErrorStream(true).start();
+        try {
+            var stdout = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(first.getInputStream()));
+            assertEquals("holding " + out, stdout.readLine());
+
+            var e = assertThrows(IllegalStateException.class, () -> campaignRun("--plan",
+                    plan.toString(), "--inventory", inv.toString(), "--out", out.toString()));
+            assertTrue(e.getMessage().contains("another campaign-run")
+                    && e.getMessage().contains(out.resolve(".lock").toString()), e.getMessage());
+            assertTrue(Files.notExists(out.resolve("plan.tsv")), "refused before it wrote");
+            assertTrue(Files.notExists(out.resolve("journal.jsonl")), "refused before it wrote");
+            assertThrows(IllegalStateException.class, () -> campaignRun("--system", "etcd",
+                    "--size", "3", "--rates", "300", "--reps", "1",
+                    "--inventory", inv.toString(), "--out", out.toString()));   // block mode too
+        } finally {
+            first.destroyForcibly().waitFor();   // kill -9: no clean-up runs
+        }
+        // Runner 2 after runner 1 died: the lock went with its process.
+        campaignRun("--plan", plan.toString(), "--inventory", inv.toString(),
+                "--out", out.toString());
+        assertEquals(Files.readString(plan), Files.readString(out.resolve("plan.tsv")));
+        assertTrue(Files.readString(out.resolve("journal.jsonl")).contains("\"started\""));
+    }
+
     @Test
     void aPlanRefusesTheBlockFlags(@TempDir Path dir) throws Exception {
         Path inv = dir.resolve("inventory.env");
