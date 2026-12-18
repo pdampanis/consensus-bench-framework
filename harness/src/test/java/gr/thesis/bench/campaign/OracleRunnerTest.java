@@ -63,6 +63,29 @@ class OracleRunnerTest {
     }
 
     @Test
+    void aTimeoutAlsoKillsAChildThatLeftTheShellsTree(@TempDir Path dir) throws Exception {
+        // Review B-R8 M1: `(sleep 30 &)` double-forks, so the sleep is no longer
+        // a descendant of the shell (as a daemonized child is not). It stays in
+        // the shell's process group: the timeout must kill the whole group.
+        Path pidFile = dir.resolve("orphan.pid");
+        assertThrows(IllegalStateException.class, () -> OracleRunner.runCommand(
+                "(sleep 30 & echo $! > " + pidFile + "); sleep 60",
+                Map.of(), dir.resolve("out.txt"), Duration.ofSeconds(1)));
+        long pid = Long.parseLong(Files.readString(pidFile).trim());
+        var orphan = ProcessHandle.of(pid);
+        try {
+            long deadline = System.nanoTime() + 5_000_000_000L;
+            while (orphan.map(ProcessHandle::isAlive).orElse(false) && System.nanoTime() < deadline) {
+                Thread.sleep(50);
+            }
+            assertTrue(orphan.map(h -> !h.isAlive()).orElse(true),
+                    "the escaped child " + pid + " outlived the timeout");
+        } finally {
+            orphan.ifPresent(ProcessHandle::destroyForcibly);
+        }
+    }
+
+    @Test
     void refusesWhatTheOraclesImageCannotMeasureBeforeAnythingStarts() {
         Path inv = Path.of("deploy/inventory.env");
         Path out = Path.of("g3/out.txt");

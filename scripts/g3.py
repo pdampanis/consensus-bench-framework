@@ -29,7 +29,8 @@ Usage:
   scripts/g3.py report <g3 dir>      exit 0: all within 15 %; 1: a value
                                      outside it or not comparable; 2: an
                                      input is missing or unreadable, or a
-                                     harness run is not complete
+                                     harness run is not complete or not
+                                     valid (its validity.json)
   scripts/g3.py --selftest
 """
 from __future__ import annotations
@@ -51,6 +52,9 @@ PLAN_BAND = (0.8, 1.25)         # PLAN 5.4, PROJECT_STATE 4.2
 MARK = "== measure"             # g3.sh: the native tool's measured pass follows
 
 
+NUM = r"[0-9]+(?:\.[0-9]*)?(?:[eE][-+]?[0-9]+)?"   # %4.4f, or %g with --precise
+
+
 class Missing(Exception):
     pass
 
@@ -69,6 +73,14 @@ def harness(run_dir: Path) -> dict:
         raise Missing(f"harness run {run_dir}: {e}")
     if m.get("status") != "complete":
         raise Missing(f"harness run {run_dir}: status {m.get('status')}, not complete")
+    try:
+        v = json.loads((run_dir / "validity.json").read_text())
+    except (OSError, ValueError) as e:
+        raise Missing(f"harness run {run_dir}: no readable validity.json ({e})")
+    if v.get("valid") is not True:
+        failed = [g.get("gate") for g in v.get("gates", []) if g.get("state") == "FAIL"]
+        raise Missing(f"harness run {run_dir}: validity.json says not valid (FAIL: "
+                      f"{', '.join(map(str, failed)) or 'none named'})")
     w, d = int(m["warmup_secs"]), int(m["duration_secs"])
     secs = [per_sec.get(t, 0.0) for t in range(w, d)]   # a missing second is a stall: 0
     if not secs or "p50" not in lat:
@@ -86,8 +98,8 @@ def measured_pass(text: str, path: Path) -> str:
 def native_etcd(path: Path) -> dict:
     """etcd benchmark put (v3.4.30 pkg/report): Requests/sec and the 50 % line."""
     text = measured_pass(path.read_text(errors="replace"), path)
-    rps = re.search(r"Requests/sec:\s*([0-9.]+)", text)
-    p50 = re.search(r"\b50% in ([0-9.]+) secs", text)
+    rps = re.search(rf"Requests/sec:\s*({NUM})", text)
+    p50 = re.search(rf"\b50% in ({NUM}) secs", text)
     if not (rps and p50):
         raise Missing(f"{path}: no 'Requests/sec' or '50% in' line in the measured pass")
     errors = "Error distribution" in text
@@ -121,6 +133,8 @@ def compare(system: str, h: dict, n: dict) -> list[dict]:
             b15 = b8 = "n/a"
         if n["errors"]:
             note = (note + "; " if note else "") + "the native tool reported errors"
+        if h["errors"]:
+            note = (note + "; " if note else "") + f"the harness run had {h['errors']} errors"
         rows.append({"system": system, "metric": metric, "rate_ops_s": f"{rate:g}",
                      "harness": f"{hv:.3f}", "native": f"{nv:.3f}", "ratio": f"{r:.3f}",
                      "within_15pct": b15, "within_0.8_1.25": b8, "note": note})
@@ -145,6 +159,10 @@ def report(g3: Path) -> int:
     print("G3 band: within 15 % (0.85-1.15x, IMPLEMENTATION_PLAN M6.1) -- PROVISIONAL – author"
           " confirms at G3; the 0.8-1.25x band of PLAN 5.4 is shown beside it")
     print("The native tools are rate-limited CLOSED loops; the harness is open loop.")
+    print("Limits: below capacity the throughput ratio is ~1 by construction (it shows only"
+          " that both sides kept up), so the verdict rests on the medians; one run per side,"
+          " harness first, each on a fresh formation; the harness median includes its own wake"
+          " lag (tens of us), charged from the intended time.")
     for r in rows:
         print(f"{r['system']:6} {r['metric']:17} harness {r['harness']:>10}  native"
               f" {r['native']:>10}  ratio {r['ratio']:>7}  15%: {r['within_15pct']:4}"
@@ -179,12 +197,14 @@ median = 1.800000
 """
 
 
-def fixture(root: Path, system: str, tput: list[float], p50_us: int, rate=225, warmup=2):
+def fixture(root: Path, system: str, tput: list[float], p50_us: int, rate=225, warmup=2,
+            errors=0):
     d = root / "harness" / system / "baseline" / "size3" / f"g3-{system}"
     d.mkdir(parents=True)
     (d / "manifest.json").write_text(json.dumps({"rate_ops_s": rate, "warmup_secs": warmup,
                                                  "duration_secs": len(tput), "status": "complete",
-                                                 "errors": 0}))
+                                                 "errors": errors}))
+    (d / "validity.json").write_text(json.dumps({"valid": True, "gates": []}))
     (d / "throughput.csv").write_text("".join(f"{t},{v:g}\n" for t, v in enumerate(tput)))
     (d / "latency.csv").write_text(f"metric,value_us\navg,{p50_us}\np50,{p50_us}\n")
 
@@ -236,8 +256,42 @@ def selftest() -> None:
         m = g / "harness" / "etcd" / "baseline" / "size3" / "g3-etcd" / "manifest.json"
         m.write_text(m.read_text().replace('"complete"', '"failed"'))
         assert report(g) == 2
-    print("selftest OK: 6 cases (pass, outside 15 % only, fell behind, no measured pass,"
-          " missing run, run not complete)")
+
+        # Review B-R8 M2: a harness run that is not valid, or has no
+        # validity.json, is no comparison: exit 2.
+        m.write_text(m.read_text().replace('"failed"', '"complete"'))
+        assert report(g) == 0
+        v = m.parent / "validity.json"
+        v.write_text(json.dumps({"valid": False,
+                                 "gates": [{"gate": "clock_discipline", "state": "FAIL"}]}))
+        assert report(g) == 2, "a harness run that is not valid"
+        v.unlink()
+        assert report(g) == 2, "a harness run without validity.json"
+
+        # M2: the harness run's own errors are named on its rows.
+        shutil.rmtree(g / "harness" / "etcd")
+        fixture(g, "etcd", [0, 0, 225, 225, 225, 225], 2100, errors=3)
+        assert report(g) == 0
+        e = {r["metric"]: r for r in csv.DictReader((g / "g3.tsv").open(), delimiter="\t")
+             if r["system"] == "etcd"}
+        assert "the harness run had 3 errors" in e["median_ms"]["note"], e
+
+        # L2: etcd's --precise output prints %g, the exponent form included.
+        (g / "native-etcd.txt").write_text(ETCD_OUT.replace("224.9000", "224.97512")
+                                           .replace("50% in 0.0020", "50% in 2.1e-03"))
+        assert report(g) == 0
+        e = {r["metric"]: r for r in csv.DictReader((g / "g3.tsv").open(), delimiter="\t")
+             if r["system"] == "etcd"}
+        assert (e["median_ms"]["native"], e["throughput_ops_s"]["native"]) == ("2.100", "224.975"), e
+
+        # L3: the read-out says what this comparison cannot show.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            report(g)
+        assert "by construction" in out.getvalue() and "one run per side" in out.getvalue()
+    print("selftest OK: 10 cases (pass, outside 15 % only, fell behind, no measured pass,"
+          " missing run, run not complete, run not valid, harness errors, --precise output,"
+          " the stated limits)")
 
 
 if __name__ == "__main__":

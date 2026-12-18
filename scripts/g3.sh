@@ -42,6 +42,14 @@ G=g3-$STAMP LG=$PUBLIC_LOADGEN
 DEST=$(realpath -m "$DEST_ROOT")/$STAMP
 TIMEOUT=$(( 2 * (WARMUP + MEASURE) + 600 ))
 RSYNC=(rsync -a -e "ssh ${SSH_OPTS[*]}")
+# The native tools run in a container of this name. Killing its docker CLI
+# (oracle-run's timeout) does not stop it, and a stray benchmark redials the
+# next cluster on the same IPs (review B-R8 M1): it is removed before and
+# after every oracle-run, whatever the run's exit code.
+NATIVE=thesis-g3-native
+native_gone() {
+  on "$LG" "docker rm -f $NATIVE >/dev/null 2>&1; [ -z \"\$(docker ps -aq --filter name=^$NATIVE\$)\" ]"
+}
 
 alive=$(on "$LG" "pgrep -af '^java -jar consensus-bench.jar (campaign|remote|oracle)-run' || true") \
   || { echo "g3: cannot reach the loadgen" >&2; exit 2; }
@@ -54,8 +62,8 @@ cat > "$tmp/native-etcd.sh" <<'EOF'
 # etcd benchmark put: the warmup pass, then the measured pass (g3.py reads after "== measure").
 set -euo pipefail
 bench() {
-  docker run --rm --network host oracles benchmark --endpoints "$HOSTPORTS" \
-    --conns 3 --clients "$WINDOW" put --rate "$RATE" --total "$1" \
+  docker run --rm --name thesis-g3-native --network host oracles benchmark --precise \
+    --endpoints "$HOSTPORTS" --conns 3 --clients "$WINDOW" put --rate "$RATE" --total "$1" \
     --key-size 8 --key-space-size 1000 --val-size 1024
 }
 echo "== warmup ($WARMUP s at $RATE ops/s, discarded)"; bench $(( RATE * WARMUP ))
@@ -76,7 +84,7 @@ pass() {  # pass <label> <seconds>
     "$W/cluster-config.json" > "$W/config-$1.json"
   mkdir -p "$W/$1"
   echo "== $1 ($2 s at $RATE ops/s)"
-  docker run --rm --network host -v "$W:/w" -w "/w/$1" oracles paxi-client \
+  docker run --rm --name thesis-g3-native --network host -v "$W:/w" -w "/w/$1" oracles paxi-client \
     -config "/w/config-$1.json" -id 1.1 -algorithm paxos -log_dir "/w/$1"
   cat "$W/$1"/paxi-client.*.log
 }
@@ -98,10 +106,12 @@ for s in etcd paxos; do
       --run g3-$s --inventory deploy/inventory.env --out $G/harness > $G/harness-$s.log 2>&1" \
     || { echo "g3: the harness run of $s failed (/root/$G/harness-$s.log)" >&2; failed=1; }
   echo "== g3 $s n=3: native tool, oracle-run on a fresh cluster"
+  native_gone || { echo "g3: cannot remove a $NATIVE container on the loadgen; stopped" >&2; failed=1; break; }
   on "$LG" "cd /root && RATE=$RATE WARMUP=$WARMUP MEASURE=$MEASURE WINDOW=$WINDOW G=$G \
       java -jar consensus-bench.jar oracle-run --system $s --size 3 --inventory deploy/inventory.env \
       --out $G/native-$s.txt --timeout $TIMEOUT --command 'bash /root/$G/native-$s.sh' > $G/oracle-$s.log 2>&1" \
     || { echo "g3: the native run of $s failed (/root/$G/oracle-$s.log, /root/$G/native-$s.txt)" >&2; failed=1; }
+  native_gone || { echo "g3: a $NATIVE container is still on the loadgen (docker rm -f $NATIVE there); stopped" >&2; failed=1; break; }
 done
 
 mkdir -p "$DEST"
