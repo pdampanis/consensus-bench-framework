@@ -3,9 +3,11 @@
 This file answers one question: **what does the benchmark campaign have
 to produce, and which sentence of the thesis is waiting for it?**
 
-It is not a wish list. Every entry below corresponds to a
-`\pendingmeasurement` in `data/measurements.tex`, and `make data` prints
-the same list from that file, so the two cannot drift apart.
+It is not a wish list. `data/measurements.tex` (the register) is the
+authority for key names, and `make data` prints its list. Every key
+named below is in the register (checked 2026-12-18, 132 keys), except
+the names marked *not in the register*: they were planned before the
+register was fixed and have no key and no analysis rule.
 
 ---
 
@@ -44,21 +46,28 @@ authority for key names: some keys named below (for example
 
 ---
 
-## 1. Comparability first (RQ3) — four values, and they come first
+## 1. Comparability first (RQ3) — the testbed and E2, and they come first
 
 | key | what it is |
 |-----|------------|
-| `env.vm.spec`     | the machine every system ran on, stated once |
-| `env.network.rtt` | the measured round-trip time between nodes |
-| `env.repeats`     | how many runs per configuration |
-| `env.cv.max`      | the worst coefficient of variation across all runs |
+| `env.fsync.p50`, `env.fsync.p99` | ms: the median over the nodes of each node's fsync percentile (`scripts/node_facts.sh`, measured once when the machines are built) |
+| `env.rtt`         | ms: the median of every node-to-node ping average |
+| `etcd.p50/p99/p999.nofsync`, `etcd.p50/p99/p999.pinned`, `etcd.timedout.nofsync/pinned` | E2: etcd n = 3 at 75 % of `r_max` with `--unsafe-no-fsync`, and with every write sent to the leader |
+| `e2.delta.p50/p99.nofsync/pinned`, `e2.flushshare.p50` (`.lo`, `.hi`), `e2.delta.p50.nofsync.paxos` | E2 against the E1 etcd cell: Cliff's delta, and the share of the etcd–Paxos gap that the flush explains |
+
+*Not in the register:* `env.vm.spec`, `env.network.rtt` (the register's
+key is `env.rtt`), `env.repeats` and `env.cv.max`. The machine type is
+in the plan and in `provenance/node_facts.tsv`, the repeat count in the
+plan (R = 6, D20), and each run's coefficient of variation is `tp_cov`
+in `analyse.py`'s `runs.csv`; none of them is a key.
 
 **Why these come before any performance number.** The abstract already
 claims that "every comparative claim carries its level of
-comparability". These four are that claim's evidence. `env.cv.max` is
-the one an examiner will ask about: if the run-to-run spread is 15% and
-you report that protocol A beats protocol B by 8%, you have reported
-noise. Measure it, and if it is large, say so and widen the claim.
+comparability". These values are that claim's evidence. The run-to-run
+spread is the one an examiner will ask about: if it is 15% and you
+report that protocol A beats protocol B by 8%, you have reported noise.
+Read it from the raw per-run points and the order-statistic intervals,
+and if it is large, say so and widen the claim.
 
 **Where it goes in the text:** the methodology chapter, in one short
 table, before any result. A named environment is what lets the reader
@@ -68,13 +77,22 @@ literature has.
 
 ---
 
-## 2. Throughput and latency (RQ4) — 15 values
+## 2. Throughput and latency (RQ4)
 
 | keys | shape |
 |------|-------|
-| `etcd.tput.n3/n5/n7`, `tendermint.tput.n4/n7`, `hotstuff.tput.n4/n7` | requests/s at saturation |
-| `etcd.p50.n3/n5`, `etcd.p99.n3/n5` | milliseconds, median and tail |
-| `tendermint.p50.n4`, `tendermint.p99.n4`, `hotstuff.p50.n4`, `hotstuff.p99.n4` | milliseconds |
+| `etcd.tput.n3/n5/n7`, `paxos.tput.n3`, `epaxos.tput.n3`, `tendermint.tput.n4/n7` | ops/s in the `r_max` cell: they show that `r_max` held, not capacity |
+| `pilot.rmax.<system>.n<N>`, `pilot.window.<system>.n<N>` (7 each) | the capacity, from the pilot's step test (`rates.json`) |
+| `etcd/paxos/epaxos.p50/p99/p999.n3`, `tendermint.p50/p99/p999.n4` | ms at 75 % of `r_max` (E1), median and tail |
+| `etcd.p50/p99.n3/n5/n7.rmax`, `tendermint.p50/p99.n4/n7.rmax` | ms at `r_max` itself (E1 100 %, E3) |
+| `<system>.timedout.n<N>` and `.n<N>.rmax` | % of the operations that timed out, beside the percentiles |
+
+*Not in the register:* `hotstuff.tput.n4/n7`, `hotstuff.p50.n4` and
+`hotstuff.p99.n4`. HotStuff is covered from the literature, not measured
+(D19). The E1 supporting keys (`<system>.tpcpu.n<N>.rmax`,
+`tendermint.blockintvl.n4`, `paxos.cpu.leader/follower.n3.rmax`,
+`e1.delta.cpu.paxos.leader`, and the Cliff's deltas
+`e1.delta.p50/p99.<a>.<b>`) are in the register too.
 
 **The diagram this becomes.** One `dgbarchart`, throughput per
 implementation, grouped by cluster size — the same standard as
@@ -101,19 +119,22 @@ not only in the surrounding prose — captions travel, prose does not.
 
 ---
 
-## 3. What a leader failure costs (RQ4) — 6 values
+## 3. What a leader failure costs (RQ4) — 7 values
 
 | keys | what it is |
 |------|------------|
-| `etcd.failover.ms`, `tendermint.failover.ms`, `hotstuff.failover.ms` | milliseconds from the failure to the next committed request |
-| `*.failover.losspct` | throughput lost over that window, as a percentage |
+| `etcd.failover.p50/p95`, `tendermint.failover.p50/p95` | ms from the kill to the first commit, median and p95 over 30 trials (E5) |
+| `etcd.failover.gap`, `tendermint.failover.gap`, `paxos.failover.gap` | the longest gap with no commit; for Paxos (3 trials, no failure detector in Paxi) it records the stall, not a recovery |
+
+*Not in the register:* `etcd.failover.ms`, `tendermint.failover.ms`,
+`hotstuff.failover.ms` and `*.failover.losspct`.
 
 **Why this is the most valuable measurement in the campaign.**
 Chapter 1 §1.2 and Table 1.1 discuss view-change cost as
 $O(n)$ versus $O(n^2)$, from the literature, with the reservation that
 the source itself states. That is a complexity class. A complexity class
 does not tell a reader whether a failover is invisible or whether it
-stalls their service for four seconds. These six numbers turn the
+stalls their service for four seconds. These seven numbers turn the
 formula into an experience, and no source in the corpus gives them for
 your environment.
 
@@ -132,16 +153,25 @@ overstating it.
 
 ---
 
-## 4. Scaling (RQ5) — 3 values
+## 4. Scaling (RQ5) — 2 values, and the pairs behind them
 
-`scaling.etcd.dropn3n7pct`, `scaling.tendermint.dropn4n7pct`,
-`scaling.hotstuff.dropn4n7pct`: the percentage of throughput lost as the
-cluster grows.
+`scaling.etcd.dropn3n7pct` and `scaling.tendermint.dropn4n7pct`: the
+percentage of the smaller size's `r_max` lost as the cluster grows, from
+the pilot (not from the throughput of the `r_max` cells). Beside them:
+`pilot.ratio.<system>.n<small>n<large>` and
+`pilot.verdict.<system>.n<small>n<large>` (a capacity difference is
+claimed only when the two `r_max` are at least one pilot step apart),
+and `e3.delta.p50/p99.<system>.n<small>n<large>`.
+
+*Not in the register:* `scaling.hotstuff.dropn4n7pct` (D19).
+E4 (command conflicts, `paxos/epaxos.p50/p99/timedout.c0/c50`,
+`e4.delta.*`, `e4.pholm.*`) has no section here; its keys are in the
+register.
 
 **This one is aimed at an existing figure.** `fig-scaling` currently
 shows percentage degradation for seven Byzantine protocols in two
 deployment topologies, taken from the literature. Your three numbers are
-the same quantity, measured by you, on three implementations. They
+the same quantity, measured by you, on two implementations. They
 belong **beside** that figure, not instead of it — the interesting
 sentence is the comparison between the published shape and yours.
 
@@ -154,9 +184,13 @@ and nothing more.
 
 ---
 
-## 5. The predictions — 3 values, and the timing is the point
+## 5. The predictions — and the timing is the point
 
-`pred.tput.ranking`, `pred.scaling.shape`, `pred.failover.ranking`.
+*Not in the register:* `pred.tput.ranking`, `pred.scaling.shape` and
+`pred.failover.ranking`. The register's header says why: the
+predictions are not measurements, so they have no key; they go into
+`PREDICTIONS.md`, committed before the campaign (the file does not
+exist yet).
 
 The abstract says: *"Predictions are registered before the measurements
 are taken."* That sentence is a claim about **process**, and it is
@@ -165,8 +199,8 @@ checkable in exactly one way: the git history of this repository.
 So:
 
 1. Design the campaign.
-2. Fill in these three, and **commit them on their own**, with a message
-   that says what they are.
+2. Write the predictions into `PREDICTIONS.md`, and **commit them on
+   their own**, with a message that says what they are.
 3. Only then run the experiments.
 
 A prediction committed in the same commit as the results it "predicts"
@@ -188,7 +222,7 @@ quietly deleted one is the opposite.
 | §1.5 contribution (c) | already promises "pre-registered predictions" — it becomes true, and can point at the chapter |
 | Table 1.1 | gains a column, or a companion table, with your own failover numbers next to the literature's complexity classes |
 | `fig-scaling` | gains a companion figure with your three measured drops |
-| Methodology chapter | the four RQ3 values, in a table, before anything else |
+| Methodology chapter | the testbed values (`env.*`), in a table, before anything else |
 | Evaluation chapter | the four figures described above |
 | Conclusions | what the data support, and what they do not |
 

@@ -161,13 +161,14 @@ runbook §2). You type `terraform apply -var expires_at=$(date -d '+12 hours'
 Hetzner bills a partial hour as a full one. `docs/FIRST_MANUAL_DEPLOY.md`
 (the September n=3 hand canary) is superseded.
 
-### 5. Two decisions still open
-- **0.13** — purge the signed application PDF from `corpus/` history? It is
-  **already on GitHub** (initial commit `6289132`), so the exposure has
-  happened. The fix is a history rewrite **plus** asking GitHub Support to GC
-  the unreachable objects; a rewrite alone leaves the blob fetchable by SHA.
-  Regenerate `corpus/MANIFEST.tsv` in the same commit or `corpus.py verify`
-  will fail.
+### 5. Decisions — one closed, one still open
+- **0.13 — CLOSED 2026-12-13** (`PROJECT_STATE.md` §5, N2 / D-9). The
+  signed application PDF was purged from every branch by a history rewrite;
+  every commit SHA changed, and clones made before that date must never
+  push. GitHub may still serve cached views of old commits by SHA until
+  GitHub Support purges them. History: the question was whether to purge
+  it from `corpus/` history, since it was already on GitHub (initial commit
+  `6289132`).
 - **D-4** — a date for the E-CTRL deadline. Chapters 5 and 8 cannot be
   scheduled without it.
 
