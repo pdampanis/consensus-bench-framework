@@ -85,9 +85,10 @@ Outputs in `--out` (statistics per D28):
   last sample in [start + warmup, start + duration] over their time
   span; the run's value is the median over the series that cover the
   window to within one 5 s step at both ends and grew. Resolution: one
-  block at each end. (`cmt_block_intvl.csv` is empty: CometBFT's
-  `block_interval_seconds` is a histogram, and the export query names its
-  base series, which has no samples.)
+  block at each end. (`cmt_block_intvl.csv` is the mean block interval
+  per validator over each 30 s window, `rate(_sum[30s]) / rate(_count[30s])`
+  of CometBFT's `block_interval_seconds` histogram; a window with no block
+  gives 0/0, which PromQL returns as NaN. The analysis does not read it.)
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
   conflict, rate, rate_pct, durability, client_routing, warmup, duration,
   environment, exp): a variant, a different run length, another
