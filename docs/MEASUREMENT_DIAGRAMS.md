@@ -69,11 +69,28 @@ OUTPUT Result(committedPerSecond[], latencies, errors, firstError, events)
       │            the drain barrier must not see a permit │
       │            before the sample is recorded           │
       └────────────────────────────────────────────────────┘
-  ...loop until durationSecs, then:
+  ...loop until all R·D slots are issued (open loop; D = durationSecs)
+     or until durationSecs (saturation), then:
       inFlight.acquire(maxInFlight)   ← DRAIN BARRIER: run() returns only
                                         when EVERY issued op is completed
                                         AND recorded (no lost samples)
 ```
+
+The schedule, exactly: slot i is due at t0 + ⌊i·10⁹/R⌋ ns, for i = 0 …
+R·D − 1, so a run plans exactly R·D slots (`WorkloadEngine.slotOffsetNanos`).
+The loop runs by slot index. A slot whose wake comes late (park overshoot, a
+stalled loadgen) is still sent, and its latency is charged from its intended
+time. Only a window that is still full when the run ends leaves slots unsent
+(`omitted_by_schedule`). Until 18 Dec the engine added a truncated ⌊10⁹/R⌋
+per slot. At a rate that does not divide 10⁹ (225, 781, 1562 ops/s ...) it
+planned one slot or more beyond R·D, the last due a few µs before the end.
+When the park overshoot (tens to hundreds of µs) carried that slot's wake
+past the end, it was counted unsent (`omitted_by_schedule` = 1, so a
+step-test step did not qualify). At 225 ops/s in a 180 s run the slot was
+due 18 µs before the end, and more than 99 % of parks overshoot by more than
+that (measured on the laptop and the fake loadgen, 18 Dec); at 781 and 1562
+ops/s it was due 103 and 243 µs before the end, so a share of the runs lost
+it.
 
 ### 1.3 Case: a stall (leader election, GC pause) — coordinated omission
 
