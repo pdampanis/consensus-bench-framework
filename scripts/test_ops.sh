@@ -45,13 +45,22 @@ printf 'run_id\tseed\tblock\texp\tsystem\tsize\tscenario\twindow\netcd-r75-b1\t7
 echo '{"etcd": {"3": {"r_max": 1000, "window": 300}}}' > "$A/results/rates.json"
 printf 'etcd-r75-b3 node 2 lost its disk; rerun did not fit the window\n' > "$A/accepted-missing.txt"
 mkdir -p "$A/prometheus-snapshot/01ABC" && echo chunk > "$A/prometheus-snapshot/01ABC/index"
+# review B-R7: the runner's journal; its last line ends cut (a killed write).
+printf '%s\n' '{"t":"2026-12-26T10:00:00Z","run_id":"etcd-r75-b2","outcome":"started","detail":""}' \
+  '{"t":"2026-12-26T10:05:00Z","run_id":"etcd-r75-b2","outcome":"skipped","detail":"retry budget spent (resume): 2 attempts"}' \
+  '{"t":"2026-12-26T10:06:00Z","run_id":"etcd-r75-b1","outcome":"ran","detail":""}' > "$A/results/journal.jsonl"
+printf '{"t":"2026-12-26T10:07:00Z","run_id":"etcd-r' >> "$A/results/journal.jsonl"
 (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 safe() { "$S/verify.sh" "$A" 2>&1 | tail -1 | grep -qx 'SAFE TO DESTROY'; }
 refused() { refuses "$1" "$S/verify.sh" "$A"; }
 
 check "verify: a complete archive is SAFE" safe
 mv "$A/results/etcd/baseline/size3/etcd-r75-b2/validity.json" "$T/v.json"
-check "verify: a deleted validity.json is refused" refused 'FAIL  etcd-r75-b2: no complete run directory'
+check "verify: a deleted validity.json is refused" refused 'FAIL  etcd-r75-b2: no run directory with all files'
+check "verify: the FAIL names the row's last journal line (B-R7)" \
+  refused 'last journal line: 2026-12-26T10:05:00Z skipped: retry budget spent (resume): 2 attempts'
+check "verify: the count line says 'with all files' (N2)" \
+  sh -c "'$S/verify.sh' '$A' | grep -q 'plan rows 3: 1 with all files, 0 skipped by design'"
 mv "$T/v.json" "$A/results/etcd/baseline/size3/etcd-r75-b2/validity.json"
 check "verify: restored, SAFE again" safe
 # A campaign plan (rows with exp E1-E5) needs results/rates.json, the r_max
@@ -93,7 +102,8 @@ printf 'etcd-r75-b3 lost\n' > "$A/accepted-missing.txt"
 # <out>/skipped.tsv (run_id, stopped_after, reason): skipped by design.
 sums() { (cd "$A/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS); }
 printf 'etcd-n3-step-r600\t7\t1\tSTEP\tetcd\t3\tbaseline\t100\netcd-n3-step-r700\t7\t1\tSTEP\tetcd\t3\tbaseline\t100\n' >> "$A/results/plan.tsv"; sums
-check "verify: a step row with no run and no ledger line is refused" refused 'FAIL  etcd-n3-step-r600: no complete run directory'
+check "verify: a step row with no run and no ledger line is refused" refused 'FAIL  etcd-n3-step-r600: no run directory with all files'
+check "verify: a row with no journal line says so" refused 'last journal line: none for etcd-n3-step-r600'
 printf 'run_id\tstopped_after\treason\netcd-n3-step-r600\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\netcd-n3-step-r700\tetcd-n3-step-r400,etcd-n3-step-r500\tladder stopped: 2 consecutive steps do not qualify under D22 (...)\n' > "$A/results/skipped.tsv"; sums
 check "verify: steps in skipped.tsv are skipped by design, SAFE" safe
 check "verify: the count line names them" sh -c "'$S/verify.sh' '$A' | grep -q '2 skipped by design (skipped.tsv)'"
@@ -226,7 +236,8 @@ check "bootstrap: nodes 1-3 finish first boot before node_facts (got $booted of 
 # A fake loadgen and obs as folders: stub ssh runs each remote command in
 # $T/hosts/<ip> (/root/ mapped there), stub rsync maps root@<ip>:<path> the
 # same way and calls the real rsync. Lane C moves a failed attempt's run dir
-# to <out>/../failed-attempts/<run_id>-<n>.
+# to <out>/../failed-attempts/<out name>/<run_id>-<n> (one folder per tree,
+# review B-R7 L6).
 C=$T/col H=$T/col/hosts; LGD=$H/192.0.2.20 OBD=$H/192.0.2.21
 mkdir -p "$C/bin" "$C/rbin" "$OBD"
 REAL_RSYNC=$(command -v rsync)
@@ -258,7 +269,8 @@ mkrun() {  # mkrun <dir> <status>
 mkrun "$LGD/results/etcd/baseline/size3/etcd-n3-r75-b1" complete
 mkrun "$LGD/results/etcd/baseline/size3/etcd-n3-r75-b2" complete
 printf 'run_id\tseed\tblock\netcd-n3-r75-b1\t7\t1\netcd-n3-r75-b2\t7\t2\n' > "$LGD/results/plan.tsv"
-mkrun "$LGD/failed-attempts/etcd-n3-r75-b1-1" failed
+mkrun "$LGD/failed-attempts/results/etcd-n3-r75-b1-1" failed
+mkrun "$LGD/failed-attempts/canary/etcd-n1-r75-b1-1" failed   # another tree's
 mkdir -p "$LGD/deploy"; echo "node	ip" > "$LGD/deploy/node_facts.tsv"; echo jar > "$LGD/consensus-bench.jar"
 printf 'PUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n' > "$C/inv.env"
 collect() {  # collect <dest_root>: prints the archive dir
@@ -271,12 +283,22 @@ check "collect: <out>/rates.json arrives as results/rates.json, inside SHA256SUM
   sh -c "cmp -s '$LGD/results/rates.json' '$A1/results/rates.json' && grep -q ' ./rates.json\$' '$A1/results/SHA256SUMS'"
 check "collect: failed-attempts/ beside results/, with its own SHA256SUMS" \
   sh -c "test -s '$A1/failed-attempts/etcd-n3-r75-b1-1/manifest.json' && cd '$A1/failed-attempts' && sha256sum -c --quiet SHA256SUMS"
+check "collect: another tree's failed attempts stay out of the archive (L6)" \
+  sh -c "test ! -e '$A1/failed-attempts/canary' && test ! -e '$A1/failed-attempts/etcd-n1-r75-b1-1' && ! grep -q 'etcd-n1' '$A1/failed-attempts/SHA256SUMS'"
 check "collect: nothing of failed-attempts/ inside results/" \
   sh -c "test -s '$A1/results/SHA256SUMS' && ! grep -q 'failed-attempts\|b1-1' '$A1/results/SHA256SUMS'"
 check "verify: SAFE with failed attempts in the archive" sh -c "'$S/verify.sh' '$A1' | tail -1 | grep -qx 'SAFE TO DESTROY'"
-mv "$LGD/failed-attempts" "$C/fa-aside"
+mv "$LGD/failed-attempts/results" "$C/fa-aside"
 A2=$(collect "$C/dest2")
-check "collect: no failed-attempts/ on the loadgen -> none in the archive, SAFE" \
+check "collect: no failed attempt of this tree (another tree's only) -> none in the archive, SAFE" \
   sh -c "test -n '$A2' && test ! -e '$A2/failed-attempts' && '$S/verify.sh' '$A2' | tail -1 | grep -qx 'SAFE TO DESTROY'"
+# PLAN 4.1 (fake cloud, 2026-12-17): a loadgen JVM killed during the 20 s
+# export wait leaves a run dir with only an empty metrics/; the resume moves
+# it to failed-attempts/. No file, so an empty SHA256SUMS: collect must keep
+# the attempt and succeed, not fail on "no properly formatted checksum lines".
+mkdir -p "$LGD/failed-attempts/results/paxos-n3-r100-b1-1/metrics"
+A3=$(collect "$C/dest3")
+check "collect: a killed attempt with no files is kept, collect succeeds, SAFE" \
+  sh -c "test -n '$A3' && test -d '$A3/failed-attempts/paxos-n3-r100-b1-1/metrics' && '$S/verify.sh' '$A3' | tail -1 | grep -qx 'SAFE TO DESTROY'"
 
 [ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }

@@ -287,6 +287,47 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         yield run, None
 
 
+def unrun_planned(root: Path, plan, runs):
+    """review B-R7 M3: (stand-in run, reason) for each plan.tsv run_id that
+    no manifest.json under root accounts for: a run that never completed
+    (killed, or skipped once its retry budget was spent). A run directory is
+    named after its run_id, so a manifest accounts for a row by either."""
+    seen = {r.get("run_id") for r in runs} | {Path(r["dir"]).name for r in runs}
+    found = []
+    for rid in plan:
+        if rid in seen:
+            continue
+        dirs = sorted(str(d) for d in root.rglob(rid) if d.is_dir())
+        if dirs:
+            found.append(({"dir": ";".join(dirs), "run_id": rid},
+                          f"{rid}: planned, no manifest.json: the run never completed"
+                          " (see journal.jsonl)"))
+        else:
+            found.append(({"dir": "", "run_id": rid},
+                          f"{rid}: no run directory: planned but never completed"
+                          " (see journal.jsonl)"))
+    return found
+
+
+# plan.tsv columns that make a cell (CELL_KEY's, as the plan names them); the
+# others (run_id, seed, block, position, window, fault_at, target) differ
+# between the replicates of one cell or follow from these.
+PLAN_CELL = ("exp", "system", "size", "scenario", "rate_pct", "rate_ops_s", "conflict",
+             "durability", "routing", "warmup", "duration")
+
+
+def unanalysed_planned_cells(plan, analysed_ids):
+    """review B-R7 M3: a warning for each planned cell none of whose runs was
+    analysed (all excluded, or never completed): n=0 is not a cell row."""
+    cols = [c for c in PLAN_CELL if c in next(iter(plan.values()), {})]
+    cells = {}
+    for rid, row in plan.items():
+        cells.setdefault(tuple(row[c] for c in cols), []).append(rid)
+    return [f"planned cell {'/'.join(f'{c}={v}' for c, v in zip(cols, key))}: no analysed "
+            f"run ({len(ids)} planned: {', '.join(ids)}; see excluded.csv)"
+            for key, ids in cells.items() if not any(i in analysed_ids for i in ids)]
+
+
 def find_archive_file(root: Path, name: str):
     """plan.tsv / SHA256SUMS: beside the results tree, else one level up."""
     for d in (root, root.parent):
@@ -427,9 +468,11 @@ def run_start(run):
 def read_block_interval(run_dir: Path, run):
     """H-BFT-1's mechanism: the mean CometBFT block interval over the
     measured window [start + warmup, start + duration], in ms, from
-    metrics/cmt_height.csv (cometbft_consensus_height every 5 s). The
-    exported cmt_block_intvl is empty: block_interval_seconds is a
-    histogram, and the export query names its base, which has no samples.
+    metrics/cmt_height.csv (cometbft_consensus_height every 5 s), which
+    every archive has. The exported cmt_block_intvl is empty in archives
+    exported before w/smoke 2.5-16 (17 Dec): block_interval_seconds is a
+    histogram, and the query then named its base, which has no samples;
+    since then it reads rate(_sum) / rate(_count).
     Per series (one node of one chain): the blocks between its first and
     last sample in the window over their time span; the run's value is
     the median over the series that cover the window to within one step
@@ -1092,7 +1135,9 @@ def capacity_tables(rates, runs):
     for (system, size), e in sorted(rates.items()):
         small = (system, smallest[system])
         rows.append({"system": system, "size": size, "f": tolerated_f(system, size),
-                     **{k: e[k] for k in ("r_max", "next_rate", "window", "p99_us", "run_id")},
+                     **{k: e[k] for k in ("r_max", "next_rate", "window", "p99_us")},
+                     # The step p99_us came from (P-R1); none before P-R1.
+                     "p99_step": e.get("p99_step", ""), "run_id": e["run_id"],
                      "dips": "|".join(map(str, e["dips"])),
                      "checked_runs": checked[system, size], "smallest_size": small[1],
                      "ratio_to_smallest": sig(e["r_max"] / rates[small]["r_max"]),
@@ -1747,8 +1792,11 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
                              "percentiles: pip install -r analysis/requirements.txt")
     out.mkdir(parents=True, exist_ok=True)
     included, excluded = [], []
-    for run, reason in load_runs(root, include_env, read_plan(root), read_sealed(root)):
+    plan = read_plan(root)
+    for run, reason in load_runs(root, include_env, plan, read_sealed(root)):
         (excluded if reason else included).append((run, reason))
+    if plan is not None:
+        excluded += unrun_planned(root, plan, [r for r, _ in included + excluded])
     # Two directories that claim one run_id: neither can be shown to be the
     # planned run, so every one of them leaves.
     claims = Counter(r["run_id"] for r, _ in included)
@@ -1792,6 +1840,8 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
         write_csv(out / "capacity.csv", capacity)
         write_csv(out / "capacity_pairs.csv", capacity_pairs)
 
+    if plan is not None:
+        warnings += unanalysed_planned_cells(plan, {r["run_id"] for r, _ in included})
     print(f"analysed {len(included)} runs into {len(cell_rows)} cells "
           f"({len(excluded)} excluded — see excluded.csv)")
     for w in warnings:
@@ -1880,6 +1930,7 @@ def selftest() -> int:
     selftest_source()
     with tempfile.TemporaryDirectory() as td:
         selftest_filter(Path(td) / "filter")
+        selftest_planned(Path(td) / "planned")
         selftest_stats(Path(td) / "stats")
         selftest_outputs(Path(td) / "outputs")
     pinned = selftest_requirements()
@@ -1935,7 +1986,8 @@ def selftest_requirements():
 
 def selftest_summary(hdrh, mpl):
     """What the selftest checked, and only that."""
-    return ("selftest OK — one fixture per exclusion reason, --include-env, the "
+    return ("selftest OK — one fixture per exclusion reason, the planned runs with "
+            "no manifest and the planned cells with no run, --include-env, the "
             "variant/warmup/duration cell key, the hand-computed median, the "
             "order-statistic CI, Cliff's delta, Mann-Whitney + Holm, the R<6 "
             "warning, the failover ECDF, the zero-commit gaps, the CPU-normalized "
@@ -2084,6 +2136,42 @@ def selftest_filter(td: Path):
         raise AssertionError("a plan.tsv without run_id was accepted")
     except SystemExit as e:
         assert "no run_id column" in str(e), e
+
+
+def selftest_planned(td: Path):
+    """review B-R7 M3: a plan.tsv run with no manifest.json under the tree
+    (killed, or its retry budget spent) is named in excluded.csv, and a
+    planned cell with no analysed run is a warning; never silent."""
+    root = td / "results"
+    base = root / "etcd/baseline/size3"
+    mk_run(base / "p01")                                   # analysed: cell E1 has a run
+    (base / "p03" / "logs").mkdir(parents=True)            # killed: a partial directory
+    (base / "p03" / "logs" / "node1.log").write_text("x\n")
+    mk_run(base / "p04", status="failed")                  # cell E2: failed ...
+    planned = [base / n for n in ("p01", "p02", "p03", "p04", "p05")]   # p02, p05: no directory
+    seal(root, td, plan=planned, sums=[base / "p01", base / "p03", base / "p04"],
+         exp={"p04": "E2", "p05": "E2"})                   # ... and never completed
+
+    stats = analyse(root, td / "out", include_env=[])
+    assert (stats["included"], stats["excluded"]) == (1, 4), stats
+    rows = list(csv.DictReader((td / "out" / "excluded.csv").open()))
+    by_id = {}
+    for r in rows:
+        by_id.setdefault(Path(r["dir"]).name if r["dir"] else r["reason"].split(":")[0],
+                         []).append(r)
+    assert set(by_id) == {"p02", "p03", "p04", "p05"}, rows
+    assert all(len(v) == 1 for v in by_id.values()), rows      # p04 once: it has a manifest
+    for rid in ("p02", "p05"):
+        r = by_id[rid][0]
+        assert r["dir"] == "" and "no run directory" in r["reason"] \
+            and "journal.jsonl" in r["reason"], r
+    r = by_id["p03"][0]
+    assert r["dir"] == str(base / "p03") and "no manifest.json" in r["reason"] \
+        and "journal.jsonl" in r["reason"], r
+    assert "status=failed" in by_id["p04"][0]["reason"], by_id["p04"]
+    cell = [w for w in stats["warnings"] if w.startswith("planned cell")]
+    assert len(cell) == 1 and "exp=E2" in cell[0] and "p04" in cell[0] and "p05" in cell[0] \
+        and "exp=E1" not in cell[0], stats["warnings"]
 
 
 def selftest_stats(td: Path):
@@ -2745,12 +2833,13 @@ def selftest_capacity(root: Path, td: Path):
     archive by its r_max cells; a difference is claimed only at one ladder
     step or more; a rates.json that is malformed or does not match the
     archive is refused. Returns the path of a good rates.json."""
-    def entry(r_max, next_rate, window=50, p99_us=25000):
+    def entry(r_max, next_rate, window=50, p99_us=25000, **extra):
         return {"r_max": r_max, "window": window, "p99_us": p99_us,
-                "run_id": f"step-r{r_max}", "next_rate": next_rate, "dips": []}
+                "run_id": f"step-r{r_max}", "next_rate": next_rate, "dips": [], **extra}
     # The fixture's r_max cells: etcd n = 3 at 1000/s (E1) and n = 7 at 800/s
     # (E3). n = 5 and CometBFT n = 4 have no r_max cell in this archive.
-    good = {"etcd": {"3": entry(1000, 1250), "5": entry(900, 1125), "7": entry(800, 1000)},
+    good = {"etcd": {"3": entry(1000, 1250, p99_step=800), "5": entry(900, 1125),
+                     "7": entry(800, 1000)},
             "paxos": {"3": entry(900, 1125)},
             "tendermint": {"4": entry(133, 166, window=300, p99_us=1_100_000)}}
     rates = td / "rates.json"
@@ -2764,6 +2853,12 @@ def selftest_capacity(root: Path, td: Path):
                    ("etcd", "7"): ("3", "800", "1000", "3", "0.8", "lower", "6"),
                    ("paxos", "3"): ("1", "900", "1125", "3", "1.0", "", "6"),
                    ("tendermint", "4"): ("1", "133", "166", "4", "1.0", "", "6")}, cap
+    # review-B-R7 L3: p99_us is the p99 the window used, from the step
+    # p99_step (step_test.py P-R1), which can be below r_max. A rates.json
+    # from before P-R1 has no p99_step: the column is empty.
+    p99 = {(r["system"], r["size"]): (r["p99_us"], r["p99_step"])
+           for r in csv.DictReader((td / "out-cap" / "capacity.csv").open())}
+    assert p99[("etcd", "3")] == ("25000", "800") and p99[("etcd", "5")] == ("25000", ""), p99
     # Each larger size against the smallest of its system, and two systems
     # at equal f (etcd n = 3, f = 1, against CometBFT n = 4, f = 1).
     pairs = {(r["a"], r["b"]): (r["kind"], r["verdict"])

@@ -75,7 +75,7 @@ java -jar target/consensus-bench-0.1.0-SNAPSHOT.jar \
   exist in no registry):
   `docker build -t paxi:6823d0b infra/paxi` and
   `docker build -t hotstuff:dc01ac8 infra/hotstuff`.
-- Expected test count: `docs/LOCAL_TESTING.md` §1 (377 at 2026-12-14). Read it
+- Expected test count: `docs/LOCAL_TESTING.md` §1 (431 at 2026-12-18). Read it
   from Maven's own `Tests run:` line; a run under 4 min is a failed gate
   (F76). Known laptop flake:
   `KafkaPerfTestParityTest` (N3). Rerun it on a quiet machine before you

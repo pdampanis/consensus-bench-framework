@@ -159,11 +159,23 @@ Mechanics, in order:
    retrieval path is broken, precisely when a gate must not wave runs through.
 6. **Fault alignment:** the harness stamps the fault-injection time into the
    manifest (P1.4); gate 3 (fault ground truth) then checks the PER-SYSTEM
-   witness (`etcd_leader_chg` increment / `cmt_rounds` jump / `kafka_urp`
+   witness (`etcd_leader_chg` increment / `cmt_rounds` jump or
+   `cmt_missing_vals` above zero (F-S5) / `kafka_urp`
    above zero; `node_up` as a generic extra — it only moves for VM-level
-   faults) inside the ±60 s window around that timestamp; paxi/hotstuff
+   faults) in [mark, mark + 60 s] (F-S8: a move before the mark does not
+   count); paxi/hotstuff
    have no server metrics and SKIP loudly until the P4.5 docker-events
    audit (methodology §4.3, F41).
+7. **Clock sync flag (F-S6), exported but not yet a gate:** `metrics/clock_sync.csv`
+   is `node_timex_sync_status` (1 = kernel clock synchronised). On an
+   unsynchronised kernel `clock_offset` reads 0, so gate 6 passes with no
+   evidence (fake cloud, 2026-12-17 16:03–16:05Z).
+   **CANARY CHECK (PLAN 5.3):** after the canary plan, every `clock_sync`
+   sample on every VM must be 1:
+   `find results -name clock_sync.csv -exec awk -F, 'FNR>1 && $NF!=1' {} +` prints
+   nothing. If so, make gate 6 also require `clock_sync` = 1 (test-first,
+   before the pilot). If chrony leaves it at 0, gate 6 stays as it is and the
+   methodology states the limitation.
 
 Worked example — leader-change corroboration for a leader_kill run:
 
@@ -174,7 +186,7 @@ GET /api/v1/query_range
     &end=2026-08-03T14:11:15Z     (manifest ended_at + 15 s)
     &step=5s
 → metrics/etcd_leader_chg.csv ; gate 3 asserts the counter increments
-  within ±60 s of manifest.fault_injected_at, else the run is reclassified.
+  in [fault_injected_at, + 60 s], else the run is reclassified.
 ```
 
 ## 6. Config management decision — Terraform + cloud-init, **no Ansible**
@@ -225,7 +237,8 @@ rules that differ from campaign rows (`StepLadder.java`):
   matrix order: start × 1.25^k, 14 steps. Starts: etcd 1000, Paxos and
   EPaxos 500, CometBFT 100 ops/s; tops 18190, 9095 and 1819 ops/s. The
   starts are low guesses, not predictions; `--start SYSTEM=RATE`,
-  `--factor`, `--steps` and `--only SYSTEM:SIZE` change them. With the early
+  `--factor`, `--steps` and `--only SYSTEM:SIZE` change them, and
+  `--ladder SYSTEM=R1,R2,...` gives exact steps. With the early
   stop the steps above `r_max` + 2 never run, so a long ladder costs nothing
   when it saturates. One ladder is one block. Every step is a
   campaign-length steady run (D22: warmup 60 s, measure max(120 s,
@@ -237,7 +250,9 @@ rules that differ from campaign rows (`StepLadder.java`):
   `outcomes.csv` the whole-run count), `omitted_by_schedule` = 0, and the
   mean committed ops/s over [warmup, duration) is ≥ 95 % of `rate_ops_s`.
   `r_max` = the highest qualifying step. `window` = ⌈2 × `r_max` [ops/s] ×
-  p99 at `r_max` [s]⌉, in ops in flight (p99 from `latency.csv`, in µs). It
+  p99 [s]⌉, in ops in flight, where p99 is the largest `latency.csv` p99
+  (µs) over every run of every qualifying step (all ≤ `r_max`; a dip never
+  counts); `rates.json` keeps it as `p99_us` and its step as `p99_step`. It
   writes nothing and exits 2 when a pair has no qualifying step, when the
   top step qualified (the ladder never saturated, so `r_max` is only a
   lower bound), or when the step above `r_max` has no run. A failed step
@@ -247,6 +262,13 @@ rules that differ from campaign rows (`StepLadder.java`):
   `skipped.tsv` against its own judgement and against the ladder (the two
   stopping steps are the two directly below the first skipped step, and
   every step above it is listed).
+- **Before gen_plan**, read `p99_step` in `rates.json`: one outlier p99 at
+  an early step (JIT, a leader election) sets the window, and for CometBFT
+  it can trip gen_plan's T12 refusal (⌈window / live nodes⌉ ≥ 900;
+  leader_kill rows have n − 1 live nodes). Never edit `rates.json`. A rerun
+  of that step does not lower the window: `rates` keeps the largest p99 of
+  every run of a qualifying step in all the trees it is given. If T12
+  trips, stop and record it as an open issue (no tool path lowers it yet).
 
 **Commands** (laptop, repo root, after `preflight.sh` passes). Four plans,
 each with its own `--out` (one tree holds one plan): the canary (PLAN 5.3,
@@ -255,16 +277,48 @@ need only the E1 `r_max`), then the three E3 ladders, only if they still fit
 before `expires_at` (else at the start of the campaign session).
 
 ```bash
-launch() {  # launch <plan.tsv> <out> [rates.json]: campaign-run on the loadgen, detached.
+launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-run on the loadgen, detached.
+            # -i: the laptop's inventory, default deploy/inventory.env (fake cloud:
+            # -i deploy/inventory.compose.env). The plan and rates.json may be any path;
+            # the plan goes to /root/<its file name>. (--inventory below is the loadgen's own.)
             # A campaign plan's rates.json goes into <out> first: the archive carries it.
-  ( . scripts/inv.sh deploy/inventory.env
-    put "$1" "$PUBLIC_LOADGEN:/root/$1"
-    [ -z "${3:-}" ] || { on "$PUBLIC_LOADGEN" "mkdir -p /root/$2" && put "$3" "$PUBLIC_LOADGEN:/root/$2/rates.json"; } \
-      || { echo "launch: $3 not on the loadgen, $1 not started" >&2; exit 1; }
-    on "$PUBLIC_LOADGEN" "cd /root && nohup java -jar consensus-bench.jar campaign-run \
-        --plan $1 --inventory deploy/inventory.env --out $2 > $2.log 2>&1 < /dev/null &" )
+            # `;` not `&&` after cd: `cd && nohup ... &` backgrounds a subshell that keeps
+            # the SSH session open until the plan ends (fake cloud, 4.1). `>>`: a relaunch
+            # keeps the killed part's log; each launch first writes a line "== launch <UTC>".
+            # <out> is a name under /root: not absolute, no trailing slash (B-R7 N4).
+  local OPTIND=1 opt inv=deploy/inventory.env plan rates=""
+  while getopts i: opt; do [ "$opt" = i ] && inv=$OPTARG || return 1; done; shift $((OPTIND - 1))
+  [ $# -ge 2 ] || { echo "usage: launch [-i inventory.env] <plan.tsv> <out> [rates.json]" >&2; return 1; }
+  case $2 in /*|*/) echo "launch: <out> $2 must be a name under /root (not absolute, no trailing /), nothing started" >&2; return 1 ;; esac
+  plan=$(realpath -e "$1") || { echo "launch: $1 does not exist, nothing started" >&2; return 1; }
+  [ -z "${3:-}" ] || rates=$(realpath -e "$3") || { echo "launch: $3 does not exist, nothing started" >&2; return 1; }
+  ( . scripts/inv.sh "$inv"
+    # One campaign-run at a time (B-R7 M2; campaign-run also locks <out>/.lock itself).
+    # `^java`: the remote shell's own command line also names the jar.
+    alive=$(on "$PUBLIC_LOADGEN" "pgrep -af '^java -jar consensus-bench.jar campaign-run' || true") \
+      || { echo "launch: cannot reach the loadgen, nothing started" >&2; exit 1; }
+    [ -z "$alive" ] || { printf 'launch: a campaign-run is still alive on the loadgen, nothing started:\n%s\n' "$alive" >&2; exit 1; }
+    put "$plan" "$PUBLIC_LOADGEN:/root/${plan##*/}" \
+      || { echo "launch: $plan not on the loadgen, not started" >&2; exit 1; }
+    [ -z "$rates" ] || { on "$PUBLIC_LOADGEN" "mkdir -p /root/$2" && put "$rates" "$PUBLIC_LOADGEN:/root/$2/rates.json"; } \
+      || { echo "launch: $rates not on the loadgen, ${plan##*/} not started" >&2; exit 1; }
+    on "$PUBLIC_LOADGEN" "cd /root || exit 1; echo '== launch $(date -u +%FT%TZ)' >> $2.log; \
+        nohup java -jar consensus-bench.jar campaign-run \
+        --plan ${plan##*/} --inventory deploy/inventory.env --out $2 >> $2.log 2>&1 < /dev/null &" )
 }
-# Each plan is done when /root/<out>.log on the loadgen has the line "plan done".
+# Each plan is done when /root/<out>.log on the loadgen has a line "plan done" AFTER its
+# last "== launch" line (a relaunch, e.g. after an ABORTED plan, keeps the old "plan done"
+# line above the new marker; B-R7 L2). rc 0 = done:
+#   on "$PUBLIC_LOADGEN" "awk '/^== launch /{d=0} /plan done/{d=1} END{exit !d}' /root/<out>.log"
+# Loadgen JVM killed or rebooted mid-plan: run the same launch again. Rows whose
+# manifest says complete are skipped (resume); the killed row's partial directory
+# moves to /root/failed-attempts/<out>/ and the row runs again, at most 2 attempts in all
+# (a row that already had 2 is skipped: "retry budget spent"). Rehearsed in PLAN 4.1.
+# The plan stops with "journal.jsonl in <out> is unreadable" (a write cut inside a
+# character): keep the file, drop only its bad bytes, then launch again. Every whole
+# line stays, so every attempt still counts (iconv exits 1 and names the cut):
+#   cd /root/<out> && mv journal.jsonl journal.jsonl.unreadable \
+#     && iconv -f UTF-8 -t UTF-8 -c journal.jsonl.unreadable > journal.jsonl
 # Watch it meanwhile: REMOTE_RESULTS=<out> scripts/campaign_watchdog.sh deploy/inventory.env
 
 # 0. The canary (PLAN 5.3, after the B2 checks): 1 baseline per system, 1 leader_kill per
@@ -306,7 +360,7 @@ scripts/step_test.py readout $B/results       # PROVISIONAL gate values, warmup 
 
 # 3. The E3 ladders: etcd n=5, n=7, CometBFT n=7. Their worst case (all 42
 #    steps) from the E1 steps' measured wall time, plus 0.5 h:
-jq -s '[.[] | select(.outcome != "skipped") | .duration_s] | add / length * 42 / 3600 + 0.5' \
+jq -s '[.[] | select(.outcome != "skipped" and .outcome != "started") | .duration_s] | add / length * 42 / 3600 + 0.5' \
     $E1/results/journal.jsonl                 # hours; start only if now + this < expires_at
 scripts/step_test.py plan --only etcd:5 --only etcd:7 --only tendermint:7 --out step-plan-e3.tsv
 #   42 runs in 3 ladders; at most ~2.8 h, ~1.6 h if r_max is step 6 of 14
@@ -364,12 +418,28 @@ before the campaign. **N1:** the Paxos leader_kill line must say `kept`
 the mark 0). If it says EXCLUDED, stop and decide before the campaign.
 
 **When `verify.sh` says NOT SAFE for a step.** A step that threw (its
-journal line says `failed`) has no complete run directory, and neither has
+journal line says `failed`) has no run directory with all files, and neither has
 a step whose loadgen was killed after its manifest but before
 `validity.json` or `logs/`. The runner never reruns either, by design. Add
 one line per such step to `<archive>/accepted-missing.txt`, for example
 `<run_id> step threw (journal.jsonl): never rerun by design`, then run
 `verify.sh` again.
+
+**When `verify.sh` says NOT SAFE for any other row.** The FAIL line is
+followed by the row's last journal line. `skipped: retry budget spent
+(resume): 2 attempts` means the row had both its attempts (the first and
+one retry, counted across relaunches) and the runner never runs it again,
+by design. The `plan done` line counts such a row under "skipped (resume)",
+so it does not read as a failure there; `analyse.py` lists it in
+`excluded.csv` ("no run directory" or "no manifest.json"). Never rerun it
+into a new `--out` to fill the gap: a new tree starts the budget from 0,
+which escapes the rule. Accept it as missing with its cause, for example
+`<run_id> retry budget spent (journal.jsonl): 2 attempts, never rerun by design`,
+then run `verify.sh` again. A systemic outage (the breaker stopped the plan,
+or a cluster never formed) uses up an attempt of each row that failed, even
+when no measurement started. That is correct for bias. Accept those rows the
+same way and name the outage as the cause; a rerun of them in a new tree
+needs a recorded decision by the author first.
 
 **Run count and cloud time** (default plan: 7 ladders of 14 steps, each
 step 180 s, CometBFT's first step 210 s; overhead per run 60 s, from the
@@ -434,17 +504,25 @@ re-sign) does not fit in this session. If it is needed, it is a second
 pilot session.
 
 **When `rates` refuses:**
-- *Never saturated*: run the extension command that it prints (for
-  example `step_test.py plan --only etcd:3 --start etcd=22738 --steps 4
-  --out step-plan-2.tsv`) with `--out pilot-step2`. One tree holds one plan,
-  so the extension needs its own `--out`. Collect it, then give both trees:
+- *Never saturated*: run the extension command that it prints. It gives
+  the original ladder's next 4 steps exactly (`--ladder`), and its
+  `--warmup` and (if that plan set one) `--measure`, read from its
+  `plan.tsv`, so the new steps have the same shape, for example
+  `scripts/step_test.py plan --only etcd:3 --ladder
+  etcd=22737,28422,35527,44409 --warmup 60 --inventory
+  deploy/inventory.env --out step-plan-etcd-n3-ext.tsv`. Do not rebuild it
+  with `--start`: a ladder restarted at a middle step can be 1 op/s off
+  the original (18190 × 1.25 gives 22738). Launch that plan
+  with `--out pilot-step2`. One tree holds one plan, so the extension needs
+  its own `--out`. Collect it, then give both trees:
   `step_test.py rates <archive1>/results <archive2>/results --out rates.json`.
 - *No qualifying step*: plan that pair again with a lower `--start`, in a
   new `--out`.
 - *No run at the step above `r_max`* (its attempt threw): the runner never
   reruns a step in its `--out`. Run the command that `rates` prints
-  (`step_test.py plan --only S:N --start S=<that step> --steps 2`) with a
-  new `--out`, collect it, and give both trees.
+  (`--ladder S=<that step>,<the next step>`, the original ladder's steps,
+  with its warmup and measure), launch it with a new `--out`, collect it,
+  and give both trees.
 - *A `skipped.tsv` line disagrees*: the Java and the Python rule differ
   on real data. Stop and fix the rule (both sides test the shared cases)
   before you use any `r_max`.

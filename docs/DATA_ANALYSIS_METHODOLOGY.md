@@ -227,6 +227,12 @@ The outlier policy is: no silent removal, ever. A run is excluded only by
 failing an automated validity check (§4), and every exclusion is listed with
 its reason in the results appendix.
 
+The retry rule: a planned run that fails is retried once, at the end of its
+block, and a run gets at most two attempts in all, across loadgen restarts
+(the journal counts them). A run that fails both attempts is missing data,
+never rerun, and is listed with its cause (`excluded.csv`,
+`accepted-missing.txt`).
+
 The anchors for this section, citable in the thesis: Hoefler & Belli's SC'15
 rules for scientific benchmarking of parallel systems (report distributions,
 never bare means; state everything needed to reproduce), Kalibera & Jones on
@@ -273,13 +279,19 @@ label, dead target), which is exactly when a gate must not pass by default.
    consensus benchmark that lost acknowledged data is void, not slow.
 3. **Fault ground truth**: for injected faults, Prometheus corroborates —
    per-system witnesses (etcd leader-change counter; CometBFT round
-   numbers; Kafka under-replicated partitions > 0), plus node_up as a
+   numbers, or a missing validator: `missing_validators` > 0 in one series
+   for at least 3 consecutive samples, 15 s, since single noisy samples
+   occur in runs with no fault; Kafka under-replicated partitions > 0),
+   plus node_up as a
    generic extra (it only moves for VM-level faults — a `docker kill` of
    the SUT container never silences the host's node_exporter). Paxi and
-   HotStuff expose no server metrics (§2): their gate is an explicit SKIP
-   until the docker-events audit (P4.5) provides a kill witness. A
+   HotStuff expose no server metrics (§2): their witness is the
+   docker-events audit (P4.5), a die/kill of the container in the run. A
    "leader_kill" whose witness did not move is reclassified, not averaged
-   in. Mark semantics (F47): the manifest's `fault_injected_at_ms` is
+   in. The witness must move in [mark, mark + 60 s] (F-S8): a move before
+   the mark is not evidence of the fault. A counter is compared with its
+   last sample before the mark.
+   Mark semantics (F47): the manifest's `fault_injected_at_ms` is
    stamped when the injection COMPLETED — for multi-command faults
    (partition = four iptables rules) the fault may bite mid-apply, so
    `failover_ms` is a lower bound on fault-effect→recovery; an earlier
@@ -288,11 +300,15 @@ label, dead target), which is exactly when a gate must not pass by default.
    (dedicated vCPUs should show ~0; a violation means a platform problem);
    no unexpected container restarts (`docker events` audit).
 5. **Convergence**: warmup-tail vs measurement-head throughput agreement
-   within the pilot-derived threshold.
+   within the pilot-derived threshold. For a fault run the head is
+   [warmup, mark) (R8, F-S7), as for rate and error rate in item 1: what
+   the fault does to throughput is not a ramp. A mark that leaves no whole
+   second between the warmup's end and the fault fails the gate (no
+   pre-fault window to judge).
 6. **Clock discipline**: chrony offsets under 5 ms on all VMs. Latency is
    measured on a single clock (the client's), so skew cannot corrupt it;
-   skew only affects cross-node event alignment, and 5 ms is ample for a
-   ±60 s fault window.
+   skew only affects cross-node event alignment, and 5 ms is ample for the
+   60 s fault window.
 
 ## 5. Presentation plan — each figure answers one question
 

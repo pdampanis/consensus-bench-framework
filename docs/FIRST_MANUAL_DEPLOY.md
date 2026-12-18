@@ -318,9 +318,10 @@ ls results/etcd/leader_kill/size3/r002/metrics/
 ```
 
 Per run you should have: `throughput.csv`, `latency.csv`, `latency.hlog`,
-`manifest.json`, `validity.json`, `metrics/*.csv` (23 files — `README.md:59`
-and `LOCAL_TESTING.md:430` say 25 and are wrong), plus `logs/` and `events/`
-on the fault run.
+`manifest.json`, `validity.json`, `metrics/*.csv` (26 files, one per query in
+`observability/export_queries.txt`), plus `logs/` and `events/` on the fault run.
+Check that chrony sets the kernel sync flag (F-S6, `CAMPAIGN_RUNBOOK.md` §5.7):
+`find results -name clock_sync.csv -exec awk -F, 'FNR>1 && $NF!=1' {} +` prints nothing.
 
 In `manifest.json` check: `environment` is **`hetzner`** (not `local`; it comes
 from the inventory's required `ENVIRONMENT` key, which `terraform apply` writes),
@@ -343,8 +344,9 @@ scripts/verify.sh ~/thesis-data/<UTC timestamp>
 `SHA256SUMS` there, takes a Prometheus TSDB snapshot and the provenance
 files, then **checks `SHA256SUMS` and the manifest counts on the laptop**. It
 exits non-zero on a mismatch. If a retry moved failed attempts aside
-(`failed-attempts/` beside `results/` on the loadgen), they go to
-`failed-attempts/` beside `results/` in the archive, with their own
+(`failed-attempts/results/` beside `results/` on the loadgen: one folder
+per tree), they go to `failed-attempts/` beside `results/` in the
+archive, and another tree's stay out. They have their own
 `SHA256SUMS`: evidence, never read by `analyse.py`, and not required by
 `verify.sh`. `verify.sh` is the pre-destroy gate: do not
 destroy until it prints SAFE TO DESTROY.

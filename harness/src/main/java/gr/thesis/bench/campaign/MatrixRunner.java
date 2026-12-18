@@ -293,6 +293,18 @@ public final class MatrixRunner {
      * {@link #setAsideEarlierAttempt}). Step-test rows (exp STEP) are the
      * exception: never retried, never rerun, and a ladder stops early; see
      * {@link StepLadder}.
+     *
+     * <p>S-R1: a row gets at most {@link #MAX_ATTEMPTS_PER_ROW} attempts in
+     * all, across every resume, so repeated loadgen kills cannot retry a row
+     * until it passes. Each attempt journals a "started" line first; the
+     * earlier attempts are counted from journal.jsonl ({@link
+     * #earlierAttempts}), and a started attempt with no outcome (the loadgen
+     * died) counts. With 1 earlier attempt the resume's attempt is the retry
+     * and gets no other; with 2 the row is skipped ("retry budget spent") and
+     * stays non-complete: missing data, never data. The budget is plan mode's
+     * only: block mode ({@link #run(Block, CellRunner, boolean)}) has none, and
+     * a resume there runs every non-complete cell again. The runbook launches
+     * plans only (--plan).
      */
     public static Summary runPlan(List<Plan.Row> rows, CellRunner cellRunner, boolean dryRun,
                                   Path out, Path inventory, String sshUser) {
@@ -305,6 +317,13 @@ public final class MatrixRunner {
         List<RemoteRunner.Spec> retries = new ArrayList<>();
         StepLadder steps = null;
         int stopped = 0;
+        java.util.Map<String, Integer> earlier = java.util.Map.of();
+        try {
+            earlier = dryRun ? earlier : earlierAttempts(out);
+        } catch (IOException e) {   // the journal is the budget's record: no guessing past it
+            t.abortReason = "journal.jsonl in " + out + " is unreadable: " + e;
+            log.error("ABORTED: {}", t.abortReason);
+        }
         for (int i = 0; i < rows.size() && t.abortReason == null; i++) {
             RemoteRunner.Spec spec = rows.get(i).toSpec(out, inventory, sshUser);
             int block = spec.plan().block();
@@ -341,9 +360,25 @@ public final class MatrixRunner {
                 journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(),
                         "already complete (resume)");
                 writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
-            } else if (!attempt(spec, runner, t, out, planTags(spec, false), block,
-                    rows.size())) {
-                retries.add(spec);
+            } else if (earlier.getOrDefault(spec.runId(), 0) >= MAX_ATTEMPTS_PER_ROW) {
+                t.skipped++;
+                journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(),
+                        "retry budget spent (resume): " + earlier.get(spec.runId()) + " attempts");
+                writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
+            } else if (earlier.getOrDefault(spec.runId(), 0) == 1) {   // this attempt is the retry
+                log.info("retry (resume, 1 earlier attempt): {}", cellName(spec));
+                if (!journalStarted(out, spec, true, block, rows.size(), t)) {
+                    break;
+                }
+                t.retries++;
+                attempt(spec, runner, t, out, planTags(spec, true), block, rows.size());
+            } else {
+                if (!journalStarted(out, spec, false, block, rows.size(), t)) {
+                    break;
+                }
+                if (!attempt(spec, runner, t, out, planTags(spec, false), block, rows.size())) {
+                    retries.add(spec);
+                }
             }
             boolean blockEnds = i + 1 == rows.size() || rows.get(i + 1).block() != block;
             if (blockEnds) {
@@ -351,8 +386,11 @@ public final class MatrixRunner {
                     if (t.abortReason != null) {
                         break;
                     }
-                    t.retries++;
                     log.info("retry at the end of block {}: {}", block, cellName(r));
+                    if (!journalStarted(out, r, true, block, rows.size(), t)) {
+                        break;
+                    }
+                    t.retries++;
                     attempt(r, runner, t, out, planTags(r, true), block, rows.size());
                 }
                 retries.clear();
@@ -375,19 +413,90 @@ public final class MatrixRunner {
     }
 
     /**
+     * review B-R7 M1: an attempt's "started" line is written before the
+     * attempt or the attempt does not run. An attempt the journal cannot
+     * record would escape the retry budget, so a failed write stops the plan
+     * here, with the row not attempted.
+     * @return false when the plan must stop (t.abortReason is set)
+     */
+    private static boolean journalStarted(Path out, RemoteRunner.Spec spec, boolean retry,
+                                          Integer block, int total, Tally t) {
+        try {
+            appendJournal(out, cellName(spec), planTags(spec, retry), "started", Instant.now(), "");
+            return true;
+        } catch (IOException e) {
+            t.abortReason = "could not journal the start of " + spec.runId()
+                    + " (not attempted): " + e;
+            log.error("ABORTED: {}", t.abortReason);
+            writeHeartbeat(out, spec, block, total, t, cellName(spec), null);
+            return false;
+        }
+    }
+
+    /** S-R1: a plan row's attempts in all, the first and one retry. */
+    static final int MAX_ATTEMPTS_PER_ROW = 2;
+
+    /**
+     * S-R1: the attempts each plan row has already had, from journal.jsonl in
+     * out, by run_id. A "started" line is one attempt, and the outcome line
+     * that ends it (ran, incomplete, failed) adds none. An outcome line with
+     * no open start is one attempt too: a journal written before the start
+     * lines existed. A started attempt with no outcome (the loadgen died
+     * mid-run) counts. A skipped line is no attempt, and a truncated last line
+     * (a killed write) is ignored.
+     */
+    static java.util.Map<String, Integer> earlierAttempts(Path out) throws IOException {
+        var attempts = new java.util.HashMap<String, Integer>();
+        var open = new java.util.HashSet<String>();
+        Path journal = out.resolve("journal.jsonl");
+        if (!Files.exists(journal)) {
+            return attempts;
+        }
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        for (String line : Files.readAllLines(journal)) {
+            com.fasterxml.jackson.databind.JsonNode j;
+            try {
+                j = json.readTree(line);
+            } catch (IOException truncated) {
+                continue;
+            }
+            if (j == null || !j.hasNonNull("run_id")) {
+                continue;
+            }
+            String id = j.get("run_id").asText();
+            switch (j.path("outcome").asText("")) {
+                case "started" -> {
+                    attempts.merge(id, 1, Integer::sum);
+                    open.add(id);
+                }
+                case "ran", "incomplete", "failed" -> {
+                    if (!open.remove(id)) {
+                        attempts.merge(id, 1, Integer::sum);
+                    }
+                }
+                default -> { }
+            }
+        }
+        return attempts;
+    }
+
+    /**
      * review-B2 S1: a retry (or a resume) never writes into an earlier
      * attempt's run directory, so that attempt's best-effort files
      * (metrics/, validity.json) cannot sit beside the new manifest. The old
-     * directory moves to {@code <out>/../failed-attempts/<run_id>-<n>}
+     * directory moves to {@code <out>/../failed-attempts/<out name>/<run_id>-<n>}
      * (the first free n): outside the tree analyse.py reads, kept as
      * evidence. A complete run is never here: it is skipped before.
+     * review B-R7 L6: one folder per tree, so collect.sh archives only the
+     * collected tree's attempts and each attempt traces to its tree.
      */
     static void setAsideEarlierAttempt(RemoteRunner.Spec spec, Path out) throws IOException {
         Path dir = spec.identity().dir(spec.out());
         if (!Files.exists(dir)) {
             return;
         }
-        Path aside = out.toAbsolutePath().normalize().resolveSibling("failed-attempts");
+        Path tree = out.toAbsolutePath().normalize();
+        Path aside = tree.resolveSibling("failed-attempts").resolve(tree.getFileName());
         Files.createDirectories(aside);
         int n = 1;
         while (Files.exists(aside.resolve(spec.runId() + "-" + n))) {
@@ -493,25 +602,44 @@ public final class MatrixRunner {
      * resume" from "never attempted" — and after an 11-hour block that is
      * exactly the question they have.
      *
-     * <p>One line per cell, appended as it finishes, so a block killed
-     * halfway still leaves an accurate record of what it did. JSONL rather
-     * than one JSON document for the same reason: an interrupted write costs
-     * the last line, not the file.
+     * <p>One line per cell outcome, appended as the cell finishes, and in
+     * plan mode one "started" line before each attempt (S-R1), so a block
+     * killed halfway still leaves an accurate record of what it did. JSONL
+     * rather than one JSON document for the same reason: an interrupted
+     * write costs the last line, not the file. An outcome line is best
+     * effort; a started line is not (see {@link #journalStarted}).
      */
     private static void journal(Path out, String cell, String tags, String outcome,
                                 Instant started, String detail) {
         try {
-            Files.createDirectories(out);
-            Files.writeString(out.resolve("journal.jsonl"),
-                    "{\"t\":\"" + Instant.now() + "\",\"cell\":\"" + cell + "\"" + tags
-                            + ",\"outcome\":\"" + outcome
-                            + "\",\"duration_s\":"
-                            + java.time.Duration.between(started, Instant.now()).toSeconds()
-                            + ",\"detail\":\"" + escape(detail) + "\"}\n",
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            appendJournal(out, cell, tags, outcome, started, detail);
         } catch (Exception io) {
             log.error("could not append to journal.jsonl: {}", io.toString());
         }
+    }
+
+    /** One journal line. review B-R7 M1: a last line that lost its newline
+     *  (a crash or a full disk during an append) gets one first, so the new
+     *  line is never glued to it and lost with it. */
+    private static void appendJournal(Path out, String cell, String tags, String outcome,
+                                      Instant started, String detail) throws IOException {
+        Files.createDirectories(out);
+        Path file = out.resolve("journal.jsonl");
+        boolean cut = false;
+        if (Files.exists(file) && Files.size(file) > 0) {
+            try (var ch = java.nio.channels.FileChannel.open(file, StandardOpenOption.READ)) {
+                var last = java.nio.ByteBuffer.allocate(1);
+                ch.read(last, ch.size() - 1);
+                cut = last.get(0) != '\n';
+            }
+        }
+        Files.writeString(file,
+                (cut ? "\n" : "") + "{\"t\":\"" + Instant.now() + "\",\"cell\":\"" + cell + "\"" + tags
+                        + ",\"outcome\":\"" + outcome
+                        + "\",\"duration_s\":"
+                        + java.time.Duration.between(started, Instant.now()).toSeconds()
+                        + ",\"detail\":\"" + escape(detail) + "\"}\n",
+                StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     }
 
     /** A JSON string body: backslash and quote escaped, CR/LF flattened to

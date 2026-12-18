@@ -41,7 +41,7 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
       "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
-      "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "cometbft_consensus_block_interval_seconds", "legendFormat": "{{instance}}", "refId": "A"}]
+      "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(cometbft_consensus_block_interval_seconds_sum[30s]) / rate(cometbft_consensus_block_interval_seconds_count[30s])", "legendFormat": "{{instance}}", "refId": "A"}]
     },
     {
       "id": 6, "type": "timeseries", "title": "Validator CPU busy (O(n²) message work shows here as n grows — vs HotStuff's O(n))",
