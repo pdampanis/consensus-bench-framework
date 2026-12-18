@@ -267,22 +267,32 @@ need only the E1 `r_max`), then the three E3 ladders, only if they still fit
 before `expires_at` (else at the start of the campaign session).
 
 ```bash
-launch() {  # launch <plan.tsv> <out> [rates.json]: campaign-run on the loadgen, detached.
+launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-run on the loadgen, detached.
+            # -i: the laptop's inventory, default deploy/inventory.env (fake cloud:
+            # -i deploy/inventory.compose.env). The plan and rates.json may be any path;
+            # the plan goes to /root/<its file name>. (--inventory below is the loadgen's own.)
             # A campaign plan's rates.json goes into <out> first: the archive carries it.
             # `;` not `&&` after cd: `cd && nohup ... &` backgrounds a subshell that keeps
             # the SSH session open until the plan ends (fake cloud, 4.1). `>>`: a relaunch
             # keeps the killed part's log.
-  ( . scripts/inv.sh deploy/inventory.env
-    put "$1" "$PUBLIC_LOADGEN:/root/$1"
-    [ -z "${3:-}" ] || { on "$PUBLIC_LOADGEN" "mkdir -p /root/$2" && put "$3" "$PUBLIC_LOADGEN:/root/$2/rates.json"; } \
-      || { echo "launch: $3 not on the loadgen, $1 not started" >&2; exit 1; }
+  local OPTIND=1 opt inv=deploy/inventory.env plan rates=""
+  while getopts i: opt; do [ "$opt" = i ] && inv=$OPTARG || return 1; done; shift $((OPTIND - 1))
+  [ $# -ge 2 ] || { echo "usage: launch [-i inventory.env] <plan.tsv> <out> [rates.json]" >&2; return 1; }
+  plan=$(realpath -e "$1") || { echo "launch: $1 does not exist, nothing started" >&2; return 1; }
+  [ -z "${3:-}" ] || rates=$(realpath -e "$3") || { echo "launch: $3 does not exist, nothing started" >&2; return 1; }
+  ( . scripts/inv.sh "$inv"
+    put "$plan" "$PUBLIC_LOADGEN:/root/${plan##*/}" \
+      || { echo "launch: $plan not on the loadgen, not started" >&2; exit 1; }
+    [ -z "$rates" ] || { on "$PUBLIC_LOADGEN" "mkdir -p /root/$2" && put "$rates" "$PUBLIC_LOADGEN:/root/$2/rates.json"; } \
+      || { echo "launch: $rates not on the loadgen, ${plan##*/} not started" >&2; exit 1; }
     on "$PUBLIC_LOADGEN" "cd /root || exit 1; nohup java -jar consensus-bench.jar campaign-run \
-        --plan $1 --inventory deploy/inventory.env --out $2 >> $2.log 2>&1 < /dev/null &" )
+        --plan ${plan##*/} --inventory deploy/inventory.env --out $2 >> $2.log 2>&1 < /dev/null &" )
 }
 # Each plan is done when /root/<out>.log on the loadgen has the line "plan done".
 # Loadgen JVM killed or rebooted mid-plan: run the same launch again. Rows whose
 # manifest says complete are skipped (resume); the killed row's partial directory
-# moves to /root/failed-attempts/ and the row runs again (rehearsed in PLAN 4.1).
+# moves to /root/failed-attempts/ and the row runs again, at most 2 attempts in all
+# (a row that already had 2 is skipped: "retry budget spent"). Rehearsed in PLAN 4.1.
 # Watch it meanwhile: REMOTE_RESULTS=<out> scripts/campaign_watchdog.sh deploy/inventory.env
 
 # 0. The canary (PLAN 5.3, after the B2 checks): 1 baseline per system, 1 leader_kill per
