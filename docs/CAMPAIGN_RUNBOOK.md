@@ -281,6 +281,11 @@ launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-
   plan=$(realpath -e "$1") || { echo "launch: $1 does not exist, nothing started" >&2; return 1; }
   [ -z "${3:-}" ] || rates=$(realpath -e "$3") || { echo "launch: $3 does not exist, nothing started" >&2; return 1; }
   ( . scripts/inv.sh "$inv"
+    # One campaign-run at a time (B-R7 M2; campaign-run also locks <out>/.lock itself).
+    # `^java`: the remote shell's own command line also names the jar.
+    alive=$(on "$PUBLIC_LOADGEN" "pgrep -af '^java -jar consensus-bench.jar campaign-run' || true") \
+      || { echo "launch: cannot reach the loadgen, nothing started" >&2; exit 1; }
+    [ -z "$alive" ] || { printf 'launch: a campaign-run is still alive on the loadgen, nothing started:\n%s\n' "$alive" >&2; exit 1; }
     put "$plan" "$PUBLIC_LOADGEN:/root/${plan##*/}" \
       || { echo "launch: $plan not on the loadgen, not started" >&2; exit 1; }
     [ -z "$rates" ] || { on "$PUBLIC_LOADGEN" "mkdir -p /root/$2" && put "$rates" "$PUBLIC_LOADGEN:/root/$2/rates.json"; } \
