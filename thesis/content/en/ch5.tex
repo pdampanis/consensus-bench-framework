@@ -49,16 +49,20 @@
 %   - archive: scripts/collect.sh, scripts/verify.sh
 %  Markers for the author: "% AUTHOR CONFIRM AT FREEZE" (the E4 metric,
 %  the claim rule with its capacity rule and the published-results
-%  context check) and "% AUTHOR DECISION" (Paxi's EPaxos ordering
-%  sentence; the H-CFT-2b test is in PREDICTIONS.md). "% W/KEYS" marks
-%  text that follows a code branch not yet on main.
+%  context check). The H-CFT-2b decision is in PREDICTIONS.md.
 %  Review T4 (reviews/review-T4-ch5.md) applied 17 Dec: H1, M1-M6,
 %  L1-L21. Metrics added by the analysis lane (delta at equal f at every
 %  E1 load; per-node CPU; flush share; block interval) are described as
 %  existing, by what they measure. 17 Dec, after main 3d02294 (lanes P
 %  and A2): the pilot as built (ladder, canary, baselines, warmup drift,
-%  rates.json in the archive) and review B-A2 C1-C2. The smoke rules
-%  (fault ground truth, convergence before the kill) wait for w/smoke.
+%  rates.json in the archive) and review B-A2 C1-C2. 18 Dec, after main
+%  3a26d75: the chapter as built, against docs/PROJECT_STATE.md §4
+%  D34-D43 (gate 3 window and CometBFT witness, clock-sync flag, key
+%  stream, step test, next_rate verdict, warm-up drift, window from the
+%  largest qualifying p99, retry budget, tree lock, CometBFT as root).
+%  The opt-in pause calibration test (PLAN 1.11) was cut on 18 Dec; the
+%  chapter never relied on it. The coordinated-omission rule is pinned by
+%  WorkloadEngineTest.stallLatencyIsChargedAgainstIntendedTime.
 %  No new \meas key: the chapter reports no measurement, and
 %  analyse.py --selftest requires every key of the register to have an
 %  analysis rule.
@@ -211,8 +215,9 @@ full, the next write waits for a free slot, but its latency is still
 charged from its intended send time, so the wait is not hidden. By
 Little's law, the number of writes in flight is about the rate times
 the latency. The pilot (Section~\ref{sec:pilot}) sizes the window of
-each system to twice that product at its highest load, so that a
-healthy run never fills it. A run in which the window was nearly full
+each system to twice that product, with the largest tail latency that
+the system showed up to its highest load, so that a healthy run never
+fills it. A run in which the window was nearly full
 reports only the size of the window divided by the latency, which is a
 property of the client and not of the system. A validity check
 therefore rejects such a run (Section~\ref{sec:validity}).
@@ -348,9 +353,9 @@ seed depends only on the campaign seed, the block
 of its cell in that block. Every system therefore receives the same
 sequence of keys in the same block, run for run, and the blocks are
 independent repetitions.
-% W/KEYS: key seed = f(plan seed, block, replicate index), recorded as
-% key_seed in the manifest (branch w/keys, 17 Dec). Keep this block in
-% step with the branch when it merges.
+% D36: key seed = WorkloadEngine.keySeedFor(plan seed, block, rep), rep
+% = the replicate index among the block's rows of the same system and
+% cell (Plan.parse); manifest key_seed and rep.
 
 %%blk method.workload.02
 The conflict ratio \(c\) controls how often two writes touch the same
@@ -448,7 +453,9 @@ Each system keeps its defaults on the consensus path:
   of RPC clients that may subscribe to events rises from 100 to 2,000,
   because each \texttt{broadcast\_tx\_commit} in flight holds one
   subscription. Second, the address book accepts private addresses.
-  Third, the Prometheus metrics are switched on. Every run starts a new chain with new Ed25519 keys,
+  Third, the Prometheus metrics are switched on. The containers run as
+  the root user, so that each node can write the files of its new
+  chain; this changes file permissions only. Every run starts a new chain with new Ed25519 keys,
   and every validator has a voting power of~1, so the proposer rotates
   over the validators in turn.
   \item[Paxi.] Paxos and EPaxos run in Paxi's default mode, with the log
@@ -478,7 +485,10 @@ valid (Section~\ref{sec:validity}). The clocks matter less than they
 seem: every latency is the difference of two times read on the load
 generator, so the skew between machines cannot change it. The clock
 offset of each kernel, which chrony steers, is checked only because the
-node metrics are matched to a run by time.
+node metrics are matched to a run by time. Every run also records
+whether each kernel reports its clock as synchronized. This flag becomes
+part of the clock check only after the canary of
+Section~\ref{sec:pilot} has shown that chrony sets it on the testbed.
 
 % ---------------------------------------------------------------------
 %%blk method.pilot.head
@@ -518,8 +528,10 @@ extended before the campaign.
 
 %%blk method.pilot.02
 The ladder also fixes the window of in-flight writes for each system
-and size, \(\lceil 2 \cdot r_{\max} \cdot L_{99} \rceil\), where
-\(L_{99}\) is the 99th-percentile latency at \(r_{\max}\). At 4,000
+and size, \(\lceil 2 \cdot r_{\max} \cdot L_{99} \rceil\). Here
+\(L_{99}\) is the largest 99th-percentile latency over every run of
+every qualifying step up to \(r_{\max}\), so a slow step widens the
+window and a later run can never narrow it. At 4,000
 writes per second and \(L_{99} = 20\)~ms, for example, about 80 writes
 are in flight, and the window holds 160. A run with a node kill needs
 more room, because the writes held by the dead node stay in the window
@@ -528,7 +540,7 @@ rate times 6~s. The pilot writes \(r_{\max}\) and the window of every
 system and size into one file. The plan of the campaign is generated
 from this file, and the archive of the campaign carries it
 (Section~\ref{sec:repro}).
-% OPEN AT THE PILOT (PROJECT_STATE §0): the plan generator refuses a
+% OPEN AT THE PILOT (PROJECT_STATE §5.0): the plan generator refuses a
 % CometBFT row that needs 900 or more connections on one validator. If
 % the E5 cell of CometBFT does not fit on the three surviving validators,
 % its rate is lowered or the RPC limit is raised (a golden change).
@@ -562,7 +574,8 @@ a canary of seven runs tests the whole chain before any \(r_{\max}\)
 exists: one steady run of each system and one run with a node kill for
 each system of E5. Its rates are fixed in advance, below the first step
 of the ladder of each system, and every failed check of a canary run must have a
-named reason. Second, a calibration compares the harness with two
+named reason. The canary also shows whether chrony marks every clock as
+synchronized (Section~\ref{sec:testbed}). Second, a calibration compares the harness with two
 native benchmark tools, on the same cluster and at the same rate. These
 tools are the benchmark tool of etcd v3.4.30 and the client benchmark
 of Paxi at commit 6823d0b. The results of the harness must lie within a
@@ -753,7 +766,12 @@ manifest already says \enquote{complete} is skipped when the same
 command is started again, so a campaign that stops resumes where it
 stopped. A run that does not complete is retried once at the end of its
 block, and the directory of the failed attempt is kept apart as
-evidence. A systemic fault, such as a broken SSH key or a full disk,
+evidence. Each row gets at most two attempts in all, counted across
+every restart, so repeated interruptions cannot retry a run until it
+passes. A row that has used both attempts stays missing: the archive
+is not accepted until the author records it with a reason, and the
+analysis lists it among the exclusions. Only one runner can work on one
+results directory at a time, because each runner locks it. A systemic fault, such as a broken SSH key or a full disk,
 would fail every run. The runner therefore stops after three failed
 runs in a row, or when more than 25\% of at least eight attempted runs
 have failed. After every run it also writes a heartbeat file, which a
@@ -800,8 +818,8 @@ stopped earlier: the archive is not accepted until every run has them
 \begin{table}[tbp]
 \centering
 \caption[The validity checks of every run.]%
-{The validity checks of every run. The pilot fixes the thresholds of
-the window, the error share and the convergence check
+{The validity checks of every run. The author sets the thresholds of
+the window, the error share and the convergence check from the pilot
 (Section~\ref{sec:pilot}).}
 \label{tab:gates}
 \small
@@ -822,15 +840,20 @@ the hardware fingerprint of every node equals the record of the
 deployment \\
 \addlinespace
 Convergence & The mean throughput of the last 60~s of the warmup and of
-the first 60~s of the measurement differ by at most 20\% \\
+the first 60~s of the measurement differ by at most 20\%; in a fault
+run, only the seconds before the kill count \\
 \addlinespace
 Clock discipline & Every clock offset of the kernel, which chrony
-steers, stays below 5~ms \\
+steers, stays below 5~ms; the synchronization flag is recorded, and
+becomes part of the check only after the canary \\
 \addlinespace
-Fault ground truth & In a fault run, an independent witness moves within
-60~s of the kill: the leader-change counter of etcd, the round number of
-CometBFT, or, for Paxi, which exports no server metrics, the
-\enquote{die} event of the container in the Docker audit \\
+Fault ground truth & In a fault run, an independent witness confirms the
+kill. A node metric counts only if it moves in the 60~s after the kill:
+the leader-change counter of etcd rises above its last value before the
+kill; CometBFT reports a round above zero, or a missing validator in at
+least three consecutive samples (15~s). Paxi exports no server metrics,
+so its witness is the \enquote{die} event of a container in the Docker
+audit of the run \\
 \addlinespace
 Event record & In a fault run, the record of completion times did not
 overflow before the failover was resolved \\
@@ -844,7 +867,8 @@ the system and the variant, and not a check (Table~\ref{tab:tiers}). No
 run is ever removed by hand. A run enters the analysis only if it ran on
 the cloud testbed, is complete and valid, appears in the plan, and has
 files whose checksums match the sealed archive (Section~\ref{sec:repro}).
-Every other run is listed with its reason in a table of exclusions.
+Every other run is listed with its reason in a table of exclusions,
+and so is every planned run that produced no data.
 
 % ---------------------------------------------------------------------
 %%blk method.stats.head
@@ -1083,15 +1107,15 @@ other, so \(\delta = \pm 1\). This is the strongest pattern that six
 runs can show. If the two cells did not differ, it would occur with a
 probability of \(2/924\). For E4, the claim also needs a Holm-adjusted
 \(p\)-value below 0.05. A difference in capacity, such as a fall of
-\(r_{\max}\) with the cluster size in E3, is claimed only when the two
-values of \(r_{\max}\) differ by at least one step of the pilot, a
-factor of 1.25.
+\(r_{\max}\) with the cluster size in E3, is claimed only when the
+larger \(r_{\max}\) reaches the step at which the other ladder failed,
+that is, when the two differ by at least one step of the pilot.
 % AUTHOR CONFIRM AT FREEZE: the claim rule (D32) -- a direction only when
 % the medians' 95 % order-statistic CIs do not overlap, Cliff's delta
 % beside it, otherwise "no clear difference at six runs"; E4 also needs
 % the Holm-adjusted Mann-Whitney p < 0.05 (DATA_ANALYSIS_METHODOLOGY §6);
-% a capacity difference needs r_max values at least one pilot step apart
-% (review T4 H1; one step = a factor of 1.25, scripts/step_test.py;
+% a capacity difference needs one r_max to reach the other ladder's
+% next_rate (D38, analyse.py capacity_verdict; ladders rise x 1.25;
 % verdict in capacity_pairs.csv and register key
 % pilot.verdict.<sys>.n<a>n<b>, r_max in pilot.rmax.<sys>.n<k>; Chapter 6
 % prints them).
