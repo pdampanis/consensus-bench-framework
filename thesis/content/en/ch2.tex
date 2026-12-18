@@ -1331,10 +1331,12 @@ not a prediction of the measured values.
   third view after the view that proposes it~\cite{yin2019hotstuff}.
   With \(n = 3\), the optimized EPaxos of the paper can always commit
   after one round trip to its nearest peer, even when the command
-  interferes with others~\cite{moraru2013epaxos}. The EPaxos of Paxi
-  that this thesis measures does not implement this optimization. At
-  \(n = 3\), a conflict can still force its slow path, so \(k = 2\) can
-  apply to it (Chapter~\ref{ch:cft}).
+  interferes with others, if the command leader sends PreAccept only to
+  its fast quorum~\cite[\S4.4]{moraru2013epaxos}. The EPaxos of Paxi
+  that this thesis measures sends PreAccept to every
+  replica~\cite{paxi6823d0b}\grey. At \(n = 3\), a conflict can then
+  still force its slow path, so \(k = 2\) can apply to it
+  (Chapter~\ref{ch:cft}).
   \item[\(d \cdot t_{\mathrm{fsync}}\)] The cost of a synchronous flush
   to disk, with \(d \in \{0, 1\}\). With \(d = 1\), a replica flushes
   its write-ahead log with \texttt{fdatasync} before it acknowledges.
