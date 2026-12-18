@@ -542,12 +542,16 @@ The pilot runs on a deployment of its own, in five stages:
 The deployment of the pilot is then deleted, and the method and the
 predictions are frozen (Section~\ref{sec:claimrule}). The campaign runs
 on a new deployment of the same configuration, on new machines of the
-same type, with the \(r_{\max}\) and the windows of the pilot. The rate
-check of every campaign run shows whether \(r_{\max}\) still holds on
-the new machines (Section~\ref{sec:validity}).
+same type, with the \(r_{\max}\) and the windows of the pilot. If the
+pilot changes the driver of CometBFT, the ladders of CometBFT run again
+on the new deployment, before the first run of the campaign. The rate
+check of the cells at 100\% shows whether the new machines still
+sustain \(r_{\max}\). It cannot show that they would sustain more
+(Section~\ref{sec:threats}).
 % Sources: PLAN 5.2-5.7 and 6.1 (5.6 destroys, 6.1 applies anew);
 % PROJECT_STATE 5.0 ("fresh VMs"); CAMPAIGN_RUNBOOK 8 (the E3 ladders "at
-% the start of the campaign session" if they do not fit).
+% the start of the campaign session" if they do not fit); PLAN 6.1.3 (a
+% changed CometBFT driver reruns its step test).
 
 %%blk method.pilot.03
 The canary has seven runs: one steady run of each system and one run
@@ -916,7 +920,7 @@ kill; CometBFT reports a round above zero, or a missing validator in at
 least three consecutive samples (15~s). Paxi exports no server metrics,
 so its witness is the \enquote{die} event of a container in the Docker
 audit of the run. Without that audit, the check is skipped, and the
-analysis reports the skipped checks of every run \\
+analysis counts the skipped checks of every run \\
 \addlinespace
 Event record & In a fault run, the record of completion times did not
 overflow before the failover was resolved \\
