@@ -287,6 +287,47 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         yield run, None
 
 
+def unrun_planned(root: Path, plan, runs):
+    """review B-R7 M3: (stand-in run, reason) for each plan.tsv run_id that
+    no manifest.json under root accounts for: a run that never completed
+    (killed, or skipped once its retry budget was spent). A run directory is
+    named after its run_id, so a manifest accounts for a row by either."""
+    seen = {r.get("run_id") for r in runs} | {Path(r["dir"]).name for r in runs}
+    found = []
+    for rid in plan:
+        if rid in seen:
+            continue
+        dirs = sorted(str(d) for d in root.rglob(rid) if d.is_dir())
+        if dirs:
+            found.append(({"dir": ";".join(dirs), "run_id": rid},
+                          f"{rid}: planned, no manifest.json: the run never completed"
+                          " (see journal.jsonl)"))
+        else:
+            found.append(({"dir": "", "run_id": rid},
+                          f"{rid}: no run directory: planned but never completed"
+                          " (see journal.jsonl)"))
+    return found
+
+
+# plan.tsv columns that make a cell (CELL_KEY's, as the plan names them); the
+# others (run_id, seed, block, position, window, fault_at, target) differ
+# between the replicates of one cell or follow from these.
+PLAN_CELL = ("exp", "system", "size", "scenario", "rate_pct", "rate_ops_s", "conflict",
+             "durability", "routing", "warmup", "duration")
+
+
+def unanalysed_planned_cells(plan, analysed_ids):
+    """review B-R7 M3: a warning for each planned cell none of whose runs was
+    analysed (all excluded, or never completed): n=0 is not a cell row."""
+    cols = [c for c in PLAN_CELL if c in next(iter(plan.values()), {})]
+    cells = {}
+    for rid, row in plan.items():
+        cells.setdefault(tuple(row[c] for c in cols), []).append(rid)
+    return [f"planned cell {'/'.join(f'{c}={v}' for c, v in zip(cols, key))}: no analysed "
+            f"run ({len(ids)} planned: {', '.join(ids)}; see excluded.csv)"
+            for key, ids in cells.items() if not any(i in analysed_ids for i in ids)]
+
+
 def find_archive_file(root: Path, name: str):
     """plan.tsv / SHA256SUMS: beside the results tree, else one level up."""
     for d in (root, root.parent):
@@ -1749,8 +1790,11 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
                              "percentiles: pip install -r analysis/requirements.txt")
     out.mkdir(parents=True, exist_ok=True)
     included, excluded = [], []
-    for run, reason in load_runs(root, include_env, read_plan(root), read_sealed(root)):
+    plan = read_plan(root)
+    for run, reason in load_runs(root, include_env, plan, read_sealed(root)):
         (excluded if reason else included).append((run, reason))
+    if plan is not None:
+        excluded += unrun_planned(root, plan, [r for r, _ in included + excluded])
     # Two directories that claim one run_id: neither can be shown to be the
     # planned run, so every one of them leaves.
     claims = Counter(r["run_id"] for r, _ in included)
@@ -1794,6 +1838,8 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
         write_csv(out / "capacity.csv", capacity)
         write_csv(out / "capacity_pairs.csv", capacity_pairs)
 
+    if plan is not None:
+        warnings += unanalysed_planned_cells(plan, {r["run_id"] for r, _ in included})
     print(f"analysed {len(included)} runs into {len(cell_rows)} cells "
           f"({len(excluded)} excluded — see excluded.csv)")
     for w in warnings:
@@ -1882,6 +1928,7 @@ def selftest() -> int:
     selftest_source()
     with tempfile.TemporaryDirectory() as td:
         selftest_filter(Path(td) / "filter")
+        selftest_planned(Path(td) / "planned")
         selftest_stats(Path(td) / "stats")
         selftest_outputs(Path(td) / "outputs")
     pinned = selftest_requirements()
@@ -1937,7 +1984,8 @@ def selftest_requirements():
 
 def selftest_summary(hdrh, mpl):
     """What the selftest checked, and only that."""
-    return ("selftest OK — one fixture per exclusion reason, --include-env, the "
+    return ("selftest OK — one fixture per exclusion reason, the planned runs with "
+            "no manifest and the planned cells with no run, --include-env, the "
             "variant/warmup/duration cell key, the hand-computed median, the "
             "order-statistic CI, Cliff's delta, Mann-Whitney + Holm, the R<6 "
             "warning, the failover ECDF, the zero-commit gaps, the CPU-normalized "
@@ -2086,6 +2134,42 @@ def selftest_filter(td: Path):
         raise AssertionError("a plan.tsv without run_id was accepted")
     except SystemExit as e:
         assert "no run_id column" in str(e), e
+
+
+def selftest_planned(td: Path):
+    """review B-R7 M3: a plan.tsv run with no manifest.json under the tree
+    (killed, or its retry budget spent) is named in excluded.csv, and a
+    planned cell with no analysed run is a warning; never silent."""
+    root = td / "results"
+    base = root / "etcd/baseline/size3"
+    mk_run(base / "p01")                                   # analysed: cell E1 has a run
+    (base / "p03" / "logs").mkdir(parents=True)            # killed: a partial directory
+    (base / "p03" / "logs" / "node1.log").write_text("x\n")
+    mk_run(base / "p04", status="failed")                  # cell E2: failed ...
+    planned = [base / n for n in ("p01", "p02", "p03", "p04", "p05")]   # p02, p05: no directory
+    seal(root, td, plan=planned, sums=[base / "p01", base / "p03", base / "p04"],
+         exp={"p04": "E2", "p05": "E2"})                   # ... and never completed
+
+    stats = analyse(root, td / "out", include_env=[])
+    assert (stats["included"], stats["excluded"]) == (1, 4), stats
+    rows = list(csv.DictReader((td / "out" / "excluded.csv").open()))
+    by_id = {}
+    for r in rows:
+        by_id.setdefault(Path(r["dir"]).name if r["dir"] else r["reason"].split(":")[0],
+                         []).append(r)
+    assert set(by_id) == {"p02", "p03", "p04", "p05"}, rows
+    assert all(len(v) == 1 for v in by_id.values()), rows      # p04 once: it has a manifest
+    for rid in ("p02", "p05"):
+        r = by_id[rid][0]
+        assert r["dir"] == "" and "no run directory" in r["reason"] \
+            and "journal.jsonl" in r["reason"], r
+    r = by_id["p03"][0]
+    assert r["dir"] == str(base / "p03") and "no manifest.json" in r["reason"] \
+        and "journal.jsonl" in r["reason"], r
+    assert "status=failed" in by_id["p04"][0]["reason"], by_id["p04"]
+    cell = [w for w in stats["warnings"] if w.startswith("planned cell")]
+    assert len(cell) == 1 and "exp=E2" in cell[0] and "p04" in cell[0] and "p05" in cell[0] \
+        and "exp=E1" not in cell[0], stats["warnings"]
 
 
 def selftest_stats(td: Path):

@@ -167,7 +167,13 @@ Outputs in `--out` (statistics per D28):
   or censored trial counts as +inf, so the curve stops below 1.
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
   silently, ever. Two directories that claim the same `run_id` are both
-  excluded ("duplicate run_id").
+  excluded ("duplicate run_id"). A `plan.tsv` row with no `manifest.json`
+  under the tree (killed, or skipped once its retry budget was spent) is
+  listed too: `<run_id>: no run directory ...` with an empty `dir`, or
+  `<run_id>: planned, no manifest.json ...` with its partial directory.
+  The journal (`journal.jsonl`) says what happened to it. A planned cell
+  none of whose runs was analysed has no `cells.csv` row, so it is a
+  WARNING ("planned cell ...: no analysed run").
 - `figures/*.pdf` (needs matplotlib) — `fig-saturation` (the r_max cells
   of E1 and E3: left, each run's achieved rate as a % of r_max beside the
   99 % rate check, so it shows that r_max held in every run; right, each
