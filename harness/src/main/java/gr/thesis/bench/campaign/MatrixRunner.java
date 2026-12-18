@@ -301,7 +301,10 @@ public final class MatrixRunner {
      * #earlierAttempts}), and a started attempt with no outcome (the loadgen
      * died) counts. With 1 earlier attempt the resume's attempt is the retry
      * and gets no other; with 2 the row is skipped ("retry budget spent") and
-     * stays non-complete: missing data, never data.
+     * stays non-complete: missing data, never data. The budget is plan mode's
+     * only: block mode ({@link #run(Block, CellRunner, boolean)}) has none, and
+     * a resume there runs every non-complete cell again. The runbook launches
+     * plans only (--plan).
      */
     public static Summary runPlan(List<Plan.Row> rows, CellRunner cellRunner, boolean dryRun,
                                   Path out, Path inventory, String sshUser) {

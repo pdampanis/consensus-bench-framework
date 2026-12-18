@@ -387,8 +387,10 @@ class MatrixRunnerTest {
         var rows = plan(out, planRow("a-b1", 1, 1, "fsync"), planRow("b-b1", 1, 2, "fsync"),
                 planRow("c-b1", 1, 3, "fsync"), planRow("d-b2", 2, 1, "fsync"));
         List<String> executed = new ArrayList<>();
+        List<String> seeds = new ArrayList<>();
         MatrixRunner.Summary s = runPlan(rows, out, spec -> {
             executed.add(spec.runId());
+            seeds.add(spec.runId() + " key_seed=" + spec.plan().keySeed());
             boolean firstTryOfA = spec.runId().equals("a-b1") && executed.indexOf("a-b1")
                     == executed.size() - 1;
             if (firstTryOfA || spec.runId().equals("b-b1")) {
@@ -399,6 +401,8 @@ class MatrixRunnerTest {
 
         // a fails once and passes on retry; b fails twice and is not tried a third time.
         assertEquals(List.of("a-b1", "b-b1", "c-b1", "a-b1", "b-b1", "d-b2"), executed);
+        // B-R7 N3: a block-end retry runs its row's key sequence again, op for op.
+        assertEquals(seeds.subList(0, 2), seeds.subList(3, 5));
         assertEquals(3, s.ran());
         assertEquals(3, s.failed());
         assertFalse(s.aborted());
