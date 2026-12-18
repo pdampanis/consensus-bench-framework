@@ -46,11 +46,14 @@ Every load level of the campaign is a share of the maximum sustainable
 rate \(r_{\max}\) of a system at a given size, so the pilot comes first.
 Table~\ref{tab:respilot} gives \(r_{\max}\) and the window of in-flight
 writes for every system and size, measured with the step test of
-Section~\ref{sec:pilot}. The testbed itself was measured once, when the
-machines were built. The median \texttt{fsync} latency of the nodes was
+Section~\ref{sec:pilot}. The campaign ran on a new deployment of the
+testbed, whose machines were measured once, when they were built. The
+median \texttt{fsync} latency of the nodes was
 \meas{env.fsync.p50}~ms, with a 99th percentile of
 \meas{env.fsync.p99}~ms, and the median round-trip time between two
 nodes was \meas{env.rtt}~ms.
+% TO WRITE after the campaign: on which deployment each ladder ran (the
+% E3 ladders may run on the campaign's, Section 5.3).
 % TO WRITE after the campaign: the runs planned, complete, valid and
 % excluded, with the reasons (analyse.py excluded.csv); no register key.
 
@@ -119,7 +122,9 @@ systems at 75\%, compared at equal \(f\).
 \(r_{\max}\).]%
 {E1: latency at 75\% of \(r_{\max}\), in ms, from the pooled
 all-outcomes histograms, with the share of timed-out writes in \%, and
-the throughput of the cell at \(r_{\max}\), in writes per second.}
+the throughput of the cell at \(r_{\max}\), in writes per second. The
+rate check holds this throughput within 1\% of \(r_{\max}\)
+(Section~\ref{sec:validity}).}
 \label{tab:rese1}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -309,9 +314,10 @@ Outcomes: H-CFT-4~\PENDING, H-BFT-2~\PENDING.
 \centering
 \caption[E3: capacity and latency at \(r_{\max}\), per size.]%
 {E3: the ratio of \(r_{\max}\) to that of the smallest size, the
-throughput of the cell at \(r_{\max}\) in writes per second, and the
-latency there in ms, from the pooled all-outcomes histograms, with the
-share of timed-out writes in \%.}
+throughput of the cell at \(r_{\max}\) in writes per second, which the
+rate check holds within 1\% of \(r_{\max}\), and the latency there in
+ms, from the pooled all-outcomes histograms, with the share of
+timed-out writes in \%.}
 \label{tab:rese3}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
