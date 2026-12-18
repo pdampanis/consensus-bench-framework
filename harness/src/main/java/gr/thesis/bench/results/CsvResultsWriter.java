@@ -15,7 +15,7 @@ import java.time.Instant;
  *   <root>/<system>/<scenario>/size<N>/<runId>/latency.csv      (metric,value_us)
  *   <root>/<system>/<scenario>/size<N>/<runId>/manifest.json
  *
- * Rationale: analyse.py (Mann-Whitney U, bootstrap CIs) and the React
+ * Rationale: analyse.py (order-statistic CIs, Mann-Whitney U) and the React
  * visualizer were reviewed across multiple sessions and are trusted; the
  * harness replaces how numbers are PRODUCED, never how they are analysed.
  *
@@ -131,8 +131,10 @@ public final class CsvResultsWriter {
     }
 
     /**
-     * @param environment "local" (dev laptop — NEVER thesis data; analysis
-     *                    filters it out) or "hetzner" (the real cluster).
+     * @param environment "local" (dev laptop), "compose" (the fake cloud,
+     *                    from the inventory's ENVIRONMENT) — both NEVER
+     *                    thesis data; analysis filters them out — or
+     *                    "hetzner" (the real cluster).
      * @param imageRef    digest-pinned image the cluster ran, or null when
      *                    unknown (endpoint-run against a cluster we didn't
      *                    start) — an honest null, never a guessed value.

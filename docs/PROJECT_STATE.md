@@ -105,7 +105,10 @@ Laptop numbers are functional evidence only, never thesis data:
    The kraft, kafka_zk and hotstuff goldens are not used (D19).
 2. **The author's Hetzner setup**, by 21 Dec: a project with a Read & Write
    API token, and the SSH key `~/.ssh/hetzner_thesis`
-   (`ssh-keygen -t ed25519`). The prices come from
+   (`ssh-keygen -t ed25519 -f ~/.ssh/hetzner_thesis -N ""`: no passphrase.
+   The scripts' SSH runs with `BatchMode=yes` (`scripts/inv.sh`) and cannot
+   ask for one, and `bootstrap_loadgen.sh` copies the key to the loadgen,
+   where the harness loads it with no password). The prices come from
    `hcloud server-type list -o json` into `local.hourly_eur`. Only the
    author runs `terraform apply` and `terraform destroy`.
 3. **The canary** (7 runs, runbook §8 step 0) with its clock-sync check
@@ -209,6 +212,8 @@ report files (F76) — which did **not** recur.
 > only the public one), and **nothing ships the jar**. See §5's `B-1/2/3` row.
 > Phase 2 is also rewritten: the canary is now performed **by hand at n=3**,
 > per `docs/FIRST_MANUAL_DEPLOY.md`, and the two are one session.
+> **Superseded (2026-12-18):** the canary is runbook §8 step 0
+> (`campaign/canary.yaml`, §0 item 3); `FIRST_MANUAL_DEPLOY.md` is history.
 
 ---
 
@@ -613,7 +618,7 @@ every golden-touching change landed.
 
 | # | Step | Owner |
 |---|---|---|
-| **1.1** | **G2 — read all nine goldens against their header checklists (three are new or changed in B2: etcd-size3-start-stop, etcd-size3-nofsync-start-stop, tendermint-size7-start-stop) and sign off, dated.** Phase 0 changed the etcd and Kafka goldens on top of the three already changed (F69 sweep, derived `slow_node` timeout, packet-loss severity) | **AUTHOR** |
+| **1.1** | **G2 — read all nine goldens against their header checklists (four are new or changed in B2: etcd-size3-start-stop, etcd-size3-nofsync-start-stop, tendermint-size4-start-stop, tendermint-size7-start-stop; §0 item 1) and sign off, dated.** Phase 0 changed the etcd and Kafka goldens on top of the three already changed (F69 sweep, derived `slow_node` timeout, packet-loss severity) | **AUTHOR** |
 | **1.2** | **Canary Stage 0 — €0.** `hcloud server-type list` · `hcloud server-type describe cx33` · **`hcloud server-type list -o json | jq '.[].prices'`** (net *and* gross per location, straight from the API; `hcloud pricing` is a recent-CLI convenience and may not exist on your version) · `hcloud location list` · `terraform plan -var consensus_node_count=2` | **AUTHOR** |
 | **1.3** | **P3.5** — transcribe every price from `hcloud pricing` into `local.hourly_eur`. **Any disagreement with the handoff's cost model resolves in favour of `hcloud pricing`** | **AUTHOR** |
 | **1.4** | `preflight.sh` green; one real boot of `cloud-init.yaml` under multipass/QEMU (closes N-10); record `df -h /` on the booted VM as the disk baseline | either |
@@ -628,6 +633,10 @@ expect 12** — that figure belongs to the 6-VM Phase-C shape.
 type at Stage 1 is a failed apply on the day you first spend money.
 
 ### Phase 2 — the canary, driven BY HAND. ≈ €1.10 gross. First contact.
+
+> **Superseded (2026-12-18):** the canary is now the 7 runs of
+> `campaign/canary.yaml` on the D21 shape, `docs/CAMPAIGN_RUNBOOK.md` §8
+> step 0 (§0 item 3). The text below is kept as history.
 
 **Revised 2026-09-03 — the canary is performed manually, at n=3, and the two
 are the same session.** Running a hand-driven walk *and* a scripted canary
@@ -680,8 +689,9 @@ partial hours **up**, so any apply at all costs one full hour.
 | 2.17 | **N-15 measurement** — bytes of SUT log per node per second, and the gzip ratio, to close the one unmeasured volume term |
 | 2.18 | `terraform destroy`; **`hcloud server list` AND `hcloud primary-ip list` both empty**; record the actual cost from the console |
 
-**Green** = 2.1–2.18 pass, evidence committed to `docs/CANARY_EVIDENCE.md`,
-cluster destroyed. **Amber** (understood, local fix) — destroy, fix, re-run;
+**Green** = 2.1–2.18 pass, evidence kept in the canary's archive
+(`~/thesis-archives/canary/<UTC>`, runbook §8 step 0) and the result written
+in §0, cluster destroyed. **Amber** (understood, local fix) — destroy, fix, re-run;
 a second canary is another €0.44 and that is the whole point of spending
 €0.55. **Never carry an amber into a €14 phase.** **Red** in the fault
 injector or the private network — destroy immediately and treat it as a code
@@ -939,7 +949,7 @@ consulted, not planned from.
 | `examples/` · `SSH_SETUP.md` | Sample data, planned SSH switch |
 | **`learn/index.html`** | **The onboarding curriculum.** Six stages, 22 stops through the code in dependency order, with the prerequisite concept per stage, self-check questions, and external references (papers, videos, visualisations). Published: [https://claude.ai/code/artifact/52a65d7d-10e1-4032-b5a8-92568e08a4a1](https://claude.ai/code/artifact/52a65d7d-10e1-4032-b5a8-92568e08a4a1) |
 | **`NEXT_SESSION.md`** | **The session handoff.** Orientation (including which worktree is stale), verified state with the command behind each number, the environment traps, the next increment, and what only the author can do |
-| **`FIRST_MANUAL_DEPLOY.md`** | **The Phase 2 session, command by command.** The author's hand-driven canary at n=3: tooling, key, token, price gate, apply, loadgen bootstrap, obs by hand, one baseline + one `leader_kill` cell, collection, analysis, destroy |
+| **`FIRST_MANUAL_DEPLOY.md`** | **Superseded (2026-12-18): the canary is `CAMPAIGN_RUNBOOK.md` §8 step 0.** History: the September Phase 2 session, command by command. The author's hand-driven canary at n=3: tooling, key, token, price gate, apply, loadgen bootstrap, obs by hand, one baseline + one `leader_kill` cell, collection, analysis, destroy |
 | `HANDOFF_REVIEW_2026-09-02.md` | **Evidence ledger** for the `thesis-handoff-2026-08-21` review: every finding's verdict against *this* tree, what was executed, and what was not |
 | **`../thesis/`** | **The document this benchmark produces.** Bilingual LaTeX, its own checks, its own README. Governed by §9.7: no code or corpus change lands without an alignment review |
 | `../scripts/check_alignment.sh` · `../corpus/MANIFEST.tsv` | The alignment check and the corpus index it reads |

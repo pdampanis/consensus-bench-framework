@@ -65,7 +65,7 @@ public final class RemoteRunner {
     /** Cluster formation on real VMs: image runs + quorum gates across a
      *  real network — generous, and every gate inside fails closed sooner
      *  with a named node. */
-    private static final Duration HEALTH_DEADLINE = Duration.ofMinutes(3);
+    static final Duration HEALTH_DEADLINE = Duration.ofMinutes(3);
     /** How long the fault thread waits for the engine to start the event log
      *  (F47's alignment). A LEAK-STOPPER, not a timing gate: connect() is
      *  seconds on a formed cluster, so this can only expire when

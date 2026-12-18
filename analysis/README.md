@@ -10,9 +10,9 @@ F15 finding asked for.
 
 ```bash
 python3 analyse.py --selftest                 # end-to-end check, no inputs needed
-python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out
-python3 analyse.py ~/thesis-data/<archive>/results --out analysis-out \
-    --rates ~/thesis-data/<archive>/results/rates.json \
+python3 analyse.py ~/thesis-archives/campaign/<UTC>/results --out analysis-out
+python3 analyse.py ~/thesis-archives/campaign/<UTC>/results --out analysis-out \
+    --rates ~/thesis-archives/campaign/<UTC>/results/rates.json \
     --write-meas ../thesis/data/measurements.tex   # plan 3.3 / 7.1
 ```
 
@@ -198,9 +198,13 @@ Outputs in `--out` (statistics per D28):
   with its value and the cell it came from, `pending` with the reason, or
   `untouched` (no rule).
 
-`--write-meas FILE` rewrites each `\pendingmeasurement{k}` line of the
-register as `\declaremeasurement{k}{v}` in place (a rerun rewrites the
-value), keeping the rest of the line. It never adds or removes a line, so
+`--write-meas FILE` rewrites, in place, every register line whose key has
+an analysis rule, keeping the rest of the line: a key it computes becomes
+`\declaremeasurement{k}{v}` (a rerun rewrites the value), and a key it
+cannot compute becomes (or stays) `\pendingmeasurement{k}`, its reason in
+`meas.csv`. A value typed by hand on a key with a rule is therefore
+overwritten, or reset to pending; only a key no rule covers is left as it
+is (`untouched`). It never adds or removes a line, so
 no key is declared twice. It reads the register as `thesis/tools/data-check.py`
 does (every declaration on every line, comments stripped, `\%` kept) and
 refuses, with the file untouched, a declaration not at column 0, two on
