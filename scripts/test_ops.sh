@@ -18,6 +18,10 @@ refuses() {  # refuses <text> <command...>: exits non-zero AND prints <text>
   local text=$1 out; shift; out=$("$@" 2>&1) && return 1; grep -q "$text" <<<"$out"; }
 deletes() { "$S/deadman.sh" --dry-run --servers "$FIX" --now "$1" 2>&1 | sed -n 's/^dry-run: DELETE \/v1\/servers\/\([0-9]*\) .*/\1/p' | sort | tr '\n' ' '; }
 
+# --- the Python tools run directly, as the runbook calls them ------------
+check "gen_plan.py runs directly (executable, shebang)" "$S/gen_plan.py" --selftest
+check "step_test.py runs directly (executable, shebang)" "$S/step_test.py" --selftest
+
 # --- deadman.sh ------------------------------------------------------------
 check "deadman: before expires, deletes nothing" test -z "$(deletes 1799999999)"
 check "deadman: past expires, deletes the nodes, not the loadgen or obs" \
