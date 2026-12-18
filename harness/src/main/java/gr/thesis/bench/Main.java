@@ -132,18 +132,20 @@ public final class Main {
                         + " (valid: " + builders.keySet() + ")");
             }
             var named = builder.build(system, size, rates, seed, out, inventory, sshUser);
-            return gr.thesis.bench.campaign.MatrixRunner.run(named,
-                    gr.thesis.bench.campaign.RemoteRunner::run, a.containsKey("dry-run"))
-                    .exitCode();
+            return underTreeLock(named.out(), a.containsKey("dry-run"), () ->
+                    gr.thesis.bench.campaign.MatrixRunner.run(named,
+                            gr.thesis.bench.campaign.RemoteRunner::run, a.containsKey("dry-run"))
+                            .exitCode());
         }
 
         var block = gr.thesis.bench.campaign.MatrixRunner.block(
                 system, size, scenarios, rates, conflicts,
                 Integer.parseInt(a.getOrDefault("reps", "5")),
                 seed, out, inventory, sshUser);
-        return gr.thesis.bench.campaign.MatrixRunner.run(block,
-                gr.thesis.bench.campaign.RemoteRunner::run, a.containsKey("dry-run"))
-                .exitCode();
+        return underTreeLock(block.out(), a.containsKey("dry-run"), () ->
+                gr.thesis.bench.campaign.MatrixRunner.run(block,
+                        gr.thesis.bench.campaign.RemoteRunner::run, a.containsKey("dry-run"))
+                        .exitCode());
     }
 
     /** 1.7: campaign-run --plan plan.tsv — the interleaved campaign (D20),
@@ -165,21 +167,66 @@ public final class Main {
         gr.thesis.bench.campaign.Inventory.parse(inventory);   // preflight, as in block mode
         var rows = gr.thesis.bench.campaign.Plan.parse(planFile);
         boolean dryRun = a.containsKey("dry-run");
-        if (!dryRun) {
-            // The archive carries its plan (analyse.py and collect.sh look
-            // beside the results tree), and one tree holds one plan.
-            Path copy = out.resolve("plan.tsv");
-            String text = Files.readString(planFile);
-            if (Files.exists(copy) && !Files.readString(copy).equals(text)) {
-                throw new IllegalArgumentException(copy + " holds another plan: resume with"
-                        + " that plan, or use another --out");
+        return underTreeLock(out, dryRun, () -> {
+            if (!dryRun) {
+                // The archive carries its plan (analyse.py and collect.sh look
+                // beside the results tree), and one tree holds one plan.
+                Path copy = out.resolve("plan.tsv");
+                String text = Files.readString(planFile);
+                if (Files.exists(copy) && !Files.readString(copy).equals(text)) {
+                    throw new IllegalArgumentException(copy + " holds another plan: resume with"
+                            + " that plan, or use another --out");
+                }
+                Files.createDirectories(out);
+                Files.writeString(copy, text);
             }
-            Files.createDirectories(out);
-            Files.writeString(copy, text);
+            return gr.thesis.bench.campaign.MatrixRunner.runPlan(rows,
+                    gr.thesis.bench.campaign.RemoteRunner::run, dryRun, out, inventory,
+                    a.getOrDefault("ssh-user", "root")).exitCode();
+        });
+    }
+
+    /**
+     * review B-R7 M2: one campaign-run per results tree. A second JVM on the
+     * same tree would double the load on one cluster, collide teardowns and
+     * append to one journal. The lock is an OS lock on {@code <out>/.lock},
+     * held by the returned channel for the run's lifetime; the OS drops it
+     * when the process ends, kill -9 included, so a stale file never blocks
+     * a resume. A dry run writes nothing and takes no lock.
+     * @throws IllegalStateException when another process holds the tree
+     */
+    static java.nio.channels.FileChannel lockTree(Path out) throws java.io.IOException {
+        Files.createDirectories(out);
+        Path file = out.resolve(".lock");
+        var ch = java.nio.channels.FileChannel.open(file,
+                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+        java.nio.channels.FileLock lock;
+        try {
+            lock = ch.tryLock();
+        } catch (java.nio.channels.OverlappingFileLockException inThisJvm) {
+            lock = null;
+        } catch (java.io.IOException | RuntimeException e) {
+            ch.close();
+            throw e;
         }
-        return gr.thesis.bench.campaign.MatrixRunner.runPlan(rows,
-                gr.thesis.bench.campaign.RemoteRunner::run, dryRun, out, inventory,
-                a.getOrDefault("ssh-user", "root")).exitCode();
+        if (lock == null) {
+            ch.close();
+            throw new IllegalStateException(out + " is in use: another campaign-run holds " + file
+                    + ". Nothing started. Wait for it to end, or find it on this machine"
+                    + " (pgrep -af '^java -jar consensus-bench.jar campaign-run')");
+        }
+        return ch;
+    }
+
+    /** Runs body under the tree's lock, except for a dry run (see lockTree). */
+    private static int underTreeLock(Path out, boolean dryRun,
+                                     java.util.concurrent.Callable<Integer> body) throws Exception {
+        if (dryRun) {
+            return body.call();
+        }
+        try (var lock = lockTree(out)) {
+            return body.call();
+        }
     }
 
     /** M3.3 session mode: one campaign cell on the real VMs. Everything

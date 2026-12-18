@@ -37,7 +37,8 @@ $MVN clean verify
 5. **A run's own evidence** — every run dir has `manifest.json`
    (`status`, `error_rate`, `firstError` is WARNed in the log),
    `throughput.csv` (zero rows = stall evidence), `latency.csv/.hlog`;
-   fault runs add `logs/<container>.log` (full SUT logs, chunk-collected).
+   remote runs add `logs/<container>.log.gz` (full SUT logs, gzip'd on the
+   node, F-S3; HotStuff keeps plain `.log`).
 6. **Laptop-margin failures (F27)** — the two flaw tripwires are
    order-of-magnitude bands on purpose; if a perf assertion fails on a
    loaded laptop, check `uptime`/thermals and re-run the single class
@@ -93,7 +94,7 @@ java -jar target/consensus-bench-*.jar remote-run --system etcd --scenario basel
    sub-second-to-seconds in the manifest; throughput.csv shows the gap and
    recovery (zeros preserved).
 5. Prometheus corroboration: `etcd_server_leader_changes_seen_total`
-   increments within ±60 s of `fault_injected_at_ms`.
+   increments within 60 s after `fault_injected_at_ms` (F-S8).
 
 ## 2. KRaft (Kafka, Raft mode)
 

@@ -36,10 +36,13 @@ disagree with this section, this section and `git log` win.
   Chapter 4 is a draft for the author's read-through. Greek follows after
   15 Jan (D26).
 
-**Goldens:** nine, locked in `.goldens.sha256`. Three are new or changed
+**Goldens:** nine, locked in `.goldens.sha256`. Four are new or changed
 since the last read-through: `etcd-size3-start-stop.txt` (N-20 flags),
-`etcd-size3-nofsync-start-stop.txt` and `tendermint-size7-start-stop.txt`
-(new). G2 (the author's read-through) is due 19–20 Dec.
+`etcd-size3-nofsync-start-stop.txt` (new), `tendermint-size7-start-stop.txt`
+(new, then changed by `--user root`, w/smoke 1f4e45f) and
+`tendermint-size4-start-stop.txt` (changed: `--user root` on every cometbft
+`docker run`, 1f4e45f; header evidence, 5a6e2d9). G2 (the author's
+read-through) is due 19–20 Dec.
 
 **Known red check:** `check_alignment.sh --strict` fails at the bilingual
 parity step only, because the Greek chapters lag the English (D26).

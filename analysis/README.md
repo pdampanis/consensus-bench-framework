@@ -85,9 +85,10 @@ Outputs in `--out` (statistics per D28):
   last sample in [start + warmup, start + duration] over their time
   span; the run's value is the median over the series that cover the
   window to within one 5 s step at both ends and grew. Resolution: one
-  block at each end. (`cmt_block_intvl.csv` is empty: CometBFT's
-  `block_interval_seconds` is a histogram, and the export query names its
-  base series, which has no samples.)
+  block at each end. (`cmt_block_intvl.csv` is the mean block interval
+  per validator over each 30 s window, `rate(_sum[30s]) / rate(_count[30s])`
+  of CometBFT's `block_interval_seconds` histogram; a window with no block
+  gives 0/0, which PromQL returns as NaN. The analysis does not read it.)
 - `cells.csv` — one row per cell. A cell is (system, scenario, size,
   conflict, rate, rate_pct, durability, client_routing, warmup, duration,
   environment, exp): a variant, a different run length, another
@@ -167,7 +168,13 @@ Outputs in `--out` (statistics per D28):
   or censored trial counts as +inf, so the curve stops below 1.
 - `excluded.csv` — every excluded run WITH its reason. Nothing is dropped
   silently, ever. Two directories that claim the same `run_id` are both
-  excluded ("duplicate run_id").
+  excluded ("duplicate run_id"). A `plan.tsv` row with no `manifest.json`
+  under the tree (killed, or skipped once its retry budget was spent) is
+  listed too: `<run_id>: no run directory ...` with an empty `dir`, or
+  `<run_id>: planned, no manifest.json ...` with its partial directory.
+  The journal (`journal.jsonl`) says what happened to it. A planned cell
+  none of whose runs was analysed has no `cells.csv` row, so it is a
+  WARNING ("planned cell ...: no analysed run").
 - `figures/*.pdf` (needs matplotlib) — `fig-saturation` (the r_max cells
   of E1 and E3: left, each run's achieved rate as a % of r_max beside the
   99 % rate check, so it shows that r_max held in every run; right, each

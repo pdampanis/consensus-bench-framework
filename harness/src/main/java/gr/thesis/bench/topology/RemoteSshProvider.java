@@ -551,6 +551,9 @@ public final class RemoteSshProvider implements ClusterProvider {
      */
     private void startTendermint(int clusterSize) throws Exception {
         String img = LocalDockerProvider.COMETBFT_IMAGE;
+        // Every cometbft container runs --user root, like the formation
+        // test: the image user (tmuser) cannot write the root-owned bind
+        // mounts nor read the 0600 keys a root keygen writes (F-S2).
         // Fresh state FIRST: a stale data/ dir would resurrect a previous
         // chain against a fresh genesis. rm -rf is exit-0 when absent.
         ssh.execOrThrow(nodeIps.get(0), SSH_PORT, "rm -rf " + TM_HOME_DIR + " " + TM_KEYGEN_DIR);
@@ -562,7 +565,7 @@ public final class RemoteSshProvider implements ClusterProvider {
                 .collect(Collectors.joining());
         log.debug("phase: keygen — cometbft testnet one-shot on {}", nodeIps.get(0));
         ssh.execOrThrow(nodeIps.get(0), SSH_PORT,
-                "docker run --rm -v " + TM_KEYGEN_DIR + ":/testnet " + img
+                "docker run --rm --user root -v " + TM_KEYGEN_DIR + ":/testnet " + img
                         + " testnet --v " + clusterSize + " --o /testnet" + hostnames);
 
         String genesis = compactJson(catOnKeygenNode("node0/config/genesis.json"), "genesis.json");
@@ -580,7 +583,7 @@ public final class RemoteSshProvider implements ClusterProvider {
         }
         for (int i = 0; i < clusterSize; i++) {
             ids[i] = ssh.execOrThrow(nodeIps.get(0), SSH_PORT,
-                    "docker run --rm -v " + TM_KEYGEN_DIR + ":/testnet -e CMTHOME=/testnet/node" + i
+                    "docker run --rm --user root -v " + TM_KEYGEN_DIR + ":/testnet -e CMTHOME=/testnet/node" + i
                             + " " + img + " show-node-id").trim();
         }
 
@@ -608,7 +611,7 @@ public final class RemoteSshProvider implements ClusterProvider {
             }
             ssh.execOrThrow(ip, SSH_PORT,
                     "docker run -d --name " + containerName(SystemUnderTest.TENDERMINT, i + 1)
-                            + " --network host -v " + TM_HOME_DIR + ":/cometbft --entrypoint sh " + img
+                            + " --network host --user root -v " + TM_HOME_DIR + ":/cometbft --entrypoint sh " + img
                             + " -c \"cometbft init"
                             + " && sed -i 's/^max_subscription_clients = .*/max_subscription_clients = 2000/'"
                             + " /cometbft/config/config.toml"

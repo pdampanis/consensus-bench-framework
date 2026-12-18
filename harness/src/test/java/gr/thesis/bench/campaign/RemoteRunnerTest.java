@@ -299,11 +299,13 @@ class RemoteRunnerTest {
     /** Canned executor: the docker-events audit answers with a real event
      *  line, everything else with a benign empty success. */
     private static gr.thesis.bench.topology.SshExecutor cannedEvents(String events) {
+        var logs = cannedLogs();   // the log dump polls for an exit code: answer it
         return new gr.thesis.bench.topology.SshExecutor() {
-            @Override public ExecResult exec(String host, int port, String command) {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
                 return command.contains("docker events")
                         ? new ExecResult(0, events, "")
-                        : new ExecResult(0, "", "");
+                        : logs.exec(host, port, command);
             }
             @Override public void close() { }
         };
@@ -387,21 +389,44 @@ class RemoteRunnerTest {
     private static final String NODE_LOG = "node started\n";
 
     /** Canned executor that also serves `docker logs`, read back through
-     *  RemoteLogs' chunked path (stat, then one dd|base64 chunk). */
+     *  RemoteLogs' chunked path (stat, then one dd|base64 chunk): the
+     *  forensic copy gzip'd on the node (F-S3), whose dump reports exit 0. */
     private static gr.thesis.bench.topology.SshExecutor cannedLogs() {
+        byte[] plain = NODE_LOG.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] gz = gzip(plain);
         return new gr.thesis.bench.topology.SshExecutor() {
             @Override public ExecResult exec(String host, int port, String command) {
+                byte[] file = command.contains(".gz") ? gz : plain;
+                if (command.startsWith("cat /tmp/thesis-log-") && command.contains(".rc")) {
+                    return new ExecResult(0, "0\n", "");
+                }
                 if (command.startsWith("stat -c %s ")) {
-                    return new ExecResult(0, String.valueOf(NODE_LOG.length()), "");
+                    return new ExecResult(0, String.valueOf(file.length), "");
                 }
                 if (command.startsWith("dd if=")) {
-                    return new ExecResult(0, java.util.Base64.getEncoder().encodeToString(
-                            NODE_LOG.getBytes(java.nio.charset.StandardCharsets.UTF_8)), "");
+                    return new ExecResult(0,
+                            java.util.Base64.getEncoder().encodeToString(file), "");
                 }
                 return new ExecResult(0, "", "");
             }
             @Override public void close() { }
         };
+    }
+
+    private static byte[] gzip(byte[] plain) {
+        var buf = new java.io.ByteArrayOutputStream();
+        try (var out = new java.util.zip.GZIPOutputStream(buf)) {
+            out.write(plain);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        return buf.toByteArray();
+    }
+
+    private static String gunzip(Path file) throws java.io.IOException {
+        try (var in = new java.util.zip.GZIPInputStream(java.nio.file.Files.newInputStream(file))) {
+            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
     }
 
     private static gr.thesis.bench.core.WorkloadEngine.Result steadyResult() {
@@ -431,9 +456,12 @@ class RemoteRunnerTest {
         RemoteRunner.finishRun(cannedLogs(), nodes, aux, spec, inv, id, steadyResult(), cfg,
                 java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
 
+        // F-S3: kept gzip'd, so a 300 MB log of one repeated line (paxi's
+        // EOF loop after a kill) costs about 19 MB and the dump is not bound
+        // by the 30 s SSH command limit.
         Path logs = id.dir(out).resolve("logs");
-        assertEquals(NODE_LOG, java.nio.file.Files.readString(logs.resolve("thesis-kafka1.log")));
-        assertEquals(NODE_LOG, java.nio.file.Files.readString(logs.resolve("thesis-zk1.log")));
+        assertEquals(NODE_LOG, gunzip(logs.resolve("thesis-kafka1.log.gz")));
+        assertEquals(NODE_LOG, gunzip(logs.resolve("thesis-zk1.log.gz")));
     }
 
     @Test
@@ -874,8 +902,7 @@ class RemoteRunnerTest {
         // still follow, and gate 12 names the problem.
         Path dir = finishRunWithRecord(out, "node\tip\n1\t10.0.0.11\n");
 
-        assertEquals(NODE_LOG, java.nio.file.Files.readString(
-                dir.resolve("logs").resolve("thesis-etcd1.log")));
+        assertEquals(NODE_LOG, gunzip(dir.resolve("logs").resolve("thesis-etcd1.log.gz")));
         var g = gate12(dir);
         assertEquals("FAIL", g.path("state").asText(), g.toString());
         assertTrue(g.path("detail").asText().contains("node_facts.tsv"), g.toString());
