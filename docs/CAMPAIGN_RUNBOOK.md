@@ -9,7 +9,7 @@ by M6.2 before the campaign; treat them as budget-grade until then.
 
 Created 2026-07-08, alongside the locally verified Terraform layer
 (`infra/main.tf` + `infra/cloud-init.yaml`; `terraform validate` and
-dummy-token `plan` green for all three phases — see PROJECT_STATE §3).
+dummy-token `plan` green for the one D21 shape — see LOCAL_TESTING §3.3).
 
 ---
 
@@ -27,14 +27,14 @@ dummy-token `plan` green for all three phases — see PROJECT_STATE §3).
 │  consensus nodes (count & type are terraform variables)                       │
 │  ┌───────────┐ ┌───────────┐ ┌───────────┐ ┌ ─ ─ ─ ─ ─┐ ┌ ─ ─ ─ ─ ─ ─ ─ ┐    │
 │  │ node1 .11 │ │ node2 .12 │ │ node3 .13 │ │ node4 .14│ │ node5-7 .15-17│    │
-│  │  docker:  │ │   (same)  │ │   (same)  │ │ BFT phase│ │ D8 phase only │    │
+│  │  docker:  │ │   (same)  │ │   (same)  │ │ CometBFT │ │ scaling cells │    │
 │  │  SUT ctnr │ │           │ │           │ └ ─ ─ ─ ─ ─┘ └ ─ ─ ─ ─ ─ ─ ─ ┘    │
-│  │  node_exp │ │           │ │           │   Phase A: ccx13 (2 vCPU dedic.)   │
-│  └─────▲─────┘ └─────▲─────┘ └─────▲─────┘   Phase C: ccx23/33 (D9, upsized)  │
+│  │  node_exp │ │           │ │           │   all ccx13 (2 dedicated vCPU)     │
+│  └─────▲─────┘ └─────▲─────┘ └─────▲─────┘   D21: one shape, 7 nodes          │
 │        │ consensus writes    │ scrapes :9100 :2381 :7071 :7000 :26660         │
 │        │ (open-loop)         │                                                │
 │  ┌─────┴──────────────┐   ┌──┴──────────────────┐                             │
-│  │ loadgen .20  ccx13 │   │ obs .21  cpx21      │                             │
+│  │ loadgen .20  ccx13 │   │ obs .21  cx33       │                             │
 │  │ harness uber-jar   │──▶│ prometheus + grafana│                             │
 │  │ results tree (CSV) │◀──│ (query_range API)   │                             │
 │  └────────────────────┘   └─────────────────────┘                             │
@@ -43,39 +43,46 @@ dummy-token `plan` green for all three phases — see PROJECT_STATE §3).
 └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Resources per apply (Phase A): 5 servers, 1 network + subnet, 1 firewall,
-1 spread placement group, 1 SSH key, 1 generated inventory file — **11
-resources, nothing else** (no volumes, no floating IPs), so `terraform
-destroy` is provably complete and billing stops at zero.
+Resources per apply (the `main.tf` defaults, D21): 9 servers (7 nodes,
+loadgen, obs), 1 network + subnet, 1 firewall, 1 spread placement group,
+1 SSH key, 1 generated inventory file — **15 resources, nothing else** (no
+volumes, no floating IPs; each server's primary IPv4 is not a Terraform
+resource), so `terraform destroy` is provably complete and `scripts/zero.sh`
+checks that no server and no primary IP is left.
 
-## 2. Phases — one `main.tf`, three variable sets
+## 2. One shape (D21) — one `main.tf`, its defaults
 
-> Detailed per-system time/cost tables, the serial-vs-parallel decision
-> record, and the artifact-collection inventory live in
-> `EXECUTION_AND_COST_MODEL.md` (2026-07-09) — this section is the summary.
-> Core facts: **one system under test at a time** (serial blocks on shared
-> infra); no per-algorithm Terraform (phases are the only real shapes);
-> destroy discipline is the only cost lever that matters.
+> `EXECUTION_AND_COST_MODEL.md` (2026-07-09) holds the older per-phase
+> time/cost tables (phases A/B/C with 3, 7 and 4 nodes). D21 replaced the
+> phases with one cloud shape; its serial-vs-parallel decision record still
+> holds: **one system under test at a time** (serial blocks on shared
+> infra), and destroy discipline is the only cost lever that matters.
 
-| Phase | Command (from `infra/`) | Shape | €/h | Runtime* | Phase cost* |
-|-------|------------------------|-------|-----|----------|-------------|
-| A — CFT baseline/faults/conflict (etcd, KRaft, Kafka+ZK, Paxos, EPaxos; size 3) | `terraform apply` (defaults) | 3×ccx13 + loadgen ccx13 + obs cpx21 | 0.292 | ~71 h | ~€21 |
-| B — Raft scalability D8 (etcd, KRaft; sizes 5,7) | `-var consensus_node_count=7` | 7×ccx13 + support | 0.567 | ~15 h | ~€9 |
-| C — BFT D9 (CometBFT, HotStuff; size 4) | `-var consensus_node_count=4 -var consensus_node_type=ccx23` | 4×ccx23 + support | 0.636 | ~22 h | ~€14 |
-| G3 calibration + M6.2 pilot (on Phase A infra) | — | — | 0.292 | ~10 h | ~€3 |
+| Command (from `infra/`) | Shape | €/h |
+|------------------------|-------|-----|
+| `terraform apply -var expires_at=$(date -d '+12 hours' +%s)` (the author only, after G2) | 7 × ccx13 nodes + loadgen ccx13 + obs cx33 | ≈ 0.571 |
 
-**Total: ~118 h ≈ 5 calendar days unattended runtime, ≈ €47; with 30%
-contingency (invalid-cell reruns, retries) ≈ €61 — inside the ~€70 D9
-envelope.** Prices are the post-2026-06 Hetzner repricing gathered 2026-07-07
-(ccx13 €0.0689/h, ccx23 €0.1378/h; cpx21 unconfirmed) — **run `hcloud
-server-type list` before the first apply and sync `local.hourly_eur` in
-main.tf.** The old "€0.15/h" estimate predates the repricing and is void.
+The €/h is the `hourly_cost_estimate_eur` output of `main.tf`: 8 × ccx13
+€0.0689 + 1 × cx33 €0.0136 + 9 primary IPv4 × €0.000685, prices gathered
+2026-07-07 (post-2026-06 Hetzner repricing). **Run `hcloud server-type
+list` before the first apply and sync `local.hourly_eur` in main.tf.** A
+session costs ≈ €0.571 × the hours the VMs are up (≈ €6.9 for the default
+12 h `expires_at`). `expires_at` (D25) has no default: whole epoch seconds,
+in the future, at most 72 h ahead; it labels every server for the dead-man
+switch.
 
-Phase order A → B → C, destroy between phases (type/count changes replace
-servers anyway; a fresh apply is the standardized lifecycle). Within a phase
-the run order is randomized per methodology §1.
+Every cell runs on this shape: CFT cells use nodes 1–3, CometBFT nodes 1–4,
+the scaling cells 5 or 7 (D21). The run lengths come from the plan (D22,
+`gen_plan.py`), so the campaign's hours are known only after the pilot's
+`r_max`. Within a block the run order is a seeded shuffle (methodology §1).
 
 ## 3. Anatomy of one run — why 8 minutes each *(pilot-refined)*
+
+> **Superseded by D22 (the July design is kept below for its reasoning).**
+> `gen_plan.py` writes the run lengths: a steady run is warmup 60 s +
+> measure max(120 s, 15000 / rate); a leader_kill run is warmup 60 s,
+> fault at 120 s, duration 240 s. The within-run CoV (`tp_cov` in
+> `runs.csv`) is reported, not a gate; convergence is the gate.
 
 ```
 standard run (baseline / rate sweep / non-failover faults):
@@ -111,18 +118,24 @@ Run-count budget behind the phase table (n=5 per cell, ≥30 failover trials):
 ## 4. Where results live
 
 ```
-loadgen:~/results/<system>/<scenario>/size<N>[/c<NN>]/<runId>/
+loadgen:~/<out>/<system>/<scenario>/size<N>[/c<NN>][/loss<NN>][/<durability>-<routing>]/<runId>/
+    (<out>: the campaign-run --out, e.g. results; the optional segments only
+     for a conflict run, a packet-loss run and a non-default variant)
     throughput.csv      per-second committed ops (harness)
     latency.csv         point percentiles + mean (harness)
     latency.hlog        FULL HdrHistogram, compressed — pooling input (P1.3)
     manifest.json       identity, window, params, digests, fault timestamp
-    validity.json       the six §4 gates, pass/fail with reasons (M5.5)
+    validity.json       ValidityChecker's 13 gates (methodology §4), each
+                        PASS / FAIL / SKIP / NA with a reason (M5.5)
     metrics/*.csv       Prometheus query_range exports (M5.4) — see §5
 ```
 
-Flow: written on **loadgen** during the run → `rsync -a` to the laptop after
-every phase (verified by file count + manifest count before destroy) → the
-laptop copy is committed/archived (git + offline copy). **Also collected
+Flow: written on **loadgen** during the run → `scripts/collect.sh
+<inventory.env> <dest_root>` copies it to the laptop as a new
+`<dest_root>/<UTC timestamp>/` (results with a `SHA256SUMS` built on the
+loadgen, the Prometheus snapshot, provenance; it checks the sums and the
+manifest count on both ends) → `scripts/verify.sh <archive>` prints SAFE
+TO DESTROY or why not → the laptop copy is archived (offline copy). **Also collected
 before destroy (EXECUTION_AND_COST_MODEL §6): per-block SUT container logs
 + docker-events audit (P4.5 — HotStuff's metrics ARE its logs) and the
 campaign runner's own log.** The Prometheus TSDB
@@ -130,8 +143,12 @@ on obs is *secondary* (explanation layer): 15-day retention outlives the
 campaign, and a TSDB **snapshot** (`--web.enable-admin-api` is already set)
 is taken once at campaign end and archived beside the results tree. Nothing
 on any VM is the sole copy of anything by the time `terraform destroy` runs.
-Local dev runs carry `environment=local` in the manifest (P1.6) and are
-**never** mixed into thesis figures (`perf_valid=false`).
+The manifest's `environment` says where a run ran: `local` (`local-run`
+on the laptop, P1.6), `compose` (the fake cloud) or `hetzner` (the real
+cluster), from the inventory's `ENVIRONMENT`. `analyse.py` admits only
+`hetzner`; `--include-env ENV` admits another one for a functional check,
+and then every figure says "NOT THESIS DATA (<env>)". Local and compose
+runs are **never** thesis data.
 
 ## 5. Prometheus retrieval protocol — how each run gets *its own* metrics
 
@@ -205,13 +222,18 @@ mutation — the whole design is built around disposable, reproducible VMs.
 
 ## 7. Standing safety rules
 
-- `terraform destroy` after every phase; verify with `hcloud server list`
-  (must be empty) — billing is only provably stopped by absence of servers.
+- `terraform destroy -var expires_at=$(date -d '+12 hours' +%s)` after
+  every session (`expires_at` has no default, so destroy needs it too; a
+  plan without it stops at "The root module input variable "expires_at" is
+  not set"); then `HCLOUD_TOKEN=... scripts/zero.sh` (`hcloud server
+  list` and `hcloud primary-ip list` must be empty) — billing is only
+  provably stopped by absence of servers.
 - Never store the token in a file that can be committed; `TF_VAR_hcloud_token`
   env var only (.gitignore already blocks `*.tfvars`, state, inventory).
 - No `terraform apply` before Gate G2 (golden tests human-reviewed + canary
   P3.4 green). Local `validate`/`plan` are always allowed — they bill nothing.
-- Results are rsync'd and count-verified on the laptop **before** destroy.
+- Results are collected (`collect.sh`: checksums and manifest count) and
+  `verify.sh` says SAFE TO DESTROY on the laptop **before** destroy.
 
 ## 8. Pilot plans — canary, step test (`r_max`, `rates.json`), baselines (PLAN 5.3, 5.5; D22)
 
@@ -320,6 +342,7 @@ launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-
 #   cd /root/<out> && mv journal.jsonl journal.jsonl.unreadable \
 #     && iconv -f UTF-8 -t UTF-8 -c journal.jsonl.unreadable > journal.jsonl
 # Watch it meanwhile: REMOTE_RESULTS=<out> scripts/campaign_watchdog.sh deploy/inventory.env
+# (alerts only; it also runs collect.sh after each block when COLLECT_DEST=<dest_root> is set)
 
 # 0. The canary (PLAN 5.3, after the B2 checks): 1 baseline per system, 1 leader_kill per
 #    system with a leader, at the fixed stand-in rates of campaign/canary-rates.json.
@@ -390,7 +413,10 @@ scripts/gen_plan.py --matrix campaign/matrix.yaml --rates rates.json --seed <log
     --out plan.tsv --inventory deploy/inventory.env
 scripts/preflight.sh deploy/inventory.env plan.tsv
 launch plan.tsv results rates.json
-scripts/campaign_watchdog.sh deploy/inventory.env      # collects after each block
+# in a second terminal, while the plan runs (it collects after each block):
+REMOTE_RESULTS=results COLLECT_DEST=~/thesis-archives/campaign \
+    scripts/campaign_watchdog.sh deploy/inventory.env
+# when the plan is done, the final collect:
 scripts/collect.sh deploy/inventory.env ~/thesis-archives/campaign
 A=~/thesis-archives/campaign/<UTC>
 scripts/verify.sh $A                                   # SAFE, rates.json included
@@ -439,7 +465,12 @@ then run `verify.sh` again. A systemic outage (the breaker stopped the plan,
 or a cluster never formed) uses up an attempt of each row that failed, even
 when no measurement started. That is correct for bias. Accept those rows the
 same way and name the outage as the cause; a rerun of them in a new tree
-needs a recorded decision by the author first.
+needs a recorded decision by the author first. The breaker
+(`MatrixRunner.breakerReason`) stops a plan after 3 consecutive failed
+attempts, or when more than 25 % of at least 8 attempts failed (retries
+included). Only a thrown exception counts as failed, not a run whose
+manifest says `status: failed`; `campaign-run` then exits 2 and
+`heartbeat.json` carries the `abort_reason`.
 
 **Run count and cloud time** (default plan: 7 ladders of 14 steps, each
 step 180 s, CometBFT's first step 210 s; overhead per run 60 s, from the
