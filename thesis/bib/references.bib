@@ -1683,4 +1683,30 @@
                   inst.lb.allEqual \&\& allCommitted \&\&
                   isInitialBallot(inst.ballot)". src/server/server.go:
                   flag thrifty, default false}
+% =====================================================================
+%  ch4 additions 2026-12-18. Checked at the DOI in Crossref on the date
+%  in each verification field, and read from the copy named there.
+% =====================================================================
+@inproceedings{berger2022dicg,
+  author    = {Berger, Christian and {Ben Toumia}, Sadok and Reiser, Hans P.},
+  title     = {Does My {BFT} Protocol Implementation Scale?},
+  booktitle = {Proc. 3rd International Workshop on Distributed
+               Infrastructure for the Common Good (DICG '22)},
+  pages     = {19--24},
+  year      = {2022},
+  publisher = {ACM},
+  doi       = {10.1145/3565383.3566109},
+  verification = {VERIFIED-DOI 2026-12-18 (Crossref at
+                  10.1145/3565383.3566109: the three authors, the title,
+                  Proceedings of the 3rd International Workshop on
+                  Distributed Infrastructure for the Common Good, pages
+                  19-24, ACM, event Middleware '22 in Quebec City,
+                  published 2022-11-07). VERIFIED-PDF 2026-12-18 from the
+                  workshop's copy, dicg-workshop.github.io/2022/papers/berger.pdf
+                  (7 pp.), read in full: Section 5.1 compares simulated
+                  HotStuff with the measurements of arXiv:1803.05069
+                  ("10ms": 20k against 19.2k tx/s at n = 4, 19.2k against
+                  15.1k tx/s at n = 128); Section 6, CPU Model: "all
+                  computations, such as creating or verifying signatures,
+                  take no time"}
 }
