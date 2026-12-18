@@ -105,7 +105,10 @@ Laptop numbers are functional evidence only, never thesis data:
    The kraft, kafka_zk and hotstuff goldens are not used (D19).
 2. **The author's Hetzner setup**, by 21 Dec: a project with a Read & Write
    API token, and the SSH key `~/.ssh/hetzner_thesis`
-   (`ssh-keygen -t ed25519`). The prices come from
+   (`ssh-keygen -t ed25519 -f ~/.ssh/hetzner_thesis -N ""`: no passphrase.
+   The scripts' SSH runs with `BatchMode=yes` (`scripts/inv.sh`) and cannot
+   ask for one, and `bootstrap_loadgen.sh` copies the key to the loadgen,
+   where the harness loads it with no password). The prices come from
    `hcloud server-type list -o json` into `local.hourly_eur`. Only the
    author runs `terraform apply` and `terraform destroy`.
 3. **The canary** (7 runs, runbook §8 step 0) with its clock-sync check
@@ -613,7 +616,7 @@ every golden-touching change landed.
 
 | # | Step | Owner |
 |---|---|---|
-| **1.1** | **G2 — read all nine goldens against their header checklists (three are new or changed in B2: etcd-size3-start-stop, etcd-size3-nofsync-start-stop, tendermint-size7-start-stop) and sign off, dated.** Phase 0 changed the etcd and Kafka goldens on top of the three already changed (F69 sweep, derived `slow_node` timeout, packet-loss severity) | **AUTHOR** |
+| **1.1** | **G2 — read all nine goldens against their header checklists (four are new or changed in B2: etcd-size3-start-stop, etcd-size3-nofsync-start-stop, tendermint-size4-start-stop, tendermint-size7-start-stop; §0 item 1) and sign off, dated.** Phase 0 changed the etcd and Kafka goldens on top of the three already changed (F69 sweep, derived `slow_node` timeout, packet-loss severity) | **AUTHOR** |
 | **1.2** | **Canary Stage 0 — €0.** `hcloud server-type list` · `hcloud server-type describe cx33` · **`hcloud server-type list -o json | jq '.[].prices'`** (net *and* gross per location, straight from the API; `hcloud pricing` is a recent-CLI convenience and may not exist on your version) · `hcloud location list` · `terraform plan -var consensus_node_count=2` | **AUTHOR** |
 | **1.3** | **P3.5** — transcribe every price from `hcloud pricing` into `local.hourly_eur`. **Any disagreement with the handoff's cost model resolves in favour of `hcloud pricing`** | **AUTHOR** |
 | **1.4** | `preflight.sh` green; one real boot of `cloud-init.yaml` under multipass/QEMU (closes N-10); record `df -h /` on the booted VM as the disk baseline | either |
@@ -680,8 +683,9 @@ partial hours **up**, so any apply at all costs one full hour.
 | 2.17 | **N-15 measurement** — bytes of SUT log per node per second, and the gzip ratio, to close the one unmeasured volume term |
 | 2.18 | `terraform destroy`; **`hcloud server list` AND `hcloud primary-ip list` both empty**; record the actual cost from the console |
 
-**Green** = 2.1–2.18 pass, evidence committed to `docs/CANARY_EVIDENCE.md`,
-cluster destroyed. **Amber** (understood, local fix) — destroy, fix, re-run;
+**Green** = 2.1–2.18 pass, evidence kept in the canary's archive
+(`~/thesis-archives/canary/<UTC>`, runbook §8 step 0) and the result written
+in §0, cluster destroyed. **Amber** (understood, local fix) — destroy, fix, re-run;
 a second canary is another €0.44 and that is the whole point of spending
 €0.55. **Never carry an amber into a €14 phase.** **Red** in the fault
 injector or the private network — destroy immediately and treat it as a code

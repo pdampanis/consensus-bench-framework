@@ -130,11 +130,10 @@ of data (all of HotStuff), and it is pure code with no infrastructure.
 Nothing below can be delegated to a model. Items 1–3 block the paid work.
 
 ### 1. G2 — the golden read-through  ⛔ BLOCKS EVERYTHING BILLED
-Read all seven files in `harness/src/test/resources/goldens/` against the
-checklist in each header, then sign and date it. Five have changed since the
-ledger last called them FINAL (the F69 host sweep, the derived `slow_node`
-timeout, packet-loss severity), and Phase 0.4 will change the etcd one again.
-**Do 0.4 first, then sign once against final text.** This is merge gate 6 and
+Read all nine files in `harness/src/test/resources/goldens/` against the
+checklist in each header, then sign and date it. Four are new or changed
+since August (`PROJECT_STATE.md` §0, item 1, lists them with their
+commits); Phase 0.4 (N-20, `5db7011`) has landed. This is merge gate 6 and
 it is the only thing keeping `main` unpushed.
 
 ### 2. Hetzner account and credentials

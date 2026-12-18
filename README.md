@@ -112,8 +112,10 @@ SUCCESS, 05:24, 37/37 test classes, on `fbf51fe` (`ninth-review-handoff`).
 - **Nothing has run on a real VM.** The goldens encode intent and cannot
   catch semantic SSH errors; the P3.4 canary is where sudo, cloud-init
   timing, private-net routing and stderr wording are first seen.
-- **Three goldens changed since they were last called FINAL** — the G2
-  read-through must be redone before anything bills.
+- **Four goldens are new or changed since August** (`etcd-size3`,
+  `etcd-size3-nofsync`, `tendermint-size4`, `tendermint-size7`;
+  `docs/PROJECT_STATE.md` §0) — the G2 read-through of all nine must be
+  done before anything bills.
 - **Laptop numbers are functional evidence only**, never thesis data.
 - HotStuff remains the least-instrumented system (log-derived metrics,
   BASELINE-only remotely) and every figure it appears in says so.
