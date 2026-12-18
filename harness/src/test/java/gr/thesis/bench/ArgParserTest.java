@@ -119,6 +119,28 @@ class ArgParserTest {
                 () -> Main.keySeed(Main.parse(new String[]{"--key-seed", "1.5"})));
     }
 
+    // ---- G3 (PLAN 5.4): oracle-run ----
+
+    @Test
+    void oracleRunTakesSystemSizeCommandAndATimeoutAndRefusesTheRest() {
+        var spec = Main.oracleSpec(Main.parse(new String[]{"--system", "paxos", "--size", "3",
+                "--command", "bash /root/g3/native-paxos.sh", "--out", "g3/native-paxos.txt",
+                "--timeout", "600"}));
+        assertEquals(SystemUnderTest.PAXOS, spec.system());
+        assertEquals(3, spec.clusterSize());
+        assertEquals("bash /root/g3/native-paxos.sh", spec.command());
+        assertEquals(java.nio.file.Path.of("g3/native-paxos.txt"), spec.out());
+        assertEquals(java.time.Duration.ofSeconds(600), spec.timeout());
+        assertEquals(java.nio.file.Path.of("deploy/inventory.env"), spec.inventoryFile());
+        assertThrows(IllegalArgumentException.class, () -> Main.oracleSpec(Main.parse(
+                new String[]{"--system", "etcd"})), "--command is required");
+        assertThrows(IllegalArgumentException.class, () -> Main.oracleSpec(Main.parse(
+                new String[]{"--command", "true"})), "--system is required");
+        assertThrows(IllegalArgumentException.class, () -> Main.oracleSpec(Main.parse(
+                new String[]{"--system", "etcd", "--command", "true", "--rate", "225"})),
+                "the rate belongs to the command, not to oracle-run");
+    }
+
     // ---- 1.8.7: the E2 variant flags of remote-run ----
 
     @Test

@@ -17,9 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * M5.5 — the six §4 validity gates on synthetic run dirs (the plan's
- * acceptance: "pass + each failure mode"). Every fixture is a hand-built
- * run directory, so a threshold or logic drift shows as a wrong gate state.
+ * M5.5 — the 13 validity gates (methodology §4's six checks) on synthetic
+ * run dirs (the plan's acceptance: "pass + each failure mode"). Every
+ * fixture is a hand-built run directory, so a threshold or logic drift
+ * shows as a wrong gate state.
  * The §4 meta-rule (empty series present ⇒ FAIL, whole feature absent ⇒
  * SKIP) is pinned directly.
  */

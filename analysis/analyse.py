@@ -54,8 +54,11 @@ stopped validator's place in the proposer rotation (H-BFT-3), because the
 proposer at the kill is not recorded.
 
 Thesis outputs (plan 3.3): PDF figures in <out>/figures (needs matplotlib),
-and --write-meas FILE fills the keys of thesis/data/measurements.tex in
-place (refuses --include-env; needs hdrhistogram; reasons in meas.csv).
+and --write-meas FILE rewrites, in place, every key of
+thesis/data/measurements.tex that has an analysis rule: a key it computes
+gets its value, a key it cannot compute is reset to \\pendingmeasurement (a
+value typed by hand is overwritten); refuses --include-env; needs
+hdrhistogram; reasons in meas.csv.
 
 Capacity (H1): with --rates (default: <results_root>/rates.json when it
 exists), the pilot's rates.json gives r_max per system and size
@@ -3215,8 +3218,10 @@ def main():
                     help="also admit runs of this environment, e.g. compose or local "
                          "(NEVER for thesis figures; repeatable)")
     ap.add_argument("--write-meas", type=Path, metavar="FILE",
-                    help="fill the \\pendingmeasurement lines of thesis/data/measurements.tex "
-                         "in place (refuses --include-env; needs hdrhistogram)")
+                    help="rewrite in place every key of thesis/data/measurements.tex that has "
+                         "an analysis rule: a computed key gets its value, a key it cannot "
+                         "compute is reset to \\pendingmeasurement (a value typed by hand is "
+                         "overwritten); refuses --include-env; needs hdrhistogram")
     ap.add_argument("--rates", type=Path, metavar="FILE",
                     help="the pilot's rates.json (the file gen_plan.py made the plan from): "
                          "capacity.csv, capacity_pairs.csv and the pilot.* keys; refused when "

@@ -69,11 +69,33 @@ OUTPUT Result(committedPerSecond[], latencies, errors, firstError, events)
       │            the drain barrier must not see a permit │
       │            before the sample is recorded           │
       └────────────────────────────────────────────────────┘
-  ...loop until durationSecs, then:
+  ...open loop (D = durationSecs): loop until all R·D slots are sent,
+     or until a slot comes after the end with the window full or more than
+     END_GRACE (10 ms) late; saturation: loop until durationSecs. Then:
       inFlight.acquire(maxInFlight)   ← DRAIN BARRIER: run() returns only
                                         when EVERY issued op is completed
                                         AND recorded (no lost samples)
 ```
+
+The schedule, exactly: slot i is due at t0 + ⌊i·10⁹/R⌋ ns, for i = 0 …
+R·D − 1, so a run plans exactly R·D slots (`WorkloadEngine.slotOffsetNanos`).
+The loop runs by slot index, and it parks again after an early wakeup, so no
+op goes before its slot. A slot whose wake comes after the end by at most
+`END_GRACE_NANOS` (10 ms; the park overshoot is p50 ~80 µs) is still sent,
+and its latency is charged from its intended time. Every other slot not sent
+by the end is unsent (`omitted_by_schedule`): when the window is still full
+at the end, or when the loop is more than 10 ms behind its schedule (a load
+generator that cannot keep its rate: CPU, GC, steal; review B-R8 H1). D22's
+0-unsent rule then rejects that step. Until 18 Dec the engine added a truncated ⌊10⁹/R⌋
+per slot. At a rate that does not divide 10⁹ (225, 781, 1562 ops/s ...) it
+planned one slot or more beyond R·D, the last due a few µs before the end.
+When the park overshoot (tens to hundreds of µs) carried that slot's wake
+past the end, it was counted unsent (`omitted_by_schedule` = 1, so a
+step-test step did not qualify). At 225 ops/s in a 180 s run the slot was
+due 18 µs before the end, and more than 99 % of parks overshoot by more than
+that (measured on the laptop and the fake loadgen, 18 Dec); at 781 and 1562
+ops/s it was due 103 and 243 µs before the end, so a share of the runs lost
+it.
 
 ### 1.3 Case: a stall (leader election, GC pause) — coordinated omission
 
@@ -150,7 +172,7 @@ quorum-lost jetcd put was bounded only by etcd's ~7 s server-side grace).
 
 ---
 
-## 2. Where the numbers land — and how they become analysis ✅ (writer) / 🔶 (exporter, validity)
+## 2. Where the numbers land — and how they become analysis ✅
 
 ```
                     loadgen (or laptop for dev runs)
@@ -162,21 +184,22 @@ quorum-lost jetcd put was bounded only by etcd's ~7 s server-side grace).
                                                  │                   v1.3) — the POOLING input: per-run
                                                  │                   histograms are MERGED, percentiles
                                                  │                   are never averaged (methodology §3)
-                                                 ├─ manifest.json    v2: params, environment(local|hetzner),
+                                                 ├─ manifest.json    v2: params, environment(local|compose|hetzner),
                                                  │                   image digest, harness_version,
                                                  │                   config_hash (12-hex SHA-256 over every
                                                  │                   cell-defining input), error_rate,
                                                  │                   fault_injected_at_ms, failover_ms,
                                                  │                   honest status
-                                                 ├─ metrics/*.csv 🔶 PrometheusExporter (P4.2): query_range
+                                                 ├─ metrics/*.csv ✅ PrometheusExporter (P4.2): query_range
                                                  │                   over export_queries.txt, ±15 s pad
                                                  └─ validity.json ✅ ValidityChecker (M5.5, hardened
-                                                                     2026-07-21): six gates, per-system
+                                                                     2026-07-21): 13 gates, per-system
                                                                      fault witnesses, empty-series-fails
-                                                                     meta-rule; a LIBRARY until M5.4
-                                                                     calls check(runDir) per run
- rsync → laptop (count-verified BEFORE destroy) → analyse.py v2 🔶 (pooled
- histograms, bootstrap CIs, Holm correction, ECDFs, validity filtering) → 8 figures
+                                                                     meta-rule; RemoteRunner calls
+                                                                     check(runDir) after every run
+ collect.sh → laptop (SHA256SUMS + manifest count; verify.sh BEFORE destroy) →
+ analyse.py ✅ (pooled histograms, order-statistic CIs, Cliff's δ, Mann–Whitney
+ + Holm for the E4 pair only, ECDFs, validity filtering) → 5 figures
 ```
 
 Reliability chain: the manifest makes each cell individually reproducible

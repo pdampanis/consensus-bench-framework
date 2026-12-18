@@ -1,9 +1,10 @@
 # NEXT SESSION — read this first, then `docs/PROJECT_STATE.md`
 
 > **Stale (September text).** For the current state, decisions and open
-> issues read `docs/PROJECT_STATE.md` §0 first. Only the verified test count
-> below was updated (2026-12-18). The rest of this file, including the
-> worktree table and "`main` … NOT pushed", describes September.
+> issues read `docs/PROJECT_STATE.md` §0 first. Updated 2026-12-18: the
+> verified test count and the push state (§2), the golden read-through
+> (§6.1) and the canary (§6.4). The rest of this file, including the
+> worktree table, describes September.
 >
 > Written 2026-09-03 at commit `e0de6ae`. If today's date is much later,
 > treat every number here as a claim to re-verify, not a fact. The commands
@@ -57,10 +58,11 @@ Measurements will come from Hetzner VMs. **Nothing has been billed yet.**
 | `Tests run: 431, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS, 08:08, 48 classes (`dafd21b` with the calibration test 1.11 cut, 2026-12-18; was 248 on 2026-09-03) | `cd harness && ~/tools/maven/mvn21.sh clean verify` |
 | `analyse.py --selftest` OK | `python3 analysis/analyse.py --selftest` |
 | Thesis checks pass (EN/EL parity, citations, corpus↔bib) | `./scripts/check_alignment.sh` |
-| Branch pushed, tree clean | `git status --short && git log --oneline origin/ninth-review-handoff..HEAD` |
+| `main` pushed, tree clean | `git status --short && git log --oneline origin/main..main` (prints nothing) |
 
-**`main` is 30 commits ahead of `origin/main` and deliberately NOT pushed.**
-Merge gate 6 (the golden read-through) blocks it. Do not push `main`.
+**`main` is pushed: on 18 Dec 2026 `origin/main` = `main` = `3a26d75`,
+after the 13 Dec history rewrite.** The command above shows today's state.
+Merge gate 6 (the golden read-through) blocks everything billed (§6.1).
 
 ---
 
@@ -130,12 +132,11 @@ of data (all of HotStuff), and it is pure code with no infrastructure.
 Nothing below can be delegated to a model. Items 1–3 block the paid work.
 
 ### 1. G2 — the golden read-through  ⛔ BLOCKS EVERYTHING BILLED
-Read all seven files in `harness/src/test/resources/goldens/` against the
-checklist in each header, then sign and date it. Five have changed since the
-ledger last called them FINAL (the F69 host sweep, the derived `slow_node`
-timeout, packet-loss severity), and Phase 0.4 will change the etcd one again.
-**Do 0.4 first, then sign once against final text.** This is merge gate 6 and
-it is the only thing keeping `main` unpushed.
+Read all nine files in `harness/src/test/resources/goldens/` against the
+checklist in each header, then sign and date it. Four are new or changed
+since August (`PROJECT_STATE.md` §0, item 1, lists them with their
+commits); Phase 0.4 (N-20, `5db7011`) has landed. This is merge gate 6,
+and no `terraform apply` happens before it.
 
 ### 2. Hetzner account and credentials
 - Create the project; **Security → API tokens → Read & Write**. Shown once.
@@ -152,18 +153,22 @@ never read back from Hetzner.** If `ccx13` moved or `cpx21` is gone, edit
 `infra/main.tf` `local.hourly_eur` **before** applying — `main.tf:196` scores
 an unpriced type as **0**, so the cost output would silently under-report.
 
-### 4. The first deployment — by hand
-`docs/FIRST_MANUAL_DEPLOY.md`, S0–S13, at **n=3**. You type `terraform
-apply`; no model does. Budget **≈€1.10 for 3 hours** and set a phone timer —
-Hetzner bills a partial hour as a full one. Expect `Plan: 11 to add`.
+### 4. The first deployment — the canary
+`docs/CAMPAIGN_RUNBOOK.md` §8 step 0: the 7 runs of `campaign/canary.yaml`
+on the one D21 shape (7 × ccx13 + loadgen ccx13 + obs cx33, ≈ €0.571/h,
+runbook §2). You type `terraform apply -var expires_at=$(date -d '+12 hours'
++%s)`; no model does. Expect `Plan: 15 to add` (LOCAL_TESTING §3.3).
+Hetzner bills a partial hour as a full one. `docs/FIRST_MANUAL_DEPLOY.md`
+(the September n=3 hand canary) is superseded.
 
-### 5. Two decisions still open
-- **0.13** — purge the signed application PDF from `corpus/` history? It is
-  **already on GitHub** (initial commit `6289132`), so the exposure has
-  happened. The fix is a history rewrite **plus** asking GitHub Support to GC
-  the unreachable objects; a rewrite alone leaves the blob fetchable by SHA.
-  Regenerate `corpus/MANIFEST.tsv` in the same commit or `corpus.py verify`
-  will fail.
+### 5. Decisions — one closed, one still open
+- **0.13 — CLOSED 2026-12-13** (`PROJECT_STATE.md` §5, N2 / D-9). The
+  signed application PDF was purged from every branch by a history rewrite;
+  every commit SHA changed, and clones made before that date must never
+  push. GitHub may still serve cached views of old commits by SHA until
+  GitHub Support purges them. History: the question was whether to purge
+  it from `corpus/` history, since it was already on GitHub (initial commit
+  `6289132`).
 - **D-4** — a date for the E-CTRL deadline. Chapters 5 and 8 cannot be
   scheduled without it.
 
@@ -188,7 +193,8 @@ Hetzner bills a partial hour as a full one. Expect `Plan: 11 to add`.
 | File | What it is |
 |---|---|
 | **`docs/PROJECT_STATE.md`** | **THE DRIVER.** §5 open issues, §6 the six phases, §7 the merge runbook, §9 the working agreement |
-| `docs/FIRST_MANUAL_DEPLOY.md` | The first deployment, command by command |
+| `docs/CAMPAIGN_RUNBOOK.md` | The canary, pilot and campaign, command by command (§8) |
+| `docs/FIRST_MANUAL_DEPLOY.md` | Superseded: the September n=3 hand canary (S0–S2 still hold) |
 | `docs/HANDOFF_REVIEW_2026-09-02.md` | Evidence ledger — §7 says what was *not* verified |
 | `CLAUDE.md` | Session rules, the thesis-alignment rule, the build |
 | `thesis/README.md` | The LaTeX build and its checks |

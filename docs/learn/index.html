@@ -287,10 +287,10 @@ git log --oneline -3</pre>
     sending. That is coordinated omission, and it makes a stalling system look fast.</p>
     <p>The fix is three lines. Capture the <em>scheduled</em> departure time, and charge
     latency from that:</p>
-<pre>// WorkloadEngine.java:135
-final long intended = openLoop ? nextIntendedNanos : System.nanoTime();
+<pre>// WorkloadEngine.java:251
+final long intended = openLoop ? slotNanos : System.nanoTime();
 
-// WorkloadEngine.java:147-149
+// WorkloadEngine.java:290-292
 // Coordinated-omission-corrected latency: completion minus
 // INTENDED start, not minus actual send.
 final long latencyMicros = (completed - intended) / 1_000L;</pre>
@@ -351,7 +351,7 @@ final long latencyMicros = (completed - intended) / 1_000L;</pre>
     asking for work exactly when the system stops doing it, so the stall produces one slow
     sample instead of the hundred it actually delayed — the measurement conspires with the
     failure. Charging each operation from its <em>scheduled</em> departure
-    (<code>WorkloadEngine.java:147-149</code>) recovers them.</figcaption>
+    (<code>WorkloadEngine.java:290-292</code>) recovers them.</figcaption>
   </figure>
 
 

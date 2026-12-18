@@ -12,17 +12,24 @@
 %
 %  So a number that does not exist yet cannot be typed into the text at
 %  all. It is declared here as pending, the text asks for it by name with
-%  \meas{key}, and until you fill it in the page prints a red [PENDING]
+%  \meas{key}, and until it is filled in the page prints a red [PENDING]
 %  that no examiner could miss and no author could forget.
 %
-%  HOW TO FILL ONE IN
+%  HOW A VALUE GETS IN
 %
-%    \pendingmeasurement{raft.throughput.n3}          <- before
-%    \declaremeasurement{raft.throughput.n3}{12\,400} <- after
+%    \pendingmeasurement{etcd.tput.n3}           <- before
+%    \declaremeasurement{etcd.tput.n3}{12\,400}  <- after
 %
-%  Then run `make data` — it lists what is still outstanding. Keep ONE
-%  declaration per line: `analyse.py --write-meas` rewrites the lines in
-%  place.
+%  Do not type values by hand. `python3 analysis/analyse.py <archive>/results
+%  --write-meas thesis/data/measurements.tex` writes them: it rewrites, in
+%  place, every key that has an analysis rule. A key it can compute gets
+%  its value; a key it cannot compute is reset to pending (the reason is in
+%  meas.csv). So a hand value on a key with a rule is overwritten at the
+%  next run. A hand value survives only on a key that no rule covers
+%  (`--write-meas` reports it as untouched); on 2026-12-18 every key below
+%  has a rule. Then run `make data` — it lists what is still outstanding.
+%  Keep ONE declaration per line, at column 0: `--write-meas` rewrites the
+%  lines in place and refuses a file that breaks this.
 %
 %  NAMING
 %

@@ -104,7 +104,7 @@ and the M4.6 canary is green.
 | M6.1 | Cross-validation | Harness vs native tools (Kafka perf-test, etcd benchmark, Paxi benchmarker) on the real cluster; deltas documented | ≤15% or explained — **Gate G3** | M5 |
 | M6.2 | Pilot | Baseline ×2 per system → variance, warmup convergence, validity thresholds fixed numerically | Pilot report; n confirmed or adjusted | G3 |
 | M6.3 | Campaign | systemd unit, randomized order, full matrix; download preserves server data; destroy after local verification | ≥95% cells valid; results tree + metrics + validity archived | M6.2 |
-| M6.4 | Analysis v2 | analyse.py v2 per methodology (pooled histograms, Holm, ECDFs, validity filtering) + the 8 figures | Figures regenerate from the archive alone | M6.3 |
+| M6.4 | Analysis v2 | analyse.py v2 per methodology (pooled histograms, order-statistic CIs, Holm, ECDFs, validity filtering) + the 5 figures (methodology §5) | Figures regenerate from the archive alone | M6.3 |
 
 **Total: ~6.5–9 focused days + cluster runtime.** This exceeds the earlier
 "4–5 day" WS1 estimate — deliberately: that number was flagged as a floor,
@@ -129,7 +129,7 @@ was already tried once and billed as v6.
 The implementation is done when: `mvn verify` is green; G1–G3 gates are
 archived with their evidence; the full campaign tree (CSVs + metrics/ +
 validity.json per run, ≥95% valid) is downloaded and versioned; the
-calibration deltas document exists; all eight figures regenerate from the
+calibration deltas document exists; all five figures regenerate from the
 archive with one command; and the Hetzner project contains zero servers.
 
 ## Honest review of this plan
