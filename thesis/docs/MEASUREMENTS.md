@@ -28,6 +28,20 @@ placeholder for a result.
 \declaremeasurement{etcd.tput.n3}{12\,400}   after
 ```
 
+**Who writes the value.** `analysis/analyse.py --write-meas
+thesis/data/measurements.tex` does, not you. It rewrites, in place,
+every key that has an analysis rule: a key it can compute becomes
+`\declaremeasurement{k}{v}`, and a key it cannot compute is reset to
+`\pendingmeasurement{k}` (the reason is in `meas.csv`). So a value typed
+by hand with `\declaremeasurement` on a key that has a rule is
+overwritten at the next run, or reset to pending. A hand value stays
+only on a key that no rule covers: `--write-meas` leaves that line as it
+is and counts it as `untouched`. On 2026-12-18 every one of the 132 keys
+in `data/measurements.tex` has a rule (`0 filled, 132 pending, 0
+untouched`), so no hand value survives a run. The register is the
+authority for key names: some keys named below (for example
+`env.vm.spec` and the three `pred.*` keys) are not in it.
+
 ---
 
 ## 1. Comparability first (RQ3) — four values, and they come first

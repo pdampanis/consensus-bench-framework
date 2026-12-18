@@ -212,6 +212,8 @@ report files (F76) — which did **not** recur.
 > only the public one), and **nothing ships the jar**. See §5's `B-1/2/3` row.
 > Phase 2 is also rewritten: the canary is now performed **by hand at n=3**,
 > per `docs/FIRST_MANUAL_DEPLOY.md`, and the two are one session.
+> **Superseded (2026-12-18):** the canary is runbook §8 step 0
+> (`campaign/canary.yaml`, §0 item 3); `FIRST_MANUAL_DEPLOY.md` is history.
 
 ---
 
@@ -632,6 +634,10 @@ type at Stage 1 is a failed apply on the day you first spend money.
 
 ### Phase 2 — the canary, driven BY HAND. ≈ €1.10 gross. First contact.
 
+> **Superseded (2026-12-18):** the canary is now the 7 runs of
+> `campaign/canary.yaml` on the D21 shape, `docs/CAMPAIGN_RUNBOOK.md` §8
+> step 0 (§0 item 3). The text below is kept as history.
+
 **Revised 2026-09-03 — the canary is performed manually, at n=3, and the two
 are the same session.** Running a hand-driven walk *and* a scripted canary
 would pay twice for one answer. The step-by-step commands are
@@ -943,7 +949,7 @@ consulted, not planned from.
 | `examples/` · `SSH_SETUP.md` | Sample data, planned SSH switch |
 | **`learn/index.html`** | **The onboarding curriculum.** Six stages, 22 stops through the code in dependency order, with the prerequisite concept per stage, self-check questions, and external references (papers, videos, visualisations). Published: [https://claude.ai/code/artifact/52a65d7d-10e1-4032-b5a8-92568e08a4a1](https://claude.ai/code/artifact/52a65d7d-10e1-4032-b5a8-92568e08a4a1) |
 | **`NEXT_SESSION.md`** | **The session handoff.** Orientation (including which worktree is stale), verified state with the command behind each number, the environment traps, the next increment, and what only the author can do |
-| **`FIRST_MANUAL_DEPLOY.md`** | **The Phase 2 session, command by command.** The author's hand-driven canary at n=3: tooling, key, token, price gate, apply, loadgen bootstrap, obs by hand, one baseline + one `leader_kill` cell, collection, analysis, destroy |
+| **`FIRST_MANUAL_DEPLOY.md`** | **Superseded (2026-12-18): the canary is `CAMPAIGN_RUNBOOK.md` §8 step 0.** History: the September Phase 2 session, command by command. The author's hand-driven canary at n=3: tooling, key, token, price gate, apply, loadgen bootstrap, obs by hand, one baseline + one `leader_kill` cell, collection, analysis, destroy |
 | `HANDOFF_REVIEW_2026-09-02.md` | **Evidence ledger** for the `thesis-handoff-2026-08-21` review: every finding's verdict against *this* tree, what was executed, and what was not |
 | **`../thesis/`** | **The document this benchmark produces.** Bilingual LaTeX, its own checks, its own README. Governed by §9.7: no code or corpus change lands without an alignment review |
 | `../scripts/check_alignment.sh` · `../corpus/MANIFEST.tsv` | The alignment check and the corpus index it reads |

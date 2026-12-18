@@ -194,6 +194,8 @@ score.
 
 `analysis/analyse.py` does per-cell bootstrap CIs, percentile *spreads*
 (never averaged — methodology §3), listed exclusions, `--selftest` green.
+(Since replaced: D28 put order-statistic 95 % CIs in place of the
+bootstrap, methodology §3.)
 `observability/offline/` replays a Prometheus snapshot on the same
 dashboards; `scripts/collect.sh` collects and count-verifies
 pre-destroy.
@@ -204,6 +206,7 @@ reporting **229.9 ops/s** for the run `PROJECT_STATE` records at 306.6 —
 because a missing `duration_secs` keeps the drain tail and a missing
 `environment` is not `"local"`. Laptop data enters the analysis silently.
 M6.4 (pooled histograms, Holm correction, ECDFs, the 8 figures) is open.
+(Since built: `analyse.py` makes the 5 figures of methodology §5.)
 
 ---
 
