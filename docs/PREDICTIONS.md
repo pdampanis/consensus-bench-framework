@@ -326,8 +326,10 @@ in E1 (`epaxos.tpcpu.n3.rmax` against `paxos.tpcpu.n3.rmax`), direction only,
 as in Matte, Charapko and Aghayev.
 
 - Caveats: Paxi's EPaxos executes in slot order without the dependency graph
-  (Chapter 1 §1.4), and it lacks the paper's three-replica fast-path
-  optimization (Chapter 5 §5.9); E4 measures that implementation.
+  (Chapter 1 §1.4). It always sends PreAccept to every replica, so at
+  n = 3 it never uses the paper's one-reply fast path, and it has no
+  recovery of a failed command leader (Chapter 5 §5.9). E4 measures that
+  implementation; conflicts can still force the slow path at n = 3.
   <!-- Decided 18 Dec (Chapter 5 §5.9): the thesis makes no claim about the
   order in which replicas apply conflicting commands of different command
   leaders. -->
