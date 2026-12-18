@@ -131,8 +131,10 @@ public final class CsvResultsWriter {
     }
 
     /**
-     * @param environment "local" (dev laptop — NEVER thesis data; analysis
-     *                    filters it out) or "hetzner" (the real cluster).
+     * @param environment "local" (dev laptop), "compose" (the fake cloud,
+     *                    from the inventory's ENVIRONMENT) — both NEVER
+     *                    thesis data; analysis filters them out — or
+     *                    "hetzner" (the real cluster).
      * @param imageRef    digest-pinned image the cluster ran, or null when
      *                    unknown (endpoint-run against a cluster we didn't
      *                    start) — an honest null, never a guessed value.
