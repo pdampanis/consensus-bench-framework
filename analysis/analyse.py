@@ -1092,7 +1092,9 @@ def capacity_tables(rates, runs):
     for (system, size), e in sorted(rates.items()):
         small = (system, smallest[system])
         rows.append({"system": system, "size": size, "f": tolerated_f(system, size),
-                     **{k: e[k] for k in ("r_max", "next_rate", "window", "p99_us", "run_id")},
+                     **{k: e[k] for k in ("r_max", "next_rate", "window", "p99_us")},
+                     # The step p99_us came from (P-R1); none before P-R1.
+                     "p99_step": e.get("p99_step", ""), "run_id": e["run_id"],
                      "dips": "|".join(map(str, e["dips"])),
                      "checked_runs": checked[system, size], "smallest_size": small[1],
                      "ratio_to_smallest": sig(e["r_max"] / rates[small]["r_max"]),
@@ -2745,12 +2747,13 @@ def selftest_capacity(root: Path, td: Path):
     archive by its r_max cells; a difference is claimed only at one ladder
     step or more; a rates.json that is malformed or does not match the
     archive is refused. Returns the path of a good rates.json."""
-    def entry(r_max, next_rate, window=50, p99_us=25000):
+    def entry(r_max, next_rate, window=50, p99_us=25000, **extra):
         return {"r_max": r_max, "window": window, "p99_us": p99_us,
-                "run_id": f"step-r{r_max}", "next_rate": next_rate, "dips": []}
+                "run_id": f"step-r{r_max}", "next_rate": next_rate, "dips": [], **extra}
     # The fixture's r_max cells: etcd n = 3 at 1000/s (E1) and n = 7 at 800/s
     # (E3). n = 5 and CometBFT n = 4 have no r_max cell in this archive.
-    good = {"etcd": {"3": entry(1000, 1250), "5": entry(900, 1125), "7": entry(800, 1000)},
+    good = {"etcd": {"3": entry(1000, 1250, p99_step=800), "5": entry(900, 1125),
+                     "7": entry(800, 1000)},
             "paxos": {"3": entry(900, 1125)},
             "tendermint": {"4": entry(133, 166, window=300, p99_us=1_100_000)}}
     rates = td / "rates.json"
@@ -2764,6 +2767,12 @@ def selftest_capacity(root: Path, td: Path):
                    ("etcd", "7"): ("3", "800", "1000", "3", "0.8", "lower", "6"),
                    ("paxos", "3"): ("1", "900", "1125", "3", "1.0", "", "6"),
                    ("tendermint", "4"): ("1", "133", "166", "4", "1.0", "", "6")}, cap
+    # review-B-R7 L3: p99_us is the p99 the window used, from the step
+    # p99_step (step_test.py P-R1), which can be below r_max. A rates.json
+    # from before P-R1 has no p99_step: the column is empty.
+    p99 = {(r["system"], r["size"]): (r["p99_us"], r["p99_step"])
+           for r in csv.DictReader((td / "out-cap" / "capacity.csv").open())}
+    assert p99[("etcd", "3")] == ("25000", "800") and p99[("etcd", "5")] == ("25000", ""), p99
     # Each larger size against the smallest of its system, and two systems
     # at equal f (etcd n = 3, f = 1, against CometBFT n = 4, f = 1).
     pairs = {(r["a"], r["b"]): (r["kind"], r["verdict"])
