@@ -145,7 +145,11 @@ Outputs in `--out` (statistics per D28):
   `warning` row, also printed to stderr.
 - `capacity.csv` (with `--rates`) — one row per system and size of
   `rates.json`: `f`, `r_max`, `next_rate` (the first ladder step above it,
-  which did not qualify), `window`, `p99_us`, the pilot `run_id`, `dips`,
+  which did not qualify), `window`, `p99_us` (the p99 the window was
+  computed from: the largest over the qualifying steps, so it can come
+  from a step below `r_max`), `p99_step` (the step it came from; empty for
+  a `rates.json` written before `step_test.py` recorded it), the pilot
+  `run_id` (the run at `r_max`), `dips`,
   `checked_runs` (included campaign runs that held this r_max),
   `ratio_to_smallest` (r_max over the r_max of the smallest size of the
   same system, RQ5) and `vs_smallest`, the one-step verdict. Capacity
