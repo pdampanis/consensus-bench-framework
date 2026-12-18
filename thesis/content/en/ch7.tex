@@ -1,14 +1,130 @@
 % =====================================================================
-%  CHAPTER 7 — DECISION FRAMEWORK   (STUB)
-%  A heading and a label only, so that Chapter 1 can refer to this
-%  chapter with \ref and the table of contents shows the eight-chapter
-%  structure (PLAN.md, writing track). Planned contents (Ch. 1 \S1.6):
-%  a framework that maps requirements to protocol families.
+%  CHAPTER 7 — DISCUSSION AND DECISION FRAMEWORK   (OUTLINE, 18 Dec 2026)
+%  Renamed from "Decision framework" (18 Dec). Order: the synthesis
+%  across the experiments first, then the caveats that only the
+%  measurements revealed, then the requirement-to-protocol matrix. The
+%  a-priori threats stay in Chapter 5 (sec:threats); this chapter holds
+%  only what the campaign itself showed. Planned contents in Chapter 1
+%  (intro.structure, intro.contrib.comparison) still say "decision
+%  framework" only: the Chapter 1 editor may add the discussion.
+%  Each section has a lead sentence and a comment with its planned
+%  points. Nothing here is a result: the text is written after the
+%  campaign, from Chapter 6.
 %
 %  ENGLISH IS THE MASTER. content/el/ch7.tex follows this file, block
 %  for block. See docs/SYNC.md.
 % =====================================================================
 
 %%blk decision.head
-\chapter{Decision framework}
+\chapter{Discussion and decision framework}
 \label{ch:decision}
+
+%%blk decision.lead
+Chapter~\ref{ch:results} tested each prediction on its own. This chapter
+reads the results together. Section~\ref{sec:dissynthesis} compares what
+the experiments show across systems and fault models.
+Section~\ref{sec:discaveats} names the caveats that only the
+measurements revealed, which Chapter~\ref{ch:method} could not list in
+advance. Section~\ref{sec:disframework} then turns the measurements and
+the literature into a framework that maps the requirements of a service
+to protocol families.
+
+% ---------------------------------------------------------------------
+%%blk decision.synth.head
+\section{Synthesis across the experiments}
+\label{sec:dissynthesis}
+
+%%blk decision.synth.01
+This section reads the five experiments together, at the level of
+comparability that each pair of results allows
+(Section~\ref{sec:comparability}).
+% PLANNED POINTS (written after the campaign, from Chapter 6):
+% - The cost of durability (RQ3): E1 and E2 together; the flush share of
+%   the etcd-Paxos gap; what remains when the flush is gone (H-CFT-2).
+% - One leader against many (RQ4): Paxos and EPaxos in E1 and E4; where
+%   the leader limits throughput (H-CFT-1a) and where conflicts cost
+%   EPaxos its fast path (H-CFT-5), read for Paxi's implementation.
+% - Crash faults against Byzantine faults at equal f (RQ4, RQ5): E1 at
+%   n = 3 against n = 4, E3 at n = 5 against n = 7; the block interval
+%   of CometBFT against the vote exchange (H-BFT-1).
+% - Failure behavior (RQ4): E5; bounded recovery of etcd and CometBFT
+%   against the stall of the Paxi prototype (H-CFT-1b, H-CFT-3, H-BFT-3).
+% - Scaling (RQ5): E3 up to n = 7 with the one-step rule, then the
+%   literature for larger sizes (Chapter 4).
+% - Which outcomes agree with published measurements, and which do not
+%   (level 4 of Table 5.5, the context check of the claim rule).
+
+% ---------------------------------------------------------------------
+%%blk decision.caveats.head
+\section{Caveats found during the measurements}
+\label{sec:discaveats}
+
+%%blk decision.caveats.01
+Chapter~\ref{ch:method} listed the threats to validity that were known
+before the campaign (Section~\ref{sec:threats}). This section adds the
+ones that only the measurements could show, and it states which results
+each of them limits.
+% PLANNED POINTS (only what the campaign actually showed; empty if
+% nothing): runs excluded by the validity checks and their reasons;
+% retries and rows with no data; cells whose all-outcomes percentiles
+% landed on timed-out writes; thresholds set from the pilot and any
+% outlier window; any unexpected behavior of a system, with its
+% evidence. A threat known before the campaign stays in Chapter 5.
+
+% ---------------------------------------------------------------------
+%%blk decision.framework.head
+\section{From requirements to protocols}
+\label{sec:disframework}
+
+%%blk decision.framework.01
+An engineer who chooses a consensus protocol starts from the
+requirements of a service, not from a protocol. The framework therefore
+asks one question per requirement and names the evidence that answers
+it. Table~\ref{tab:disquestions} lists the questions and where this
+thesis finds the evidence for each. The matrix that maps the answers to
+protocol families follows from Chapter~\ref{ch:results} and the
+literature of Chapters~\ref{ch:cft} and~\ref{ch:bft}.
+% PLANNED: the requirement-to-protocol matrix (rows: the requirements of
+% Table tab:disquestions; columns: Raft/etcd, Multi-Paxos, EPaxos,
+% Zab/ZooKeeper, KRaft, PBFT, Tendermint/CometBFT, HotStuff), each cell
+% marked as measured in this thesis or taken from the literature. Then
+% two or three worked choices for example services.
+
+%%blk decision.framework.tab
+\begin{table}[tbp]
+\centering
+\caption[The questions of the decision framework and their evidence.]%
+{The questions of the decision framework, and where this thesis finds
+the evidence for each.}
+\label{tab:disquestions}
+\small
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash}p{2.6cm}
+    >{\raggedright\arraybackslash}X
+    >{\raggedright\arraybackslash}p{3.4cm}@{}}
+\toprule
+\textbf{Requirement} & \textbf{Question} & \textbf{Evidence} \\
+\midrule
+Fault model & Must the service stay safe when a replica behaves
+arbitrarily, or only when it crashes? & Chapters~\ref{ch:cft}
+and~\ref{ch:bft}; E1, E3 and E5 at equal \(f\) \\
+\addlinespace
+Durability & Must an acknowledged write survive the loss of power of a
+majority of the replicas? & Table~\ref{tab:tiers}; E2 \\
+\addlinespace
+Latency & Which median and tail latency must a write meet at a given
+load? & E1, E2 \\
+\addlinespace
+Capacity & How many writes per second must the cluster sustain? & The
+pilot; E3 \\
+\addlinespace
+Failure of a node & How long may writes stop when a node or the leader
+fails? & E5; Chapters~\ref{ch:cft} and~\ref{ch:bft} \\
+\addlinespace
+Conflicts & How often do concurrent writes touch the same key? & E4 \\
+\addlinespace
+Cluster size & How many replicas does the service need? & E3 for
+\(n \leq 7\); the literature for larger \(n\) \\
+\bottomrule
+\end{tabularx}
+\end{table}

@@ -1,9 +1,9 @@
 % =====================================================================
-%  CHAPTER 8 — CONCLUSIONS   (STUB)
-%  A heading and a label only, so that Chapter 1 can refer to this
-%  chapter with \ref and the table of contents shows the eight-chapter
-%  structure (PLAN.md, writing track). Planned contents (Ch. 1 \S1.6):
-%  the conclusions, the limitations and future work.
+%  CHAPTER 8 — CONCLUSIONS   (OUTLINE, 18 Dec 2026)
+%  Planned contents (Chapter 1, intro.structure): the conclusions, the
+%  limitations and future work. Each section has a lead sentence and a
+%  comment with its planned points; the text is written after Chapters 6
+%  and 7.
 %
 %  ENGLISH IS THE MASTER. content/el/ch8.tex follows this file, block
 %  for block. See docs/SYNC.md.
@@ -12,3 +12,68 @@
 %%blk conclusions.head
 \chapter{Conclusions}
 \label{ch:conclusions}
+
+%%blk conclusions.lead
+This chapter answers the five research questions of
+Chapter~\ref{ch:intro}, states the contributions of the thesis, and
+names its limits and the work that could follow.
+
+% ---------------------------------------------------------------------
+%%blk conclusions.rq.head
+\section{Answers to the research questions}
+\label{sec:concrq}
+
+%%blk conclusions.rq.01
+Each research question receives a short answer here, with a pointer to
+the chapter that supports it.
+% PLANNED POINTS:
+% - RQ1 Evolution: the trade-offs behind each move in the design space
+%   (Chapters 2-4), analytic.
+% - RQ2 Common structure: the invariants that the protocols share
+%   (Chapters 2-4), analytic.
+% - RQ3 Comparability: when a comparison of two implementations is
+%   legitimate (Chapter 5, levels of comparability; E2 in Chapter 6).
+% - RQ4 Empirical behavior: E1, E4 and E5 (Chapter 6), read through the
+%   synthesis of Chapter 7.
+% - RQ5 Scaling: E3 for n <= 7 and the literature for larger n.
+
+% ---------------------------------------------------------------------
+%%blk conclusions.contrib.head
+\section{Contributions}
+\label{sec:conccontrib}
+
+%%blk conclusions.contrib.01
+This section restates the contributions of Chapter~\ref{ch:intro} in the
+light of the results.
+% PLANNED POINTS: the survey along the two fault-model paths; the
+% controlled comparison with registered predictions and its outcomes;
+% the decision framework of Chapter 7; the reproducible artifact.
+
+% ---------------------------------------------------------------------
+%%blk conclusions.limits.head
+\section{Limitations}
+\label{sec:conclimits}
+
+%%blk conclusions.limits.01
+The limits of the thesis come from two sources: the threats known before
+the campaign (Section~\ref{sec:threats}) and the caveats that the
+measurements revealed (Section~\ref{sec:discaveats}).
+% PLANNED POINTS: small clusters in one datacenter; crash faults only
+% for the Byzantine system; one implementation per protocol, with the
+% prototype limits of Paxi; four measured systems, the others from the
+% literature; six runs per cell.
+
+% ---------------------------------------------------------------------
+%%blk conclusions.future.head
+\section{Future work}
+\label{sec:concfuture}
+
+%%blk conclusions.future.01
+Each limit suggests a next measurement.
+% PLANNED POINTS (candidates, to be kept only if the results support
+% them): Byzantine behavior beyond a crash; larger clusters and wide-area
+% placement; a Paxi with a failure detector and an EPaxos with the
+% dependency graph; the proposer at the moment of a validator kill, so
+% that the dependence of the failover time on the rotation can be
+% tested; the systems covered here from the literature (Kafka, HotStuff)
+% measured with the same harness where their clients allow it.
