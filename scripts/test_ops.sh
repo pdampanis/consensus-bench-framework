@@ -21,6 +21,7 @@ deletes() { "$S/deadman.sh" --dry-run --servers "$FIX" --now "$1" 2>&1 | sed -n 
 # --- the Python tools run directly, as the runbook calls them ------------
 check "gen_plan.py runs directly (executable, shebang)" "$S/gen_plan.py" --selftest
 check "step_test.py runs directly (executable, shebang)" "$S/step_test.py" --selftest
+check "g3.py runs directly (executable, shebang)" "$S/g3.py" --selftest
 
 # --- deadman.sh ------------------------------------------------------------
 check "deadman: before expires, deletes nothing" test -z "$(deletes 1799999999)"
@@ -161,6 +162,11 @@ check "install_deadman: an inactive timer fails the install" \
   refuses 'LOADGEN' env FAIL_SYSTEMCTL=is-active PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
 check "install_deadman: a 401 from the API fails the install" \
   refuses '401' env DEADMAN_401=1 PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
+# --- g3.sh: bad numbers are refused before anything is started or reached ----
+check "g3: a rate that is not a positive integer is refused, nothing started" \
+  refuses 'positive integers' "$S/g3.sh" "$T/inv.env" "$T/g3" 22.5
+check "g3: a zero measure is refused, nothing started" \
+  refuses 'positive integers' "$S/g3.sh" "$T/inv.env" "$T/g3" 225 60 0
 
 # --- preflight.sh: on hetzner, every VM's dead-man dry run must reach the API
 printf 'PUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=hetzner\n' > "$T/hz.env"

@@ -38,6 +38,9 @@ import java.util.Map;
  *               ordered cell list — the operator's preflight.
  *               With --plan plan.tsv (scripts/gen_plan.py) it runs the
  *               interleaved campaign instead, row by row (PLAN 1.7).
+ *   oracle-run  G3 (PLAN 5.4): start the cluster as remote-run does, run one
+ *               native benchmark command against it on the loadgen
+ *               (--command, scripts/g3.sh), stop the cluster.
  */
 public final class Main {
 
@@ -49,7 +52,8 @@ public final class Main {
         boolean local = args.length > 0 && "local-run".equals(args[0]);
         boolean remote = args.length > 0 && "remote-run".equals(args[0]);
         boolean campaign = args.length > 0 && "campaign-run".equals(args[0]);
-        Map<String, String> a = parse(local || remote || campaign
+        boolean oracle = args.length > 0 && "oracle-run".equals(args[0]);
+        Map<String, String> a = parse(local || remote || campaign || oracle
                 ? Arrays.copyOfRange(args, 1, args.length) : args);
 
         // -v/--verbose raises the level to DEBUG: every phase boundary and
@@ -77,6 +81,8 @@ public final class Main {
             }
         } else if (remote) {
             remoteRun(a);
+        } else if (oracle) {
+            gr.thesis.bench.campaign.OracleRunner.run(oracleSpec(a));
         } else if (local) {
             localRun(a, log);
         } else {
@@ -236,6 +242,27 @@ public final class Main {
      *  measurement (runbook §3), fault at warmup+60. */
     private static void remoteRun(Map<String, String> a) throws Exception {
         gr.thesis.bench.campaign.RemoteRunner.run(remoteSpec(a));
+    }
+
+    /** oracle-run's arguments (G3, PLAN 5.4): the cluster to start and the
+     *  native command to run against it. The rate, duration and tool flags
+     *  belong to the command (scripts/g3.sh writes it). */
+    static gr.thesis.bench.campaign.OracleRunner.Spec oracleSpec(Map<String, String> a) {
+        requireKnownKeys(a, java.util.Set.of("inventory", "system", "size", "command", "out",
+                "timeout", "ssh-user", "verbose"));
+        String systemArg = a.get("system");
+        if (systemArg == null) {
+            throw new IllegalArgumentException("--system is required (etcd, paxos or epaxos)");
+        }
+        var system = SystemUnderTest.valueOf(systemArg.toUpperCase(java.util.Locale.ROOT));
+        return new gr.thesis.bench.campaign.OracleRunner.Spec(system,
+                Integer.parseInt(a.getOrDefault("size",
+                        String.valueOf(system.defaultClusterSize()))),
+                Path.of(a.getOrDefault("inventory", "deploy/inventory.env")),
+                a.getOrDefault("ssh-user", "root"),
+                a.get("command"),
+                Path.of(a.getOrDefault("out", "oracle-output.txt")),
+                java.time.Duration.ofSeconds(Long.parseLong(a.getOrDefault("timeout", "900"))));
     }
 
     /** remote-run's arguments as the Spec it runs. E2's variants (1.8.7):
