@@ -125,27 +125,34 @@ class PlanTest {
 
     @Test
     void aRetryAndAResumeRunARowWithTheSameKeySeed(@TempDir Path dir) throws Exception {
-        // The runner retries an incomplete row at the end of its block, and a
-        // resume re-reads the plan: both must replay the row's own keys.
+        // A resume re-reads the plan, so the rep is computed again: the retry
+        // must replay the row's own keys. (A block-end retry reuses its Spec.)
+        // S-R1: at most 2 attempts per row, so the loadgen dies before the
+        // block-end retry and the resume's attempt is the retry.
         Path planFile = write(dir, HEADER + REPLICATES);
         Path out = dir.resolve("results");
         String incomplete = "paxos-n3-r75-c50-b1-2";
+        int[] kills = {1};
         var seen = new java.util.LinkedHashMap<String, List<Long>>();
         MatrixRunner.CellRunner runner = spec -> {
             seen.computeIfAbsent(spec.runId(), k -> new java.util.ArrayList<>())
                     .add(RemoteRunner.engineConfig(spec).keySeed());
+            if (spec.runId().equals("paxos-n3-r75-b1-1") && kills[0]-- > 0) {
+                throw new Error("loadgen JVM killed (simulated)");   // no outcome journaled
+            }
             if (!spec.runId().equals(incomplete)) {
                 Path run = spec.identity().dir(spec.out());
                 Files.createDirectories(run);
                 Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
             }
         };
-        MatrixRunner.runPlan(Plan.parse(planFile), runner, false, out, Path.of("inv"), "root");
+        assertThrows(Error.class, () -> MatrixRunner.runPlan(Plan.parse(planFile), runner, false,
+                out, Path.of("inv"), "root"));
         MatrixRunner.runPlan(Plan.parse(planFile), runner, false, out, Path.of("inv"), "root");
 
         long expected = gr.thesis.bench.core.WorkloadEngine.keySeedFor(42, 1, 1);
-        assertEquals(List.of(expected, expected, expected, expected), seen.get(incomplete),
-                "attempt + retry, then resume attempt + retry: the same rep every time");
+        assertEquals(List.of(expected, expected), seen.get(incomplete),
+                "attempt, then the resume's attempt (the retry): the same rep, and no third");
         assertEquals(1, seen.get("paxos-n3-r75-c50-b1-1").size(), "a complete row is not rerun");
     }
 

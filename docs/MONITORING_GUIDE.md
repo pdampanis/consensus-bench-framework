@@ -326,7 +326,9 @@ client story (Layer 1) against the ground truth (Layer 3):
 #   at the Network panel: the killed node's rx/tx should flatline.
 # And the protocol counter should move:
 #   etcd:    etcd_server_leader_changes_seen_total  ticks up
-#   CometBFT: cometbft_consensus_rounds             jumps
+#   CometBFT: cometbft_consensus_rounds             jumps (often missed by a 5 s scrape)
+#             cometbft_consensus_missing_validators  > 0 and STAYS > 0 (gate 3 wants
+#                                                    3 consecutive samples after the mark)
 ```
 **You should see** the leader-change counter increment within the window.
 If a run labelled `leader_kill` shows **no** leader change, the fault hit a
