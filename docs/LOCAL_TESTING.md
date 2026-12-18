@@ -370,33 +370,41 @@ terraform validate
 exist next to main.tf.)
 
 ```bash
-# 3.3 dummy-token plans — CANNOT create resources, prove all 3 phase shapes.
+# 3.3 dummy-token plans — CANNOT create resources, prove the one D21 shape.
 # hcloud rejects tokens that are not exactly 64 chars, hence the printf.
+# expires_at (D25) has no default: every plan, destroy plans included, needs it.
 ssh-keygen -q -t ed25519 -N "" -f /tmp/dummy_key
 DUMMY=$(printf 'x%.0s' {1..64})
+EXP=$(date -d '+12 hours' +%s)
 
-# Phase A (CFT defaults: 3x ccx13 + loadgen ccx13 + obs cpx21)
-terraform plan -input=false -var hcloud_token=$DUMMY -var ssh_public_key_path=/tmp/dummy_key.pub
+# The defaults (D21: 7x ccx13 nodes + loadgen ccx13 + obs cx33)
+terraform plan -input=false -var hcloud_token=$DUMMY -var ssh_public_key_path=/tmp/dummy_key.pub \
+  -var expires_at=$EXP
 ```
 
-**Expect:** `Plan: 11 to add, 0 to change, 0 to destroy.` and
-`hourly_cost_estimate_eur = "≈ €0.292/hour while up (5 VMs, ...)"`.
+**Expect:** `Plan: 15 to add, 0 to change, 0 to destroy.` (9 servers, 8 ×
+`server_type = "ccx13"` and 1 × `"cx33"`, plus SSH key, network, subnet,
+placement group, firewall and the inventory file) and
+`hourly_cost_estimate_eur = "≈ €0.571/hour while up (9 VMs + 9 primary IPv4, ...)"`
+(the prices of `local.hourly_eur` in main.tf).
 
 ```bash
-# Phase B (D8 scalability: 7 nodes)
+# Guardrails — each MUST fail (exit 1). Terraform 1.17 first prints the part
+# of the plan it could make ("Plan: 5 to add"); the exit code and the Error count.
+terraform plan -input=false -var hcloud_token=$DUMMY -var ssh_public_key_path=/tmp/dummy_key.pub
+# expect: Error: No value for required variable ... "expires_at" is not set
 terraform plan -input=false -var hcloud_token=$DUMMY -var ssh_public_key_path=/tmp/dummy_key.pub \
-  -var consensus_node_count=7
-# expect: Plan: 15 to add ... node7 with ip 10.0.0.17 ... ≈ €0.567/hour (9 VMs)
-
-# Phase C (D9 BFT: 4x ccx23)
+  -var expires_at=$(date -d '+73 hours' +%s)
+# expect: Error: Invalid value for variable ... expires_at must be whole epoch SECONDS,
+#         in the future and at most 72 h ahead
 terraform plan -input=false -var hcloud_token=$DUMMY -var ssh_public_key_path=/tmp/dummy_key.pub \
-  -var consensus_node_count=4 -var consensus_node_type=ccx23
-# expect: Plan: 12 to add ... 4x server_type ccx23 ... ≈ €0.636/hour (6 VMs)
-
-# Guardrail — MUST fail:
-terraform plan -input=false -var hcloud_token=$DUMMY -var ssh_public_key_path=/tmp/dummy_key.pub \
-  -var consensus_node_count=8
+  -var expires_at=$EXP -var consensus_node_count=8
 # expect: Error: ... consensus_node_count must be 1..7 (D8 ceiling; IPs 10.0.0.11-17).
+
+# The destroy plan needs expires_at too (no state here, so nothing to destroy):
+terraform plan -destroy -input=false -var hcloud_token=$DUMMY \
+  -var ssh_public_key_path=/tmp/dummy_key.pub -var expires_at=$EXP
+# expect: No changes. No objects need to be destroyed.
 ```
 
 Notes: `plan` writes no state and no inventory (both happen at apply);
@@ -456,7 +464,7 @@ verified against live exporters at M5.2 (task P4.3).
 | 5 | Fail-closed | §2.5 | dead etcd ⇒ `status: failed`, `error_rate: 1.0000`, zero fabricated data |
 | 6 | Arg guard | §2.6 | duration ≤ warmup rejected before any work |
 | 7 | No leaks | §2.7 | zero `smoke-etcd` containers |
-| 8 | Terraform | §3 | validate green; plans show 11/15/12 resources; count=8 rejected |
+| 8 | Terraform | §3 | validate green; plan shows 15 resources, ≈ €0.571/hour; no `expires_at`, `expires_at` +73 h and count=8 rejected |
 | 9 | PromQL | §4 | config SUCCESS + all queries parse |
 
 If all nine are green, the laptop-provable state of the project is healthy;
