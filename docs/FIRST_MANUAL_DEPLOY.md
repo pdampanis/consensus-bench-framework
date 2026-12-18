@@ -400,7 +400,7 @@ SNAPSHOT_DIR=~/thesis-archives/first-deploy/<timestamp>/prometheus-snapshot \
 ## S13 — destroy, and prove it
 
 ```bash
-cd infra && terraform destroy -var consensus_node_count=3
+cd infra && terraform destroy -var consensus_node_count=3 -var expires_at=$(date -d '+12 hours' +%s)   # expires_at has no default (D25)
 hcloud server list      # empty
 hcloud primary-ip list  # empty — an orphan IPv4 bills after the servers are gone
 hcloud network list

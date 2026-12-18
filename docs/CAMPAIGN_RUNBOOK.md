@@ -438,7 +438,8 @@ run that is not valid (its validity.json) gives no comparison (exit 2);
 its errors, if any, are named on its rows. What G3 cannot show: below
 capacity the throughput ratio is about 1 by construction, so the verdict
 rests on the medians; there is one run per side, harness first; and the
-harness median includes its own wake lag (tens of µs). Kafka has
+harness median includes its own wake lag (the park overshoot, measured
+18 Dec: p50 about 80 µs, a few % above 240 µs; `WorkloadEngine.java`). Kafka has
 no G3 run (D19: the campaign measures etcd, Paxos, EPaxos and CometBFT). The G3 folder is not a
 campaign tree: never give it to `verify.sh` or `analyse.py`, and never
 copy its runs into a results tree (they say `environment` = hetzner).

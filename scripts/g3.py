@@ -162,7 +162,8 @@ def report(g3: Path) -> int:
     print("Limits: below capacity the throughput ratio is ~1 by construction (it shows only"
           " that both sides kept up), so the verdict rests on the medians; one run per side,"
           " harness first, each on a fresh formation; the harness median includes its own wake"
-          " lag (tens of us), charged from the intended time.")
+          " lag (the park overshoot, measured 18 Dec: p50 ~80 us, a few % above 240 us), charged"
+          " from the intended time.")
     for r in rows:
         print(f"{r['system']:6} {r['metric']:17} harness {r['harness']:>10}  native"
               f" {r['native']:>10}  ratio {r['ratio']:>7}  15%: {r['within_15pct']:4}"
