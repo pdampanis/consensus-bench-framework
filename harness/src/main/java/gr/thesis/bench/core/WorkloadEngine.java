@@ -86,6 +86,13 @@ public final class WorkloadEngine {
      *  the drivers keep their own 5 s as a backstop. */
     public static final long OP_BOUND_MILLIS = 5_000;
 
+    /** How long after the end a planned slot that woke late may still be
+     *  sent: 10 ms. It covers the park overshoot (p50 ~80 us, a few % above
+     *  240 us, measured 18 Dec on the laptop and the fake loadgen). A slot
+     *  later than this is a load generator behind its own schedule (CPU, GC,
+     *  steal): UNSENT, so D22's 0-unsent rule rejects the step (review B-R8 H1). */
+    static final long END_GRACE_NANOS = 10_000_000L;
+
     /** How the open-loop schedule waits for a slot: {@link
      *  java.util.concurrent.locks.LockSupport#parkNanos(long)} in a run. A
      *  test injects one that wakes late, like the park overshoot of a loaded
@@ -156,11 +163,13 @@ public final class WorkloadEngine {
         this.parker = parker;
         this.recorder = recorder;
         this.events = events;
-        // Capacity must strictly EXCEED duration + the per-op bound (R3): an
-        // op issued in the run's last instant plus timeout-callback slop can
-        // complete in second duration+bound, and a commit the drain barrier
-        // waited for must never vanish from the buckets (F23). 5 s -> +6.
-        final int buckets = cfg.durationSecs() + (int) Math.ceil(boundMillis / 1_000.0) + 1;
+        // Capacity must strictly EXCEED duration + grace + the per-op bound
+        // (R3): an op sent up to END_GRACE after the end, plus timeout-callback
+        // slop, can complete in second duration+bound, and a commit the drain
+        // barrier waited for must never vanish from the buckets (F23).
+        // 5 s + 10 ms -> +7.
+        final int buckets = cfg.durationSecs()
+                + (int) Math.ceil((boundMillis + END_GRACE_NANOS / 1_000_000.0) / 1_000.0) + 1;
         this.perSecondCommits = new AtomicLongArray(buckets);
         this.perSecondRejected = new AtomicLongArray(buckets);
         this.perSecondIndeterminate = new AtomicLongArray(buckets);
@@ -171,9 +180,18 @@ public final class WorkloadEngine {
         // Open loop: exactly rate x duration slots; slot i is due at
         // start + slotOffsetNanos(i). i x 1e9 must fit a long for every slot,
         // or the slot times would wrap: refused before anything connects.
-        final long plannedSlots = openLoop
-                ? Math.multiplyExact((long) cfg.durationSecs(), cfg.targetRatePerSec()) : 0L;
-        Math.multiplyExact(plannedSlots, 1_000_000_000L);
+        long planned = 0L;
+        if (openLoop) {
+            try {
+                planned = Math.multiplyExact((long) cfg.durationSecs(), cfg.targetRatePerSec());
+                Math.multiplyExact(planned, 1_000_000_000L);
+            } catch (ArithmeticException e) {
+                throw new IllegalArgumentException("the schedule does not fit ns arithmetic: "
+                        + cfg.targetRatePerSec() + " ops/s x " + cfg.durationSecs()
+                        + " s x 1e9 overflows a long", e);
+            }
+        }
+        final long plannedSlots = planned;
         log.debug("phase: connect ({} driver)", driver.system());
         driver.connect();
         final Semaphore inFlight = new Semaphore(cfg.maxInFlight());
@@ -202,8 +220,10 @@ public final class WorkloadEngine {
                         ? startNanos + slotOffsetNanos(opIndex, cfg.targetRatePerSec()) : 0L;
                 if (openLoop) {
                     // Open loop: wait until the schedule says this op departs.
-                    long now = System.nanoTime();
-                    if (now < slotNanos) {
+                    // Park again after an early return (a spurious wakeup, a
+                    // stale permit): an op never goes before its slot (B-R8 L1).
+                    long now;
+                    while ((now = System.nanoTime()) < slotNanos) {
                         parker.parkNanos(slotNanos - now);
                     }
                 }
@@ -216,12 +236,14 @@ public final class WorkloadEngine {
                     if (events != null) events.windowWait(waitFrom, System.nanoTime());
                     waited = true;
                 }
-                if ((waited || !openLoop) && System.nanoTime() >= endNanos) {
-                    // The run ended while this op waited for a permit: it and
+                final long sinceEnd = System.nanoTime() - endNanos;
+                if (sinceEnd >= 0 && (waited || !openLoop || sinceEnd > END_GRACE_NANOS)) {
+                    // The run ended while this op waited for a permit, or the
+                    // loop is more than END_GRACE behind its schedule: it and
                     // every later slot are the backlog (M4), counted below,
-                    // never sent late. A planned slot that only WOKE late (park
-                    // overshoot, a stalled loadgen) had room in the window: it
-                    // is sent, and charged from its intended time.
+                    // never sent late. A planned slot that only woke late by
+                    // the park overshoot (within END_GRACE) is sent, and
+                    // charged from its intended time.
                     inFlight.release();
                     break;
                 }
@@ -292,8 +314,9 @@ public final class WorkloadEngine {
         } finally {
             if (reporter != null) reporter.interrupt();
         }
-        // M4: the planned slots the loop never reached (the window was full
-        // when the run ended) are UNSENT (omitted_by_schedule), not dropped.
+        // M4: the planned slots the loop never sent (the window was full at
+        // the end, or the loop was past END_GRACE) are UNSENT
+        // (omitted_by_schedule), not dropped.
         final long unsent = openLoop ? plannedSlots - opIndex : 0;
         var result = new Result(snapshot(perSecondCommits), recorder,
                 new Outcomes(committed.sum(), rejected.sum(), indeterminate.sum(), unsent,
@@ -458,10 +481,10 @@ public final class WorkloadEngine {
     }
 
     /** How the scheduled ops ended (R1): each one in exactly one class.
-     *  {@code unsent}: planned, but never issued (the window was full when
-     *  the run ended). The per-second splits use the commits'
-     *  completion-second buckets; a first cause is null while its class is
-     *  empty (R6). */
+     *  {@code unsent}: planned, but never issued (the window was full at the
+     *  end, or the loop was more than END_GRACE behind). The per-second
+     *  splits use the commits' completion-second buckets; a first cause is
+     *  null while its class is empty (R6). */
     public record Outcomes(long committed, long rejected, long indeterminate, long unsent,
                            long[] rejectedPerSecond, long[] indeterminatePerSecond,
                            Throwable firstRejected, Throwable firstIndeterminate) {
