@@ -427,9 +427,11 @@ def run_start(run):
 def read_block_interval(run_dir: Path, run):
     """H-BFT-1's mechanism: the mean CometBFT block interval over the
     measured window [start + warmup, start + duration], in ms, from
-    metrics/cmt_height.csv (cometbft_consensus_height every 5 s). The
-    exported cmt_block_intvl is empty: block_interval_seconds is a
-    histogram, and the export query names its base, which has no samples.
+    metrics/cmt_height.csv (cometbft_consensus_height every 5 s), which
+    every archive has. The exported cmt_block_intvl is empty in archives
+    exported before w/smoke 2.5-16 (17 Dec): block_interval_seconds is a
+    histogram, and the query then named its base, which has no samples;
+    since then it reads rate(_sum) / rate(_count).
     Per series (one node of one chain): the blocks between its first and
     last sample in the window over their time span; the run's value is
     the median over the series that cover the window to within one step
