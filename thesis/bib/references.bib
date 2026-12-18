@@ -1589,3 +1589,22 @@
                   bridge to 4.0" (quotation marks around bridge in the
                   original)}
 }
+
+% ch3 additions 2026-12-18
+@misc{etcd3430raft,
+  author       = {{etcd}},
+  title        = {raft/raft.go, etcd v3.4.30 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/etcd-io/etcd/blob/v3.4.30/raft/raft.go},
+  note         = {Accessed: Dec.~18, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-18 from
+                  raw.githubusercontent.com at tag v3.4.30. raft.go
+                  lines 311-313: "randomizedElectionTimeout is a random
+                  number between [electiontimeout, 2 * electiontimeout -
+                  1]"; line 1587, resetRandomizedElectionTimeout(), sets
+                  it to r.electionTimeout +
+                  globalRand.Intn(r.electionTimeout). embed/config.go
+                  lines 421-422: TickMs 100, ElectionMs 1000, so the
+                  election timeout is 10 ticks and the randomized
+                  timeout 10 to 19 ticks (1.0 to 1.9 s)}
+}
