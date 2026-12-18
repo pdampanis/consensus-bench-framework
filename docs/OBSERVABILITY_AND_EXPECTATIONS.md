@@ -207,9 +207,11 @@ what the collected tree looks like: `docs/examples/`.
 ## 9. How this feeds the analysis
 
 `analysis/analyse.py` (F15's in-repo successor, foundation) walks the
-collected tree: per-cell summaries (median/IQR, mean + bootstrap CI),
-pooled `.hlog` histograms (never percentile-averaging), validity-aware
-filtering (only `status: complete` + `environment` filter today; the six
-gates join when ValidityChecker lands), and per-figure CSV exports. Every
+collected tree: per-cell summaries (the median with an order-statistic
+95 % CI and the raw per-run points; no mean and no bootstrap, D28), pooled
+`.hlog` histograms (never percentile-averaging), validity-aware filtering
+(a run enters only with `status: complete`, `environment=hetzner` and
+`validity.json` `"valid": true`), the CSV tables and the 5 PDF figures
+(methodology §5). Every
 number in a thesis figure must be regenerable from the collected
 directory alone — that is the M6.4 definition of done.
