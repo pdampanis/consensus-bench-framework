@@ -1,5 +1,10 @@
 # NEXT SESSION — read this first, then `docs/PROJECT_STATE.md`
 
+> **Stale (September text).** For the current state, decisions and open
+> issues read `docs/PROJECT_STATE.md` §0 first. Only the verified test count
+> below was updated (2026-12-18). The rest of this file, including the
+> worktree table and "`main` … NOT pushed", describes September.
+>
 > Written 2026-09-03 at commit `e0de6ae`. If today's date is much later,
 > treat every number here as a claim to re-verify, not a fact. The commands
 > to re-verify are all here.
@@ -49,7 +54,7 @@ Measurements will come from Hetzner VMs. **Nothing has been billed yet.**
 
 | Claim | Command |
 |---|---|
-| `Tests run: 248, Failures: 0, Errors: 0`, BUILD SUCCESS, 05:24, 37/37 classes | `cd harness && ~/tools/maven/mvn21.sh clean verify` |
+| `Tests run: 432, Failures: 0, Errors: 0, Skipped: 1`, BUILD SUCCESS, 06:17, 49 classes (`main` at `7c54fbf`, 2026-12-18; was 248 on 2026-09-03) | `cd harness && ~/tools/maven/mvn21.sh clean verify` |
 | `analyse.py --selftest` OK | `python3 analysis/analyse.py --selftest` |
 | Thesis checks pass (EN/EL parity, citations, corpus↔bib) | `./scripts/check_alignment.sh` |
 | Branch pushed, tree clean | `git status --short && git log --oneline origin/ninth-review-handoff..HEAD` |
