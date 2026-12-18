@@ -1,0 +1,26 @@
+% fig-harness — the harness on the testbed. Structure figure: dgflow.
+% The workload engine is the subject (dgboxkey): it is the one component
+% that every system shares. Top row: the path of one write. Bottom row:
+% where the evidence of a run goes. The provider above drives the cluster
+% itself (start, kill, stop). Seven nodes, one direction (LR), no crossing.
+% Sources: harness/src/main/java/gr/thesis/bench (core.WorkloadEngine,
+% driver.ConsensusDriver, core.LatencyRecorder, topology.RemoteSshProvider,
+% topology.SshFaultInjector, results.CsvResultsWriter,
+% results.PrometheusExporter).
+\begin{dgflow}
+  \node[dgboxkey] (eng)  at (0.0, 0.0) {\fl{harness.engine}};
+  \node[dgbox]    (drv)  at (5.0, 0.0) {\fl{harness.driver}};
+  \node[dgbox]    (cl)   at (10.0, 0.0) {\fl{harness.cluster}};
+  \node[dgbox]    (prov) at (5.0, 1.9) {\fl{harness.provider}};
+  \node[dgbox]    (rec)  at (0.0,-2.0) {\fl{harness.recorder}};
+  \node[dgbox]    (out)  at (5.0,-2.0) {\fl{harness.rundir}};
+  \node[dgbox]    (prom) at (10.0,-2.0) {\fl{harness.prom}};
+  \draw[dgarrowkey] (eng) -- (drv) node[dgtag, midway, above] {\fl{harness.tag.write}};
+  \draw[dgarrow, <->] (drv) -- (cl) node[dgtag, midway, above] {\fl{harness.tag.commit}};
+  \draw[dgarrow] (prov) -| (cl) node[dgtag, pos=0.25, above] {\fl{harness.tag.start}};
+  \draw[dgarrowkey] (eng) -- (rec) node[dgtag, midway, right] {\fl{harness.tag.latency}};
+  \draw[dgarrow] (cl) -- (prom) node[dgtag, midway, left] {\fl{harness.tag.scrape}};
+  \draw[dgarrow] (rec) -- (out);
+  \draw[dgarrow] (prom) -- (out);
+  \node[dgnote, anchor=north] at (5.0,-2.75) {\fl{harness.note.loadgen}};
+\end{dgflow}
