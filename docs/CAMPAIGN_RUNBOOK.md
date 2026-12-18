@@ -274,10 +274,12 @@ launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-
             # A campaign plan's rates.json goes into <out> first: the archive carries it.
             # `;` not `&&` after cd: `cd && nohup ... &` backgrounds a subshell that keeps
             # the SSH session open until the plan ends (fake cloud, 4.1). `>>`: a relaunch
-            # keeps the killed part's log.
+            # keeps the killed part's log; each launch first writes a line "== launch <UTC>".
+            # <out> is a name under /root: not absolute, no trailing slash (B-R7 N4).
   local OPTIND=1 opt inv=deploy/inventory.env plan rates=""
   while getopts i: opt; do [ "$opt" = i ] && inv=$OPTARG || return 1; done; shift $((OPTIND - 1))
   [ $# -ge 2 ] || { echo "usage: launch [-i inventory.env] <plan.tsv> <out> [rates.json]" >&2; return 1; }
+  case $2 in /*|*/) echo "launch: <out> $2 must be a name under /root (not absolute, no trailing /), nothing started" >&2; return 1 ;; esac
   plan=$(realpath -e "$1") || { echo "launch: $1 does not exist, nothing started" >&2; return 1; }
   [ -z "${3:-}" ] || rates=$(realpath -e "$3") || { echo "launch: $3 does not exist, nothing started" >&2; return 1; }
   ( . scripts/inv.sh "$inv"
@@ -290,10 +292,14 @@ launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-
       || { echo "launch: $plan not on the loadgen, not started" >&2; exit 1; }
     [ -z "$rates" ] || { on "$PUBLIC_LOADGEN" "mkdir -p /root/$2" && put "$rates" "$PUBLIC_LOADGEN:/root/$2/rates.json"; } \
       || { echo "launch: $rates not on the loadgen, ${plan##*/} not started" >&2; exit 1; }
-    on "$PUBLIC_LOADGEN" "cd /root || exit 1; nohup java -jar consensus-bench.jar campaign-run \
+    on "$PUBLIC_LOADGEN" "cd /root || exit 1; echo '== launch $(date -u +%FT%TZ)' >> $2.log; \
+        nohup java -jar consensus-bench.jar campaign-run \
         --plan ${plan##*/} --inventory deploy/inventory.env --out $2 >> $2.log 2>&1 < /dev/null &" )
 }
-# Each plan is done when /root/<out>.log on the loadgen has the line "plan done".
+# Each plan is done when /root/<out>.log on the loadgen has a line "plan done" AFTER its
+# last "== launch" line (a relaunch, e.g. after an ABORTED plan, keeps the old "plan done"
+# line above the new marker; B-R7 L2). rc 0 = done:
+#   on "$PUBLIC_LOADGEN" "awk '/^== launch /{d=0} /plan done/{d=1} END{exit !d}' /root/<out>.log"
 # Loadgen JVM killed or rebooted mid-plan: run the same launch again. Rows whose
 # manifest says complete are skipped (resume); the killed row's partial directory
 # moves to /root/failed-attempts/<out>/ and the row runs again, at most 2 attempts in all
@@ -344,7 +350,7 @@ scripts/step_test.py readout $B/results       # PROVISIONAL gate values, warmup 
 
 # 3. The E3 ladders: etcd n=5, n=7, CometBFT n=7. Their worst case (all 42
 #    steps) from the E1 steps' measured wall time, plus 0.5 h:
-jq -s '[.[] | select(.outcome != "skipped") | .duration_s] | add / length * 42 / 3600 + 0.5' \
+jq -s '[.[] | select(.outcome != "skipped" and .outcome != "started") | .duration_s] | add / length * 42 / 3600 + 0.5' \
     $E1/results/journal.jsonl                 # hours; start only if now + this < expires_at
 scripts/step_test.py plan --only etcd:5 --only etcd:7 --only tendermint:7 --out step-plan-e3.tsv
 #   42 runs in 3 ladders; at most ~2.8 h, ~1.6 h if r_max is step 6 of 14
@@ -402,12 +408,28 @@ before the campaign. **N1:** the Paxos leader_kill line must say `kept`
 the mark 0). If it says EXCLUDED, stop and decide before the campaign.
 
 **When `verify.sh` says NOT SAFE for a step.** A step that threw (its
-journal line says `failed`) has no complete run directory, and neither has
+journal line says `failed`) has no run directory with all files, and neither has
 a step whose loadgen was killed after its manifest but before
 `validity.json` or `logs/`. The runner never reruns either, by design. Add
 one line per such step to `<archive>/accepted-missing.txt`, for example
 `<run_id> step threw (journal.jsonl): never rerun by design`, then run
 `verify.sh` again.
+
+**When `verify.sh` says NOT SAFE for any other row.** The FAIL line is
+followed by the row's last journal line. `skipped: retry budget spent
+(resume): 2 attempts` means the row had both its attempts (the first and
+one retry, counted across relaunches) and the runner never runs it again,
+by design. The `plan done` line counts such a row under "skipped (resume)",
+so it does not read as a failure there; `analyse.py` lists it in
+`excluded.csv` ("no run directory" or "no manifest.json"). Never rerun it
+into a new `--out` to fill the gap: a new tree starts the budget from 0,
+which escapes the rule. Accept it as missing with its cause, for example
+`<run_id> retry budget spent (journal.jsonl): 2 attempts, never rerun by design`,
+then run `verify.sh` again. A systemic outage (the breaker stopped the plan,
+or a cluster never formed) uses up an attempt of each row that failed, even
+when no measurement started. That is correct for bias. Accept those rows the
+same way and name the outage as the cause; a rerun of them in a new tree
+needs a recorded decision by the author first.
 
 **Run count and cloud time** (default plan: 7 ladders of 14 steps, each
 step 180 s, CometBFT's first step 210 s; overhead per run 60 s, from the
