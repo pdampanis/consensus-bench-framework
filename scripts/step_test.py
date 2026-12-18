@@ -36,7 +36,9 @@ ops/s). `campaign-run --plan step-plan.tsv` runs it (StepLadder rules below).
   time: every step once, and the early-stop figure for r_max at step 6.
 Refusals (exit 2, every reason listed): gen_plan.py's row checks (the D22
 N floor unless the inventory says compose; T12), a system with no start
-rate, F <= 1, K < 2, a --ladder that is not 2 or more rising rates >= 1.
+rate, F <= 1, K < 2, a --ladder that is malformed, names a system that is
+unknown, not in the plan's pairs or given twice, or is not 2 or more rising
+rates >= 1.
 
 rates: reads the STEP rows of each tree's plan.tsv (beside the tree or one
 level up, as analyse.py finds it) and their run dirs, with analyse.py's
@@ -202,10 +204,30 @@ def parse_starts(values):
     return starts
 
 
-def parse_ladders(values):
-    """["etcd=1562,1953", ...] -> {"etcd": [1562, 1953], ...}"""
-    return {system: [int(r) for r in rates.split(",")]
-            for system, _, rates in (v.partition("=") for v in values)}
+def parse_ladders(values, pairs):
+    """["etcd=1562,1953", ...] -> {"etcd": [1562, 1953], ...}. Refused, every
+    reason listed (review-B-R7 R1, R3): a malformed value, a system that is
+    unknown, not in the plan's pairs, or given twice."""
+    ladders, refusals = {}, []
+    for v in values:
+        system, _, text = v.partition("=")   # no "=": text "" fails int()
+        try:
+            rates = [int(r) for r in text.split(",")]
+        except ValueError:
+            rates = None
+        if not system or rates is None:
+            refusals.append(f"--ladder {v}: give SYSTEM=R1,R2,... (whole ops/s, comma-separated)")
+        elif system not in gen_plan.SYSTEMS:
+            refusals.append(f"--ladder {v}: {system} is not a system ({', '.join(gen_plan.SYSTEMS)})")
+        elif system not in {s for s, _ in pairs}:
+            refusals.append(f"--ladder {v}: {system} is not in the plan (--only, or the matrix)")
+        elif system in ladders:
+            refusals.append(f"--ladder {v}: {system} is given twice (one --ladder per system)")
+        else:
+            ladders[system] = rates
+    if refusals:
+        raise Refused("step plan refused:\n  " + "\n  ".join(refusals))
+    return ladders
 
 
 def warmup_errors(run_dir, warmup):
@@ -394,7 +416,10 @@ def hint(roots, system, size, rate, steps, out, extend):
     measure come from that plan too; --measure is given only when it
     overrode D22's max(120 s, 15000 / rate). With no such plan: the default
     factor and warmup. The plan does not record the inventory, so it names
-    the runbook's deploy/inventory.env."""
+    the runbook's deploy/inventory.env. Limit (review-B-R7 R4): if that plan
+    is a 2-step one a hint built, its factor (e.g. 1.2503) can put the new
+    steps 1-2 op/s off the original ladder's; they are above every existing
+    step, so none collides."""
     warmup, measure = gen_plan.DEFAULT_WARMUP, ""
     steps_out = ladder(round(rate * DEFAULT_FACTOR) if extend else rate, DEFAULT_FACTOR, steps)
     for root in map(Path, roots):
@@ -600,7 +625,7 @@ def main(argv=None):
         pairs = parse_pairs(a.only) or matrix_pairs(gen_plan.load_matrix(a.matrix))
         rows = build_plan(pairs, parse_starts(a.start), a.factor, a.steps,
                           gen_plan.inventory_environment(a.inventory), a.warmup, a.measure,
-                          parse_ladders(a.ladder))
+                          parse_ladders(a.ladder, pairs))
     except Refused as e:
         print(e, file=sys.stderr)
         return 2
@@ -730,6 +755,37 @@ def case_tsv_and_cli():
                      "--warmup", "10", "--measure", "20"]) == 2       # no inventory: hetzner rules
 
 
+def case_ladder_cli_refusals():
+    # review-B-R7 R1, R3: a --ladder the plan cannot use exactly as given is
+    # refused (exit 2, a clean line per reason, no plan written), never
+    # ignored (a typo built the default 14-step ladder) and never a traceback.
+    shape = "give SYSTEM=R1,R2,... (whole ops/s, comma-separated)"
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "p.tsv"
+        for ladders, needle in (
+                (["etdc=1562,1953"], "--ladder etdc=1562,1953: etdc is not a system"),
+                (["paxos=500,600"], "--ladder paxos=500,600: paxos is not in the plan"),
+                (["etcd=1000,1250", "etcd=1562,1953"],
+                 "--ladder etcd=1562,1953: etcd is given twice"),
+                (["etcd"], f"--ladder etcd: {shape}"),
+                (["etcd="], f"--ladder etcd=: {shape}"),
+                (["=1562,1953"], f"--ladder =1562,1953: {shape}"),
+                (["etcd=1562.5,1953"], f"--ladder etcd=1562.5,1953: {shape}"),
+                (["etcd=1562,,1953"], f"--ladder etcd=1562,,1953: {shape}")):
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                rc = main(["plan", "--out", str(out), "--only", "etcd:3",
+                           *[a for v in ladders for a in ("--ladder", v)]])
+            assert (rc, needle in err.getvalue(), out.exists()) == (2, True, False), (
+                ladders, rc, err.getvalue())
+        # Still accepted: one --ladder per system, for every size of it in --only.
+        with quiet():
+            assert main(["plan", "--out", str(out), "--only", "etcd:3", "--only", "etcd:5",
+                         "--ladder", "etcd=1562,1953"]) == 0
+        assert [r["run_id"] for r in csv.DictReader(out.open(), delimiter="\t")] == [
+            "etcd-n3-step-r1562", "etcd-n3-step-r1953", "etcd-n5-step-r1562", "etcd-n5-step-r1953"]
+
+
 def case_estimate():
     # Every step runs at most once (campaign-run never retries a step); a
     # ladder stops 2 steps after r_max, so with r_max at step k it costs its
@@ -742,7 +798,8 @@ def case_estimate():
 
 
 PLAN_CASES = [case_ladder, case_default_plan, case_d22_run_length, case_window,
-              case_only_and_start, case_refusals, case_tsv_and_cli, case_estimate]
+              case_only_and_start, case_refusals, case_tsv_and_cli, case_ladder_cli_refusals,
+              case_estimate]
 
 
 def one_cell(*pairs):
