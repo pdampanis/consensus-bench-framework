@@ -77,9 +77,8 @@
 %  S3) its reason at 50 % conflict names the slot-order reply, which
 %  lets the slow path reach the median. The Raft lead paragraph notes
 %  the etcd benchmark result against H-CFT-2 (review T6 M4).
-%  Forward references to the threats to validity point to
-%  \ref{ch:method}: sec:threats exists on the Chapter 5 branch only
-%  (TODO-merge).
+%  Forward references to the threats to validity point to sec:threats
+%  (Chapter 5).
 %  US spelling. Citations are IEEE, as in the rest of the thesis.
 %
 %  ENGLISH IS THE MASTER. content/el/ch3.tex follows this file, block
@@ -361,9 +360,8 @@ CometBFT, because their purpose is to record the stall: Paxi gives no
 failover time. Chapter~\ref{ch:results} reports the stall as a property
 of the prototype, not of the Paxos protocol. Section~\ref{sec:scope}
 states this limit among the boundaries of the evaluation, and
-Chapter~\ref{ch:method} lists it, together with the memory-only log,
+Section~\ref{sec:threats} lists it, together with the memory-only log,
 among the threats to validity.
-% TODO-merge: sec:threats (Chapter 5 branch) -> Section~\ref{sec:threats}
 
 %%blk cft.paxos.pred.head
 \subsection{Predictions}
@@ -822,9 +820,8 @@ implements no recovery phase that a kill could exercise, so
 Experiment~E5 does not test EPaxos. This thesis runs no separate
 experiment on CPU efficiency either. It records the CPU use of every
 node in every run and reports CPU-normalized throughput as a supporting
-metric (Table~\ref{tab:rqmap}). Chapter~\ref{ch:method} lists the
+metric (Table~\ref{tab:rqmap}). Section~\ref{sec:threats} lists the
 simpler EPaxos of Paxi among the threats to validity.
-% TODO-merge: sec:threats (Chapter 5 branch) -> Section~\ref{sec:threats}
 
 %%blk cft.epaxos.pred.head
 \subsection{Predictions}
