@@ -1372,7 +1372,7 @@ results.
   \item \emph{Paxi's EPaxos.} Paxi's EPaxos differs from the published
   protocol in three ways. First, it executes the committed commands of
   each command leader in slot order, without the dependency graph
-  (Sections~\ref{sec:scope} and~\ref{sec:epaxos}). Second, its command
+  (Sections~\ref{sec:scope} and~\ref{sec:paxiepaxos}). Second, its command
   leader always sends PreAccept to every replica, and it has no mode
   that sends PreAccept to the fast quorum only. Only in that mode does
   the paper commit every command at \(n = 3\) after one reply. When
@@ -1399,8 +1399,6 @@ results.
 % attributes. The authors' code (efficient/epaxos) applies the same two
 % conditions as Paxi (review T6). No recovery: epaxos/msg.go registers
 % PreAccept, PreAcceptReply, Accept, AcceptReply and Commit only.
-% TODO-merge (w/ch3): add \ref{sec:paxiepaxos}, the subsection
-% "Implementation: EPaxos in Paxi", to the pointer above.
   \item \emph{Paxi without a failure detector.} The Paxos trials of E5
   record a property of the prototype, not of Multi-Paxos
   (Section~\ref{sec:paxi}).

@@ -19,7 +19,10 @@ Draft of 17 Dec 2026, from main `8dfe9a9` plus the Chapter 5 draft
 `3d02294` (the pilot as built; the analysis outputs of review B-A2, C3–C7).
 Wording of each prediction is quoted from the chapter block named in its
 "Source" line; if the chapter changes before the freeze,
-this file follows it.
+this file follows it. Each "Statement" reproduces the text of its
+prediction item word for word, without the LaTeX markup and the citation
+numbers, with cross-references printed as numbers. Last compared with the
+chapters on 18 Dec 2026 (branch `w/thesis-merge`, after review T6).
 
 ---
 
@@ -139,8 +142,8 @@ starting point; the author fixes the final value at the freeze.
 | Multi-Paxos (Paxi 6823d0b) | E1, E4, E5 | H-CFT-1, H-CFT-3 (stall part), H-CFT-5; comparator in H-CFT-2 and H-BFT-1 |
 | EPaxos (Paxi 6823d0b) | E1, E4 | H-CFT-5; comparator in H-BFT-1 |
 | CometBFT v0.38.17 (Tendermint) | E1, E3, E5 | H-BFT-1, H-BFT-2, H-BFT-3 |
-| Zab / ZooKeeper, KRaft (Kafka 3.9.1) | No | None — literature only (Chapter 3, block `cft.zk` "No prediction is registered for Zab or KRaft") |
-| PBFT | No | None — literature only (Chapter 4: "No prediction is registered for PBFT") |
+| Zab / ZooKeeper, KRaft (Kafka 3.9.1) | No | None — literature only (Chapter 3, block `cft.zk.pred.01`: "No prediction is registered for Zab or KRaft") |
+| PBFT | No | None — literature only (Chapter 4, block `bft.pbft.pred.01`: "No prediction is registered for PBFT") |
 | HotStuff, Fast-HotStuff, HotStuff-2 | No | None — literature only (Chapter 4, block `bft.hs.pred.01`) |
 
 ---
@@ -152,11 +155,12 @@ starting point; the author fixes the final value at the freeze.
 - **Source:** Chapter 3, block `cft.paxos.pred.01`.
 - **RQ:** RQ4. **Experiments:** E1 (Paxos, n = 3, 100 % of r_max), E5 (Paxos
   leader kill, 3 trials, client enters through node 2).
-- **Statement:** In the steady state the leader carries all replication and
-  no write waits for a disk, so the leader is expected to limit the
-  throughput. At the maximum sustainable rate, the leader is expected to have
-  the highest CPU use of the three replicas. After a leader kill, writes are
-  expected to stop and not to resume for the rest of the run.
+- **Statement:** In the steady state, the leader carries all replication, and
+  no write waits for a disk. The leader is therefore expected to limit the
+  throughput, as in the measurements of Ailijiang et al. At the maximum
+  sustainable rate, the leader is expected to have the highest CPU use of the
+  three replicas. After a leader kill, writes are expected to stop and not to
+  resume for the rest of the run.
 
 **Part (a) — the leader has the highest CPU use at r_max.**
 - Metric: per-run mean CPU busy fraction of node 1 (the leader) and of the
@@ -194,9 +198,11 @@ starting point; the author fixes the final value at the freeze.
 - **Statement:** Without the WAL flush (E2a), etcd is expected to have a lower
   median write latency than in E1 at the same load. The flush is expected to
   explain a large part, but not all, of the latency gap between etcd and the
-  Multi-Paxos of Paxi, with both at 75 % of their own r_max. With every write
-  sent to the leader (E2b), etcd is expected to have a lower median write
-  latency than with round-robin routing.
+  Multi-Paxos of Paxi. The gap is taken with both systems at 75% of their own
+  maximum sustainable rate. The rest is expected to come from implementation
+  costs: the client protocol, batching and the transport between nodes. With
+  every write sent to the leader (E2b), etcd is expected to have a lower
+  median write latency than with the default round-robin routing.
 
 **Part (a) — no-fsync is faster.**
 - Metric: per-run p50; keys `etcd.p50.nofsync`, `etcd.p50.n3` (E1 cell at
@@ -235,7 +241,8 @@ starting point; the author fixes the final value at the freeze.
 - Supported: claim rule met, E2b lower.
 - Refuted: claim rule met, E2b higher.
 - Note: the etcd documentation found the opposite at 1,000 clients (Chapter 3,
-  block `cft.raft.impl.04`); the prediction is for this load model.
+  blocks `cft.raft.impl.04` and `cft.raft.pred.lead`); the prediction is for
+  this load model.
 
 ### H-CFT-3 — leader failure (etcd; Paxos stall)
 
@@ -265,8 +272,9 @@ starting point; the author fixes the final value at the freeze.
 - **Source:** Chapter 3, block `cft.raft.pred.01`.
 - **RQ:** RQ5. **Experiments:** E3 (etcd n = 5 and 7 at 100 % of their own
   r_max) with the E1 etcd cell at 100 % (n = 3).
-- **Statement:** As n grows from 3 to 7, the maximum sustainable rate of etcd
-  is expected to fall, and its latency at that rate to rise.
+- **Statement:** As n grows from 3 to 7, the leader sends each entry to more
+  followers and waits for a larger majority. The maximum sustainable rate of
+  etcd is therefore expected to fall, and its latency at that rate to rise.
 - Metric: the pilot's r_max per size (`pilot.rmax.etcd.n3/n5/n7`) and its
   ratio to n = 3 (`pilot.ratio.etcd.n3n5`, `pilot.ratio.etcd.n3n7`; RQ5's
   ratio to the smallest size), the one-step verdict
@@ -292,11 +300,22 @@ starting point; the author fixes the final value at the freeze.
 - **RQ:** RQ4. **Experiment:** E4 (Paxos and EPaxos, n = 3, one shared
   absolute rate = 75 % of the smaller r_max, c = 0 and c = 50 %, 20 runs per
   cell).
-- **Statement:** At 0 % conflict, EPaxos is expected to have a median and a
-  p99 latency at least as low as those of Multi-Paxos. At 50 % conflict,
-  EPaxos is expected to fall behind Multi-Paxos in median and p99 latency.
-  As a supporting observation, EPaxos is expected to have the lower
-  CPU-normalized throughput.
+- **Statement:** The test runs on the cluster in one datacenter, with both
+  protocols in Paxi. At 0% key conflict, EPaxos is expected to have a median
+  and a p99 latency at least as low as those of Multi-Paxos. At 0% conflict
+  the harness draws every key uniformly from a fixed set of keys, so two
+  concurrent writes rarely touch the same key. The replies then seldom change
+  the dependencies, the dependencies have usually committed, and Paxi takes
+  the fast path for most commands. Every replica acts as a command leader. At
+  50% conflict, half of the writes go to one shared key, and more EPaxos
+  commands are expected to take the slow path. Paxi replies only after it
+  executes the commands of each command leader in slot order. A command that
+  commits on the fast path therefore also waits for any earlier command of the
+  same leader that is still on the slow path. EPaxos is then expected to fall
+  behind Multi-Paxos in median and p99 latency. As a supporting observation,
+  EPaxos is expected to have the lower CPU-normalized throughput, as Matte et
+  al. found, although they attribute the extra cost to the dependency graph,
+  which Paxi does not build.
 - Metric: per-run all-outcomes p50 and p99 (1.3); Mann–Whitney U, two-sided,
   Holm over {p50, p99} per conflict ratio; Cliff's δ. Keys
   `paxos.p50.c0` … `epaxos.p99.c50`, `e4.delta.{p50,p99}.{c0,c50}`,
@@ -343,9 +362,11 @@ as in Matte, Charapko and Aghayev.
   EPaxos at n = 3; 25, 75 and 100 % of each system's own r_max).
 - **Statement:** At n = 4, the median write latency of CometBFT is expected to
   follow the block interval, not the exchange of votes. A write waits for the
-  next block, and every block interval contains `timeout_commit` (1 s by
-  default). The median of CometBFT is therefore expected to be the highest of
-  the four measured systems at every load level of E1.
+  next block, and every block interval contains `timeout_commit`. The median
+  of CometBFT is therefore expected to be the highest of the four measured
+  systems at every load level of E1. The mechanism is checked against the
+  measured block interval, which the analysis computes from the chain height
+  that every validator exports.
 - Metric: per-run p50. At 75 %: keys `tendermint.p50.n4` and
   `e1.delta.p50.*.tendermint` (one per pair). At 25 % and 100 %: Cliff's δ at
   equal f (CometBFT n = 4 against each n = 3 system), from the
@@ -367,12 +388,17 @@ as in Matte, Charapko and Aghayev.
 
 ### H-BFT-2 — cluster size (CometBFT)
 
-- **Source:** Chapter 4, blocks `bft.tm.pred.01` and `bft.summary.02`.
+- **Source:** Chapter 4, block `bft.tm.pred.01` (summary in `bft.summary.02`).
 - **RQ:** RQ5. **Experiments:** E3 (CometBFT n = 7 at 100 % of its r_max) with
   the E1 CometBFT cell at 100 % (n = 4).
-- **Statement:** From n = 4 to n = 7, the maximum sustainable rate of CometBFT
-  is expected to fall, and its latency at that rate to rise. Because
-  `timeout_commit` is the same at both sizes, the fall is expected to be small.
+- **Statement:** From n = 4 to n = 7, each block needs five matching votes
+  instead of three, and every vote reaches more peers. The maximum sustainable
+  rate of CometBFT is therefore expected to fall, and its latency at that rate
+  to rise. Because `timeout_commit` is the same at both sizes, the fall is
+  expected to be small. This agrees with the smooth degradation that Cason et
+  al. report. The pilot measures the maximum sustainable rate once per size,
+  in steps of a factor of 1.25, so a fall smaller than one step cannot be told
+  apart from no fall (Chapter 5).
 - Metric: the pilot's r_max at n = 4 and n = 7 (`pilot.rmax.tendermint.n4`,
   `pilot.rmax.tendermint.n7`), their ratio (`pilot.ratio.tendermint.n4n7`),
   the one-step verdict (`pilot.verdict.tendermint.n4n7`; 1.2) and the fall in
@@ -406,14 +432,24 @@ as in Matte, Charapko and Aghayev.
 - **Source:** Chapter 4, block `bft.tm.pred.01`.
 - **RQ:** RQ4. **Experiment:** E5 (one CometBFT validator of four killed,
   rotating over the four, 50 % of r_max, 30 trials).
-- **Statement:** After one validator of four is killed, CometBFT is expected to
-  keep committing without help, because the three others still form a quorum.
-  A height whose first proposer is the stopped validator is expected to lose
-  its first round, and this repeats every four heights for the rest of the
-  run. The time from the kill to the first commit is expected to depend on the
-  place of the stopped validator in the rotation. The longest gap without a
-  commit is expected to stay bounded, of the order of the sum of
-  `timeout_commit`, `timeout_propose` and `timeout_precommit`.
+- **Statement:** After one validator of four is killed, CometBFT is expected
+  to keep committing without help, because the three others still form a
+  quorum. A height whose first proposer is the stopped validator is expected
+  to lose its first round. The other validators wait for `timeout_propose`,
+  prevote and precommit nil, and wait for `timeout_precommit` before the next
+  round starts. With equal voting power, the stopped validator is the first
+  proposer again every four heights, so this loss repeats for the rest of the
+  run. The time from the kill to the first commit is therefore expected to
+  depend on the place of the stopped validator in the rotation. The harness
+  does not record the proposer at the kill, so Chapter 6 describes this
+  dependence and does not test it. The longest gap without a commit is
+  expected to stay bounded, of the order of the sum of `timeout_commit`,
+  `timeout_propose` and `timeout_precommit`.
+
+  Cason et al. saw the same mechanism with 128 validators: a block whose first
+  proposer had crashed needed further rounds, and its latency was dominated
+  by the timeouts. The writes that the client sends to the stopped validator
+  fail (Section 4.2.3), and the analysis reports them beside the gaps.
 - Metric: failover time ECDF, median and p95 (`tendermint.failover.p50`,
   `tendermint.failover.p95`); longest gap (`tendermint.failover.gap`); every
   gap of every trial; writes after the kill that ended rejected or
