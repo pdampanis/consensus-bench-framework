@@ -37,6 +37,18 @@
 %     RemoteRunner.java and scripts/gen_plan.py (the E5 target rotates
 %     over the four validators) and from ValidityChecker.java (the
 %     gate-3 witness, D34).
+%   - Section 4.4 (sec:bftscale, 18 Dec 2026) answers the large-n part
+%     of RQ5 from the literature only: Cason et al. (corpus PDF, page
+%     numbers of SRDS 2021), Amiri et al. (corpus PDF), Alqahtani and
+%     Demirbas, and Berger et al. (DICG '22 from the workshop copy;
+%     PRDC 2023 read from the corpus copy, arXiv:2309.17245v1). The
+%     journal version of the Berger et al. work (Formal Aspects of
+%     Computing 36(4), 2024, doi 10.1145/3689343) could not be read and
+%     is not cited.
+%   - Table tab:cftbft (18 Dec 2026) replaces the BFT-only table tab:bft.
+%     Its crash-fault rows follow tab:cft of Chapter 3; when Chapter 3
+%     changes, check them again. The O(n) of Raft, EPaxos, Zab and KRaft
+%     is marked as derived in the table note.
 %   - No figure: every figure label needs a Greek twin. The tables give
 %     the message patterns in words.
 %   - The experiment set and the RQ labels are those of Chapter 1.
@@ -778,10 +790,10 @@ one machine~\cite{berger2022dicg,berger2023simulation}. They first
 compared the simulator with real measurements. In a reproduction of the
 HotStuff evaluation with 10~ms between replicas, the simulation gave
 20k against 19.2k operations per second at \(n = 4\), but 19.2k against
-15.1k at \(n = 128\)~\cite{berger2022dicg}. In a reproduction of the
+15.1k at \(n = 128\)~\cite{berger2022dicg}. They also reproduced the
 global experiment of the Kauri paper, with 100~ms and 25~Mbit/s between
-replicas, the simulation of 400 replicas gave 4518 against the reported
-4584 operations per second for Kauri, and 230 against 252.67 for
+replicas. With 400 replicas, the simulation gave 4518 against the
+reported 4584 operations per second for Kauri, and 230 against 252.67 for
 HotStuff with BLS signatures~\cite{berger2023simulation}.
 
 %%blk bft.scale.simres
@@ -831,78 +843,158 @@ of the scaling, and Chapter~\ref{ch:results} reports no number from it.
 \label{sec:bftsummary}
 
 %%blk bft.summary.01
-Table~\ref{tab:bft} compares the Byzantine protocols of this chapter.
-For each protocol it gives the commit path in the normal case, the
-change of leader and responsiveness. All of them need
-\(n \geq 3f + 1\) replicas, and at \(n = 3f + 1\) quorums of
-\(2f + 1\). They differ in how they pay for a change of leader: PBFT
-pays with messages, Tendermint with a timeout, and HotStuff with an
-extra phase.
+Chapters~\ref{ch:cft} and~\ref{ch:bft} described ten protocols, one at a
+time. Table~\ref{tab:cftbft} puts them side by side and shows the
+common structure that RQ2 asks for. The rows are grouped by fault model,
+and each group starts with its quorum rule from
+Chapter~\ref{ch:background}. For each protocol, the table gives the
+commit rule in the normal case, the leader and how it is replaced, the
+number of messages for one decision, and the role of the protocol in
+this thesis. Every cell comes from Chapter~\ref{ch:cft}, from this
+chapter or from the source that the cell cites, and nothing in the
+table is measured.
 
-%%blk bft.summary.tab.bft
-\begin{table}[tbp]
+%%blk bft.summary.tab.cftbft
+\begin{table}[p]
 \centering
-\caption[The Byzantine-fault protocols of this chapter compared.]%
-{The Byzantine-fault protocols of this chapter compared. All of them
-need \(n \geq 3f + 1\) replicas, and at \(n = 3f + 1\) quorums of
-\(2f + 1\). The column \enquote{Responsive} follows
-Table~\ref{tab:viewchange}. For Fast-HotStuff, which that table does
-not list, it follows the abstract of its
-paper~\cite{jalalzai2023fasthotstuff}.}
-\label{tab:bft}
+\caption[The crash-fault and Byzantine protocols of this thesis
+compared.]%
+{The crash-fault and Byzantine protocols of this thesis compared. RTT
+is one round trip between replicas. Nothing in the table is measured.}
+\label{tab:cftbft}
 \footnotesize
 \begin{tabularx}{\linewidth}{@{}
-    >{\raggedright\arraybackslash\hsize=0.80\hsize}X
-    >{\raggedright\arraybackslash\hsize=1.30\hsize}X
-    >{\raggedright\arraybackslash\hsize=1.30\hsize}X
-    >{\raggedright\arraybackslash\hsize=0.60\hsize}X@{}}
+    >{\raggedright\arraybackslash\hsize=0.74\hsize}X
+    >{\raggedright\arraybackslash\hsize=1.24\hsize}X
+    >{\raggedright\arraybackslash\hsize=1.40\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.74\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.88\hsize}X@{}}
 \toprule
-\textbf{Protocol (system)} & \textbf{Commit path, normal case} &
-\textbf{Change of leader} & \textbf{Responsive} \\
+\textbf{Protocol (system)} & \textbf{Commit rule, normal case} &
+\textbf{Leader, and how it is replaced} & \textbf{Messages per
+decision} & \textbf{In this thesis} \\
 \midrule
+\multicolumn{5}{@{}l}{\textit{Crash faults: \(n \geq 2f + 1\), quorum
+\(f + 1\), two quorums share at least one replica;
+Equation~\eqref{eq:cftquorum}}} \\
+\addlinespace[2pt]
+Multi-Paxos (Paxi 6823d0b) &
+Phase~2 only: 1 RTT from the leader to a majority &
+Stable leader. Paper: elected with timeouts. Paxi: no failure detector,
+so writes stall &
+\(O(n)\)~\cite{alqahtani2021bottlenecks} &
+Measured: E1, E4, E5 (Section~\ref{sec:paxi}) \\
+\addlinespace[2pt]
+Raft (etcd v3.4.30) &
+1 RTT to a majority, plus the flush of the write-ahead log &
+Strong leader with an up-to-date log, elected after a random timeout
+(etcd: 1000~ms, heartbeat 100~ms) &
+\(O(n)\)\textsuperscript{a} &
+Measured: E1, E2, E3, E5 (Section~\ref{sec:etcd}) \\
+\addlinespace[2pt]
+EPaxos (Paxi 6823d0b) &
+Fast path: 1 RTT, fast quorum \(f + \lfloor (f+1)/2 \rfloor\). Slow
+path: 2 RTT &
+Leaderless. Paper: Explicit Prepare completes the instances of a failed
+replica. Paxi: not implemented &
+\(O(n)\)\textsuperscript{a} &
+Measured: E1, E4 (Section~\ref{sec:epaxos}) \\
+\addlinespace[2pt]
+Zab (ZooKeeper) &
+Commit when a majority has stored and acknowledged the proposal &
+Leader election, then the followers are brought up to date &
+\(O(n)\)\textsuperscript{a} &
+Literature only (Section~\ref{sec:zabkraft}) \\
+\addlinespace[2pt]
+KRaft (Kafka 3.9.1) &
+Raft over the metadata log only &
+Raft election among the controllers. Hot-standby controllers &
+\(O(n)\)\textsuperscript{a} &
+Literature only (Section~\ref{sec:zabkraft}) \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Byzantine faults: \(n \geq 3f + 1\),
+quorum \(2f + 1\), two quorums share at least \(f + 1\) replicas;
+Equation~\eqref{eq:bftquorum}}} \\
+\addlinespace[2pt]
 PBFT &
-Stable primary. Pre-prepare, then two all-to-all voting phases (prepare,
-commit). MACs in normal operation &
-View change on a timeout. VIEW-CHANGE and NEW-VIEW carry quorum proofs,
-\(O(n^3)\) authenticators &
-Yes \\
-\addlinespace
+Pre-prepare, then two all-to-all voting phases: 3 message delays &
+Stable primary. View change on a timeout, \(O(n^3)\) authenticators.
+Responsive &
+\(O(n^2)\)~\cite{alqahtani2021bottlenecks} &
+Literature only (Section~\ref{sec:pbft}) \\
+\addlinespace[2pt]
 Tendermint (CometBFT v0.38.17) &
-Proposer rotates every height. Propose, prevote, precommit over gossip.
-Signed votes. Next height after \texttt{timeout\_commit} (1~s) &
-No separate protocol. Next round after the timeouts. The recovery is
-local &
-No \\
-\addlinespace
+Propose, prevote, precommit: 3 steps. CometBFT then waits
+\texttt{timeout\_commit} (1~s) &
+Proposer rotates (weighted round-robin). No view change: a new round
+after the timeouts. Not responsive &
+\(O(n^2)\), over gossip~\cite{alqahtani2021bottlenecks} &
+Measured: E1, E3, E5 (Section~\ref{sec:cometbft}) \\
+\addlinespace[2pt]
 HotStuff &
-One leader per view. Three voting phases through the leader, then
-decide. Chained: commit on a Three-Chain &
-The new leader picks the highest QC. Linear &
-Yes \\
-\addlinespace
+3 phases through the leader, 2 delays each. Chained: a Three-Chain &
+Leader per view. The new leader extends the highest QC. Linear,
+responsive &
+\(O(n)\)~\cite{alqahtani2021bottlenecks} &
+Literature only (Section~\ref{sec:hotstuff}) \\
+\addlinespace[2pt]
 Fast-HotStuff &
-Two rounds. The leader proves that it extends the latest block &
-Linear on a normal rotation. A quadratic number of messages after a
-failed leader &
-Yes \\
-\addlinespace
+2 rounds. The leader proves that it extends the latest block &
+Linear on a normal rotation, quadratic after a failed leader.
+Responsive &
+\(O(n)\)~\cite{jalalzai2023fasthotstuff} &
+Literature only (Section~\ref{sec:hotstuff}) \\
+\addlinespace[2pt]
 HotStuff-2 &
-Two phases per view &
-Linear. A wait of \(O(\Delta)\) only without a lock from the previous
-view &
-Yes \\
+2 phases per view &
+Waits \(O(\Delta)\) only without a lock from the previous view.
+Responsive &
+\(O(n)\); worst case \(O(n^2)\)~\cite{malkhi2023hotstuff2}\prep &
+Literature only (Section~\ref{sec:hotstuff}) \\
 \bottomrule
 \end{tabularx}
 
 \vspace{4pt}
 \begin{minipage}{0.94\linewidth}\setstretch{1.08}\small
-\textbf{Role in this thesis.} CometBFT: measured in E1, E3 and E5. PBFT:
-literature only, the reference design of the family. HotStuff:
-literature only. The repository holds a 2-chain variant at commit
-dc01ac8 with its own client (Section~\ref{sec:hotstuff}). Fast-HotStuff
-and HotStuff-2: literature only.
+\textbf{Notes.} \textsuperscript{a}~Not counted in the sources of
+Chapter~\ref{ch:cft}. It follows from the commit rule: the leader sends
+one message to each other replica, and each answers once.
+\enquote{Responsive} follows Table~\ref{tab:viewchange}, and for
+Fast-HotStuff its paper~\cite{jalalzai2023fasthotstuff}.
+Table~\ref{tab:cft} adds the durability classes and the details of
+Paxi.
 \end{minipage}
 \end{table}
+
+%%blk bft.summary.rq2
+Read by column, the table shows one scheme behind the ten protocols.
+First, every protocol commits a value only when a quorum has accepted
+it. Every two quorums share a replica that carries the value forward:
+any replica under crash faults, and at least one correct replica under
+Byzantine faults. Second, every
+protocol needs a rule that takes over from a failed leader, or in
+EPaxos from a failed command leader, without losing a value that may
+already have committed. In Paxos, Phase~1 learns the
+highest-numbered accepted proposal. Raft elects only a leader with an
+up-to-date log. PBFT carries prepared requests into the new view,
+Tendermint keeps its locks across rounds, and HotStuff continues from
+the highest QC.
+
+%%blk bft.summary.rq2price
+Third, most of the differences between the protocols lie in the price
+of these two rules. The Byzantine model raises the quorum from
+\(f + 1\) to \(2f + 1\) and adds phases. The pattern of messages decides whether one
+decision costs \(O(n)\) or \(O(n^2)\) messages. A change of leader is
+paid in messages (PBFT), in a timeout (Tendermint) or in an extra phase
+(HotStuff).
+
+%%blk bft.summary.rq2b
+The same reading separates what the experiments can test from what
+they cannot. The measured systems cover a stable leader (etcd, Paxi
+Multi-Paxos), a leaderless protocol (EPaxos) and a proposer that rotates
+every height and is passed over by timeout when it fails (CometBFT). No
+measured system belongs to the HotStuff family, so its rows stay
+analytic, and Chapter~\ref{ch:decision} uses them only as literature.
 
 %%blk bft.summary.02
 This chapter leads to three predictions. They will be registered in
