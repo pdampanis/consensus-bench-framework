@@ -48,6 +48,17 @@
 %     epaxos/msg.go has no Prepare message (no recovery phase).
 %   Wording of the execution point: the author's decision of 14 Dec
 %   (no claim about the order across command leaders).
+%   Fast path (review T6 B1, 18 Dec): epaxos/replica.go:134 broadcasts
+%   PreAccept to every replica; Paxi's Thrifty setting is read only in
+%   paxos/paxos.go:126, so EPaxos has no fast-quorum-only mode. Moraru
+%   et al. Sec. 4.4: with PreAccept to every replica the fast path needs
+%   F + floor((F+1)/2) - 1 replies that match the proposed attributes
+%   (one at n = 3); only without redundant PreAccepts does a
+%   three-replica system always commit on the fast path. floor(3n/4)
+%   equals f + floor((f+1)/2) for every odd n. The authors' code,
+%   efficient/epaxos 791b115 src/epaxos/epaxos.go:1029 and 1050,
+%   applies both of Paxi's conditions (cited as epaxos791b115); the
+%   "every dependency committed" condition is not in the paper's text.
 %  Harness facts (main 3a26d75): RemoteSshProvider.startPaxi (probe
 %  write to node 1), PaxiDriver.endpointIndexFor (Paxos endpoint 0,
 %  EPaxos round-robin), RemoteRunner.driverEndpoints (a Paxos leader_kill
@@ -62,7 +73,10 @@
 %  cft.paxos.pred.01, cft.raft.pred.01, cft.epaxos.pred.01 and
 %  cft.zk.pred.01. Their statements did not change on 18 Dec, except
 %  that H-CFT-5 now says, in its supporting observation, that Matte et
-%  al. attribute the CPU cost to the dependency graph.
+%  al. attribute the CPU cost to the dependency graph, and (review T6
+%  S3) its reason at 50 % conflict names the slot-order reply, which
+%  lets the slow path reach the median. The Raft lead paragraph notes
+%  the etcd benchmark result against H-CFT-2 (review T6 M4).
 %  Forward references to the threats to validity point to
 %  \ref{ch:method}: sec:threats exists on the Chapter 5 branch only
 %  (TODO-merge).
@@ -160,7 +174,7 @@ Each proposal carries a proposal number, written \(b\) here (Lamport
 writes \(n\), which this thesis keeps for the number of nodes), and
 different proposals have different numbers. Any two majorities of
 acceptors share at least one acceptor, and the algorithm rests on this
-overlap. Lamport derives it from an invariant that he calls
+overlap. Lamport derives the algorithm from an invariant that he calls
 P2c~\cite[\S2.2]{lamport2001simple}: if a proposal with value \(v\) and
 number \(b\) is issued, then some majority \(S\) of acceptors has one of
 two properties.
@@ -213,8 +227,8 @@ Safety holds in every execution, but progress does not. Two proposers
 can issue higher and higher numbers in turn, so that the prepare
 request of each one stops the second phase of the other, and the
 execution never terminates. The FLP result shows that no deterministic
-asynchronous protocol can exclude every such
-execution~\cite{fischer1985impossibility}. Lamport therefore elects a
+asynchronous protocol that tolerates a single crash can exclude every
+such execution~\cite{fischer1985impossibility}. Lamport therefore elects a
 distinguished proposer, and he notes that, by FLP, a reliable election
 must use randomness or real time, for example
 timeouts~\cite[\S2.4]{lamport2001simple}.
@@ -535,8 +549,8 @@ deployment of this thesis keeps both (Chapter~\ref{ch:method}). Each
 follower draws its actual timeout at random, from the election timeout
 up to almost twice that value~\cite{etcd3430raft}\grey. With the
 defaults, a follower that hears nothing from the leader therefore
-starts an election between 1 and 2~s after the last message that it
-received.
+starts an election between about 1 and 1.9~s after the last message
+that it received.
 
 %%blk cft.raft.impl.04
 Client routing adds a hop, because a write that reaches a follower first
@@ -592,8 +606,12 @@ The first-order model of Equation~\eqref{eq:lmin} names the terms that
 the etcd experiments separate. The flush appears as
 \(d \cdot t_{\mathrm{fsync}}\), which E2a removes, and the forwarding
 hop is part of \(\mathit{RTT}_{\mathrm{client}}\), which E2b removes.
-The election timeout of Section~\ref{sec:etcd} sets the scale of a
-failover, and the size of the majority grows with \(n\).
+The etcd benchmark found leader-only routing slower than routing to
+all members at 1,000 clients (Section~\ref{sec:etcd}). The prediction
+for E2b is for an open-loop load at 75\% of the maximum sustainable
+rate, where the forwarding hop is expected to dominate. The election
+timeout of Section~\ref{sec:etcd} sets the scale of a failover, and the
+size of the majority grows with \(n\).
 
 %%blk cft.raft.pred.01
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
@@ -691,14 +709,20 @@ In the optimized protocol the fast quorum has
 \(f + \lfloor (f+1)/2 \rfloor\) replicas, the command leader included
 (Equation~\eqref{eq:flexquorum})~\cite{moraru2013epaxos}. At \(n = 3\)
 (\(f = 1\)) the fast quorum is two replicas, the command leader and one
-peer. A single reply cannot disagree with another reply, so the
-protocol of the paper always commits on the fast path at \(n = 3\),
-even when commands interfere~\cite[\S7.2]{moraru2013epaxos}. In the
-running example, \(B\) may already have pre-accepted \texttt{PUT(x=7)}
-when the PreAccept of \(A\) arrives. \(B\) then adds \(C.1\) to the
-dependencies, and \(A\) commits \texttt{PUT(x=5)} with this dependency
-after one round trip. From \(n = 5\) upward the replies of two or more
-peers can differ, and the slow path is then needed.
+peer. Suppose that the command leader sends PreAccept only to the
+replicas of its fast quorum. A single reply cannot then disagree with
+another reply, so the protocol of the paper always commits on the fast
+path at \(n = 3\), even when commands
+interfere~\cite[\S\S4.4, 7.2]{moraru2013epaxos}. In the running example,
+suppose that \(A\) sends its PreAccept only to \(B\), and that \(B\)
+has already pre-accepted \texttt{PUT(x=7)}. \(B\) then adds \(C.1\) to
+the dependencies, and \(A\) commits \texttt{PUT(x=5)} with this
+dependency after one round trip. When the command leader sends PreAccept
+to every replica, the paper changes the rule: the leader needs replies
+that match the attributes that it proposed, one reply at
+\(n = 3\)~\cite[\S4.4]{moraru2013epaxos}. From \(n = 5\) upward the
+replies of two or more peers can differ, and the slow path is then
+needed in either case.
 
 %%blk cft.epaxos.alg.04
 Commit fixes the dependencies of a command, but not its position in a
@@ -756,32 +780,37 @@ dependency graph~\cite{matte2021wasteful}.
 \label{sec:paxiepaxos}
 
 %%blk cft.epaxos.impl.01
-The EPaxos of Paxi is simpler than the protocol of the paper, in three
-ways that matter for the
-experiments~\cite{paxi6823d0b}\grey. First, its fast quorum is
-\(\lfloor 3n/4 \rfloor\) replicas, the command leader included, which
-for \(n = 3\), the only size at which this thesis runs EPaxos, is two
-replicas, as in Equation~\eqref{eq:flexquorum}. Second, it takes the
-fast path only when no reply changes the sequence number or the
-dependencies that the command leader proposed, and when every
-dependency has already committed. Otherwise it runs the Paxos accept
-phase on a majority, the slow path. In the running example, the reply of
+The EPaxos of Paxi differs from the protocol of the paper in three ways
+that matter for the experiments~\cite{paxi6823d0b}\grey. Its fast
+quorum is \(\lfloor 3n/4 \rfloor\) replicas, the command leader
+included. This is the same size as in the paper for every odd \(n\)
+(Equation~\eqref{eq:flexquorum}), two replicas at \(n = 3\), the only
+size at which this thesis runs EPaxos.
+
+%%blk cft.epaxos.impl.fast
+The first difference is that Paxi always sends PreAccept to every
+replica~\cite{paxi6823d0b}\grey, so it applies the rule of the paper for
+that case. It takes the fast path only when no reply
+changes the sequence number or the dependencies that the command leader
+proposed. It also requires that every dependency has already committed,
+as the implementation of the authors of EPaxos
+does~\cite{epaxos791b115}\grey. Otherwise it runs the Paxos accept phase
+on a majority, the slow path. In the running example, the reply of
 \(B\) adds \(C.1\) to the dependencies of \texttt{PUT(x=5)}, so the
-EPaxos of Paxi takes the slow path, where the paper commits after one
-round trip. The EPaxos of Paxi therefore lacks the optimization for
-\(n = 3\) of Section~\ref{sec:epaxosalg} and can take the slow path even
-at \(n = 3\).
+EPaxos of Paxi takes the slow path. Paxi has no mode that sends
+PreAccept to the fast quorum only, so at \(n = 3\) it never uses the
+one-reply fast path of Section~\ref{sec:epaxosalg}.
 
 %%blk cft.epaxos.impl.02
-Third, the EPaxos of Paxi executes the committed commands in each
-command leader's slot order, without the dependency
-graph~\cite{paxi6823d0b}\grey. A command waits only for the earlier
-instances of its own command leader that have not yet committed. The
-long dependency chains that Tollman et al.\ observed therefore cannot
-form, and their execution delays cannot appear in this
-implementation. Like the
-Multi-Paxos of Paxi, this EPaxos replies to the client after execution,
-and it has no recovery phase~\cite{paxi6823d0b}\grey. The measurements
+The second difference is that the EPaxos of Paxi executes the
+committed commands in each command leader's slot order, without the
+dependency graph~\cite{paxi6823d0b}\grey. A command waits only for the
+earlier instances of its own command leader that have not yet
+committed. Paxi records the dependencies but never waits for them at
+execution, so the long dependency chains that Tollman et al.\ observed
+cannot delay a command here. The third difference is that Paxi
+implements no recovery phase. Like the Multi-Paxos of Paxi, this EPaxos replies to the
+client only after execution~\cite{paxi6823d0b}\grey. The measurements
 of EPaxos in this thesis therefore describe this implementation, not
 the full protocol (Section~\ref{sec:scope}).
 
@@ -811,8 +840,13 @@ simpler EPaxos of Paxi among the threats to validity.
   dependencies, the dependencies have usually committed, and Paxi takes
   the fast path for most commands. Every replica acts as a command
   leader. At 50\% conflict, half of the writes go to one shared key, and
-  more EPaxos commands are expected to take the slow path. EPaxos is
-  then expected to fall behind Multi-Paxos in median and p99 latency.
+  more EPaxos commands are expected to take the slow path. Paxi replies
+  only after it executes the commands of each command leader in slot
+  order. A command that commits on the fast path therefore also waits
+  for any earlier command of the same leader that is still on the slow
+  path.
+  EPaxos is then expected to fall behind Multi-Paxos in median and p99
+  latency.
   As a supporting observation, EPaxos is expected to have the lower
   CPU-normalized throughput, as Matte et al.\ found, although they
   attribute the extra cost to the dependency graph, which Paxi does not
@@ -941,9 +975,8 @@ measures neither. Chapter~\ref{ch:decision} uses the literature on them.
 %%blk cft.summary.01
 Table~\ref{tab:cft} compares the five crash-fault protocols of this
 chapter. For each protocol it gives the commit path in the steady
-state, the quorum, the durability class and the failover mechanism,
-and a note under the table gives the role of each protocol in the
-thesis.
+state, the quorum, the durability class and the failover mechanism. A
+note under the table gives the role of each protocol in the thesis.
 
 %%blk cft.summary.tab.cft
 \begin{table}[tbp]
@@ -982,10 +1015,11 @@ Random election timeout (etcd default 1000~ms, heartbeat 100~ms).
 Automatic \\
 \addlinespace
 EPaxos (Paxi 6823d0b) &
-No designated leader. 1 RTT fast, 2 RTT slow. Paxi: stricter fast
-path, execution in each command leader's slot order &
+No designated leader. 1 RTT fast, 2 RTT slow. Paxi: PreAccept to all,
+so no one-reply fast path at \(n = 3\); execution in each command
+leader's slot order &
 Paper: \(f + \lfloor (f+1)/2 \rfloor\). Paxi:
-\(\lfloor 3n/4 \rfloor\), equal for \(n = 3\). Slow path:
+\(\lfloor 3n/4 \rfloor\), equal for every odd \(n\). Slow path:
 \(f + 1\) &
 Memory only &
 Paper: Explicit Prepare. Paxi: not implemented \\
@@ -1023,8 +1057,8 @@ writing before the campaign starts, and Chapter~\ref{ch:results} tests
 them:
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-CFT-1 (RQ4).] A single leader in memory: the leader limits the
-  Multi-Paxos of Paxi, and a leader kill stalls it
-  (Section~\ref{sec:paxos}).
+  Multi-Paxos of Paxi and has the highest CPU use of the three replicas,
+  and a leader kill stalls it (Section~\ref{sec:paxos}).
   \item[H-CFT-2 (RQ3).] Without the WAL flush, etcd has a lower median
   write latency. The flush explains a large part, but not all, of the
   gap to the Multi-Paxos of Paxi. Writes sent to the leader have a
