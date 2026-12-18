@@ -83,8 +83,10 @@ measures. Section~\ref{sec:hotstuff} gives HotStuff and two later
 protocols with two phases, Fast-HotStuff and HotStuff-2. Each section
 has the four parts of Chapter~\ref{ch:cft}: the history and the primary
 source, the algorithm, the implementation or the reason for its
-absence, and the predictions. Section~\ref{sec:bftsummary} compares the
-protocols in one table and lists the predictions.
+absence, and the predictions. Section~\ref{sec:bftscale} reports what
+the literature measured with tens and hundreds of replicas, and
+Section~\ref{sec:bftsummary} compares the protocols in one table and
+lists the predictions.
 
 %%blk bft.intro.04
 This thesis measures one Byzantine system, CometBFT v0.38.17, and the
@@ -456,15 +458,14 @@ zero, or the number of missing validators must stay above zero for at
 least three consecutive samples (Chapter~\ref{ch:method}).
 
 %%blk bft.tm.impl.05
-Cason et al.\ evaluated Tendermint 0.33.8 with up to 128 validators,
-spread evenly over 16 AWS regions around the world, and with clients
-in a closed loop~\cite{cason2021tendermint}. Performance degraded smoothly as the
-system grew: an eightfold increase of the size cost 18\% of the
-throughput. The crash of one third of the validators hurt performance,
-but the authors saw no violation of safety or
-liveness~\cite{cason2021tendermint}. Their setup differs from this
-thesis in distance, in scale and in the load model, so their results
-anchor only the direction of the predictions below.
+Cason et al.\ measured Tendermint 0.33.8 with up to 128 validators
+spread over a wide-area network~\cite{cason2021tendermint}, and
+Section~\ref{sec:bftscale} gives their results. Performance degraded
+smoothly as the system grew, and the crash of one third of the
+validators cost extra rounds but violated neither safety nor liveness.
+Their setup differs from this thesis in distance, in scale and in the
+load model, so their results anchor only the direction of the
+predictions below.
 
 %%blk bft.tm.pred.head
 \subsection{Predictions}
@@ -707,6 +708,124 @@ because this thesis measures none of them. Chapter~\ref{ch:decision}
 uses the literature on them.
 
 % ---------------------------------------------------------------------
+%%blk bft.scale.head
+\section{Evaluations at large scale}
+\label{sec:bftscale}
+
+%%blk bft.scale.01
+The experiments of this thesis stop at seven replicas, and CometBFT
+runs with four and seven validators (Table~\ref{tab:rqmap}). Blockchains
+run Byzantine protocols with tens or hundreds of validators, and RQ5
+asks how the behavior changes as the quorum grows. For sizes above
+seven, this thesis therefore relies on the literature. This section
+gives three kinds of evidence: one system deployed over a wide-area
+network, several protocols measured on one platform in one datacenter,
+and unmodified implementations run in a network simulator. Each result
+comes with its own conditions, because the conditions decide what the
+number means.
+
+%%blk bft.scale.wan
+Cason et al.\ deployed Tendermint 0.33.8 with 16, 32, 64 and 128
+validators, spread evenly over 16 AWS regions~\cite{cason2021tendermint}.
+At every size, the same 1536 clients sent transactions of 1~KB from one
+further AWS server, each client in a closed loop. From 16 to 128
+validators, the throughput fell by 18\% and the mean block latency rose
+from 2.14~s to 2.53~s~\cite[p.~29]{cason2021tendermint}. At 128
+validators, 1~s of each block was \texttt{timeout\_commit}, and the
+remaining 1.5~s or so covered the three communication steps. The
+authors relate the longer blocks to the quadratic message complexity of
+consensus. The mean latency of a transaction rose more, by 27\%, and
+they attribute most of this rise to the slower spread of transactions
+between the validators of a larger network~\cite[p.~29]{cason2021tendermint}.
+
+%%blk bft.scale.crash
+The same study crashed 42 of the 128 validators, the largest number
+that still lets the system progress~\cite[p.~30]{cason2021tendermint}.
+About 64\% of the blocks of that run kept a latency close to the
+fault-free one, about 2.65~s. A block whose first proposer had crashed
+needed between two and six rounds, and its latency rose to between
+8.4~s and 39~s. The authors conclude that the timeouts dominate the
+latency of these blocks~\cite[p.~30]{cason2021tendermint}. Throughput
+fell by 63\%~\cite[p.~31]{cason2021tendermint}, and the authors
+observed no violation of safety or
+liveness~\cite[p.~23]{cason2021tendermint}. This is the mechanism
+that H-BFT-3 expects at four validators, where every fourth height has
+a stopped first proposer (Section~\ref{sec:cometbft}).
+
+%%blk bft.scale.platform
+Amiri et al.\ implemented PBFT, HotStuff, Kauri and other protocols on
+one platform, Bedrock. They ran each replica on its own virtual machine
+in one datacenter of Amazon EC2, with 4 to 100 replicas, closed-loop clients, batches of
+400 requests and payloads of 128
+bytes~\cite[pp.~380--381, 398]{amiri2024bedrock}. From the smallest to the
+largest size, the throughput of PBFT fell by 65\% and that of HotStuff
+by 45\%. The authors attribute the difference to the quadratic message
+complexity of PBFT and the linear one of HotStuff. Kauri, which sends
+its messages along a tree, lost 31\%. At 64 replicas, HotStuff had 48\%
+more throughput than PBFT, but PBFT had 32\% lower latency, partly
+because HotStuff needs an extra communication
+round~\cite[pp.~380--381]{amiri2024bedrock}.
+Alqahtani and Demirbas measured 4 to 20 nodes in their framework PaxiBFT
+and found the same order. PBFT and Tendermint suffered the most from
+their all-to-all communication, and HotStuff scaled better than
+both~\cite{alqahtani2021bottlenecks}.
+
+%%blk bft.scale.sim
+Berger, Ben Toumia and Reiser took a third route. Their toolchain runs
+unmodified BFT implementations as normal Linux processes on the Phantom
+simulator, which connects the processes through a simulated network on
+one machine~\cite{berger2022dicg,berger2023simulation}. They first
+compared the simulator with real measurements. In a reproduction of the
+HotStuff evaluation with 10~ms between replicas, the simulation gave
+20k against 19.2k operations per second at \(n = 4\), but 19.2k against
+15.1k at \(n = 128\)~\cite{berger2022dicg}. In a reproduction of the
+global experiment of the Kauri paper, with 100~ms and 25~Mbit/s between
+replicas, the simulation of 400 replicas gave 4518 against the reported
+4584 operations per second for Kauri, and 230 against 252.67 for
+HotStuff with BLS signatures~\cite{berger2023simulation}.
+
+%%blk bft.scale.simres
+The authors then simulated PBFT, two HotStuff implementations and
+Kauri with 64, 128 and 256 replicas, spread over 21 AWS regions with 25~Mbit/s per replica. At 256 replicas,
+Kauri reached almost 20 times the throughput of HotStuff with
+secp256k1 signatures, 4917 against 246 operations per
+second~\cite{berger2023simulation}. The authors conclude that the
+simulation approximates real deployments reasonably at large scale,
+because from about 32 replicas on the network often dictates most of
+the performance~\cite{berger2023simulation}. They also state the limit of
+the method: in the simulation, creating or verifying a signature takes
+no time~\cite{berger2022dicg}.
+
+%%blk bft.scale.rq5
+For RQ5, these studies agree on the direction. Throughput falls as the
+quorum grows, and it falls faster for protocols in which every replica
+sends to every other replica (PBFT, Tendermint) than for protocols that
+route the votes through a leader or a tree (HotStuff, Kauri). In the
+simulations, the network sets most of the limit from about 32 replicas
+on. Tendermint degraded smoothly in the one wide-area study, and a
+crash of one third of its validators cost rounds, not safety. H-BFT-2
+reads the step from four to seven validators against this background:
+a small fall is the expected start of the same curve.
+
+%%blk bft.scale.limits
+The studies leave three questions open. First, their numbers do not
+transfer to this thesis. They used wide-area networks or another cloud,
+closed-loop clients, Tendermint 0.33.8 instead of CometBFT v0.38.17,
+and, in Bedrock and PaxiBFT, new implementations of the protocols. Here
+CometBFT runs in one datacenter under an open-loop load
+(Chapter~\ref{ch:method}). Second, no study measures one system both at
+the sizes of this thesis and at large sizes under the same conditions.
+Cason et al.\ start at 16 validators, so the step from \(n = 4\) to
+\(n = 7\) cannot be placed on their curve.
+
+%%blk bft.scale.use
+Third, the simulations leave out the CPU time of signatures, and like other simulations they do not
+model the flush of a disk (Table~\ref{tab:livesim}). In one validation,
+their gap from the real measurements grew with the size. This thesis
+therefore takes from the literature only the direction and the shape
+of the scaling, and Chapter~\ref{ch:results} reports no number from it.
+
+% ---------------------------------------------------------------------
 %%blk bft.summary.head
 \section{Synthesis}
 \label{sec:bftsummary}
@@ -800,17 +919,6 @@ them:
   kill. The gap depends on the place of the stopped validator in the
   rotation (Section~\ref{sec:tendermint}).
 \end{description}
-
-%%blk bft.summary.03
-The experiments stop at \(n = 7\), so for larger sizes this thesis
-relies on the literature (RQ5). Alqahtani and Demirbas found that the
-bottleneck of HotStuff grew more slowly than those of PBFT and
-Tendermint, and they explain this by its one-to-all communication and
-its pipeline~\cite{alqahtani2021bottlenecks}. Berger, Ben Toumia and
-Reiser ran unmodified BFT implementations, PBFT and HotStuff among them,
-in a network simulator~\cite{berger2023simulation}. Their simulation
-approximates real deployments reasonably at large scale, where the
-network becomes the dominant limit.
 
 %%blk bft.summary.04
 Chapters~\ref{ch:cft} and~\ref{ch:bft} gave the protocols and the
