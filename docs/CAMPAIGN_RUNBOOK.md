@@ -436,17 +436,22 @@ re-sign) does not fit in this session. If it is needed, it is a second
 pilot session.
 
 **When `rates` refuses:**
-- *Never saturated*: run the extension command that it prints (for
-  example `step_test.py plan --only etcd:3 --start etcd=22738 --steps 4
-  --out step-plan-2.tsv`) with `--out pilot-step2`. One tree holds one plan,
-  so the extension needs its own `--out`. Collect it, then give both trees:
+- *Never saturated*: run the extension command that it prints. It carries
+  the original ladder's `--factor`, `--warmup` and (if that plan set one)
+  `--measure`, read from its `plan.tsv`, so the new steps have the same
+  shape, for example `scripts/step_test.py plan --only etcd:3 --start
+  etcd=22738 --steps 4 --factor 1.25 --warmup 60 --inventory
+  deploy/inventory.env --out step-plan-etcd-n3-ext.tsv`. Launch that plan
+  with `--out pilot-step2`. One tree holds one plan, so the extension needs
+  its own `--out`. Collect it, then give both trees:
   `step_test.py rates <archive1>/results <archive2>/results --out rates.json`.
 - *No qualifying step*: plan that pair again with a lower `--start`, in a
   new `--out`.
 - *No run at the step above `r_max`* (its attempt threw): the runner never
   reruns a step in its `--out`. Run the command that `rates` prints
-  (`step_test.py plan --only S:N --start S=<that step> --steps 2`) with a
-  new `--out`, collect it, and give both trees.
+  (`--start S=<that step> --steps 2`, with the original ladder's factor,
+  warmup and measure), launch it with a new `--out`, collect it, and give
+  both trees.
 - *A `skipped.tsv` line disagrees*: the Java and the Python rule differ
   on real data. Stop and fix the rule (both sides test the shared cases)
   before you use any `r_max`.
