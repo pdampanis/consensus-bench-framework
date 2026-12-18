@@ -225,7 +225,8 @@ rules that differ from campaign rows (`StepLadder.java`):
   matrix order: start × 1.25^k, 14 steps. Starts: etcd 1000, Paxos and
   EPaxos 500, CometBFT 100 ops/s; tops 18190, 9095 and 1819 ops/s. The
   starts are low guesses, not predictions; `--start SYSTEM=RATE`,
-  `--factor`, `--steps` and `--only SYSTEM:SIZE` change them. With the early
+  `--factor`, `--steps` and `--only SYSTEM:SIZE` change them, and
+  `--ladder SYSTEM=R1,R2,...` gives exact steps. With the early
   stop the steps above `r_max` + 2 never run, so a long ladder costs nothing
   when it saturates. One ladder is one block. Every step is a
   campaign-length steady run (D22: warmup 60 s, measure max(120 s,
@@ -436,12 +437,15 @@ re-sign) does not fit in this session. If it is needed, it is a second
 pilot session.
 
 **When `rates` refuses:**
-- *Never saturated*: run the extension command that it prints. It carries
-  the original ladder's `--factor`, `--warmup` and (if that plan set one)
-  `--measure`, read from its `plan.tsv`, so the new steps have the same
-  shape, for example `scripts/step_test.py plan --only etcd:3 --start
-  etcd=22738 --steps 4 --factor 1.25 --warmup 60 --inventory
-  deploy/inventory.env --out step-plan-etcd-n3-ext.tsv`. Launch that plan
+- *Never saturated*: run the extension command that it prints. It gives
+  the original ladder's next 4 steps exactly (`--ladder`), and its
+  `--warmup` and (if that plan set one) `--measure`, read from its
+  `plan.tsv`, so the new steps have the same shape, for example
+  `scripts/step_test.py plan --only etcd:3 --ladder
+  etcd=22737,28422,35527,44409 --warmup 60 --inventory
+  deploy/inventory.env --out step-plan-etcd-n3-ext.tsv`. Do not rebuild it
+  with `--start`: a ladder restarted at a middle step can be 1 op/s off
+  the original (18190 × 1.25 gives 22738). Launch that plan
   with `--out pilot-step2`. One tree holds one plan, so the extension needs
   its own `--out`. Collect it, then give both trees:
   `step_test.py rates <archive1>/results <archive2>/results --out rates.json`.
@@ -449,9 +453,9 @@ pilot session.
   new `--out`.
 - *No run at the step above `r_max`* (its attempt threw): the runner never
   reruns a step in its `--out`. Run the command that `rates` prints
-  (`--start S=<that step> --steps 2`, with the original ladder's factor,
-  warmup and measure), launch it with a new `--out`, collect it, and give
-  both trees.
+  (`--ladder S=<that step>,<the next step>`, the original ladder's steps,
+  with its warmup and measure), launch it with a new `--out`, collect it,
+  and give both trees.
 - *A `skipped.tsv` line disagrees*: the Java and the Python rule differ
   on real data. Stop and fix the rule (both sides test the shared cases)
   before you use any `r_max`.
