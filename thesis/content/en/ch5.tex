@@ -1289,8 +1289,12 @@ results.
   \item \emph{The client.} One load generator drives every run, and
   the pauses of its own garbage collector can add to the tail. The
   checks on its CPU, its steal time, the planned writes, the backlog and
-  the window detect a client that limits a run, but not a short pause.
-  The bound of 5~s and the window also cut long stalls short, so a longer wait
+  the window detect a client that limits a run. They do not detect a short
+  pause, a constant lag of less than 5~s, or a stall of a few seconds at
+  the end of the window. The latency shows all three, because it starts at
+  the planned send time. In a fault run, a system that stalls just before
+  the kill can pass the checks, and its failover time then includes that
+  stall. The bound of 5~s and the window also cut long stalls short, so a longer wait
   appears as a lower bound or as a censored failover, never as a
   measured time.
   \item \emph{The load levels.} \(r_{\max}\) is an estimate from the

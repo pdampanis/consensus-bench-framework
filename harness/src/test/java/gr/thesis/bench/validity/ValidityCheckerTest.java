@@ -714,6 +714,52 @@ class ValidityCheckerTest {
         }
     }
 
+    /** The rate gate of a baseline at 100 ops/s, warmup 60 s, 180 s, with
+     *  every op on schedule: only the backlog condition can fail it. */
+    private static State backlogVerdict(Path dir, int[] completed) throws IOException {
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("manifest.json"), manifest(100, 60, 180, "baseline", null));
+        perSecond(dir, completed, constant(180, 100));
+        return stateOf(ValidityChecker.check(dir), "rate_adherence");
+    }
+
+    @Test
+    void theBacklogIsReadJustAfterABlockAtBothEnds(@TempDir Path dir) throws IOException {
+        // A block of 200 ops every 2 s. The backlog swings by 100 ops, which
+        // is not growth; 150 ops that never commit are (limit 120).
+        int[] blocks = new int[180];
+        for (int t = 0; t < 180; t += 2) blocks[t] = 200;
+        assertEquals(State.PASS, backlogVerdict(dir.resolve("blocks"), blocks));
+        blocks[100] = 50;
+        assertEquals(State.FAIL, backlogVerdict(dir.resolve("lost"), blocks));
+    }
+
+    @Test
+    void theBacklogIsTheLowestOfTheLastTenSeconds(@TempDir Path dir) throws IOException {
+        // 240 ops missing from second 170 on: second 170 itself, the first of
+        // the last ten, still has a backlog of 100. One second earlier it has 200.
+        int[] inside = constant(180, 100);
+        inside[170] = 0;
+        inside[171] = 0;
+        inside[172] = 60;
+        assertEquals(State.PASS, backlogVerdict(dir.resolve("inside"), inside));
+        int[] before = constant(180, 100);
+        before[169] = 0;
+        before[170] = 0;
+        before[171] = 60;
+        assertEquals(State.FAIL, backlogVerdict(dir.resolve("before"), before));
+    }
+
+    @Test
+    void aThroughputFileWithMissingSecondsFails(@TempDir Path dir) throws IOException {
+        // The §4 meta-rule: 8 lost rows are not 8 quiet seconds.
+        assertEquals(State.PASS, backlogVerdict(dir, constant(180, 100)));
+        var rows = new java.util.ArrayList<>(Files.readAllLines(dir.resolve("throughput.csv")));
+        rows.subList(100, 108).clear();
+        Files.write(dir.resolve("throughput.csv"), rows);
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "rate_adherence"));
+    }
+
     @Test
     void aKillThatReturnsLateDoesNotChargeItsOwnEffect(@TempDir Path dir) throws IOException {
         // tendermint-n4-lk-r25-b1-2-1 of 19 Dec 2026: kill planned at 120 s,

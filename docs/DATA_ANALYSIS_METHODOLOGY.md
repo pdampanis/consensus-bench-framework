@@ -294,10 +294,12 @@ at all SKIPs those gates, with the reason.)
    window moved that count by up to 4 % with every operation on time. On a
    fault run the window ends at the planned fault time (the mark comes after
    the kill returns), and for (1) 5 s earlier, because an operation due later
-   can be in flight at the fault. The gate does not see a stall inside the
-   window that is made good before its end; the latency does, because it is
-   charged from the planned send time. The gate's detail also reports the
-   completion rate.
+   can be in flight at the fault. The gate does not see a stall that is
+   made good inside the window, a stall of up to about 5 s at its end, or a
+   constant lag under 5 s; the latency does, because it is charged from the
+   planned send time. For an E5 run with a long failover, read the
+   completion rate in the gate's detail: a stall that began before the kill
+   is part of that failover time.
    Also: the in-flight window not pinned at its
    ceiling; and for a `baseline` run, fewer than 1 % of the operations
    failed (`baseline_error_rate`, F52; PROVISIONAL until the pilot). A
