@@ -282,7 +282,25 @@ at all SKIPs those gates, with the reason.)
 
 1. **Client-not-bottleneck**: loadgen CPU below 70% and loadgen CPU-steal
    ≈ 0 (dedicated vCPU, D11) for the whole window; for fixed-rate runs,
-   achieved rate ≥ 99% of target; the in-flight window not pinned at its
+   the run held its rate (`rate_adherence`, D46), in two conditions.
+   (1) At least 99% of the operations planned in the measurement window
+   committed within 5 s (the per-operation bound) of their planned send
+   time (`due_committed` in `outcomes.csv`); an operation that failed, came
+   later or was never sent counts against the run. (2) The backlog
+   (operations due minus operations committed) grew by at most 1% of the
+   planned operations. The backlog at each end of the window is its lowest
+   value in the last 10 s. Both avoid the plain completion count, because
+   CometBFT completes operations in blocks: a block just outside a 60 s
+   window moved that count by up to 4 % with every operation on time. On a
+   fault run the window ends at the planned fault time (the mark comes after
+   the kill returns), and for (1) 5 s earlier, because an operation due later
+   can be in flight at the fault. The gate does not see a stall that is
+   made good inside the window, a stall of up to about 5 s at its end, or a
+   constant lag under 5 s; the latency does, because it is charged from the
+   planned send time. For an E5 run with a long failover, read the
+   completion rate in the gate's detail: a stall that began before the kill
+   is part of that failover time.
+   Also: the in-flight window not pinned at its
    ceiling; and for a `baseline` run, fewer than 1 % of the operations
    failed (`baseline_error_rate`, F52; PROVISIONAL until the pilot). A
    baseline run with no `error_rate` in its manifest fails the gate (an
@@ -337,7 +355,7 @@ The figures are the ones `analysis/analyse.py` builds (`figures/`):
 | # | Figure (file) | Question it answers | Source |
 |---|--------|--------------------|--------|
 | F1 | Throughput against the pooled all-outcomes p99, per system (E1: 25, 75, 100 % of `r_max`; `fig-tput-latency`) | How does each protocol trade latency for load? | pooled histograms |
-| F2, F7 | The `r_max` cells (E1 at n = 3/4 and E3 at n = 5, 7; `fig-saturation`): each run's achieved rate as a % of `r_max` beside the 99 % rate check, and each run's all-outcomes p99 with the median as a bar. No absolute throughput: the pilot's step test, not these cells, measures capacity (H1, `capacity.csv`) | Did `r_max` hold in every run, and what is the tail latency there, per system and quorum size? | harness |
+| F2, F7 | The `r_max` cells (E1 at n = 3/4 and E3 at n = 5, 7; `fig-saturation`): each run's achieved rate as a % of `r_max` beside the offered 100 %, and each run's all-outcomes p99 with the median as a bar. No absolute throughput: the pilot's step test, not these cells, measures capacity (H1, `capacity.csv`) | Did `r_max` hold in every run, and what is the tail latency there, per system and quorum size? | harness |
 | F3 | HDR percentile plot of the pooled all-outcomes latency at 75 % of each system's own `r_max` (E1; `fig-latency-percentiles`) | Tail latency at a comparable relative load | pooled histograms |
 | F4 | Failover ECDF over all trials (etcd and CometBFT 30, Paxos 3; `fig-failover-ecdf`) | How fast does each recover from leader loss? | harness |
 | F5 | (dropped: not built; the fault runs' zero-commit gaps are in `runs.csv` and `cells.csv`) | — | — |

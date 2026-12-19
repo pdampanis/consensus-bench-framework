@@ -30,9 +30,31 @@ class ValidityCheckerTest {
     private static void baseline(Path dir, long rate, int[] throughput) throws IOException {
         Files.createDirectories(dir);
         Files.writeString(dir.resolve("manifest.json"), manifest(rate, 2, 6, "baseline", null));
+        perSecond(dir, throughput, throughput);
+    }
+
+    /** throughput.csv by completion second, and outcomes.csv with the ops of
+     *  each DUE second that committed on schedule (D46). */
+    private static void perSecond(Path dir, int[] completed, int[] dueCommitted) throws IOException {
         StringBuilder tp = new StringBuilder();
-        for (int t = 0; t < throughput.length; t++) tp.append(t).append(',').append(throughput[t]).append('\n');
+        StringBuilder oc = new StringBuilder("t_off,committed,rejected,indeterminate,due_committed\n");
+        for (int t = 0; t < completed.length; t++) {
+            tp.append(t).append(',').append(completed[t]).append('\n');
+            oc.append(t).append(',').append(completed[t]).append(",0,0,").append(dueCommitted[t]).append('\n');
+        }
         Files.writeString(dir.resolve("throughput.csv"), tp.toString());
+        Files.writeString(dir.resolve("outcomes.csv"), oc.toString());
+    }
+
+    private static int[] constant(int seconds, int ops) {
+        int[] a = new int[seconds];
+        java.util.Arrays.fill(a, ops);
+        return a;
+    }
+
+    private static String detailOf(Report r, String gate) {
+        return r.gates().stream().filter(g -> g.gate().equals(gate))
+                .map(GateResult::detail).findFirst().orElseThrow();
     }
 
     private static String manifest(long rate, int warmup, int duration, String scenario,
@@ -61,9 +83,7 @@ class ValidityCheckerTest {
         Files.createDirectories(dir);
         Files.writeString(dir.resolve("manifest.json"),
                 manifest(100, 2, 6, scenario, faultAtMs, errorRate));
-        StringBuilder tp = new StringBuilder();
-        for (int t = 0; t < 6; t++) tp.append(t).append(",100\n");
-        Files.writeString(dir.resolve("throughput.csv"), tp.toString());
+        perSecond(dir, constant(6, 100), constant(6, 100));
     }
 
     private static void metric(Path dir, String name, String rows) throws IOException {
@@ -601,28 +621,205 @@ class ValidityCheckerTest {
 
     @Test
     void rateAdherenceUsesOnlyThePreFaultWindowOnFaultRuns(@TempDir Path dir) throws IOException {
-        // F6 (R8): the rate before the kill at 4 s, 0 after it. The fault
+        // F6 (R8): the rate before the kill at 12 s, 0 after it. The fault
         // run kept its rate until the mark: PASS. The same series on a
         // baseline is a client or system that stopped: FAIL.
-        int[] series = {100, 100, 100, 100, 0, 0};
+        int[] series = constant(20, 100);
+        java.util.Arrays.fill(series, 12, 20, 0);
         Path fault = dir.resolve("fault");
         Files.createDirectories(fault);
-        Files.writeString(fault.resolve("manifest.json"), manifest(100, 2, 6, "leader_kill", "4000"));
-        StringBuilder tp = new StringBuilder();
-        for (int t = 0; t < series.length; t++) tp.append(t).append(',').append(series[t]).append('\n');
-        Files.writeString(fault.resolve("throughput.csv"), tp.toString());
+        Files.writeString(fault.resolve("manifest.json"), manifest(100, 2, 20, "leader_kill", "12000"));
+        perSecond(fault, series, series);
         assertEquals(State.PASS, stateOf(ValidityChecker.check(fault), "rate_adherence"));
 
         Path base = dir.resolve("base");
-        baseline(base, 100, series);
+        Files.createDirectories(base);
+        Files.writeString(base.resolve("manifest.json"), manifest(100, 2, 20, "baseline", null));
+        perSecond(base, series, series);
         assertEquals(State.FAIL, stateOf(ValidityChecker.check(base), "rate_adherence"));
 
         // A fault run with no mark has no pre-fault window to judge.
         Path unmarked = dir.resolve("unmarked");
         Files.createDirectories(unmarked);
-        Files.writeString(unmarked.resolve("manifest.json"), manifest(100, 2, 6, "leader_kill", null));
-        Files.writeString(unmarked.resolve("throughput.csv"), tp.toString());
+        Files.writeString(unmarked.resolve("manifest.json"), manifest(100, 2, 20, "leader_kill", null));
+        perSecond(unmarked, series, series);
         assertEquals(State.FAIL, stateOf(ValidityChecker.check(unmarked), "rate_adherence"));
+    }
+
+    // ---- D46: the schedule is judged by due second, not by completion second ----
+
+    /** An E5 CometBFT run: 30 ops/s, warmup 60 s, kill marked at 120.169 s. */
+    private static void cometKill(Path dir, int[] completed, int[] dueCommitted) throws IOException {
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("manifest.json"), manifest(30, 60, 240, "leader_kill", "120169"));
+        perSecond(dir, completed, dueCommitted);
+    }
+
+    @Test
+    void aBlockEdgeDoesNotFailAClientThatKeptItsSchedule(@TempDir Path dir) throws IOException {
+        // tendermint-n4-lk-r25-b2-1 of 19 Dec 2026: 1766 of 1800 ops completed
+        // in [60, 120) because a block landed just outside it. Every op due
+        // there committed on schedule, so the client was not the limit.
+        // One loss at each end of the window (the block before it took the ops).
+        int[] completed = constant(240, 30);
+        completed[59] = 45;
+        completed[60] = 15;
+        completed[119] = 11;
+        cometKill(dir, completed, constant(240, 30));
+        Report r = ValidityChecker.check(dir);
+        assertEquals(State.PASS, stateOf(r, "rate_adherence"), detailOf(r, "rate_adherence"));
+        assertTrue(detailOf(r, "rate_adherence").contains("98.1%"),
+                "the completion rate is still reported: " + detailOf(r, "rate_adherence"));
+    }
+
+    @Test
+    void aBlockEdgeDoesNotFailABaselineEither(@TempDir Path dir) throws IOException {
+        int[] completed = constant(180, 100);
+        completed[179] = 0;
+        completed[178] = 20;   // 180 of 12 000 ops still in the next block: 98.5 %
+        Files.writeString(dir.resolve("manifest.json"), manifest(100, 60, 180, "baseline", null));
+        perSecond(dir, completed, constant(180, 100));
+        Report r = ValidityChecker.check(dir);
+        assertEquals(State.PASS, stateOf(r, "rate_adherence"), detailOf(r, "rate_adherence"));
+    }
+
+    @Test
+    void aRunThatFallsBehindFailsEvenIfEveryOpCommitsInTime(@TempDir Path dir) throws IOException {
+        // 97 of the 100 planned ops/s for 120 s: at the end the run is 3.6 s
+        // behind. Every op still commits inside the 5 s bound, so the due
+        // count alone reads 100 % for a rate that the run did not hold.
+        int[] completed = constant(180, 97);
+        java.util.Arrays.fill(completed, 0, 60, 100);
+        Files.writeString(dir.resolve("manifest.json"), manifest(100, 60, 180, "baseline", null));
+        perSecond(dir, completed, constant(180, 100));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "rate_adherence"));
+    }
+
+    @Test
+    void bothConditionsAllowExactlyOnePercent(@TempDir Path dir) throws IOException {
+        // 12 000 planned ops in [60, 180): 120 may be missing, 121 may not.
+        for (int missing : new int[]{120, 121}) {
+            State want = missing == 120 ? State.PASS : State.FAIL;
+            int[] lost = constant(180, 100);
+            lost[100] = 0;
+            lost[101] = 200 - missing;
+            for (boolean byDue : new boolean[]{true, false}) {
+                Path d = dir.resolve(missing + "-" + byDue);
+                Files.createDirectories(d);
+                Files.writeString(d.resolve("manifest.json"), manifest(100, 60, 180, "baseline", null));
+                perSecond(d, byDue ? constant(180, 100) : lost, byDue ? lost : constant(180, 100));
+                assertEquals(want, stateOf(ValidityChecker.check(d), "rate_adherence"),
+                        missing + " missing, " + (byDue ? "by due second" : "in the backlog"));
+            }
+        }
+    }
+
+    /** The rate gate of a baseline at 100 ops/s, warmup 60 s, 180 s, with
+     *  every op on schedule: only the backlog condition can fail it. */
+    private static State backlogVerdict(Path dir, int[] completed) throws IOException {
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("manifest.json"), manifest(100, 60, 180, "baseline", null));
+        perSecond(dir, completed, constant(180, 100));
+        return stateOf(ValidityChecker.check(dir), "rate_adherence");
+    }
+
+    @Test
+    void theBacklogIsReadJustAfterABlockAtBothEnds(@TempDir Path dir) throws IOException {
+        // A block of 200 ops every 2 s. The backlog swings by 100 ops, which
+        // is not growth; 150 ops that never commit are (limit 120).
+        int[] blocks = new int[180];
+        for (int t = 0; t < 180; t += 2) blocks[t] = 200;
+        assertEquals(State.PASS, backlogVerdict(dir.resolve("blocks"), blocks));
+        blocks[100] = 50;
+        assertEquals(State.FAIL, backlogVerdict(dir.resolve("lost"), blocks));
+    }
+
+    @Test
+    void theBacklogIsTheLowestOfTheLastTenSeconds(@TempDir Path dir) throws IOException {
+        // 240 ops missing from second 170 on: second 170 itself, the first of
+        // the last ten, still has a backlog of 100. One second earlier it has 200.
+        int[] inside = constant(180, 100);
+        inside[170] = 0;
+        inside[171] = 0;
+        inside[172] = 60;
+        assertEquals(State.PASS, backlogVerdict(dir.resolve("inside"), inside));
+        int[] before = constant(180, 100);
+        before[169] = 0;
+        before[170] = 0;
+        before[171] = 60;
+        assertEquals(State.FAIL, backlogVerdict(dir.resolve("before"), before));
+    }
+
+    @Test
+    void aThroughputFileWithMissingSecondsFails(@TempDir Path dir) throws IOException {
+        // The §4 meta-rule: 8 lost rows are not 8 quiet seconds.
+        assertEquals(State.PASS, backlogVerdict(dir, constant(180, 100)));
+        var rows = new java.util.ArrayList<>(Files.readAllLines(dir.resolve("throughput.csv")));
+        rows.subList(100, 108).clear();
+        Files.write(dir.resolve("throughput.csv"), rows);
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "rate_adherence"));
+    }
+
+    @Test
+    void aKillThatReturnsLateDoesNotChargeItsOwnEffect(@TempDir Path dir) throws IOException {
+        // tendermint-n4-lk-r25-b1-2-1 of 19 Dec 2026: kill planned at 120 s,
+        // marked at 122.101 s. The window ends 5 s before the PLANNED kill,
+        // which can never come after the real one.
+        int[] completed = constant(240, 30);
+        java.util.Arrays.fill(completed, 120, 240, 0);
+        int[] due = constant(240, 30);
+        java.util.Arrays.fill(due, 115, 240, 0);
+        String m = manifest(30, 60, 240, "leader_kill", "122101");
+        Files.writeString(dir.resolve("manifest.json"),
+                m.replace("\"error_rate\"", "\"fault_at_secs\": 120,\n  \"error_rate\""));
+        perSecond(dir, completed, due);
+        Report r = ValidityChecker.check(dir);
+        assertEquals(State.PASS, stateOf(r, "rate_adherence"), detailOf(r, "rate_adherence"));
+    }
+
+    @Test
+    void theOpsInFlightAtTheKillAreNotChargedToTheClient(@TempDir Path dir) throws IOException {
+        // An op due less than the 5 s bound before the mark can still be in
+        // flight at the kill, so the fault may decide it. The judged window
+        // ends at 120 - 5 = 115 s: 55 s x 30 = 1650 ops, limit 1633.5.
+        int[] due = constant(240, 30);
+        java.util.Arrays.fill(due, 115, 240, 0);
+        cometKill(dir.resolve("atTheKill"), constant(240, 30), due);
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir.resolve("atTheKill")), "rate_adherence"));
+
+        due[114] = 14;   // 16 missing: 1634, 99.03 %
+        cometKill(dir.resolve("justInside"), constant(240, 30), due);
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir.resolve("justInside")), "rate_adherence"));
+
+        due[114] = 13;   // 17 missing: 1633, 98.97 %
+        cometKill(dir.resolve("justUnder"), constant(240, 30), due);
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir.resolve("justUnder")), "rate_adherence"));
+    }
+
+    @Test
+    void aKillInsideTheBoundAfterTheWarmupLeavesNothingToJudge(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("manifest.json"), manifest(30, 60, 240, "leader_kill", "65900"));
+        perSecond(dir, constant(240, 30), constant(240, 30));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "rate_adherence"));
+    }
+
+    @Test
+    void aBaselineCountsTheOpsItNeverSent(@TempDir Path dir) throws IOException {
+        // A backlog at the end: the ops due in the last second never left.
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        perSecond(dir, constant(6, 100), new int[]{100, 100, 100, 100, 100, 90});
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "rate_adherence"));
+    }
+
+    @Test
+    void aRunWithoutTheDueSecondCountFailsRatherThanPasses(@TempDir Path dir) throws IOException {
+        // The §4 meta-rule: absent is not on schedule.
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        Files.writeString(dir.resolve("outcomes.csv"), "t_off,committed,rejected,indeterminate\n"
+                + "2,100,0,0\n3,100,0,0\n4,100,0,0\n5,100,0,0\n");
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "rate_adherence"), "no column");
+        Files.delete(dir.resolve("outcomes.csv"));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "rate_adherence"), "no file");
     }
 
     @Test
@@ -672,8 +869,10 @@ class ValidityCheckerTest {
         baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
         ValidityChecker.check(dir);
         String v = Files.readString(dir.resolve("validity.json"));
-        assertTrue(v.contains("\"threshold\": \"achieved/target >= 0.99\""), v);
-        assertTrue(v.contains("\"reference\": \"§4.1\""), v);
+        assertTrue(v.contains("\"threshold\": \"ops due in the window that committed within 5 s"
+                + " of their planned send time / planned ops >= 0.99; growth of the backlog"
+                + " over the window / planned ops <= 0.01\""), v);
+        assertTrue(v.contains("\"reference\": \"§4.1 / D46\""), v);
     }
 
     @Test
