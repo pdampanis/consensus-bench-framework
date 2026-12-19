@@ -596,7 +596,13 @@ pilot session.
   its own `--out`. Collect it, then give both trees:
   `step_test.py rates <archive1>/results <archive2>/results --out rates.json`.
 - *No qualifying step*: plan that pair again with a lower `--start`, in a
-  new `--out`.
+  new `--out`. Launch it, collect it, and give both trees (the other pairs
+  are only in the first tree). `rates` joins the steps of both ladders, so
+  the old ladder's failed steps count: below the new `r_max` they are dips,
+  and the first step above it is `next_rate`, even when it comes from the
+  old ladder. Fake cloud, 19 Dec: `--start tendermint=50` gave `r_max` 122,
+  and `next_rate` 125 came from the first ladder (100, 125), not 153 from
+  the new one. `next_rate` is the step that the D38 one-step rule uses.
 - *No run at the step above `r_max`* (its attempt threw): the runner never
   reruns a step in its `--out`. Run the command that `rates` prints
   (`--ladder S=<that step>,<the next step>`, the original ladder's steps,
