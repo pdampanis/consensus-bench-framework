@@ -359,6 +359,14 @@ scripts/verify.sh $C                          # SAFE
 scripts/step_test.py readout $C/results       # each run kept, or EXCLUDED with its FAIL gates
 #   PLAN 5.3 passes when every FAIL (and every SKIP in validity.json) has a named reason;
 #   then the clock_sync canary check of §5 (F-S6).
+#   Paxos leader_kill row: the two survivors log EOF in a loop until teardown (F26), so
+#   its log collection is slow (6-8 min on the fake cloud) and a docker log can rotate.
+#   Check that its logs/ holds thesis-paxi1, 2 and 3 .log.gz (paxi1's is empty, 20 bytes:
+#   Paxi logs nothing before the kill). The harness stops a dump at 295 s
+#   (LOG_DUMP_DEADLINE less 5 s; the slowest on the fake cloud took 274-295 s). That loses
+#   the file, not the run, and verify.sh does not report it. The only trace is on the
+#   loadgen, and collect.sh does not copy it, so look before any destroy:
+#     on "$PUBLIC_LOADGEN" "grep 'could not collect logs of' /root/canary.log"
 
 # 0b. G3 (PLAN 5.4, after the canary): the harness against etcd's benchmark and Paxi's
 #     client benchmark (the oracles image), etcd n=3 and Paxos n=3, at 225 ops/s (the
