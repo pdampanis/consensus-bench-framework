@@ -595,8 +595,26 @@ pilot session.
   with `--out pilot-step2`. One tree holds one plan, so the extension needs
   its own `--out`. Collect it, then give both trees:
   `step_test.py rates <archive1>/results <archive2>/results --out rates.json`.
-- *No qualifying step*: plan that pair again with a lower `--start`, in a
-  new `--out`.
+- *No qualifying step* (the ladder stopped after its first two steps):
+  first read those two steps in `journal.jsonl` and their manifests
+  (`first_cause_*`). If the first one has no run (its attempt threw), plan
+  the same ladder again. Else plan only steps below the old first rate, as
+  an exact list of 2 or more: divide by 1.25 again and again, and round.
+  For a CometBFT ladder that began at 100: `scripts/step_test.py plan
+  --only tendermint:4 --ladder tendermint=41,51,64,80 --inventory
+  deploy/inventory.env --out step-plan-tendermint-n4-low.tsv` (etcd from
+  1000: `410,512,640,800`; Paxos and EPaxos from 500: `205,256,320,400`),
+  with the old plan's `--warmup` and `--measure` if it set them. Launch it
+  with a new `--out`, collect it, and give every tree to `rates` (the other
+  pairs are only in the first one). The old first rate, which failed, is
+  then the step above the new ones, so `next_rate` is a full ladder step
+  above `r_max`, as the D38 one-step rule needs. `r_max` stays below the
+  old first rate: a failed step counts even if a later run of it qualifies.
+  If no new step qualifies, plan lower again in the same way.
+  Do not use a lower `--start`: its steps fall between the old ones. Fake
+  cloud, 19 Dec: `--start tendermint=50` gave `r_max` 122 and `next_rate`
+  125 (from the old ladder), only 2.5 % apart. `rates` can also refuse,
+  when the step above `r_max` is one that the old ladder skipped.
 - *No run at the step above `r_max`* (its attempt threw): the runner never
   reruns a step in its `--out`. Run the command that `rates` prints
   (`--ladder S=<that step>,<the next step>`, the original ladder's steps,
