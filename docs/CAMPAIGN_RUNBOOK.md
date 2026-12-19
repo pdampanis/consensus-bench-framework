@@ -357,6 +357,9 @@ REMOTE_RESULTS=canary scripts/collect.sh deploy/inventory.env ~/thesis-archives/
 C=~/thesis-archives/canary/<UTC>
 scripts/verify.sh $C                          # SAFE
 scripts/step_test.py readout $C/results       # each run kept, or EXCLUDED with its FAIL gates
+#   CometBFT rate gate (D46): the share on schedule and the growth of the backlog per run
+find $C/results -path '*tendermint*' -name validity.json -exec \
+  jq -r '.gates[] | select(.gate == "rate_adherence") | "\(.state) \(input_filename): \(.detail)"' {} +
 #   PLAN 5.3 passes when every FAIL (and every SKIP in validity.json) has a named reason;
 #   then the clock_sync canary check of §5 (F-S6).
 #   Paxos leader_kill row: the two survivors log EOF in a loop until teardown (F26), so

@@ -124,8 +124,9 @@ Laptop numbers are functional evidence only, never thesis data:
      failover figure with both curves. Both Paxos runs are invalid on
      `loadgen_cpu` (87.7 and 88.6 %): the fake cloud's nodes share one
      machine's CPU, and both survivors log EOF in a loop after the kill. 2 of
-     the 4 final CometBFT runs failed `rate_adherence` (a block at
-     the window's edge; the gate changed since, D46); one of them, and one Paxos run, also failed `clock_discipline`.
+     the 4 final CometBFT runs failed `rate_adherence` (one by a
+     block at the window's edge, one by that and 4 timed-out ops; the gate
+     changed since, D46); one of them, and one Paxos run, also failed `clock_discipline`.
   2. *G3 with the clock offset inside the 5 ms gate.* Exit 1. Throughput
      ratios 1.000 and 1.000; median ratios 1.143 (etcd) and 1.740 (Paxos,
      outside 15 % and outside 0.8–1.25).
@@ -175,9 +176,9 @@ Laptop numbers are functional evidence only, never thesis data:
    test-first and lands before the campaign. N1 is read from the same
    read-out: the Paxos `leader_kill` line must say `kept`.
 5. **The CometBFT block edge in `rate_adherence`: changed (D46).** At the
-   canary and the pilot, read the gate's detail of every CometBFT run: it
-   gives the share on schedule, which is judged, and the completion rate,
-   which is not.
+   canary and the pilot, read the gate's detail of every CometBFT run (the
+   command is in runbook §8): the share on schedule and the growth of the
+   backlog are judged, the completion rate is not.
 6. The predictions freeze, 23–24 Dec: `docs/PREDICTIONS.md` must be on
    `main` before the first campaign run.
 7. The campaign on 26 Dec.
@@ -492,7 +493,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D43** | CometBFT containers run `--user root` on the VMs (F-S2, `2b46879`; golden change in `tendermint-size4` and `tendermint-size7`). SUT logs are dumped detached and gzip'd on the node, as `logs/<container>.log.gz` (F-S3, `959df3f`) |
 | **D44** | Open-loop schedule (`6351650`, `9ea5b7e`; reviews B-R8 and its re-check): a run plans exactly R·D slots, slot i due at t0 + ⌊i·10⁹/R⌋ ns; the loop runs by slot index and parks again after an early wake. A slot whose wake comes after the end is still sent only within `END_GRACE_NANOS` = 10 ms, charged from its intended time; every other slot not sent is unsent (`omitted_by_schedule` = planned − issued). So D22's and D37's "0 unsent" means: the window was not full at the end and the generator was never more than 10 ms behind at the end. Until 18 Dec a rate that does not divide 10⁹ (225, 781, 1562, 156 ...) planned one slot too many and usually lost it, so such a step could not qualify and a ladder could stop early with a false low `r_max`. The fake-cloud step rehearsal used only divisor rates and missed it. Saturation mode is unchanged |
 | **D45** | G3, harness against the native tools (`53bd58f`, `421b1f6`; PLAN 5.4): `oracle-run` starts a fresh formation with remote-run's provider and runs one command on the loadgen; `scripts/g3.sh` runs etcd n = 3 (etcd v3.4.30 `benchmark put --precise`) and Paxos n = 3 (the Paxi client) at 225 ops/s after the canary, and `scripts/g3.py` prints harness/native for throughput and p50. Both native tools are rate-limited closed loops; a median is compared only when both sides reach ≥ 95 % of the rate. Band: 15 % (IMPLEMENTATION_PLAN M6.1), with 0.8–1.25× (PLAN 5.4) beside it, PROVISIONAL until the author confirms at G3. Exit 0 within, 1 outside, 2 no comparison (a harness run not complete or not valid, a missing pass), 3 a run failed. The output lies outside every results tree. Kafka has no G3 run (D19) |
-| **D46** | `rate_adherence` counts an op by the second it was **due**, not the second it completed (approved by the author, 19 Dec). Of the ops planned in the window, ≥ 99 % must commit within 5 s (the per-op bound) of their planned send time; failed, later and unsent ops count against the run. The limit stays 99 %. Evidence: on 19 Dec the completion count read 98.1 % on a CometBFT kill run that lost no op, because a block landed outside the 60 s window; resampling the measured blocks, the edges alone exclude about 22 % of the E5 CometBFT trials (review R2). A fault run's window ends 5 s before the mark's second: 5 to 14 ops per CometBFT run were in flight at the kill, and the gate allows 18 in 60 s. New column `due_committed` in `outcomes.csv`; a run without it FAILs. Weak point: a backlog under 5 s passes, so the gate's detail and `fig-saturation` (now beside the offered 100 %, not the 99 % limit) show the completion rate. The step test keeps its own rule (D22: completions ≥ 95 %). Rejected: a kill at 180 s (about 1 h more, still 4–7 % excluded, no help for the baselines) |
+| **D46** | `rate_adherence` no longer uses the plain completion count (approved by the author, 19 Dec; tightened after review D46). Two conditions, 1 % each: (1) ≥ 99 % of the ops planned in the window commit within 5 s (the per-op bound) of their planned send time, counted by the second an op was **due** (new column `due_committed` in `outcomes.csv`; a run without it FAILs); failed, later and unsent ops count against the run. (2) The backlog (ops due minus ops committed) grows by ≤ 1 % of the planned ops, read at each end of the window as its lowest value in the last 10 s. **Why:** CometBFT completes ops in blocks; on 19 Dec the old count read 98.1 % on a kill run that lost no op before the kill, and the measured blocks alone would exclude about 22 % of the E5 CometBFT trials (review R2). **Why (2):** with (1) alone the gate was looser: a run 3 % too slow passes for as long as it is under 5 s behind (review D46). **Evidence** (`rule-compare`, simulated, 60 s windows, blocks of 1.0 to 2.5 s): good runs excluded 0 to 2.5 % (old gate 9 to 31 %); runs that fall 2 % behind caught 91 to 100 % (old gate 68 to 91 %). On a fault run the window ends at the planned fault time (manifest `fault_at_secs`; the mark came up to 2.1 s later), and for (1) 5 s earlier: 34 to 58 ops per CometBFT run were in flight at 120 s, the kill failed 5 to 14 of them, and the gate allows 18 in 60 s. **Weak point:** a stall that is made good before the end of the window passes, as it did before; the latency, charged from the planned send time, shows it. The step test keeps its own rule (D22: completions ≥ 95 %). Rejected: a kill at 180 s (about 1 h more, still 4–7 % excluded, no help for the baselines); a least-squares rate (fails more good runs) |
 
 ---
 

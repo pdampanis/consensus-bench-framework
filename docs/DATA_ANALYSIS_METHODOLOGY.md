@@ -282,17 +282,22 @@ at all SKIPs those gates, with the reason.)
 
 1. **Client-not-bottleneck**: loadgen CPU below 70% and loadgen CPU-steal
    ≈ 0 (dedicated vCPU, D11) for the whole window; for fixed-rate runs,
-   at least 99% of the operations planned in the measurement window
-   committed within 5 s (the per-operation bound) of their planned send time
-   (`rate_adherence`, D46; `due_committed` in `outcomes.csv`). It counts by
-   the second an operation was due, not the second it completed, because
+   the run held its rate (`rate_adherence`, D46), in two conditions.
+   (1) At least 99% of the operations planned in the measurement window
+   committed within 5 s (the per-operation bound) of their planned send
+   time (`due_committed` in `outcomes.csv`); an operation that failed, came
+   later or was never sent counts against the run. (2) The backlog
+   (operations due minus operations committed) grew by at most 1% of the
+   planned operations. The backlog at each end of the window is its lowest
+   value in the last 10 s. Both avoid the plain completion count, because
    CometBFT completes operations in blocks: a block just outside a 60 s
-   window moved the completion count by one block (1–2 %) with no operation
-   lost. An operation that failed, came later or was never sent counts
-   against the run. On a fault run the window ends 5 s before the fault
-   mark's second, because an operation due later can be in flight at the
-   fault. The gate does not see a backlog that stays under 5 s; the
-   completion rate does, so the gate's detail and `fig-saturation` report it.
+   window moved that count by up to 4 % with every operation on time. On a
+   fault run the window ends at the planned fault time (the mark comes after
+   the kill returns), and for (1) 5 s earlier, because an operation due later
+   can be in flight at the fault. The gate does not see a stall inside the
+   window that is made good before its end; the latency does, because it is
+   charged from the planned send time. The gate's detail also reports the
+   completion rate.
    Also: the in-flight window not pinned at its
    ceiling; and for a `baseline` run, fewer than 1 % of the operations
    failed (`baseline_error_rate`, F52; PROVISIONAL until the pilot). A
