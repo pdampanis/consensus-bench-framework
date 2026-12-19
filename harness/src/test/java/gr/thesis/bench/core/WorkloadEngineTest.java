@@ -900,7 +900,21 @@ class WorkloadEngineTest {
         assertEquals(0, r.errors(), "no op fails; the client is late");
         long[] due = r.outcomes().dueCommittedPerSecond();
         assertTrue(due[0] > 0 && due[0] < 40, "the first ~28 ops are on schedule: " + due[0]);
-        assertEquals(0, due[1], "every op due in second 1 is more than 300 ms late");
+        assertEquals(0, due[1], "the ops due in second 1 are never sent");
+    }
+
+    @Test
+    @Timeout(30)
+    void aLateSendStillCountsInTheSecondItWasDue() throws Exception {
+        // D46: a window of 1 and a 15 ms service send the ops due in second 0
+        // until about 1.5 s. They commit within the 5 s bound, so all 100
+        // count in second 0, not in the second they were sent.
+        var r = new WorkloadEngine(FakeDriver.responding(15),
+                new WorkloadEngine.Config(2, 1, 100, 1, 8, 0.0), new LatencyRecorder(),
+                null, 5_000).run();
+
+        assertTrue(r.committedPerSecond()[0] < 100, "the client runs late");
+        assertEquals(100, r.outcomes().dueCommittedPerSecond()[0]);
     }
 
     @Test
