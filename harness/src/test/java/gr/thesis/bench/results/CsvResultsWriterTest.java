@@ -492,17 +492,20 @@ class CsvResultsWriterTest {
         rejected[3] = 4;
         indeterminate[4] = 2;
         indeterminate[12] = 1; // a give-up after the run window, like a late commit
-        var outcomes = new WorkloadEngine.Outcomes(100, 4, 3, 0, rejected, indeterminate,
+        long[] due = new long[15];   // D46: by the second the op was due
+        due[3] = 9;
+        due[4] = 11;
+        var outcomes = new WorkloadEngine.Outcomes(100, 4, 3, 0, rejected, indeterminate, due,
                 null, null);
         var rec = new LatencyRecorder();
         for (int i = 0; i < 100; i++) rec.record(1_000, true);
         writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, outcomes, null, null), CFG);
 
         var lines = Files.readAllLines(ID.dir(root).resolve("outcomes.csv"));
-        assertEquals("t_off,committed,rejected,indeterminate", lines.get(0));
-        assertEquals("3,10,4,0", lines.get(4));
-        assertEquals("4,10,0,2", lines.get(5));
-        assertTrue(lines.contains("12,0,0,1"),
+        assertEquals("t_off,committed,rejected,indeterminate,due_committed", lines.get(0));
+        assertEquals("3,10,4,0,9", lines.get(4));
+        assertEquals("4,10,0,2,11", lines.get(5));
+        assertTrue(lines.contains("12,0,0,1,0"),
                 "a nonzero second after the run window is kept: " + lines);
         assertEquals(1 + 10 + 1, lines.size(),
                 "header + every run-window second + the nonzero late one: " + lines);

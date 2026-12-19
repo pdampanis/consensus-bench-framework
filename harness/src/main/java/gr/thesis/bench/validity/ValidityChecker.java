@@ -63,8 +63,13 @@ public final class ValidityChecker {
     /** Gates 1 & 4: CPU steal must be ~0 on dedicated vCPU (D11 loadgen,
      *  consensus nodes). 1% is the stationarity ceiling (§4.4). */
     static final double STEAL_MAX = 0.01;
-    /** Gate 1: fixed-rate runs must achieve ≥99% of target (§4.1). */
+    /** Gate 1: ≥99% of a fixed-rate run's planned ops must commit on
+     *  schedule (§4.1, D46). */
     static final double RATE_ADHERENCE_MIN = 0.99;
+    /** Gate 1: an op is on schedule when it commits within the engine's per-op
+     *  bound of its planned send time (D46). */
+    static final int ON_SCHEDULE_SECS =
+            (int) (gr.thesis.bench.core.WorkloadEngine.OP_BOUND_MILLIS / 1_000);
     /** Gate 1d (F52/D15): a BASELINE run's whole-run failure fraction ceiling.
      *  PROVISIONAL until M6.2, and chosen from measured evidence rather than
      *  taste — M0 recorded 0 errors and the CometBFT G1 acceptance ran under
@@ -127,10 +132,12 @@ public final class ValidityChecker {
      *  without a rule, is the F40 drift class in a new costume. */
     static final java.util.Map<String, GateSpec> GATE_SPECS = java.util.Map.ofEntries(
             java.util.Map.entry("rate_adherence", new GateSpec(
-                    "achieved/target >= " + RATE_ADHERENCE_MIN, "§4.1",
-                    "a short warmup or a cold JVM depresses the early window; check that"
-                            + " the run's own convergence gate passed before blaming the"
-                            + " client")),
+                    "ops due in the window that committed within " + ON_SCHEDULE_SECS
+                            + " s of their planned send time / planned ops >= "
+                            + RATE_ADHERENCE_MIN, "§4.1 / D46",
+                    "the SYSTEM failed or stalled on those ops (read baseline_error_rate and"
+                            + " outcomes.csv first); a short warmup or a cold JVM depresses"
+                            + " the early window")),
             java.util.Map.entry("baseline_error_rate", new GateSpec(
                     "non_committed_rate < " + BASELINE_ERROR_RATE_MAX + " (PROVISIONAL until"
                             + " M6.2); fault runs: pre_mark_non_committed_rate", "§4.1 / F52 / R7",
@@ -275,10 +282,18 @@ public final class ValidityChecker {
         return "hotstuff".equals(system);
     }
 
-    /** Gate 1a (§4.1): fixed-rate runs must achieve ≥99% of target over the
-     *  measurement window. Saturation runs (rate 0) have no target → N/A.
-     *  A fault run is judged on [warmup, mark) only (R8): the throughput
-     *  after the mark is the fault's effect, not the client's. */
+    /** Gate 1a (§4.1, D46): of the ops PLANNED in the measurement window, ≥99%
+     *  must commit within {@link #ON_SCHEDULE_SECS} of their planned send
+     *  time. Counted by the second an op was due (outcomes.csv,
+     *  due_committed), not the second it completed: CometBFT completes ops in
+     *  blocks, so a block just outside a 60 s window moved the completion
+     *  count by one block (98.1% with no op lost) and failed a client that
+     *  kept its schedule. An op that failed, came later or was never sent
+     *  still counts against the run. Saturation runs (rate 0) have no target
+     *  → N/A. A fault run is judged before its mark only (R8), and its window
+     *  ends ON_SCHEDULE_SECS before it: an op due later can be in flight at
+     *  the kill, so the fault may decide it. The completion rate is reported
+     *  beside the share, never judged. */
     private static GateResult gateRateAdherence(Path dir, JsonNode m, String system) throws IOException {
         if (hasNoThroughputSeries(system)) {
             return GateResult.skip("rate_adherence",
@@ -303,14 +318,49 @@ public final class ValidityChecker {
         if (window.length == 0) {
             return GateResult.fail("rate_adherence", "throughput.csv has no measurement-window rows");
         }
-        double mean = mean(window);
-        double ratio = mean / target;
-        return ratio >= RATE_ADHERENCE_MIN
-                ? GateResult.pass("rate_adherence",
-                        String.format("achieved %.1f/%d ops/s (%.1f%%)", mean, target, ratio * 100))
-                : GateResult.fail("rate_adherence",
-                        String.format("achieved only %.1f%% of target (%.1f/%d) — client-bound?",
-                                ratio * 100, mean, target));
+        boolean fault = !"baseline".equals(m.path("scenario").asText(""));
+        int end = fault ? duration - ON_SCHEDULE_SECS : duration;
+        if (end <= warmup) {
+            return GateResult.fail("rate_adherence", String.format(
+                    "no second to judge: the warmup ends at %d s, and the ops due in the last"
+                            + " %d s before the mark's second (%d s) may still be in flight at"
+                            + " the fault", warmup, ON_SCHEDULE_SECS, duration));
+        }
+        Long onSchedule = dueCommitted(dir, warmup, end);
+        if (onSchedule == null) {
+            return GateResult.fail("rate_adherence",
+                    "outcomes.csv has no due_committed column — an uncounted op is not an op on"
+                            + " schedule (§4 meta-rule)");
+        }
+        long planned = target * (end - warmup);
+        double share = onSchedule / (double) planned;
+        String detail = String.format("%d of the %d ops due in [%d, %d) s (%.2f%%) committed within"
+                        + " %d s of their planned send time; completed in [%d, %d) s: %.1f%% of"
+                        + " target (%.1f/%d ops/s)",
+                onSchedule, planned, warmup, end, share * 100, ON_SCHEDULE_SECS,
+                warmup, duration, mean(window) / target * 100, mean(window), target);
+        return share >= RATE_ADHERENCE_MIN
+                ? GateResult.pass("rate_adherence", detail)
+                : GateResult.fail("rate_adherence", "only " + detail + " — client-bound?");
+    }
+
+    /** outcomes.csv's due_committed summed over due seconds [from, to); null
+     *  without the file or the column (a run of an older harness). */
+    private static Long dueCommitted(Path dir, int from, int to) throws IOException {
+        Path f = dir.resolve("outcomes.csv");
+        if (!Files.exists(f)) return null;
+        List<String> lines = Files.readAllLines(f);
+        List<String> head = lines.isEmpty() ? List.of() : List.of(lines.get(0).strip().split(","));
+        int t = head.indexOf("t_off"), due = head.indexOf("due_committed");
+        if (t < 0 || due < 0) return null;
+        long sum = 0;
+        for (String line : lines.subList(1, lines.size())) {
+            if (line.isBlank()) continue;
+            String[] c = line.strip().split(",");
+            int sec = Integer.parseInt(c[t]);
+            if (sec >= from && sec < to) sum += Long.parseLong(c[due]);
+        }
+        return sum;
     }
 
     /**

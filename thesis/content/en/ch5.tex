@@ -716,9 +716,9 @@ and tests predictions of Chapters~\ref{ch:cft} and~\ref{ch:bft}:
   loads. The cells at 75\% are the main comparison point, because they
   are loaded but not at the edge. The cells at 100\% show that each
   system sustains \(r_{\max}\) in every block and give its latency at
-  that rate. Their throughput is not a second estimate of capacity: the
-  rate check of Section~\ref{sec:validity} holds it within 1\% of
-  \(r_{\max}\). E1 tests H-CFT-1 and H-BFT-1.
+  that rate. Their throughput is not a second estimate of capacity,
+  because it cannot exceed the offered \(r_{\max}\). The rate check of
+  Section~\ref{sec:validity} shows that the rate held. E1 tests H-CFT-1 and H-BFT-1.
   \item[E2, durability and routing.] Each variant changes one factor of
   the E1 etcd cell at 75\%, on the same machines. The difference to E1
   estimates the cost of the flush and the cost of the forwarding hop
@@ -894,8 +894,9 @@ the window, the error share and the convergence check from the pilot
 \toprule
 \textbf{Check} & \textbf{A run passes if} \\
 \midrule
-Client not the bottleneck & The achieved rate is at least 99\% of the
-target (before the kill, in a fault run); the peak occupancy of the
+Client not the bottleneck & At least 99\% of the writes planned in the
+measured window committed within 5~s of their planned send time (in a
+fault run, the window ends 5~s before the kill); the peak occupancy of the
 window stays below 95\%; the load generator stays below 70\% CPU, with
 a steal time below 1\%; fewer than 1\% of the writes did not commit
 (before the kill, in a fault run) \\
@@ -1285,8 +1286,10 @@ results.
   the cloud remains.
   \item \emph{The client.} One load generator drives every run, and
   the pauses of its own garbage collector can add to the tail. The
-  checks on its CPU, its steal time, the achieved rate and the window
-  detect a client that limits a run, but not a short pause. The bound
+  checks on its CPU, its steal time, the planned writes and the window
+  detect a client that limits a run, but not a short pause or a lag of
+  less than 5~s. The achieved rate of each run is therefore reported
+  beside them. The bound
   of 5~s and the window also cut long stalls short, so a longer wait
   appears as a lower bound or as a censored failover, never as a
   measured time.
@@ -1302,9 +1305,10 @@ results.
   \item \emph{Two deployments.} \(r_{\max}\) and the windows are
   measured on the machines of the pilot and applied on those of the
   campaign, which are new machines of the same type. On slower
-  machines, the cells at 100\% fail the rate check, and on faster ones
-  they are no longer at saturation. The rate check shows the first case
-  but not the second. If the ladders of E3 run on the deployment of
+  machines, the cells at 100\% fall behind their schedule, and on faster
+  ones they are no longer at saturation. The achieved rate shows the first
+  case, and the rate check fails once the lag passes 5~s. Neither shows
+  the second case. If the ladders of E3 run on the deployment of
   the campaign, a capacity verdict of E3 compares ladders from two
   deployments.
   \item \emph{The fault.} \texttt{docker kill} kills a process, not a

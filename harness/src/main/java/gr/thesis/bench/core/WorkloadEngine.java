@@ -110,6 +110,7 @@ public final class WorkloadEngine {
     private final AtomicLongArray perSecondCommits;
     private final AtomicLongArray perSecondRejected;
     private final AtomicLongArray perSecondIndeterminate;
+    private final AtomicLongArray perSecondDueCommits;   // by due second (D46)
     // One counter per outcome class (R1); every issued op ends in exactly one.
     private final LongAdder committed = new LongAdder();
     private final LongAdder rejected = new LongAdder();
@@ -173,6 +174,7 @@ public final class WorkloadEngine {
         this.perSecondCommits = new AtomicLongArray(buckets);
         this.perSecondRejected = new AtomicLongArray(buckets);
         this.perSecondIndeterminate = new AtomicLongArray(buckets);
+        this.perSecondDueCommits = new AtomicLongArray(buckets);
     }
 
     public Result run() throws Exception {
@@ -292,6 +294,14 @@ public final class WorkloadEngine {
                         final long latencyMicros = (completed - intended) / 1_000L;
                         recorder.recordAt(latencyMicros, sinceWarmupEnd);
                         countIn(perSecondCommits, second);
+                        // D46: the same commit in the second its op was DUE,
+                        // if it landed within the bound of that time. A
+                        // system that commits in blocks then shows no edge,
+                        // and a client later than the bound still shows.
+                        if (completed - intended <= boundNanos) {
+                            countIn(perSecondDueCommits,
+                                    (int) ((intended - startNanos) / 1_000_000_000L));
+                        }
                     } finally {
                         // Released LAST: the drain barrier in run() acquires every
                         // permit, so releasing after recording guarantees the
@@ -321,6 +331,7 @@ public final class WorkloadEngine {
         var result = new Result(snapshot(perSecondCommits), recorder,
                 new Outcomes(committed.sum(), rejected.sum(), indeterminate.sum(), unsent,
                         snapshot(perSecondRejected), snapshot(perSecondIndeterminate),
+                        snapshot(perSecondDueCommits),
                         firstRejected.get(), firstIndeterminate.get()),
                 events, firstError.get());
         log.debug("phase: run complete ({} committed after warmup, {} errors)",
@@ -484,10 +495,20 @@ public final class WorkloadEngine {
      *  {@code unsent}: planned, but never issued (the window was full at the
      *  end, or the loop was more than END_GRACE behind). The per-second
      *  splits use the commits' completion-second buckets; a first cause is
-     *  null while its class is empty (R6). */
+     *  null while its class is empty (R6). {@code dueCommittedPerSecond}
+     *  (D46) counts by the second an op was DUE instead: the ops due in it
+     *  that committed within the per-op bound of their due time. */
     public record Outcomes(long committed, long rejected, long indeterminate, long unsent,
                            long[] rejectedPerSecond, long[] indeterminatePerSecond,
+                           long[] dueCommittedPerSecond,
                            Throwable firstRejected, Throwable firstIndeterminate) {
+        /** Without the due-second split (D46) — keeps existing callers/tests. */
+        public Outcomes(long committed, long rejected, long indeterminate, long unsent,
+                        long[] rejectedPerSecond, long[] indeterminatePerSecond,
+                        Throwable firstRejected, Throwable firstIndeterminate) {
+            this(committed, rejected, indeterminate, unsent, rejectedPerSecond,
+                    indeterminatePerSecond, new long[0], firstRejected, firstIndeterminate);
+        }
         /** Counts only: no per-second split, no causes. */
         public Outcomes(long committed, long rejected, long indeterminate, long unsent) {
             this(committed, rejected, indeterminate, unsent, new long[0], new long[0],

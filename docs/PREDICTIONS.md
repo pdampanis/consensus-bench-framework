@@ -62,9 +62,10 @@ and the published-results context check (review T4 H1, M4). -->
   in E3) is claimed only when the two pilot values of r_max differ by at
   least one step of the pilot's ladder (a factor of 1.25,
   `scripts/step_test.py`). The campaign's 100 % cells do not re-measure
-  capacity: the rate check holds their throughput within 1 % of r_max. They
-  show that r_max was sustained in every block and give the latency at
-  saturation.
+  capacity: they run at r_max and cannot exceed it. The rate check (at least
+  99 % of the planned operations commit within 5 s of their planned send
+  time) shows that r_max was sustained in every block, and the cells give
+  the latency at saturation.
 - The capacity verdict is computed, not judged by eye: `analysis/analyse.py
   --rates` writes `capacity.csv` and `capacity_pairs.csv` (column `verdict`),
   and the register prints it in words ("lower by at least one pilot step",

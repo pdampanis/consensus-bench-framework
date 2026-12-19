@@ -870,6 +870,53 @@ class WorkloadEngineTest {
     }
 
     @Test
+    void aCommitIsAlsoCountedInTheSecondItsOpWasDue() throws Exception {
+        // D46: 3 s @ 100 ops/s; every write sent in [0.5, 1.5) s commits at
+        // 1.5 s, like a slow block. By completion, second 0 holds about half
+        // its ops and second 1 about 150; by due second each holds its 100.
+        var r = new WorkloadEngine(FakeDriver.stalling(1, 500, 1_500),
+                new WorkloadEngine.Config(3, 1, 100, 1024, 8, 0.0), new LatencyRecorder()).run();
+
+        assertEquals(0, r.errors());
+        assertTrue(r.committedPerSecond()[0] < 70, "the stall moves completions out of second 0: "
+                + r.committedPerSecond()[0]);
+        long[] due = r.outcomes().dueCommittedPerSecond();
+        assertEquals(r.committedPerSecond().length, due.length, "the same second buckets");
+        for (int t = 0; t < 3; t++) assertEquals(100, due[t], "ops due in second " + t);
+        assertEquals(300, Arrays.stream(due).sum(), "no op is due after the end");
+    }
+
+    @Test
+    @Timeout(30)
+    void aCommitLaterThanTheBoundAfterItsDueTimeIsNotOnSchedule() throws Exception {
+        // D46: a window of 1 and a 20 ms service give at most 50 of the 100
+        // planned ops/s, so the loop falls 10 ms further behind per op. Every
+        // op commits, but past 300 ms (the bound here) after its due time it
+        // no longer counts: a client that cannot keep the schedule shows.
+        var r = new WorkloadEngine(FakeDriver.responding(20),
+                new WorkloadEngine.Config(2, 1, 100, 1, 8, 0.0), new LatencyRecorder(),
+                null, 300).run();
+
+        assertEquals(0, r.errors(), "no op fails; the client is late");
+        long[] due = r.outcomes().dueCommittedPerSecond();
+        assertTrue(due[0] > 0 && due[0] < 40, "the first ~28 ops are on schedule: " + due[0]);
+        assertEquals(0, due[1], "every op due in second 1 is more than 300 ms late");
+    }
+
+    @Test
+    void aFailedOpIsNotCountedInItsDueSecond() throws Exception {
+        // D46: 2 s @ 100 ops/s, bound 300 ms, writes sent in [0.9, 1.1) s are
+        // swallowed: 10 due in second 0, 10 in second 1.
+        var r = new WorkloadEngine(FakeDriver.responding(1).blackholing(900, 1_100),
+                new WorkloadEngine.Config(2, 1, 100, 1024, 8, 0.0), new LatencyRecorder(),
+                null, 300).run();
+
+        long[] due = r.outcomes().dueCommittedPerSecond();
+        assertEquals(90, due[0]);
+        assertEquals(90, due[1]);
+    }
+
+    @Test
     @Timeout(30)
     void aTimedOutOpIsWarmByIntendedTimeToo() throws Exception {
         // R4 + M6 (review-O-M1 finding 4): 2 s @ 100 ops/s, warmup 1 s, bound
