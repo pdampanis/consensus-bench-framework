@@ -37,10 +37,10 @@
 
   % --- three replicas: same log, same order, same state -------------------
   % One loop: the replica name is the only difference between the three.
-  \foreach \cx/\r in {3.35/R1, 7.225/R2, 11.1/R3}{
+  \foreach \cx/\r in {3.35/A, 7.225/B, 11.1/C}{
     \draw[dgarrow] (\cx,-2.25) -- (\cx,-2.8);
     \draw[dgbox] (\cx-1.75,-2.8) rectangle (\cx+1.75,-5.05);
-    \node[anchor=north] at (\cx,-2.85) {\textbf{\r}};
+    \node[anchor=north] at (\cx,-2.85) {\(\r\)};
     \draw[dgbox, fill=dgPaper] (\cx-1.1,-3.32) rectangle (\cx,-3.88);
     \draw[dgbox, fill=dgPaper] (\cx,-3.32) rectangle (\cx+1.1,-3.88);
     \node at (\cx-0.55,-3.6) {\texttt{x=5}};

@@ -342,8 +342,10 @@ them, and the end of such an episode plays the role of the GST.
 
 %%blk background.synchrony.fig.synchrony
 \dgfigure{fig:synchrony}%
-{The three synchrony models, with one vertical stroke per message.}%
-{The three synchrony models, with one vertical stroke per message. In
+{The three synchrony models, with one arrow per message.}%
+{The three synchrony models. Each arrow is a message from process
+\(p\) to process \(q\). It is solid if the bound \(\Delta\) holds for
+it and dashed if no bound holds, and a cross marks a lost message. In
 the synchronous model every message arrives within a known \(\Delta\).
 In the asynchronous model there is no bound. In the partially
 synchronous model there is an unknown moment, the GST, after which
