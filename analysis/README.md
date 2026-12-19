@@ -154,8 +154,8 @@ Outputs in `--out` (statistics per D28):
   `ratio_to_smallest` (r_max over the r_max of the smallest size of the
   same system, RQ5) and `vs_smallest`, the one-step verdict. Capacity
   comes from the pilot only: in a valid run at 100 % at least 99 % of the
-  planned ops commit on schedule (the rate check), so the campaign's r_max
-  cells show that r_max held and cannot compare capacities (review H1).
+  planned ops commit on schedule and the backlog grows by at most 1 % of
+  them (the rate check), so the campaign's r_max cells show that r_max held and cannot compare capacities (review H1).
 - `capacity_pairs.csv` (with `--rates`) — each larger size against the
   smallest size of its system (`kind` size) and two systems at equal f
   (`kind` equal f): both r_max and next_rate, the ratio and the `verdict`
@@ -224,7 +224,7 @@ at least one pilot step", "higher by at least one pilot step" or "within
 one pilot step" (the larger size against the smaller);
 `scaling.<system>.dropn<small>n<large>pct` the fall of the pilot's r_max
 from the smaller size to the larger, in % of the smaller (never the r_max
-cells' throughput, which cannot exceed the offered r_max). A pilot key is
+cells' throughput: the load generator never offers more than r_max). A pilot key is
 pending without `--rates`, or when no included campaign run held that
 r_max; `.tpcpu` keys the median
 of the per-run `tpcpu` in the r_max cell; `<sys>.cpu.leader|follower.n<k>.rmax`

@@ -65,7 +65,7 @@ exists), the pilot's rates.json gives r_max per system and size
 (capacity.csv, capacity_pairs.csv): a capacity difference is claimed only
 at one ladder step or more. The campaign's r_max cells show
 that r_max held (in a valid run >= 99 % of the planned ops commit on
-schedule); they never compare capacities.
+schedule and the backlog does not grow); they never compare capacities.
 
 Usage:
   python3 analyse.py <results_root> [--out DIR] [--include-env ENV ...]
@@ -1051,8 +1051,9 @@ def compare_cells(cells):
 
 # ---------------------------------------------------------------- capacity (H1)
 # In a valid run at 100 % of r_max >= 99 % of the planned ops commit within
-# 5 s of their planned send time (the rate check, D46), so the campaign's
-# r_max cells cannot compare capacities: they show that r_max held. Capacity comes from the pilot's step test, once per system
+# 5 s of their planned send time, and the backlog grows by <= 1 % of them
+# (the rate check, D46). So the campaign's r_max cells cannot compare
+# capacities: they show that r_max held. Capacity comes from the pilot's step test, once per system
 # and size, with the resolution of one ladder step.
 
 RATES_FIELDS = ("r_max", "window", "p99_us", "run_id", "next_rate", "dips")
@@ -3004,7 +3005,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     # Throughput in the r_max cell, and the drop from 3 to 7 nodes.
     assert filled["etcd.tput.n3"] == "1\\,000", filled
     # H1: capacity comes from the pilot (rates.json), never from the r_max
-    # cells, which run at r_max and so cannot exceed it.
+    # cells: the load generator never offers them more than r_max.
     # r_max and window are exact integers; the ratio has 3 significant
     # figures, and its source names the one-step verdict.
     assert (filled["pilot.rmax.etcd.n3"], filled["pilot.window.etcd.n3"],

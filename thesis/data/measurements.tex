@@ -59,7 +59,9 @@
 
 % -- Throughput in the r_max cell, operations/s -------------------------
 %  In every valid run at least 99 % of the planned writes commit within 5 s
-%  of their planned send time (the rate check), so these show that r_max held; they are not a capacity estimate (the pilot keys
+%  of their planned send time, and the
+%  backlog grows by at most 1 % of them (the rate check), so these show that
+%  r_max held; they are not a capacity estimate (the pilot keys
 %  below are).
 \pendingmeasurement{etcd.tput.n3}         % etcd (Raft), 3 nodes
 \pendingmeasurement{paxos.tput.n3}        % Paxos in Paxi, 3 nodes
