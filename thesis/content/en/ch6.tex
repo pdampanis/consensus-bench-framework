@@ -123,8 +123,7 @@ systems at 75\%, compared at equal \(f\).
 {E1: latency at 75\% of \(r_{\max}\), in ms, from the pooled
 all-outcomes histograms, with the share of timed-out writes in \%, and
 the throughput of the cell at \(r_{\max}\), in writes per second. The
-rate check holds this throughput within 1\% of \(r_{\max}\)
-(Section~\ref{sec:validity}).}
+rate check shows that \(r_{\max}\) held (Section~\ref{sec:validity}).}
 \label{tab:rese1}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -314,8 +313,8 @@ Outcomes: H-CFT-4~\PENDING, H-BFT-2~\PENDING.
 \centering
 \caption[E3: capacity and latency at \(r_{\max}\), per size.]%
 {E3: the ratio of \(r_{\max}\) to that of the smallest size, the
-throughput of the cell at \(r_{\max}\) in writes per second, which the
-rate check holds within 1\% of \(r_{\max}\), and the latency there in
+throughput of the cell at \(r_{\max}\) in writes per second, and the
+latency there in
 ms, from the pooled all-outcomes histograms, with the share of
 timed-out writes in \%.}
 \label{tab:rese3}
@@ -375,8 +374,9 @@ CometBFT, \(n = 7\) against \(n = 4\) &
 \dgfigure{fig:rese3sat}%
 {E1 and E3: the runs at \(r_{\max}\).}%
 {E1 and E3: the runs at \(r_{\max}\), per system and size. Left: the
-achieved rate of each run as a share of \(r_{\max}\), beside the rate
-check of 99\%. Right: the all-outcomes 99th percentile of each run,
+achieved rate of each run as a share of \(r_{\max}\), beside the offered
+rate of 100\%. A block at the edge of the window can move a run of
+CometBFT slightly above or below it. Right: the all-outcomes 99th percentile of each run,
 with the median as a bar.}%
 {\fbox{\parbox{0.8\linewidth}{\centering\small\PENDING\par
 Figure from the campaign archive.}}}

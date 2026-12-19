@@ -161,14 +161,17 @@ public final class CsvResultsWriter {
 
         // R6: the same second buckets, split by outcome class. A file of its
         // own, so throughput.csv keeps the two columns its readers parse.
+        // due_committed (D46) is by the second an op was DUE: the input of
+        // the rate_adherence gate.
         var o = r.outcomes();
-        StringBuilder oc = new StringBuilder("t_off,committed,rejected,indeterminate\n");
+        StringBuilder oc = new StringBuilder("t_off,committed,rejected,indeterminate,due_committed\n");
         for (int t = 0; t < ps.length; t++) {
             long rej = t < o.rejectedPerSecond().length ? o.rejectedPerSecond()[t] : 0;
             long ind = t < o.indeterminatePerSecond().length ? o.indeterminatePerSecond()[t] : 0;
             if (t < durationSecs || ps[t] + rej + ind > 0) {
                 oc.append(t).append(',').append(ps[t]).append(',').append(rej)
-                  .append(',').append(ind).append('\n');
+                  .append(',').append(ind)
+                  .append(',').append(at(o.dueCommittedPerSecond(), t)).append('\n');
             }
         }
         Files.writeString(dir.resolve("outcomes.csv"), oc.toString());

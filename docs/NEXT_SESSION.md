@@ -55,7 +55,7 @@ Measurements will come from Hetzner VMs. **Nothing has been billed yet.**
 
 | Claim | Command |
 |---|---|
-| `Tests run: 448, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS, 06:39, 49 classes (`a8931e5`, the merge of w/smoke, 2026-12-19; 431 on `dafd21b`, 2026-12-18; was 248 on 2026-09-03) | `cd harness && ~/tools/maven/mvn21.sh clean verify` |
+| `Tests run: 465, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS, 07:12, 49 classes (`1fe04c0`, D46, 2026-12-19; 448 on `a8931e5`, the merge of w/smoke, 2026-12-18; 431 on `dafd21b`, 2026-12-18; was 248 on 2026-09-03) | `cd harness && ~/tools/maven/mvn21.sh clean verify` |
 | `analyse.py --selftest` OK | `python3 analysis/analyse.py --selftest` |
 | Thesis checks pass (EN/EL parity, citations, corpus↔bib) | `./scripts/check_alignment.sh` |
 | `main` pushed, tree clean | `git status --short && git log --oneline origin/main..main` (prints nothing) |
