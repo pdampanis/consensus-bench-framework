@@ -60,17 +60,23 @@ comparability that each pair of results allows
 % - The cost of durability (RQ3): E1 and E2 together; the flush share of
 %   the etcd-Paxos gap; what remains when the flush is gone (H-CFT-2).
 % - One leader against many (RQ4): Paxos and EPaxos in E1 and E4; where
-%   the leader limits throughput (H-CFT-1a) and where conflicts cost
-%   EPaxos its fast path (H-CFT-5), read for Paxi's implementation.
+%   the leader limits throughput (H-CFT-1 (a), with the CPU of the
+%   leader and the CPU efficiency of E1 beside Matte et al.) and where
+%   conflicts cost EPaxos its fast path (H-CFT-5, E4 at one shared
+%   rate), read for Paxi's implementation.
 % - Crash faults against Byzantine faults at equal f (RQ4, RQ5): E1 at
 %   n = 3 against n = 4, E3 at n = 5 against n = 7; the block interval
 %   of CometBFT against the vote exchange (H-BFT-1).
 % - Failure behavior (RQ4): E5; bounded recovery of etcd and CometBFT
-%   against the stall of the Paxi prototype (H-CFT-1b, H-CFT-3, H-BFT-3).
+%   against the stall of the Paxi prototype (H-CFT-1 (b), H-CFT-3,
+%   H-BFT-3).
 % - Scaling (RQ5): E3 up to n = 7 with the one-step rule, then the
 %   literature for larger sizes (Chapter 4).
 % - Which outcomes agree with published measurements, and which do not
 %   (level 4 of Table 5.5, the context check of the claim rule).
+% - This synthesis fills the c cells of Tables tab:dismatrixcft and
+%   tab:dismatrixbft and the open steps of Section sec:disexamples
+%   (see their "% FILL AFTER CAMPAIGN" comments).
 
 % ---------------------------------------------------------------------
 %%blk decision.caveats.head
@@ -86,7 +92,9 @@ each of them limits.
 % nothing): runs excluded by the validity checks and their reasons;
 % retries and rows with no data; cells whose all-outcomes percentiles
 % landed on timed-out writes; thresholds set from the pilot and any
-% outlier window; any unexpected behavior of a system, with its
+% outlier window; a calibration (G3) difference above 15% that had to
+% be explained, and any clock that chrony did not mark as synchronized
+% (Section sec:pilot); any unexpected behavior of a system, with its
 % evidence. A threat known before the campaign stays in Chapter 5.
 
 % ---------------------------------------------------------------------
