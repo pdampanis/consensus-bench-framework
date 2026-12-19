@@ -26,7 +26,10 @@
 %     share) and p. 621 (1% in PreAccept, five WAN replicas; no
 %     conflicts with three replicas); Ongaro and Ousterhout Section 5.1
 %     (the leader handles all client requests); Yin et al. (the view
-%     timer of the Pacemaker, responsiveness after GST).
+%     timer of the Pacemaker, responsiveness after GST). Re-check R2:
+%     epaxos791b115 src/epaxos/epaxos.go:1029,
+%     "if (r.N <= 3 && !r.Thrifty) || inst.lb.preAcceptOKs > 1", read at
+%     raw.githubusercontent.com, sha256 8f7c01cf...6488.
 %   - The letters are L, D and M, not a, b and c: Table tab:cftbft uses
 %     a superscript a with another meaning, and c is the conflict ratio.
 %   - A measured statement (letter M), and every step of an example
@@ -217,7 +220,7 @@ E2a: \mbox{\PENDING}\textsuperscript{M} &
 Paper: stable storage before each
 reply\textsuperscript{L}~\cite[\S2.5]{lamport2001simple}.\newline
 Paxi: memory only\textsuperscript{L}~\cite{paxi6823d0b}\grey &
-Paper: each state change logged before a
+Paper: each state change logged persistently before a
 reply\textsuperscript{L}~\cite[\S7.4]{moraru2013epaxos}.\newline
 Paxi: memory only\textsuperscript{L}~\cite{paxi6823d0b}\grey \\
 % FILL AFTER CAMPAIGN (Raft, E2a): "E2a, no flush: p50
@@ -418,8 +421,8 @@ each\textsuperscript{L}~\cite{yin2019hotstuff} \\
 Capacity &
 Below HotStuff in throughput: in PaxiBFT, 4 to 20
 nodes\textsuperscript{L}~\cite{alqahtani2021bottlenecks}, and in
-Bedrock, by 48\% at
-\(n = 64\)\textsuperscript{L}~\cite[pp.~380--381]{amiri2024bedrock} &
+Bedrock, where HotStuff had 48\% more at
+\(n = 64\)\textsuperscript{L}~\cite[p.~380]{amiri2024bedrock} &
 Pilot: \mbox{\PENDING}\textsuperscript{M} &
 Above PBFT and Tendermint in throughput in PaxiBFT, 4 to 20 nodes,
 comparable to Paxos\textsuperscript{L}~\cite{alqahtani2021bottlenecks} \\
@@ -534,9 +537,9 @@ Table~\ref{tab:disquestions} names:
   \item[Conflicts.] In seven of the eight protocols, one leader, primary
   or proposer orders every write, so the conflict rate does not change
   the commit path. EPaxos alone orders only the commands that interfere
-  (Section~\ref{sec:epaxosalg}). A published conflict rate is the share
-  of operations that met a conflict in the protocol. It can be much
-  lower than the share of writes to a hot
+  (Section~\ref{sec:epaxosalg}). The conflict rate of Tollman et al.\
+  is the share of operations that met a conflict in the protocol. It
+  can be much lower than the share of writes to a hot
   key~\cite[p.~618]{tollman2021epaxosrevisited}, which is the ratio
   \(c\) that E4 sets (Section~\ref{sec:workload}). E4 measures EPaxos
   against Multi-Paxos in the same framework at \(c = 0\) and
@@ -716,9 +719,13 @@ write matters more than its median.
   key~\cite[p.~618]{tollman2021epaxosrevisited}. They measured each
   command up to its execution in the order of the dependency graph,
   which the EPaxos of Paxi does not use
-  (Section~\ref{sec:paxiepaxos}). With three replicas, they report no
-  conflicts, because the command leader can agree with the first replica
-  that replies~\cite[p.~621]{tollman2021epaxosrevisited}.
+  (Section~\ref{sec:paxiepaxos}). Tollman et al.\ state that, in their
+  setup, conflicts do not occur with three replicas. The originator
+  can agree with the first replica to
+  respond~\cite[p.~621]{tollman2021epaxosrevisited}. With PreAccept to
+  every replica, the rule of the paper also compares that reply with the
+  proposed attributes (Section~\ref{sec:epaxosalg}). The code of its
+  authors does the same~\cite{epaxos791b115}\grey.
 
   The EPaxos of Paxi sends PreAccept to every replica. It takes the fast
   path only when no reply changes the proposed attributes, so at
