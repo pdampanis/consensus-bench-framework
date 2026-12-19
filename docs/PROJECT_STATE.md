@@ -125,7 +125,7 @@ Laptop numbers are functional evidence only, never thesis data:
      `loadgen_cpu` (87.7 and 88.6 %): the fake cloud's nodes share one
      machine's CPU, and both survivors log EOF in a loop after the kill. 2 of
      the 4 final CometBFT runs failed `rate_adherence` (item 5 of the list
-     below).
+     below); one of them, and one Paxos run, also failed `clock_discipline`.
   2. *G3 with the clock offset inside the 5 ms gate.* Exit 1. Throughput
      ratios 1.000 and 1.000; median ratios 1.143 (etcd) and 1.740 (Paxos,
      outside 15 % and outside 0.8–1.25).
@@ -134,8 +134,9 @@ Laptop numbers are functional evidence only, never thesis data:
      `r_max` 80, `next_rate` 100 and no dips.
 - **Paxos `leader_kill` logs** (same follow-up): each survivor's docker log
   passes 2 GB about 4 min after the kill and rotates. The run folder is
-  104–109 MB, and the log collection takes 6–8 min. One dump took 299 s of the
-  300 s limit. A dump over the limit loses that log file, not the run, and no
+  104–109 MB, and the log collection takes 6–8 min. The slowest dump took
+  274 to 295 s, and the harness stops a dump at 295 s (`LOG_DUMP_DEADLINE`
+  5 min, less 5 s). A stopped dump loses that log file, not the run, and no
   gate or analysis step reads it. Not known: the same figures on Hetzner.
   Evidence for both bullets: `/space/cbt-rehearsal-out/followup/`.
 
@@ -176,23 +177,38 @@ Laptop numbers are functional evidence only, never thesis data:
 5. **OPEN, author, by 24 Dec: the pre-kill window of the CometBFT E5 runs.**
    `rate_adherence` divides the ops that *complete* in [warmup, mark) by
    rate × window. CometBFT completes them in blocks, on average 1.5 s apart
-   before the kill on the fake cloud, so a 60 s window gains or loses up to
-   about one block at its edges: the 4 final follow-up runs read 98.1, 98.9,
-   99.8 and 104.4 % against a limit of 99 %, and at most 0.23 % of the ops
-   before the mark failed. A resampling of the measured block intervals, edges
-   only, excludes about 22 % of the trials (6 to 7 of the 30); with blocks
-   1.0 s apart a simulation gives about 8 %. The excluded trials are mostly
-   those whose kill comes late in a block interval, so they are not a random
-   sample. `campaign-run` does not repeat a complete but invalid run. Options:
-   - (a) kill at 180 s, end at 300 s for E5: a 120 s pre-kill window. The same
-     resampling then excludes about 4 %. No gate changes; the E5 block grows by
-     63 × 60 s, about 1 h. It changes D22, `gen_plan.py` and its selftest,
-     methodology §1, runbook §3 and Chapter 5 (`method.exp.length`);
+   before the kill on the fake cloud, so a 60 s window gains or loses one
+   block at its edges, or almost two after a slow block. The 4 final
+   follow-up runs read 98.1, 98.9, 99.8 and 104.4 % against a limit of 99 %.
+   The edges alone explain three of them. The 98.9 % run also had 4 ops that
+   timed out in a slow block (0.22 %); without them it would read 99.2 %. A
+   resampling of the measured blocks, edges only, excludes about 22 % of the
+   trials (6 to 7 of the 30); with blocks 1.0 s apart a simulation gives about
+   8 %. The excluded trials are not a random sample: their window mostly ends
+   late in a block interval. The effect on the failover time is small in the
+   resampling (wait from the mark to the next block: 0.75 s against 0.80 s).
+   The CometBFT baselines have the same edges, on 120 s windows or longer.
+   `campaign-run` does not repeat a complete but invalid run. Options:
+   - (a) kill at 180 s, end at 300 s for E5: a 120 s pre-kill window. The
+     resampling then excludes about 4 to 7 %. No gate changes; the E5 block
+     grows by 63 × 60 s, about 1 h. It changes D22, `gen_plan.py` (also its
+     `m // 3` rule) and its selftest, the selftest of `step_test.py`, the
+     comments of `canary.yaml` and `pilot-baselines.yaml`, methodology §1,
+     runbook §3 and §8, and Chapter 5 (`method.exp.length`). It does not help
+     the baselines;
    - (b) keep the shape and report the lower coverage;
-   - (c) change the gate for block-based systems.
+   - (c) change the gate for block-based systems;
+   - (d) for every system, count an op in the second of its intended send
+     time, not of its completion. Then no block edge counts: the 4 final runs
+     read 100, 100, 100 and 99.8 %, and the failed attempt 97.5 %. No cloud
+     time, and the baselines are covered too. It is a gate change (the F68
+     rule): test-first, a new per-second count in the engine, and methodology
+     §4.1. Its weak point: a run whose backlog grows, but whose ops all commit
+     inside the 5 s bound, would pass this gate.
 
-   Recommended: (a). First read the block interval and `rate_adherence` of the
-   CometBFT canary and pilot runs on Hetzner.
+   Recommended: (d), or (a) if no gate may change now. First read the block
+   interval and `rate_adherence` of the CometBFT canary and pilot runs on
+   Hetzner.
 6. The predictions freeze, 23–24 Dec: `docs/PREDICTIONS.md` must be on
    `main` before the first campaign run.
 7. The campaign on 26 Dec.
