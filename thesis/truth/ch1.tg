@@ -1,0 +1,560 @@
+# ch1.tg — the claim graph of Chapter 1. PILOT.
+#
+# Built from content/en/ch1.tex at main bc992ff, 14 Dec 2026; brought up to
+# date with main e8f6f84 and the redrawn Figure 1.1 on 19 Dec 2026 (the
+# changed blocks only). The text is NOT changed here: this file
+# records what the chapter says, what supports it, and what is missing.
+# Check it: python3 tools/truth-check.py ch1
+#
+# Per block: hash (sync.py digest of the English block), gist (one line:
+# the point of the paragraph), serves (spine ids, truth/spine.tg).
+# Per claim: says, cites (the keys the text cites for it), ev (one line
+# per piece of evidence: "supports KEY | copy | locator | quote"), and
+# review (a remark for the reviewer; the tool ignores it).
+# Copies: corpus:<file> and repo:<path> are searched for the quote;
+# note = the verification field of the bib entry; web:<url> is not
+# machine-checked. "PDF p." is the page of the PDF file, not the printed
+# page number.
+
+# ================================================================ opening
+
+[block intro.lead]
+hash   = 1015da4c888f
+gist   = The chapter covers why consensus matters, why comparisons are hard, the RQs and experiments, scope, contributions and structure.
+serves = ch1.plan
+
+# ================================================================ §1.1
+
+[block intro.context.01]
+hash   = b5a66afbcc72
+gist   = Services must keep working when machines fail; state machine replication is the standard way to build one reliable service.
+serves = ch1.why RQ2
+
+[claim intro.context.01#1]
+says  = Computers crash, corrupt data and slow down, and networks can be more unpredictable than the computers themselves.
+cites = buchman2016masc
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | @page | computers are faulty - they crash, corrupt, slow down
+        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | @page | networks can be more unpredictable than the computers
+
+[claim intro.context.01#2]
+says  = State machine replication is the foundational pattern for turning unreliable machines into one reliable service.
+cites = lamport1978time schneider1990implementing
+ev    = supports lamport1978time | corpus:time-clocks.pdf | @page | synchronization is specified in terms of a State Machine
+        supports schneider1990implementing | web:https://www.cs.cornell.edu/fbs/publications/SMSurvey.pdf | PDF p. 1 (abstract) | The state machine approach is a general method for implementing fault-tolerant services in distributed systems
+review = "foundational" is the thesis's own word; Schneider's survey supports "general method".
+
+[block intro.context.smr]
+hash   = fb35066332b2
+gist   = A three-replica example shows why every replica must apply the same commands in the same order (SMR).
+serves = ch1.why RQ2
+
+[claim intro.context.smr#1]
+says  = In SMR every replica starts from the same state and executes the same sequence of deterministic commands, so non-faulty replicas pass through identical states.
+cites = ongaro2014raft howard2015raftrefloated
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | the state machines are deterministic, each computes the same state
+        supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | @page | respond deterministically to client operations
+
+[block intro.context.02]
+hash   = 983704c36c6b
+gist   = Keeping replicas in step is consensus; FLP proves no deterministic protocol can always terminate in an asynchronous network with one crash.
+serves = ch1.why RQ1 RQ2
+
+[claim intro.context.02#1]
+says  = Fischer, Lynch and Paterson proved that in a fully asynchronous network no deterministic consensus protocol can guarantee termination if one process can crash.
+cites = fischer1985impossibility
+ev    = supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | @page | No consensus protocol is totally correct in spite of one fault
+        supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | @page | no completely asynchronous consensus protocol can tolerate even a single unannounced process death
+
+[block intro.context.psync]
+hash   = 9312381b02e1
+gist   = Real systems assume partial synchrony: safety always holds, liveness only after the network stabilizes (GST).
+serves = ch1.why RQ1 E5
+
+[claim intro.context.psync#1]
+says  = Dwork, Lynch and Stockmeyer formalized partial synchrony: from an unknown Global Stabilization Time on, every message arrives within a bound.
+cites = dwork1988consensus
+ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 2 | stabilization time (GST), unknown to the processors
+review = Safety at all times and liveness after GST is the thesis's summary of the model; Chapter 2 gives the argument.
+
+[block intro.context.03]
+hash   = a4f17e31fa27
+gist   = Crash-fault tolerance needs a majority (n = 2f + 1); Paxos set the two-phase quorum framework used in Chubby and Spanner.
+serves = ch1.why RQ1 RQ2
+
+[claim intro.context.03#1]
+says  = Lamport's Paxos established the canonical two-phase quorum framework.
+cites = lamport1998parttime lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | @page | the algorithm operates in the following two phases
+        supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | @page | protocol provides a new way of implementing
+
+[claim intro.context.03#2]
+says  = Paxos is used in Google's Chubby lock service.
+cites = burrows2006chubby
+ev    = supports burrows2006chubby | note | Sec. 1 and 2.2 | asynchronous consensus is solved by the Paxos protocol
+review = Strong inference only: the bib note records that the paper "does not name Paxos for Chubby in one sentence". Paxos Made Live (chandra2007paxoslive, in the bib) states it directly.
+
+[claim intro.context.03#3]
+says  = Paxos is used in Google's Spanner database.
+cites = corbett2012spanner
+ev    = supports corbett2012spanner | note | open copy | replicated across many sets of Paxos state machines
+
+[block intro.context.raft]
+hash   = ec4f02a56149
+gist   = Paxos left practical details open; Raft was designed for understandability and spread to etcd and Kafka's KRaft.
+serves = ch1.why RQ1
+
+[claim intro.context.raft#1]
+says  = Paxos for multi-command logs left leader election, compaction and membership open, and this under-specification led to divergent interpretations and implementations.
+cites = howard2015raftrefloated howard2020paxosraft
+ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | @page | under-specification has led to divergent interpretations and implementations
+        supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | @page | making it hard to reason about, implement correctly, and safely optimise
+review = Howard and Mortier 2020 support "hard to implement correctly", not the under-specification wording, which is Howard et al. 2015's.
+
+[claim intro.context.raft#2]
+says  = Raft was designed for understandability and decomposes consensus into leader election, log replication, safety and joint-consensus reconfiguration.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | In order to enhance understandability
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | leader election, log replication, and safety
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | joint consensus
+
+[claim intro.context.raft#3]
+says  = Kafka replaced its ZooKeeper (Zab) dependency with KRaft, an embedded Raft-based metadata quorum.
+cites = junqueira2011zab kafka2019kip500
+ev    = supports kafka2019kip500 | note | KIP-500 page | The controller nodes comprise a Raft quorum which manages the metadata log
+        supports junqueira2011zab | note | pp. 249-250 | the three phases discovery, synchronization and broadcast
+review = junqueira2011zab is cited for "ZooKeeper"; the bib note records the Zab content read, not a sentence that ZooKeeper uses Zab.
+
+[claim intro.context.raft#4]
+says  = Apache Kafka 4.0 removed ZooKeeper completely.
+cites = kafka2025release40
+ev    = supports kafka2025release40 | note | release announcement | the first major release to operate entirely without Apache ZooKeeper
+
+[block intro.context.epaxos]
+hash   = cd44e889827d
+gist   = EPaxos removes the single leader: non-interfering commands commit in one round trip, and dependencies order the conflicting ones; E4 tests this.
+serves = ch1.why RQ1 E4
+
+[claim intro.context.epaxos#1]
+says  = EPaxos is leaderless: any replica leads its own clients' commands and commits a non-interfering command in one round trip; interfering commands get dependencies in a graph so that all replicas execute them in the same order.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | Egalitarian Paxos (EPaxos) has no designated leader
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | commit commands after one round trip
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | dependency graph
+
+[block intro.context.04]
+hash   = 5b0422439158
+gist   = Byzantine faults break majority quorums; BFT needs n = 3f + 1, and PBFT made it practical at O(n^2) per decision and O(n^3) per view change.
+serves = ch1.why RQ1 RQ2 RQ5
+
+[claim intro.context.04#1]
+says  = Without message authentication, Byzantine agreement needs at least n = 3f + 1 replicas.
+cites = pease1980reaching lamport1982byzantine
+ev    = supports lamport1982byzantine | web:https://lamport.azurewebsites.net/pubs/byz.pdf | Sec. 3, p. 385 | no solution with fewer than 3m+1 generals can cope with m traitors
+        supports pease1980reaching | web:https://lamport.azurewebsites.net/pubs/reaching.pdf | abstract | Byzantine
+review = pease1980reaching: the bib note says the OCR of the only copy is damaged and the inequality "is not read reliably". The claim rests on Lamport 1982; Pease is cited as the first statement without a readable source.
+
+[claim intro.context.04#2]
+says  = The partially synchronous protocols of this thesis need n = 3f + 1 even with signatures.
+cites = dwork1988consensus
+ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 2 | For Byzantine faults with authentication, we show that t-resilient consensus is possible iff
+
+[claim intro.context.04#3]
+says  = PBFT showed that BFT state machine replication is practical in partial synchrony.
+cites = castro1999pbft
+ev    = supports castro1999pbft | note | open copy | no synchrony for safety, synchrony for liveness
+
+[claim intro.context.04#4]
+says  = PBFT's authenticator complexity is O(n^2) per decision with a correct leader and O(n^3) for a view change.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | @page | a new proposal has a communication footprint of O(n 3 ) authenticators in PBFT
+
+[block intro.context.bftmodern]
+hash   = 1ee08d5bc2f3
+gist   = Blockchains revived BFT: Tendermint/CometBFT (rotation, gossip, ABCI) and HotStuff (linear view change), then two-phase successors; E1, E3, E5 measure CometBFT.
+serves = ch1.why RQ1 E1 E3 E5
+
+[claim intro.context.bftmodern#1]
+says  = Tendermint combined PBFT-style voting with rotating proposers, gossip, accountability and an application interface (ABCI, originally TMSP) that separates ordering from execution.
+cites = buchman2016masc buchman2018gossip cason2021tendermint
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | @page | Proposers are ordered via a simple, deterministic round robin
+        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | @page | Tendermint Socket Protocol
+        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | @page | accountability guarantees
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | @page | relying on a peer-to-peer gossip protocol among nodes
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | @page | Application BlockChain Interface
+
+[claim intro.context.bftmodern#2]
+says  = HotStuff removed PBFT's view-change bottleneck: a new leader continues from the highest QC it knows, and threshold-signed QCs in a star topology give linear authenticator complexity.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | @page | simply pick the highest QC it knows of
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | @page | with communication complexity that is linear in the number of
+
+[claim intro.context.bftmodern#3]
+says  = Fast-HotStuff and HotStuff-2 later reduced the pipeline to two phases.
+cites = jalalzai2023fasthotstuff malkhi2023hotstuff2
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | @page | we propose a new two-round
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | @page | a two-phase commit regime
+
+# ================================================================ §1.2
+
+[block intro.confounds.01]
+hash   = 89520125b9c1
+gist   = Paper-level complexity does not carry over to deployed latency and throughput; four confounds recur.
+serves = ch1.gap RQ3
+
+[block intro.confounds.durability]
+hash   = 28fe079abb6a
+gist   = Confound 1: a disk-durable system and an in-memory prototype differ in storage, not only protocol; E2 measures fsync and routing for etcd.
+serves = ch1.gap RQ3 E2
+
+[claim intro.confounds.durability#1]
+says  = etcd forces its WAL to disk before it acknowledges; typical fdatasync is about 10 ms on a spinning disk and often below 1 ms on an SSD.
+cites = etcd34performance
+ev    = supports etcd34performance | note | Performance page | The typical fdatasync latency for a spinning disk is about 10ms. For SSDs, the latency is often lower than 1ms
+        supports etcd34performance | note | Performance page | plus the time fdatasync requires to commit the data to permanent storage
+
+[claim intro.confounds.durability#2]
+says  = Paxi keeps its state in memory.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | @page | comes with an in-memory multi-version key-value datastore
+
+[claim intro.confounds.durability#3]
+says  = CometBFT's built-in kvstore application keeps its state in memory.
+cites = cometbft0381kvstore
+ev    = supports cometbft0381kvstore | note | kvstore.go at v0.38.17 | Nothing will be persisted
+
+[block intro.confounds.hidden]
+hash   = 75fb6d87ad37
+gist   = Confound 2: commit latency at one load hides execution delay (EPaxos), CPU cost (leaderless) and network limits (simulation at scale).
+serves = ch1.gap RQ3 RQ4 RQ5 E4
+
+[claim intro.confounds.hidden#1]
+says  = Under highly skewed workloads the dependency chains of the original EPaxos can grow without bound and delay execution well beyond commit.
+cites = tollman2021epaxosrevisited
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | @page | When EPaxos runs on highly skewed workloads, dependency
+        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | @page | chains can grow without bound
+
+[claim intro.confounds.hidden#2]
+says  = With a fixed resource budget, Multi-Paxos achieved almost twice the throughput of EPaxos.
+cites = matte2021wasteful
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | @page | almost twice the throughput
+
+[claim intro.confounds.hidden#3]
+says  = Berger et al. ran unmodified BFT implementations in the Phantom simulator with up to 256 replicas; at scale the network dominates, and the simulation neglects signature CPU time.
+cites = berger2023simulation
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | @page | an existing, unmodified BFT protocol implementation
+        supports berger2023simulation | corpus:2309.17245v1.pdf | @page | realistic wide-area network scenarios with up to n = 256
+        supports berger2023simulation | corpus:2309.17245v1.pdf | @page | the network eventually becomes the dominating factor limiting
+        supports berger2023simulation | corpus:2309.17245v1.pdf | @page | it neglects the impact of processing time due to CPU-intensive tasks
+review = The quotes are from the arXiv preprint in corpus/; the cited version is the refereed PRDC 2023 paper. "The simulation does not model disk writes" is an absence claim: the paper does not mention disk or storage.
+
+[block intro.confounds.category]
+hash   = 8436ed132de7
+gist   = Confound 3: compare CFT and BFT at equal f, not equal n, and do not mix Kafka's metadata consensus with its data path.
+serves = ch1.gap RQ3 RQ5 E3
+
+[claim intro.confounds.category#1]
+says  = In Kafka, KRaft (formerly ZooKeeper) runs consensus only over cluster metadata, such as controller election, topic configuration and in-sync replica sets.
+cites = kafka2019kip500
+ev    = supports kafka2019kip500 | note | KIP-500 page | The controller nodes comprise a Raft quorum which manages the metadata log
+        supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500 | Motivation | topics, partitions, ISRs, configurations
+review = The ISR wording was read in review T-ch1a (13 Dec), not recorded in the bib note.
+
+[claim intro.confounds.category#2]
+says  = Producer records are replicated by the partition leader to in-sync followers, and by default the broker does not force them to disk before acknowledging.
+cites = kafka39design kafka39flush
+ev    = supports kafka39design | note | design#replication | Followers consume messages from the leader just as a normal Kafka consumer would
+        supports kafka39design | note | design#replication | we do not want to require the use of fsync on every write
+        supports kafka39flush | note | broker configs | default 9223372036854775807
+
+[block intro.confounds.bias]
+hash   = df04b39462c6
+gist   = Confound 4a: a closed-loop load generator hides stalls (coordinated omission); an open-loop harness charges latency from the intended send time.
+serves = ch1.gap RQ3 RQ4
+
+[claim intro.confounds.bias#1]
+says  = Closed and open system models can give very different response times for the same system.
+cites = schroeder2006openclosed
+ev    = supports schroeder2006openclosed | note | NSDI '06 abstract | a vast difference in behavior between open and closed models
+review = The bib note says the full paper was not read; the abstract says "behavior", the text says "response times" (review T-ch1a cites Principle (i) on mean response times, from a reading not recorded in the note).
+
+[claim intro.confounds.bias#2]
+says  = Gil Tene named the effect coordinated omission.
+cites = tene2013coordinated
+ev    = supports tene2013coordinated | note | mailing-list thread, 3 Aug 2013 | a common measurement technique problem I call
+
+[block intro.confounds.bias2]
+hash   = 1a1f5bf68976
+gist   = Confound 4b: hardware varies and run order biases results, so every system runs in randomized blocks and statistics are nonparametric.
+serves = ch1.gap RQ3 E1
+
+[claim intro.confounds.bias2#1]
+says  = Maricq et al. documented substantial performance variability across nominally identical servers of a research testbed.
+cites = maricq2018taming
+ev    = supports maricq2018taming | web:https://www.usenix.org/system/files/osdi18-maricq.pdf | PDF p. 1 | (or a different server with supposedly identical parts) can produce performance results that differ with each execution
+
+[claim intro.confounds.bias2#2]
+says  = Duplyakin et al. collected nearly 2.3 million measurements; run order could bias performance by 50% or more and change the conclusion in 72% of the configurations.
+cites = duplyakin2023ordering
+ev    = supports duplyakin2023ordering | note | abstract | 2.3M measurements
+        supports duplyakin2023ordering | web:https://www.usenix.org/system/files/atc23-duplyakin.pdf | PDF p. 1 | the order can bias performance by 50% or more and potentially alters conclusions in 72% of cases
+review = The paper says "72% of cases", the text says "72% of the configurations".
+
+[claim intro.confounds.bias2#3]
+says  = Latency distributions need not be normal, so nonparametric confidence intervals are used.
+cites = hoefler2015benchmarking
+ev    = supports hoefler2015benchmarking | note | Rule 6 | do not assume normality
+
+[claim intro.confounds.bias2#4]
+says  = This thesis runs every system in each block, in a randomized order.
+ev    = supports repo | repo:campaign/matrix.yaml | header | reps = 6 is a base cell: once in every block
+        supports repo | repo:docs/PROJECT_STATE.md | D20 | A base cell runs once in each of 6 blocks, in a seeded order across systems
+
+[block intro.confounds.figref]
+hash   = 881ea2bf2434
+gist   = Figure 1.1 maps the RQs to the experiments and systems.
+serves = ch1.plan
+
+[block intro.confounds.fig.rqmap]
+hash   = 4a4805d34d28
+gist   = The figure: RQ1-RQ2 from the sources, RQ3-RQ5 from E1-E5 on four measured systems, with Kafka and HotStuff from the literature.
+serves = ch1.plan RQ1 RQ2 RQ3 RQ4 RQ5
+
+[figure fig-rqmap]
+fighash    = 2f6b4411d52a
+structural = rqmap.col.rq rqmap.col.evidence rqmap.col.systems
+
+[claim intro.confounds.fig.rqmap#1]
+says   = The five research questions are evolution, common structure, comparability, empirical behavior and scaling.
+covers = rqmap.rq.evolution rqmap.rq.structure rqmap.rq.comparability rqmap.rq.behavior rqmap.rq.scaling
+ev     = supports repo | repo:thesis/content/en/ch1.tex | intro.aims.rq | RQ1 --- Evolution
+         supports repo | repo:thesis/content/en/ch1.tex | intro.aims.rq | RQ5 --- Scaling
+
+[claim intro.confounds.fig.rqmap#2]
+says   = RQ1 and RQ2 are answered from the primary sources, with no measurement.
+covers = rqmap.sources
+ev     = supports repo | repo:thesis/content/en/ch1.tex | tab:rqmap caption | RQ1 and RQ2 are answered analytically
+
+[claim intro.confounds.fig.rqmap#3]
+says   = E1 steady state, E2 etcd fsync and routing, E3 scaling (etcd 3, 5, 7; CometBFT 4, 7) plus literature, E4 conflicts Paxos vs EPaxos, E5 node kill.
+covers = rqmap.e1 rqmap.e2 rqmap.withe1 rqmap.e3 rqmap.e4 rqmap.e5 rqmap.plusliterature
+ev     = supports repo | repo:campaign/matrix.yaml | E1-E5 | E2 durability and client routing: etcd @ 75 %
+         supports repo | repo:campaign/matrix.yaml | E1-E5 | E3 scaling: @ r_max of that size
+         supports repo | repo:campaign/matrix.yaml | E1-E5 | E5 failover: leader_kill @ 50 %
+
+[claim intro.confounds.fig.rqmap#4]
+says   = Four implementations are measured (etcd, Paxos and EPaxos in Paxi, CometBFT); Kafka, PBFT and the HotStuff family come from the literature and simulation studies.
+covers = rqmap.measured rqmap.measured.four rqmap.literature rqmap.simstudies
+ev     = supports repo | repo:docs/PROJECT_STATE.md | D19 | Measure etcd, Paxos, EPaxos and CometBFT
+
+[claim intro.confounds.fig.rqmap#5]
+says   = The instrument (Chapter 5): writes only, open-loop load with latency from the intended send time, dedicated-vCPU VMs, six randomized blocks, medians with order-statistic CIs and Cliff's delta.
+covers = rqmap.instrument
+ev     = supports repo | repo:docs/PROJECT_STATE.md | D22 | Every run is open loop
+         supports repo | repo:thesis/content/en/ch5.tex | method, the load | The harness issues only writes
+         supports repo | repo:infra/main.tf | line 76 | 2 dedicated vCPU
+         supports repo | repo:docs/PROJECT_STATE.md | D28 | medians with order-statistic CIs, Cliff's δ
+
+# ================================================================ §1.3
+
+[block intro.rq.01]
+hash   = edfc18fe33c3
+gist   = Five RQs; Table 1.1 maps each to experiments, metrics and literature; Chapter 5 specifies E1-E5.
+serves = ch1.plan
+
+[block intro.rq.tab.rqmap]
+hash   = f175e67a1963
+gist   = Table 1.1: per RQ, the experiments, systems and variables, metrics and statistics, and literature anchors.
+serves = ch1.plan RQ1 RQ2 RQ3 RQ4 RQ5 E1 E2 E3 E4 E5
+
+[claim intro.rq.tab.rqmap#1]
+says  = RQ1 anchors: the primary sources of Paxos, Raft, EPaxos, PBFT and HotStuff.
+cites = lamport1998parttime ongaro2014raft moraru2013epaxos castro1999pbft yin2019hotstuff
+ev    = supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | @page | The Paxon parliament
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | In Search of an Understandable Consensus Algorithm
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | Egalitarian Paxos
+        supports castro1999pbft | note | open copy | three phases pre-prepare, prepare, commit
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | @page | HotStuff: BFT Consensus with Linearity and Responsiveness
+
+[claim intro.rq.tab.rqmap#2]
+says  = RQ2 anchors: Schneider's state machine approach and Howard and Mortier's comparison of Paxos and Raft.
+cites = schneider1990implementing howard2020paxosraft
+ev    = supports schneider1990implementing | web:https://www.cs.cornell.edu/fbs/publications/SMSurvey.pdf | PDF p. 1 | The state machine approach is a general method
+        supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | @page | differing only in their approach to leader election
+
+[claim intro.rq.tab.rqmap#3]
+says  = RQ3 anchors: Ailijiang et al. (Paxi vs etcd with persistence disabled) and the etcd performance page.
+cites = ailijiang2019dissecting etcd34performance
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | @page | disabled persistent logging
+        supports etcd34performance | note | Performance page | The typical fdatasync latency
+
+[claim intro.rq.tab.rqmap#4]
+says  = RQ4 anchors: EPaxos, EPaxos Revisited, Scalable but Wasteful, Raft and the Tendermint performance study.
+cites = moraru2013epaxos tollman2021epaxosrevisited matte2021wasteful ongaro2014raft cason2021tendermint
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | commit commands after one round trip
+        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | @page | execution latency
+        supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | @page | almost twice the throughput
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | joint consensus
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | @page | Application BlockChain Interface
+
+[claim intro.rq.tab.rqmap#5]
+says  = RQ5 anchors: the Bedrock survey and the Phantom simulation study for large n.
+cites = amiri2024bedrock berger2023simulation
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | @page | The Bedrock of Byzantine Fault Tolerance
+        supports berger2023simulation | corpus:2309.17245v1.pdf | @page | realistic wide-area network scenarios with up to n = 256
+
+[claim intro.rq.tab.rqmap#6]
+says  = Table cells: etcd v3.4.30 and CometBFT v0.38.17; E4 Paxos vs EPaxos at one shared rate, 75% of the smaller r_max, conflict 0% and 50%, 20 runs per cell; Paxi's EPaxos executes without the dependency graph; E5 kill at 50%: etcd 30, CometBFT 30, Paxos 3 trials.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/LocalDockerProvider.java | line 41 | etcd v3.4.30 pinned by REGISTRY DIGEST
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/LocalDockerProvider.java | line 50 | cometbft v0.38.17 pinned by REGISTRY DIGEST
+        supports repo | repo:campaign/matrix.yaml | E4 | Paxos and EPaxos at ONE absolute rate, 75 % of
+        supports repo | repo:campaign/matrix.yaml | E4 | Every E4 cell has 20 runs of its own
+        supports paxi6823d0b | note | source at 6823d0b | builds no dependency graph
+        supports repo | repo:campaign/matrix.yaml | E5 | {exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3}
+
+[block intro.aims.01]
+hash   = ec9e65d44b9c
+gist   = The five RQs make the three aims of the proposal specific: RQ1 answers aim 1, RQ2 aim 2, and RQ3 to RQ5 aim 3.
+serves = ch1.plan A1 A2 A3 RQ1 RQ2 RQ3 RQ4 RQ5
+
+[claim intro.aims.01#1]
+says  = The approved proposal has three aims (evolution, analysis, performance comparison) and four criteria (consensus latency, throughput, fault tolerance, scaling).
+ev    = supports repo | repo:thesis/content/el/ch1.tex | intro.aims.01 | εργασία έχει τρεις σκοπούς
+review = The signed proposal is not in the repo. The author confirms the wording of the aims against it.
+
+[block intro.aims.rq]
+hash   = a48ed94687e1
+gist   = The five research questions, RQ1 to RQ5, each in one sentence.
+serves = RQ1 RQ2 RQ3 RQ4 RQ5
+review = The English chapter has no aims paragraph before the RQs; the Greek (intro.aims.01) states the three aims of the approved proposal.
+
+# ================================================================ §1.4
+
+[block intro.scope.01]
+hash   = 7b4751c0c7d7
+gist   = Four systems in depth: six runs per base cell, 20 per E4 cell, 30/30/3 kills, at least 15,000 operations per run.
+serves = ch1.plan E1 E4 E5
+
+[claim intro.scope.01#1]
+says  = Six blocks, 20 runs per E4 cell, failover 30/30/3 trials, and at least 15,000 operations per steady-state run.
+ev    = supports repo | repo:docs/PROJECT_STATE.md | D20 | R = 6
+        supports repo | repo:docs/PROJECT_STATE.md | D22 | measure `max(120 s, 15000 / rate)`
+        supports repo | repo:campaign/matrix.yaml | E5 | {exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30}
+
+[block intro.scope.tab.tiers]
+hash   = 4e2e7dcfbc11
+gist   = Table 1.2: the systems by durability at acknowledgment, and each group's role in the evaluation.
+serves = ch1.plan RQ3 E1 E2 E3 E4 E5
+
+[claim intro.scope.tab.tiers#1]
+says  = Kafka and HotStuff are literature only; Paxi commits in memory while etcd fsyncs its WAL.
+ev    = supports repo | repo:docs/PROJECT_STATE.md | D19 | Kafka (KRaft, ZK) and HotStuff are covered from the literature
+        supports repo | repo:docs/PROJECT_STATE.md | D6 | Paxi's in-memory commit vs fsync-backed etcd is **documented, not equalized**
+
+[block intro.scope.02]
+hash   = 95832bd13a7a
+gist   = Four boundaries apply to the evaluation chapters.
+serves = ch1.plan
+
+[block intro.scope.durable]
+hash   = 822a58803aa2
+gist   = Boundary 1: durable and in-memory systems are never ranked as peers; the no-fsync ablation is always shown beside them.
+serves = ch1.plan RQ3 E2
+
+[block intro.scope.planes]
+hash   = 9fc6d3c418c5
+gist   = Boundary 2: Kafka's ZooKeeper-to-KRaft move is treated as a control-plane migration, not plotted against key-value commits.
+serves = ch1.plan RQ3
+
+[claim intro.scope.planes#1]
+says  = Kafka moved from ZooKeeper to KRaft under KIP-500, completed in Kafka 4.0.
+cites = kafka2019kip500 kafka2025release40
+ev    = supports kafka2019kip500 | note | KIP-500 page | The controller nodes comprise a Raft quorum
+        supports kafka2025release40 | note | release announcement | to operate entirely without Apache ZooKeeper
+
+[block intro.scope.prototype]
+hash   = 8d5841bfb971
+gist   = Boundary 3: Paxi has no failure detector and a simplified EPaxos that replies after execution, so its leader kill records a stall and the delays of the dependency graph cannot appear.
+serves = ch1.plan RQ3 RQ4 E4 E5
+
+[claim intro.scope.prototype#1]
+says  = Tollman, Park and Ousterhout describe an execution delay in EPaxos that is separate from commit.
+cites = tollman2021epaxosrevisited
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | @page | execution latency
+
+[claim intro.scope.prototype#2]
+says  = Paxi at 6823d0b has no failure detector; its EPaxos executes in slot order per command leader with no dependency graph and no recovery phase, and it replies to the client after execution.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | note | source at 6823d0b | directory has no timer, heartbeat or timeout
+        supports paxi6823d0b | note | source at 6823d0b | builds no dependency graph
+        supports paxi6823d0b | note | source at 6823d0b | (no recovery messages)
+        supports paxi6823d0b | note | source at 6823d0b | so both protocols reply after execution
+
+[claim intro.scope.prototype#3]
+says  = The published EPaxos protocol executes committed commands by their dependency graph and has a recovery phase.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | after all the commands in its dependency graph have
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | The EPaxos simplified recovery procedure
+
+[block intro.scope.bft]
+hash   = d10402454a74
+gist   = Boundary 4: BFT systems are tested for crash faults only; Byzantine attacks need tools such as Twins.
+serves = ch1.plan RQ4
+
+[claim intro.scope.bft#1]
+says  = Active Byzantine attacks need dedicated adversarial test frameworks such as Twins.
+cites = bano2022twins
+ev    = supports bano2022twins | web:https://drops.dagstuhl.de/storage/00lipics/lipics-vol217-opodis2021/LIPIcs.OPODIS.2021.7/LIPIcs.OPODIS.2021.7.pdf | abstract | an automated unit test generator of Byzantine attacks
+
+# ================================================================ §1.5
+
+[block intro.contrib.01]
+hash   = 0dee6acd287a
+gist   = No new algorithm; four contributions.
+serves = ch1.plan
+
+[block intro.contrib.account]
+hash   = 1c8431ec5f31
+gist   = Contribution 1: an account of the evolution with one reading scheme, turned into testable predictions (Chapters 2-4).
+serves = ch1.plan RQ1 RQ2 ch2 ch3 ch4
+
+[block intro.contrib.harness]
+hash   = b83163cf7c27
+gist   = Contribution 2: a Java harness with one open-loop load model for all systems, latency from the intended send time.
+serves = ch1.plan RQ3 RQ4 ch5
+
+[block intro.contrib.comparison]
+hash   = f107b0e3d758
+gist   = Contribution 3: a controlled comparison of four implementations, randomized blocks, nonparametric statistics, predictions registered first.
+serves = ch1.plan RQ3 RQ4 RQ5 ch6 ch7
+
+[claim intro.contrib.comparison#1]
+says  = Runs are ordered in randomized blocks across systems because run order biases results.
+cites = duplyakin2023ordering
+ev    = supports duplyakin2023ordering | web:https://www.usenix.org/system/files/atc23-duplyakin.pdf | PDF p. 1 | experiment order is a factor that cannot be neglected
+
+[claim intro.contrib.comparison#2]
+says  = The comparison reports medians with order-statistic confidence intervals.
+cites = hoefler2015benchmarking
+ev    = supports hoefler2015benchmarking | note | Rule 6 | nonparametric confidence intervals of the median are computed from ranks (order statistics)
+
+[claim intro.contrib.comparison#3]
+says  = Cliff's delta is an effect size for ordinal data.
+cites = romano2006ordinal
+ev    = supports romano2006ordinal | note | abstract | an effect size for ordinal data
+
+[block intro.contrib.artifact]
+hash   = 23d96a1116eb
+gist   = Contribution 4: a reproducible artifact (Terraform, pinned images, monitoring, analysis script).
+serves = ch1.plan ch5
+
+# ================================================================ §1.6
+
+[block intro.structure.body]
+hash   = fbc8660b2b58
+gist   = The structure: background, two fault-model paths, method, results, discussion and decision framework, conclusions.
+serves = ch1.plan ch2 ch3 ch4 ch5 ch6 ch7 ch8
+
+[block intro.structure.why]
+hash   = 78516243da01
+gist   = Why two paths by fault model and one results chapter: shared quorum bounds, and experiments that compare several systems.
+serves = ch1.plan ch3 ch4 ch6
