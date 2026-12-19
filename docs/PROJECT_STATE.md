@@ -94,8 +94,24 @@ Laptop numbers are functional evidence only, never thesis data:
   "retry budget spent"; `verify.sh` says NOT SAFE for that row only, and one
   `accepted-missing.txt` line makes it SAFE; a second launch on one tree
   exits 1.
-- **Not verified:** the whole rehearsal was not run again on the merged tip.
-  Its jar predates the retry budget, the tree lock and the window rule D40.
+- **Rehearsal again on `0d9276c`, 19 Dec 00:31–02:45 UTC** (the jar is
+  sha256 `e8284a51…`, so D40–D44 are in it), in the order of the campaign
+  guide, with the compose inventory, warmup 10 s and measure 30 s: bring-up
+  (bootstrap, images, obs, dead-man fixture dry run, preflight 43 passed,
+  0 failed, 7 skipped), canary (7 runs, SAFE), G3, the four E1 ladders at
+  their default rates (12 of 14 steps per ladder do not divide 10⁹), the
+  CometBFT replan with a lower start, `rates`, `gen_plan.py` (31 rows),
+  `launch`, the JVM killed twice in one row and launched again, collect,
+  verify, analyse. Results: etcd `r_max` 2441 (1562, 1953 and 2441 have
+  0 unsent: D44 holds in the real flow); the second kill gives "retry
+  budget spent (resume): 2 attempts", and the row is SAFE after one
+  `accepted-missing.txt` line (D41); a second `launch` and a second
+  `campaign-run` on one tree each exit 1 (D42); every complete run has
+  `omitted_by_schedule` 0; `analyse.py` excludes all 31 runs by default.
+  With `--include-env compose` it builds 4 of the 5 figures: no
+  `leader_kill` run was valid. G3 exited 2 because the laptop's ntpd
+  offset (6.1 and 8.5 ms) failed `clock_discipline`. Evidence:
+  `/space/cbt-rehearsal-out/`.
 
 **Left before the Hetzner canary, pilot and campaign (21–26 Dec):**
 1. **G2, the author's read-through** of the four new or changed goldens
