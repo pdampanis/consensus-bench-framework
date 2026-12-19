@@ -64,8 +64,8 @@ Capacity (H1): with --rates (default: <results_root>/rates.json when it
 exists), the pilot's rates.json gives r_max per system and size
 (capacity.csv, capacity_pairs.csv): a capacity difference is claimed only
 at one ladder step or more. The campaign's r_max cells show
-that r_max held (a valid run achieves >= 99 % of its rate); they never
-compare capacities.
+that r_max held (in a valid run >= 99 % of the planned ops commit on
+schedule); they never compare capacities.
 
 Usage:
   python3 analyse.py <results_root> [--out DIR] [--include-env ENV ...]
@@ -1050,9 +1050,9 @@ def compare_cells(cells):
 
 
 # ---------------------------------------------------------------- capacity (H1)
-# A valid run at 100 % of r_max achieves >= 99 % of its rate (the rate
-# check), so the campaign's r_max cells cannot compare capacities: they show
-# that r_max held. Capacity comes from the pilot's step test, once per system
+# In a valid run at 100 % of r_max >= 99 % of the planned ops commit within
+# 5 s of their planned send time (the rate check, D46), so the campaign's
+# r_max cells cannot compare capacities: they show that r_max held. Capacity comes from the pilot's step test, once per system
 # and size, with the resolution of one ladder step.
 
 RATES_FIELDS = ("r_max", "window", "p99_us", "run_id", "next_rate", "dips")
@@ -1225,7 +1225,6 @@ def env_value(facts, runs, what):
 # ---------------------------------------------------------------- thesis outputs (3.3)
 
 RMAX_PCT, BASE_PCT = 100, 75   # D22: the r_max cell; the load E1 and E2 share
-RATE_HELD = 0.99   # ValidityChecker.RATE_ADHERENCE_MIN: a valid run achieves >= 99 % of its rate
 LAT_KEY = {"p50": "p50", "p99": "p99", "p999": "p99_9"}
 # E2 variant -> (cell field, its value); the baseline is the E1 etcd cell
 VARIANT_KEY = {"nofsync": ("durability", "no-fsync"), "pinned": ("client_routing", "leader")}
@@ -1267,8 +1266,8 @@ def one_cell(cells, exp, min_r=MIN_R, **want):
 
 def tput(cells, system, size):
     """Median of the per-run mean throughput in the r_max cell (E1, E3). It
-    shows that r_max held (the rate check keeps a valid run within 1 % of
-    it); it is not a second estimate of capacity, which is the pilot's."""
+    shows that r_max held (the rate check: >= 99 % of a valid run's planned
+    ops commit on schedule); it is not a second estimate of capacity, which is the pilot's."""
     runs, src = one_cell(cells, {"E1", "E3"}, system=system, cluster_size=size,
                          scenario="baseline", conflict_ratio=0.0, rate_pct=RMAX_PCT)
     return statistics.median(r["throughput"]["mean_ops_s"] for r in runs), src
@@ -1650,7 +1649,7 @@ def write_figures(fig_dir: Path, cells, include_env=()):
                  key=lambda cr: (cr[0]["system"], cr[0]["cluster_size"]))
     if sat:
         # E1 + E3 r_max cells: that r_max held in every run (the achieved rate
-        # as a % of it, beside the 99 % rate check) and the latency there,
+        # as a % of it, beside the offered 100 %) and the latency there,
         # each run's all-outcomes p99 with the median as a bar. No absolute
         # throughput: the pilot, not these cells, measures capacity (H1).
         fig, (held, lat) = plt.subplots(1, 2, figsize=(max(8, 1.6 * len(sat)), 3.5))
@@ -1670,8 +1669,10 @@ def write_figures(fig_dir: Path, cells, include_env=()):
         if left_out:
             print(f"NOTE: fig-saturation leaves out the latency of {left_out} r_max cell(s) with "
                   "a run that has no all-outcomes p99 or whose lower-bound status is unknown")
-        held.axhline(100 * RATE_HELD, color="#c00000", linestyle="--", linewidth=0.8,
-                     label=f"rate check: {100 * RATE_HELD:.0f} %")
+        # Not the rate check's 99 %: that judges the planned ops, not this
+        # completion rate, which a block at the window's edge can move (D46).
+        held.axhline(100, color="#c00000", linestyle="--", linewidth=0.8,
+                     label="offered rate: 100 %")
         for ax in (held, lat):
             ax.set_xticks(range(len(sat)), names, fontsize=8)
             ax.set_xlim(-0.5, len(sat) - 0.5)
@@ -2810,10 +2811,12 @@ def selftest_outputs(td: Path):
     assert set(texts) == figs and not any(
         "NOT THESIS DATA" in t for ts in texts.values() for t in ts), texts
     # H1: the r_max cells show that r_max held in every run (achieved rate
-    # as a % of it, beside the 99 % rate check) and the latency there; no
-    # absolute throughput, which would read as a capacity comparison.
+    # as a % of it, beside the offered 100 %) and the latency there; no
+    # absolute throughput, which would read as a capacity comparison. No 99 %
+    # line: the rate check judges planned ops, not this rate (D46).
     sat = texts["fig-saturation.pdf"]
-    assert {"achieved rate, % of r_max (per run)", "rate check: 99 %"} <= set(sat), sat
+    assert {"achieved rate, % of r_max (per run)", "offered rate: 100 %"} <= set(sat), sat
+    assert not any("rate check" in t for t in sat), sat
     assert not any("throughput" in t for t in sat), sat
     if HdrHistogram is not None:
         lb = "open marker: lower bound (on timed-out ops)"
@@ -3001,7 +3004,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     # Throughput in the r_max cell, and the drop from 3 to 7 nodes.
     assert filled["etcd.tput.n3"] == "1\\,000", filled
     # H1: capacity comes from the pilot (rates.json), never from the r_max
-    # cells, whose valid runs hold 99-100 % of r_max by the rate check.
+    # cells, which run at r_max and so cannot exceed it.
     # r_max and window are exact integers; the ratio has 3 significant
     # figures, and its source names the one-step verdict.
     assert (filled["pilot.rmax.etcd.n3"], filled["pilot.window.etcd.n3"],
