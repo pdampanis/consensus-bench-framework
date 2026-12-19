@@ -1,82 +1,91 @@
-% fig-rqmap — Figure 1.1: research questions -> evidence -> systems, with the
+% fig-rqmap — Figure 1.1: research question -> evidence -> system, with the
 % measuring instrument underneath. Structure figure: dgflow, one direction
 % (left to right), no crossing edges.
 %
-% Source: the v3 draft of Chapter 1 (chapter-review-2026-12-13/ch1-v3/
-% fig1_1.py) drew the same boxes, texts and arrows top to bottom in 6.3 pt
-% type. At the thesis type size five columns do not fit \dgwidth, so its
-% rows are this figure's columns. Nothing else changed.
+% Content base: the author's own Figure 1.1 (Word chapter, Dec 2026). Its
+% three columns and the instrument row are kept. Changed: no title or
+% subtitle (the caption carries them), no citations, fewer words per box.
+% Every experiment line is checked against docs/DATA_ANALYSIS_METHODOLOGY.md
+% (campaign matrix): E2 = etcd at 75 % with no-fsync and leader-pinned;
+% E1 = 4 systems at 25/75/100 %; E4 = Paxos vs EPaxos at c = 0/50 %;
+% E5 = kill at 50 %; E3 = etcd n = 5, 7 and CometBFT n = 7 (n = 3/4 from E1).
 %
-% Text colour follows the entity, as everywhere in the thesis: dgCFT for a
-% crash-fault system, dgBFT for a Byzantine one. The literature-only box is
-% dashed, so the measured/unmeasured split does not rest on colour.
-% Boxes are rectangles between coordinates, so that no width is set here;
-% x is tied to \dgwidth (12.9 units across). Columns: A 0-2.55,
-% B 2.95-7.85, C 8.3-12.9.
+% Family is shown twice, so that it survives greyscale printing: a CFT/BFT
+% prefix, and the text colour (dgCFT crash-fault, dgBFT Byzantine). The
+% literature-only box is dashed, so measured/unmeasured never rests on colour.
+%
+% Boxes are rectangles between coordinates (the standard forbids widths in a
+% figure); x is tied to \dgwidth, 12.9 units across. Columns: A 0-2.7,
+% B 3.1-7.8, C 8.2-12.9. Row heights fit the longer of the two editions
+% (the Greek labels break into more lines).
 \begin{dgflow}[x={\dgwidth/12.9}]
   % --- column headers ---------------------------------------------------
-  \node[dgnote, anchor=south] at (1.275,0.05) {\fl{rqmap.col.rq}};
-  \node[dgnote, anchor=south] at (5.4,  0.05) {\fl{rqmap.col.evidence}};
-  \node[dgnote, anchor=south] at (10.6, 0.05) {\fl{rqmap.col.systems}};
+  \node[dgnote, anchor=base] at (1.35,0.15) {\fl{rqmap.col.rq}};
+  \node[dgnote, anchor=base] at (5.45,0.15) {\fl{rqmap.col.evidence}};
+  \node[dgnote, anchor=base] at (10.55,0.15) {\fl{rqmap.col.systems}};
 
   % --- A: research questions --------------------------------------------
   % Written out, not looped: diagram-check reads the \fl keys literally.
-  \draw[dgbox] (0.0, 0.0)  rectangle (2.55,-1.2);
-  \node at (1.275,-0.6)  {\textbf{RQ1}\\\fl{rqmap.rq.evolution}};
-  \draw[dgbox] (0.0,-1.6)  rectangle (2.55,-3.1);
-  \node at (1.275,-2.35) {\textbf{RQ2}\\\fl{rqmap.rq.structure}};
-  \draw[dgbox] (0.0,-3.45) rectangle (2.55,-4.95);
-  \node at (1.275,-4.2)  {\textbf{RQ3}\\\fl{rqmap.rq.comparability}};
-  \draw[dgbox] (0.0,-5.3)  rectangle (2.55,-7.2);
-  \node at (1.275,-6.25) {\textbf{RQ4}\\\fl{rqmap.rq.behavior}};
-  \draw[dgbox] (0.0,-7.55) rectangle (2.55,-9.45);
-  \node at (1.275,-8.5)  {\textbf{RQ5}\\\fl{rqmap.rq.scaling}};
+  \draw[dgbox] (0.0, 0.0)  rectangle (2.7,-1.3);
+  \node at (1.35,-0.65)  {\textbf{RQ1}\\\fl{rqmap.rq.evolution}};
+  \draw[dgbox] (0.0,-1.6)  rectangle (2.7,-2.9);
+  \node at (1.35,-2.25)  {\textbf{RQ2}\\\fl{rqmap.rq.structure}};
+  \draw[dgbox] (0.0,-3.25) rectangle (2.7,-5.15);
+  \node at (1.35,-4.2)   {\textbf{RQ3}\\\fl{rqmap.rq.comparability}};
+  \draw[dgbox] (0.0,-5.5)  rectangle (2.7,-7.4);
+  \node at (1.35,-6.45)  {\textbf{RQ4}\\\fl{rqmap.rq.behavior}};
+  \draw[dgbox] (0.0,-7.75) rectangle (2.7,-9.65);
+  \node at (1.35,-8.7)  {\textbf{RQ5}\\\fl{rqmap.rq.scaling}};
 
   % --- B: evidence --------------------------------------------------------
-  \draw[dgbox] (2.95, 0.0)  rectangle (7.85,-3.1);
-  \node at (5.4,-1.55) {\fl{rqmap.sources}};
-  \draw[dgbox] (2.95,-3.45) rectangle (7.85,-4.95);
-  \node at (5.4,-4.2)  {\textbf{E2}\\\fl{rqmap.e2}};
-  \draw[dgbox] (2.95,-5.3)  rectangle (7.85,-7.2);
-  \node at (5.4,-6.25) {\textbf{E1}\enspace\fl{rqmap.e1}\\
-                        \textbf{E4}\enspace\fl{rqmap.e4}\\
-                        \textbf{E5}\enspace\fl{rqmap.e5}};
-  \draw[dgbox] (2.95,-7.55) rectangle (7.85,-9.45);
-  \node at (5.4,-8.5)  {\textbf{E3}\enspace\fl{rqmap.e3}\\
-                        etcd \(n = 3, 5, 7\)\\
-                        CometBFT \(n = 4, 7\)\\
-                        \fl{rqmap.plusliterature}};
+  \draw[dgbox] (3.1, 0.0)  rectangle (7.8,-2.9);
+  \node at (5.45,-1.45)  {\fl{rqmap.sources}};
+  \draw[dgbox] (3.1,-3.25) rectangle (7.8,-5.15);
+  \node at (5.45,-4.2)   {\textbf{E2}\enspace\fl{rqmap.withe1}\\\fl{rqmap.e2}};
+  \draw[dgbox] (3.1,-5.5)  rectangle (7.8,-7.4);
+  \node at (5.45,-6.45)  {\textbf{E1}\enspace\fl{rqmap.e1}\\
+                          \textbf{E4}\enspace\fl{rqmap.e4}\\
+                          \textbf{E5}\enspace\fl{rqmap.e5}};
+  \draw[dgbox] (3.1,-7.75) rectangle (7.8,-9.65);
+  \node at (5.45,-8.7)  {\textbf{E3}\enspace\fl{rqmap.e3}\\
+                          etcd \(n = 3, 5, 7\)\\
+                          CometBFT \(n = 4, 7\)\\
+                          \fl{rqmap.plusliterature}};
 
   % --- C: systems ---------------------------------------------------------
-  \draw[dgbox, dashed] (8.3, 0.0) rectangle (12.9,-3.1);
-  \node[anchor=north] at (10.6,-0.12) {\textbf{\fl{rqmap.literature}}};
-  \node[anchor=north, text=dgCFT] at (10.6,-0.65) {Kafka 3.9.1\\(ZooKeeper, KRaft)};
-  \node[anchor=north, text=dgBFT] at (10.6,-1.65)
-       {PBFT, HotStuff,\\Fast-HotStuff, HotStuff-2;\\\fl{rqmap.simstudies}};
-  \draw[dgbox] (8.3,-3.45) rectangle (12.9,-9.45);
-  \node[anchor=north] at (10.6,-3.6)
+  \draw[dgbox, dashed] (8.2, 0.0) rectangle (12.9,-2.9);
+  \node[anchor=north] at (10.55,-0.1) {\textbf{\fl{rqmap.literature}}};
+  \node[anchor=north, text=dgCFT] at (10.55,-0.55)
+       {CFT: Kafka 3.9.1\\(ZooKeeper, KRaft)};
+  \node[anchor=north, text=dgBFT] at (10.55,-1.42)
+       {BFT: PBFT, HotStuff,\\Fast-HotStuff, HotStuff-2,\\\fl{rqmap.simstudies}};
+  \draw[dgbox] (8.2,-3.25) rectangle (12.9,-9.65);
+  \node[anchor=north] at (10.55,-3.4)
        {\textbf{\fl{rqmap.measured}}\\\fl{rqmap.measured.four}};
-  \node[anchor=north, text=dgCFT] at (10.6,-5.0) {etcd v3.4.30 (Raft)};
-  \node[anchor=north, text=dgCFT] at (10.6,-6.05) {\fl{rqmap.paxi}};
-  \node[anchor=north, text=dgBFT] at (10.6,-7.6) {CometBFT v0.38.17\\(Tendermint)};
+  \node[anchor=north, text=dgCFT] at (10.55,-5.05)
+       {CFT: etcd v3.4.30 (Raft)};
+  \node[anchor=north, text=dgCFT] at (10.55,-6.25)
+       {CFT: Paxos, EPaxos\\(Paxi 6823d0b)};
+  \node[anchor=north, text=dgBFT] at (10.55,-7.9)
+       {BFT: CometBFT v0.38.17\\(Tendermint)};
 
   % --- the instrument, under all three columns ---------------------------
-  \draw[dgbox] (0.0,-9.9) rectangle (12.9,-11.9);
-  \node at (6.45,-10.9) {\textbf{\fl{rqmap.instrument.title}}\\
-       \fl{rqmap.instrument.load}\\
-       \fl{rqmap.instrument.vms}\, ·\, \fl{rqmap.instrument.blocks}\\
-       \fl{rqmap.instrument.stats}};
-
-  % --- the colour key -----------------------------------------------------
-  \node[dgnote, anchor=north east, text=dgCFT] at (6.3,-12.0)  {\fl{rqmap.legend.cft}};
-  \node[dgnote, anchor=north west, text=dgBFT] at (6.6,-12.0) {\fl{rqmap.legend.bft}};
+  % Its height follows its text (the two editions break the lines
+  % differently), so the box is drawn behind the text afterwards.
+  \node[anchor=north] (ins) at (6.45,-10.15) {\fl{rqmap.instrument}};
+  \begin{scope}[on background layer]
+    \draw[dgbox] (0.0,-10.0) rectangle ([yshift=-1.5mm]12.9,0 |- ins.south);
+  \end{scope}
 
   % --- arrows: question -> evidence -> system ----------------------------
-  \draw[dgarrow] (2.55,-0.6)  -- (2.95,-0.6);
-  \draw[dgarrow] (2.55,-2.35) -- (2.95,-2.35);
-  \foreach \y in {-4.2,-6.25,-8.5}{
-    \draw[dgarrow] (2.55,\y) -- (2.95,\y);
-    \draw[dgarrow] (7.85,\y) -- (8.3,\y);}
-  \draw[dgarrow] (7.85,-1.55) -- (8.3,-1.55);
-  \draw[dgarrow] (7.2,-3.1) -- (8.9,-3.45);
+  \draw[dgarrow] (2.7,-0.65) -- (3.1,-0.65);
+  \draw[dgarrow] (2.7,-2.25) -- (3.1,-2.25);
+  \foreach \y in {-4.2,-6.45,-8.7}{
+    \draw[dgarrow] (2.7,\y) -- (3.1,\y);
+    \draw[dgarrow] (7.8,\y) -- (8.2,\y);}
+  \draw[dgarrow] (7.8,-1.45) -- (8.2,-1.45);
+  % the survey also covers the measured systems (Chapters 3-4)
+  \draw[dgarrow] (7.4,-2.9) -- (8.6,-3.25);
+  % the instrument measures the four implementations
+  \draw[dgarrow] (10.55,-10.0) -- (10.55,-9.65);
 \end{dgflow}

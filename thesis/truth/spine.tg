@@ -1,0 +1,119 @@
+# spine.tg — the thesis's golden thread. PILOT, DRAFT FOR THE AUTHOR.
+#
+# Every paragraph block of a chapter links to at least one id below
+# (truth/<chapter>.tg, key "serves"). truth-check.py rejects a link to an
+# id that is not defined here.
+#
+# Sources: the approved proposal as quoted in content/el/ch1.tex
+# (block intro.aims.01); RQ1-RQ5 from content/en/ch1.tex (intro.aims.rq);
+# E1-E5 from campaign/matrix.yaml and docs/PROJECT_STATE.md (D19-D28);
+# the chapter jobs from content/en/ch1.tex (intro.structure.body).
+
+[goal thesis]
+text   = Evolution and comparison of consensus protocols in distributed systems.
+status = DRAFT: the author confirms A1-A3 against the signed proposal.
+
+[aim A1]
+text = Study the evolution of consensus protocols.
+rq   = RQ1
+
+[aim A2]
+text = Analyse the main protocols theoretically and architecturally.
+rq   = RQ2
+
+[aim A3]
+text = Compare the performance of selected implementations in representative
+       scenarios: consensus latency, throughput, fault tolerance, scaling.
+rq   = RQ3 RQ4 RQ5
+
+[rq RQ1]
+text = Evolution: which trade-offs explain each move in the design space, and
+       what price does each pay? Analytic, from the primary sources.
+
+[rq RQ2]
+text = Common structure: which invariants do all the protocols share?
+
+[rq RQ3]
+text = Comparability: when is a direct comparison of two implementations
+       legitimate, and when does it measure engineering, not protocol?
+
+[rq RQ4]
+text = Empirical behavior: latency, throughput and fault tolerance of the
+       selected implementations in a small controlled cluster.
+
+[rq RQ5]
+text = Scaling: how behavior changes as the quorum grows (small n measured,
+       large n from the literature).
+
+[exp E1]
+text = Steady state: etcd, Paxos, EPaxos (n = 3), CometBFT (n = 4) at 25, 75
+       and 100 % of each system's r_max, six runs per cell.
+rq   = RQ4 RQ3
+
+[exp E2]
+text = Durability and client routing: etcd at 75 %, fsync vs no-fsync,
+       round-robin vs leader-pinned.
+rq   = RQ3
+
+[exp E3]
+text = Scaling: etcd n = 5, 7 and CometBFT n = 7 at r_max.
+rq   = RQ5
+
+[exp E4]
+text = Conflicts: Paxos vs EPaxos at one shared rate, conflict 0 % and 50 %,
+       20 runs per cell.
+rq   = RQ4
+
+[exp E5]
+text = Node kill at 50 %: etcd 30, CometBFT 30, Paxos 3 trials.
+rq   = RQ4
+
+# ---------------------------------------------------------------- chapters
+# job: what the chapter must do. next: what it hands to the next chapter.
+
+[chapter ch1]
+job  = Why consensus matters, why measured comparisons are hard to read,
+       the aims, RQs, experiments, scope, contributions and structure.
+next = The RQs, the four confounds and the scope rules.
+
+[job ch1.why]
+text = Territory: what consensus is for and how the protocols evolved.
+
+[job ch1.gap]
+text = Niche: why published measured comparisons do not transfer.
+
+[job ch1.plan]
+text = Occupation: the aims, RQs, experiments, scope, contributions and
+       structure of this thesis.
+
+[chapter ch2]
+job  = Theoretical foundations: SMR, synchrony and FLP, fault models,
+       bounds, quorums, correctness, durability classes, timeline.
+next = One vocabulary (n, f, quorum, durability class) and the bounds that
+       make predictions possible.
+
+[chapter ch3]
+job  = The crash-fault path: Paxos, Raft/etcd, EPaxos, Zab to KRaft, with
+       predictions H-CFT-1 to H-CFT-5.
+next = Registered CFT predictions for E1-E5.
+
+[chapter ch4]
+job  = The Byzantine path: PBFT, Tendermint/CometBFT, HotStuff family, with
+       predictions H-BFT-1 to H-BFT-3.
+next = Registered BFT predictions.
+
+[chapter ch5]
+job  = Methodology and validity: harness, testbed, E1-E5, run order,
+       statistics, threats.
+next = How each number in Chapter 6 is made.
+
+[chapter ch6]
+job  = Results read against the registered predictions.
+next = Answers to RQ3-RQ5.
+
+[chapter ch7]
+job  = Discussion and decision framework: the synthesis across the
+       experiments and its caveats, then requirements to protocol families.
+
+[chapter ch8]
+job  = Conclusions: an answer per RQ, limitations, future work.
