@@ -12,20 +12,20 @@
 %  campaign, from Chapter 6.
 %
 %  19 Dec 2026: Section sec:disframework drafted before the campaign,
-%  in the parts that rest on Chapters 2-4 only: the matrix (tab:dismatrixcft,
-%  tab:dismatrixbft),
-%  the prose that reads it and the worked choices. Rules of the draft:
+%  in the parts that rest on Chapters 2-4 only: the matrix
+%  (tab:dismatrixcft, tab:dismatrixbft), the prose that reads it and
+%  the worked choices (sec:disexamples). Rules of the draft:
 %   - A statement from the literature (letter a) cites the source that
 %     Chapter 3 or 4 cites for it, with the same \grey / \prep marker.
 %     A statement derived from an algorithm (letter b) cites nothing.
 %     Nothing in a and b is new: each one is in Chapters 2-4 or in
 %     Tables tab:cft and tab:cftbft.
-%   - A measured statement (letter c) uses only keys that
-%     data/measurements.tex already declares and Chapter 6 already uses.
-%     No key is new, because analyse.py --selftest requires an analysis
-%     rule for every key of the register.
-%   - A step that needs a measured outcome prints \PENDING and carries
-%     the comment "% FILL AFTER CAMPAIGN" with what fills it.
+%   - A measured statement (letter c), and every step of an example
+%     that needs a measured outcome, prints \PENDING. The comment
+%     "% FILL AFTER CAMPAIGN" below it names the replacement text, the
+%     keys of data/measurements.tex and the outcome of Chapter 6 that
+%     fill it. No key is new, because analyse.py --selftest requires an
+%     analysis rule for every key of the register.
 %  Sections sec:dissynthesis and sec:discaveats are unchanged: their
 %  text is written after the campaign.
 %
@@ -102,6 +102,8 @@ it. Table~\ref{tab:disquestions} lists the questions and where this
 thesis finds the evidence for each. Section~\ref{sec:dismatrix} answers
 each question for eight protocols, from Chapter~\ref{ch:results} and
 from the literature of Chapters~\ref{ch:cft} and~\ref{ch:bft}.
+Section~\ref{sec:disexamples} applies the answers to three example
+services.
 
 %%blk decision.framework.tab
 \begin{table}[tbp]
@@ -468,3 +470,187 @@ inject no Byzantine behavior (Section~\ref{sec:scope}). The c cells of
 CometBFT therefore give its cost in normal operation and under a crash.
 \end{minipage}
 \end{table}
+
+%%blk decision.framework.ex.head
+\subsection{Worked choices}
+\label{sec:disexamples}
+
+%%blk decision.framework.ex.01
+Three example services show how the framework turns requirements into a
+choice. Each example states its requirements in the terms of
+Table~\ref{tab:disquestions} and then takes the rows of the matrix in
+order. A step that rests on the literature narrows the list of
+protocols. A step that needs a measurement reads a c cell of
+Tables~\ref{tab:dismatrixcft} and~\ref{tab:dismatrixbft}.
+
+%%blk decision.framework.ex.a
+\noindent\textbf{Example A: a configuration store.} A cluster of
+servers inside one organization keeps its configuration and its
+membership in a replicated store. One operator runs every replica, so a
+replica can crash, but it is not expected to lie. A change that the
+store has acknowledged must survive a power cut of the whole cluster.
+Writes are rare, but they must not stop for long when the leader fails.
+\begin{enumerate}[label=\arabic*.,leftmargin=2.2em]
+  \item \emph{Fault model.} Every replica is under one operator, so the
+  crash-fault table applies (Table~\ref{tab:dismatrixcft}).
+  \item \emph{Durability.} Only the synchronous-flush class keeps an
+  acknowledged write through a power cut of all nodes, if the disks
+  honor the flush (Section~\ref{sec:durability}). Raft in etcd, Zab in ZooKeeper with
+  its default setting and the Multi-Paxos of the paper belong to it.
+  The prototypes in Paxi keep their state in memory, so their
+  measurements describe a class that this service cannot use. KRaft
+  flushes its metadata log, but it holds only the metadata of Kafka
+  (Section~\ref{sec:zabkraft}).
+  \item \emph{Failure of a node.} etcd elects a new leader after a random
+  timeout, about 1 to 1.9~s with its defaults, and ZooKeeper runs a
+  leader election (Table~\ref{tab:dismatrixcft}). E5 measures how long
+  the writes of etcd actually stop: \mbox{\PENDING}.
+  % FILL AFTER CAMPAIGN: the median failover time
+  % \meas{etcd.failover.p50} ms and the longest gap
+  % \meas{etcd.failover.gap} (Section sec:rese5), with the outcome of
+  % H-CFT-3.
+  \item \emph{Latency and capacity.} Both candidates commit after one
+  round trip to a majority and a flush, but the literature gives no
+  time that transfers to this testbed. For etcd, E1 gives the latency
+  at 75\% of \(r_{\max}\), the pilot gives \(r_{\max}\), and E2a gives
+  the price of the flush: \mbox{\PENDING}.
+  % FILL AFTER CAMPAIGN: E1 p50 \meas{etcd.p50.n3} and p99
+  % \meas{etcd.p99.n3} ms, r_max \meas{pilot.rmax.etcd.n3} writes/s, E2a
+  % p50 \meas{etcd.p50.nofsync} ms, with the outcome of H-CFT-2 (a).
+  \item \emph{Conflicts and cluster size.} Every write passes through
+  one leader in both candidates, so the conflict rate does not change
+  the choice. Three replicas tolerate one crash, and five tolerate two
+  (Equation~\eqref{eq:cftquorum}). E3 shows what the step from three to
+  five or seven members costs etcd: \mbox{\PENDING}.
+  % FILL AFTER CAMPAIGN: \meas{pilot.verdict.etcd.n3n5} and
+  % \meas{pilot.verdict.etcd.n3n7} (Section sec:rese3), with the outcome
+  % of H-CFT-4.
+\end{enumerate}
+The literature narrows the choice to Raft and Zab, and this thesis
+measures only etcd among them. Steps~3 to~5 decide whether etcd meets
+the needs of the service: \mbox{\PENDING}.
+% FILL AFTER CAMPAIGN: the choice for Example A, from the c cells of
+% steps 3-5 and the outcomes of H-CFT-2, H-CFT-3 and H-CFT-4. Add no
+% claim that Chapter 6 does not support.
+
+%%blk decision.framework.ex.b
+\noindent\textbf{Example B: a shared ledger.} Several organizations
+keep one ordered log of transactions, and each organization runs its
+own replicas. No organization trusts the replicas of the others, so a
+replica may behave arbitrarily. A committed entry must survive a
+restart of every replica. A write may wait longer than in a crash-fault store,
+but the log must keep growing when a replica fails. The group may grow
+from four to tens of organizations.
+\begin{enumerate}[label=\arabic*.,leftmargin=2.2em]
+  \item \emph{Fault model.} A replica may lie, so the Byzantine table
+  applies (Table~\ref{tab:dismatrixbft}). To tolerate \(f\) faulty
+  replicas, the group needs \(n = 3f + 1\) of them: four for one fault
+  and seven for two (Equation~\eqref{eq:bftquorum}).
+  \item \emph{Durability.} CometBFT saves each block with a synchronous
+  write, and it flushes its consensus log before it sends a signed
+  message. The state of the \texttt{kvstore} application of this
+  thesis, however, stays in memory (Section~\ref{sec:cometbft}). The sources of
+  this thesis do not cover the storage of PBFT and HotStuff.
+  \item \emph{Latency.} Tendermint decides in three steps, and CometBFT
+  then waits its commit timeout of 1~s before the next height
+  (Section~\ref{sec:cometbft}). PBFT needs three message delays, and
+  HotStuff needs six (Table~\ref{tab:delays}). E1 measures what a write
+  to CometBFT costs with four validators: \mbox{\PENDING}.
+  % FILL AFTER CAMPAIGN: E1 p50 \meas{tendermint.p50.n4} and p99
+  % \meas{tendermint.p99.n4} ms, the block interval
+  % \meas{tendermint.blockintvl.n4} ms (Section sec:rese1), with the
+  % outcome of H-BFT-1.
+  \item \emph{Failure of a node.} Tendermint moves to a new round when
+  its timeouts expire. HotStuff continues from the highest QC at the
+  pace of the network, and a view change of PBFT costs \(O(n^3)\)
+  authenticators (Table~\ref{tab:dismatrixbft}). Cason et al.\ crashed
+  42 of 128 validators in a wide-area study. A block whose first
+  proposer had crashed then needed between two and six rounds, and its latency rose to between
+  8.4~s and 39~s~\cite[p.~30]{cason2021tendermint}. E5 measures CometBFT
+  after one validator of four is killed: \mbox{\PENDING}.
+  % FILL AFTER CAMPAIGN: failover p50 \meas{tendermint.failover.p50} ms,
+  % p95 \meas{tendermint.failover.p95} ms, longest gap
+  % \meas{tendermint.failover.gap} (Section sec:rese5), with the outcome
+  % of H-BFT-3.
+  \item \emph{Cluster size.} For tens of members, only the literature
+  speaks. Throughput falls faster when every replica sends to every
+  other replica, as in PBFT and Tendermint. It falls more slowly in
+  HotStuff, which routes the votes through the leader
+  (Section~\ref{sec:bftscale}). At 64 replicas, however, PBFT had 32\%
+  lower latency than HotStuff on the same
+  platform~\cite[pp.~380--381]{amiri2024bedrock}. E3 measures the first
+  step, from four to seven validators: \mbox{\PENDING}.
+  % FILL AFTER CAMPAIGN: \meas{pilot.verdict.tendermint.n4n7} and
+  % \meas{scaling.tendermint.dropn4n7pct} (Section sec:rese3), with the
+  % outcome of H-BFT-2.
+\end{enumerate}
+For a small group, the measurements of CometBFT decide whether its
+block interval and its recovery fit the ledger: \mbox{\PENDING}. For
+tens of organizations, the published results favor the linear
+communication of HotStuff for throughput, while PBFT kept the lower
+latency at 64 replicas (Section~\ref{sec:bftscale}). These results come from other
+platforms, so they show a direction only (level~4 of
+Table~\ref{tab:comparability}).
+% FILL AFTER CAMPAIGN: the choice for a small group, from the c cells of
+% steps 3-5 and the outcomes of H-BFT-1, H-BFT-2 and H-BFT-3.
+
+%%blk decision.framework.ex.c
+\noindent\textbf{Example C: a session store.} A web service keeps the
+sessions of its users in a replicated key-value store in one
+datacenter. Each user writes mostly its own keys, so concurrent writes
+rarely touch the same key, but a few shared keys are hot. A lost
+session can be rebuilt, so a write must survive the crash of one
+replica, but not a power cut of all of them. The tail latency of a
+write matters more than its median.
+\begin{enumerate}[label=\arabic*.,leftmargin=2.2em]
+  \item \emph{Fault model.} One operator runs the replicas, so the
+  crash-fault table applies (Table~\ref{tab:dismatrixcft}).
+  \item \emph{Durability.} The service needs only to survive the crash
+  of \(f\) replicas while the others run. All three classes of
+  Section~\ref{sec:durability} meet this need, the memory-only class
+  included. The prototypes in Paxi therefore stay in the comparison,
+  with the limits of Section~\ref{sec:paxi}.
+  \item \emph{Conflicts.} This row decides the example. A leader-based
+  protocol orders every write, whatever its key. EPaxos orders only the
+  writes that conflict, and a write without a conflict can commit on its
+  fast path (Table~\ref{tab:dismatrixcft}). Tollman et al.\ found a
+  better p99 for EPaxos than for Multi-Paxos only when fewer than 1\%
+  of the operations
+  conflicted~\cite[pp.~613, 621]{tollman2021epaxosrevisited}. They
+  measured each command up to its execution in the order of the
+  dependency graph. The EPaxos of Paxi executes without that graph
+  (Section~\ref{sec:paxiepaxos}). E4 compares the two
+  protocols in Paxi at 0 and 50\% conflict: \mbox{\PENDING}.
+  % FILL AFTER CAMPAIGN: E4 p50 and p99 of paxos and epaxos at c0 and
+  % c50 (\meas{<s>.p50.c<k>}, \meas{<s>.p99.c<k>}), Cliff's delta
+  % \meas{e4.delta.p99.c0}, \meas{e4.delta.p99.c50} and the Holm p
+  % \meas{e4.pholm.p99.c0}, \meas{e4.pholm.p99.c50} (Section sec:rese4),
+  % with the outcome of H-CFT-5.
+  \item \emph{Latency and capacity.} E1 gives the latency of both
+  protocols at 75\% of their own \(r_{\max}\), and the pilot gives
+  \(r_{\max}\): \mbox{\PENDING}. On five virtual machines, Matte
+  et al.\ found Multi-Paxos nearly twice as efficient as EPaxos in throughput per unit
+  of CPU~\cite{matte2021wasteful}. This thesis records the same metric
+  for both protocols: \mbox{\PENDING}.
+  % FILL AFTER CAMPAIGN: E1 \meas{paxos.p50.n3}, \meas{paxos.p99.n3},
+  % \meas{epaxos.p50.n3}, \meas{epaxos.p99.n3}; r_max
+  % \meas{pilot.rmax.paxos.n3}, \meas{pilot.rmax.epaxos.n3}; CPU-normalized
+  % throughput \meas{paxos.tpcpu.n3.rmax}, \meas{epaxos.tpcpu.n3.rmax}.
+  \item \emph{Failure of a node.} Neither prototype replaces a failed
+  node. The Multi-Paxos of Paxi has no failure detector, and its EPaxos
+  has no recovery (Table~\ref{tab:dismatrixcft}). E5 kills the leader
+  of the Multi-Paxos of Paxi only to record what the prototype does
+  without it: \mbox{\PENDING}. The papers specify both mechanisms, an
+  election for Multi-Paxos and Explicit Prepare for EPaxos, but this
+  thesis measures neither. A deployed store needs an
+  implementation that has them, and its failover must then be measured
+  again.
+  % FILL AFTER CAMPAIGN: the outcome of H-CFT-1 (b) and the longest gap
+  % \meas{paxos.failover.gap} (Section sec:rese5).
+\end{enumerate}
+The framework narrows Example~C to one question, the conflict rate, and
+E4 answers it for this testbed: \mbox{\PENDING}. The answer holds for the
+steady state only, because the failure step rests on the papers and not
+on a measurement.
+% FILL AFTER CAMPAIGN: the choice for Example C, from the outcome of
+% H-CFT-5 and the c cells of steps 3-4.
