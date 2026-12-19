@@ -359,6 +359,12 @@ scripts/verify.sh $C                          # SAFE
 scripts/step_test.py readout $C/results       # each run kept, or EXCLUDED with its FAIL gates
 #   PLAN 5.3 passes when every FAIL (and every SKIP in validity.json) has a named reason;
 #   then the clock_sync canary check of §5 (F-S6).
+#   Paxos leader_kill row: the two survivors log EOF in a loop until teardown (F26), so
+#   its log collection is slow (6-8 min on the fake cloud) and a docker log can rotate.
+#   Check that its logs/ holds thesis-paxi1, 2 and 3 .log.gz. One dump may take 5 min at
+#   most (LOG_DUMP_DEADLINE; 299 s seen on the fake cloud). A dump over that loses the
+#   file, not the run: canary.log then says "could not collect logs of", and verify.sh
+#   does not report it.
 
 # 0b. G3 (PLAN 5.4, after the canary): the harness against etcd's benchmark and Paxi's
 #     client benchmark (the oracles image), etcd n=3 and Paxos n=3, at 225 ops/s (the
