@@ -3,7 +3,7 @@
 %
 % Content base: the author's own Figure 2.1 (Word chapter, Dec 2026): clients
 % with PUT(x=5) and PUT(x=7), the consensus / atomic broadcast layer that
-% holds every protocol of the thesis, and three replicas with the same log
+% holds the main protocols of the thesis, and three replicas with the same log
 % and the same state. Changed: drawn top to bottom, as a stack, so that the
 % protocol list fits on one line; one command per client (the third command,
 % PUT(y=2), added nothing); no title, no text boxes, no citations.
@@ -29,7 +29,7 @@
   \draw[dgarrow] (5.225,-0.3) -- (5.225,-0.85);
   \draw[dgarrow] (9.225,-0.3) -- (9.225,-0.85);
 
-  % --- the ordering layer: every protocol of the thesis lives here --------
+  % --- the ordering layer: the protocols of the thesis live here --------
   \draw[dgboxkey] (1.6,-0.85) rectangle (12.85,-2.25);
   \node at (7.225,-1.25) {\textbf{\fl{smr.consensus}}\enspace(\fl{smr.agreement.order})};
   \node at (7.225,-1.85) {\textcolor{dgCFT}{CFT: Paxos, Raft, EPaxos, Zab}\quad

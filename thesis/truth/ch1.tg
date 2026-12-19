@@ -315,12 +315,12 @@ gist   = Figure 1.1 maps the RQs to the experiments and systems.
 serves = ch1.plan
 
 [block intro.confounds.fig.rqmap]
-hash   = 4a4805d34d28
-gist   = The figure: RQ1-RQ2 from the sources, RQ3-RQ5 from E1-E5 on four measured systems, with Kafka and HotStuff from the literature.
+hash   = 5c8565160edc
+gist   = The figure: RQ1-RQ2 from the sources, RQ3-RQ5 from E1-E5 on four measured systems, with Kafka and HotStuff from the literature and the simulation studies also for RQ5.
 serves = ch1.plan RQ1 RQ2 RQ3 RQ4 RQ5
 
 [figure fig-rqmap]
-fighash    = 2f6b4411d52a
+fighash    = 4beea002a030
 structural = rqmap.col.rq rqmap.col.evidence rqmap.col.systems
 
 [claim intro.confounds.fig.rqmap#1]
@@ -418,14 +418,13 @@ serves = ch1.plan A1 A2 A3 RQ1 RQ2 RQ3 RQ4 RQ5
 
 [claim intro.aims.01#1]
 says  = The approved proposal has three aims (evolution, analysis, performance comparison) and four criteria (consensus latency, throughput, fault tolerance, scaling).
-ev    = supports repo | repo:thesis/content/el/ch1.tex | intro.aims.01 | εργασία έχει τρεις σκοπούς
-review = The signed proposal is not in the repo. The author confirms the wording of the aims against it.
+ev    =
+review = No evidence yet: the signed proposal is not in the repo. The author checks the aims and the criteria against it.
 
 [block intro.aims.rq]
 hash   = a48ed94687e1
 gist   = The five research questions, RQ1 to RQ5, each in one sentence.
 serves = RQ1 RQ2 RQ3 RQ4 RQ5
-review = The English chapter has no aims paragraph before the RQs; the Greek (intro.aims.01) states the three aims of the approved proposal.
 
 # ================================================================ §1.4
 
@@ -479,10 +478,10 @@ serves = ch1.plan RQ3 RQ4 E4 E5
 [claim intro.scope.prototype#1]
 says  = Tollman, Park and Ousterhout describe an execution delay in EPaxos that is separate from commit.
 cites = tollman2021epaxosrevisited
-ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | @page | execution latency
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | @page | In practice, this problem causes high execution latency for skewed workloads
 
 [claim intro.scope.prototype#2]
-says  = Paxi at 6823d0b has no failure detector; its EPaxos executes in slot order per command leader with no dependency graph and no recovery phase, and it replies to the client after execution.
+says  = Paxi at 6823d0b has no failure detector; its EPaxos executes in slot order per command leader with no dependency graph and no recovery phase, and by default it replies to the client after execution.
 cites = paxi6823d0b
 ev    = supports paxi6823d0b | note | source at 6823d0b | directory has no timer, heartbeat or timeout
         supports paxi6823d0b | note | source at 6823d0b | builds no dependency graph
@@ -524,7 +523,7 @@ serves = ch1.plan RQ3 RQ4 ch5
 
 [block intro.contrib.comparison]
 hash   = f107b0e3d758
-gist   = Contribution 3: a controlled comparison of four implementations, randomized blocks, nonparametric statistics, predictions registered first.
+gist   = Contribution 3: a controlled comparison of four implementations, randomized blocks, nonparametric statistics, predictions registered first; Chapter 7 discusses the results and gives the decision framework.
 serves = ch1.plan RQ3 RQ4 RQ5 ch6 ch7
 
 [claim intro.contrib.comparison#1]

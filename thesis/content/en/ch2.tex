@@ -235,10 +235,14 @@ Chapter~\ref{ch:results} compares the systems at that level.
 \dgfigure{fig:smr}%
 {The replication stack: where each layer lives.}%
 {The replication stack: where each layer lives. Consensus fixes the
-order of the commands, and the state machines execute them. All the
-protocols of this thesis live in the middle box, which is why they can
-be compared. The determinism of the machines is an assumption of the
-model, not a conclusion~\cite{schneider1990implementing}.}%
+order of the commands, and each replica (\(A\), \(B\) and \(C\)) applies
+its log to its own state machine, so all three reach the same state.
+All the protocols of this thesis live in the middle box, which is why
+they can be compared. EPaxos keeps no single log: it orders only the
+commands that interfere, as these two do (Section~\ref{sec:epaxos}).
+The Byzantine protocols need a fourth replica to tolerate one fault.
+The determinism of the machines is an assumption of the model, not a
+conclusion~\cite{schneider1990implementing}.}%
 {\input{figures/src/fig-smr}}
 
 %%blk background.smr.sub.trap
@@ -343,10 +347,11 @@ them, and the end of such an episode plays the role of the GST.
 %%blk background.synchrony.fig.synchrony
 \dgfigure{fig:synchrony}%
 {The three synchrony models, with one arrow per message.}%
-{The three synchrony models. Each arrow is a message from process
-\(p\) to process \(q\). It is solid if the bound \(\Delta\) holds for
-it and dashed if no bound holds, and a cross marks a lost message. In
-the synchronous model every message arrives within a known \(\Delta\).
+{The three synchrony models. Time runs from left to right, and each
+arrow is a message from process \(p\) to process \(q\). An arrow is
+solid if the model guarantees the bound \(\Delta\) for the message and
+dashed if it guarantees no bound, even if the message happens to arrive
+quickly. A cross marks a lost message. In the synchronous model every message arrives within a known \(\Delta\).
 In the asynchronous model there is no bound. In the partially
 synchronous model there is an unknown moment, the GST, after which
 \(\Delta\) holds~\cite{dwork1988consensus}. The GST is a tool of the

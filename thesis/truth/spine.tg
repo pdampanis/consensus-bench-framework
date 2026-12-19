@@ -19,7 +19,7 @@ rq   = RQ1
 
 [aim A2]
 text = Analyse the main protocols theoretically and architecturally.
-rq   = RQ2 RQ3
+rq   = RQ2
 
 [aim A3]
 text = Compare the performance of selected implementations in representative
@@ -112,7 +112,8 @@ job  = Results read against the registered predictions.
 next = Answers to RQ3-RQ5.
 
 [chapter ch7]
-job  = Decision framework: requirements to protocol families.
+job  = Discussion and decision framework: the synthesis across the
+       experiments and its caveats, then requirements to protocol families.
 
 [chapter ch8]
 job  = Conclusions: an answer per RQ, limitations, future work.

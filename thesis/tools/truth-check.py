@@ -67,7 +67,7 @@ CITE = re.compile(r'\\cite(?:\[[^\]]*\])?\{([^}]+)\}')
 MEAS = re.compile(r'\\meas\{([^}]+)\}')
 FIGIN = re.compile(r'\\input\{figures/src/([^}]+?)(?:\.tex)?\}')
 FL = re.compile(r'\\fl\{([^}]+)\}')
-DEFLABEL = re.compile(r'^\\deflabel\{([^}]+)\}\{(.*)\}\s*$')
+DEFLABEL = re.compile(r'\\deflabel\{([^}]+)\}\{((?:[^{}]|\{[^{}]*\})*)\}')
 HEADING = re.compile(r'^\s*\\(?:chapter|section|subsection|subsubsection)\b')
 READ = re.compile(r'(?<!UN)VERIFIED-(?:PDF|WEB)')
 ANYVERIFIED = re.compile(r'(?<!UN)VERIFIED-')
@@ -165,10 +165,7 @@ def labels(root):
     out = {}
     if os.path.exists(path):
         with open(path, encoding='utf-8') as f:
-            for line in f:
-                m = DEFLABEL.match(line.strip())
-                if m:
-                    out[m.group(1)] = m.group(2)
+            out = dict(DEFLABEL.findall(strip_comments(f.read())))
     return out
 
 
