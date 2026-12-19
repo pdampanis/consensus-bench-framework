@@ -40,7 +40,11 @@ packages:
 # 2 GB x 2 files = 4 GB per container is far above any expected log (measure
 # the real figure at the canary) yet cannot fill the disk.
 # TRADE-OFF: rotation drops a log's head, so the collected SUT log of that
-# run is incomplete. Treat ANY rotation as an incident and re-run the cell.
+# run is incomplete. Treat a rotation as an incident and re-run the cell.
+# EXCEPTION, Paxos leader_kill: after the kill each survivor logs an EOF line
+# in a tight loop (F26) and passed 2 GB in about 4 min on the fake cloud
+# (19 Dec). Rotation is expected there. Do not re-run the cell for it: no
+# gate and no analysis step reads the Paxos container logs.
 write_files:
   - path: /etc/docker/daemon.json
     permissions: "0644"
