@@ -70,6 +70,8 @@ public final class ValidityChecker {
      *  bound of its planned send time (D46). */
     static final int ON_SCHEDULE_SECS =
             (int) (gr.thesis.bench.core.WorkloadEngine.OP_BOUND_MILLIS / 1_000);
+    /** Gate 1: the backlog may grow by this share of the planned ops (D46). */
+    static final double BACKLOG_GROWTH_MAX = 0.01;
     /** Gate 1: the backlog at each end of the window is its lowest value in
      *  the last this many seconds, so it is read just after a block (D46). */
     static final int BACKLOG_TROUGH_SECS = 10;
@@ -138,7 +140,7 @@ public final class ValidityChecker {
                     "ops due in the window that committed within " + ON_SCHEDULE_SECS
                             + " s of their planned send time / planned ops >= "
                             + RATE_ADHERENCE_MIN + "; growth of the backlog over the window"
-                            + " / planned ops <= 0.01", "§4.1 / D46",
+                            + " / planned ops <= " + BACKLOG_GROWTH_MAX, "§4.1 / D46",
                     "the SYSTEM failed or stalled on those ops (read baseline_error_rate and"
                             + " outcomes.csv first); a short warmup or a cold JVM depresses"
                             + " the early window")),
@@ -348,34 +350,41 @@ public final class ValidityChecker {
         }
         long planned = target * (end - warmup);
         double share = onSchedule / (double) planned;
-        double growth = backlogGrowth(dir, target, warmup, duration);
-        double held = 1 - growth / (target * (duration - warmup));
+        int first = Math.max(0, warmup - BACKLOG_TROUGH_SECS);
+        double[] committed = throughputWindow(dir, first, duration);
+        if (committed.length != duration - first) {
+            return GateResult.fail("rate_adherence", String.format(
+                    "throughput.csv has %d of the %d seconds [%d, %d) — a missing second is not"
+                            + " a quiet one (§4 meta-rule)",
+                    committed.length, duration - first, first, duration));
+        }
+        double growth = backlogGrowth(committed, target, warmup - first);
+        double grown = growth / (target * (duration - warmup));
         String detail = String.format(java.util.Locale.ROOT,
                 "%d of the %d ops due in [%d, %d) s (%.2f%%) committed within %d s of their"
                         + " planned send time; the backlog grew by %.0f ops in [%d, %d) s (%.2f%%"
                         + " of the planned ops); completed there: %.1f%% of target (%.1f/%d ops/s)",
                 onSchedule, planned, warmup, end, share * 100, ON_SCHEDULE_SECS,
-                growth, warmup, duration, (1 - held) * 100,
+                growth, warmup, duration, grown * 100,
                 mean(window) / target * 100, mean(window), target);
-        return share >= RATE_ADHERENCE_MIN && held >= RATE_ADHERENCE_MIN
+        return share >= RATE_ADHERENCE_MIN && grown <= BACKLOG_GROWTH_MAX
                 ? GateResult.pass("rate_adherence", detail)
                 : GateResult.fail("rate_adherence", "the run did not hold its rate: " + detail
                         + " — client-bound?");
     }
 
-    /** Ops by which the backlog (due minus committed) grew over [from, to):
-     *  its lowest value in the last BACKLOG_TROUGH_SECS of the window minus
-     *  the same before the window. A second without a row committed nothing. */
-    private static double backlogGrowth(Path dir, long rate, int from, int to) throws IOException {
-        int first = Math.max(0, from - BACKLOG_TROUGH_SECS);
-        double[] done = java.util.Arrays.copyOf(throughputWindow(dir, first, to), to - first);
+    /** Ops by which the backlog (due minus committed) grew over the window,
+     *  which starts at index {@code from} of the per-second commits and runs to
+     *  their end: the lowest backlog of its last BACKLOG_TROUGH_SECS minus the
+     *  lowest of the seconds before it. */
+    private static double backlogGrowth(double[] committed, long rate, int from) {
         double backlog = 0;
         double before = from == 0 ? 0 : Double.MAX_VALUE;
         double after = Double.MAX_VALUE;
-        for (int t = first; t < to; t++) {
-            backlog += rate - done[t - first];
+        for (int t = 0; t < committed.length; t++) {
+            backlog += rate - committed[t];
             if (t < from) before = Math.min(before, backlog);
-            else if (t >= to - BACKLOG_TROUGH_SECS) after = Math.min(after, backlog);
+            else if (t >= committed.length - BACKLOG_TROUGH_SECS) after = Math.min(after, backlog);
         }
         return after - before;
     }

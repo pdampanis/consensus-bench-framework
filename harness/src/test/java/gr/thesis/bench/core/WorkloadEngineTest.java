@@ -910,7 +910,7 @@ class WorkloadEngineTest {
         // until about 1.5 s. They commit within the 5 s bound, so all 100
         // count in second 0, not in the second they were sent.
         var r = new WorkloadEngine(FakeDriver.responding(15),
-                new WorkloadEngine.Config(2, 1, 100, 1, 8, 0.0), new LatencyRecorder(),
+                new WorkloadEngine.Config(3, 1, 100, 1, 8, 0.0), new LatencyRecorder(),
                 null, 5_000).run();
 
         assertTrue(r.committedPerSecond()[0] < 100, "the client runs late");
