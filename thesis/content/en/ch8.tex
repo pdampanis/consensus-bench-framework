@@ -64,13 +64,15 @@ measurements revealed (Section~\ref{sec:discaveats}).
 % runs"; a calibration difference that had to be explained.
 
 %%blk conclusions.limits.design
-The design of the experiments sets six limits, and
-Section~\ref{sec:threats} states each of them in full:
+Six limits of the design bound how far the results reach.
+Section~\ref{sec:threats} states each of them in full, with the other
+threats to validity:
 \begin{itemize}[topsep=3pt]
   \item \emph{Small clusters in one place.} The clusters have 3 to 7
   nodes, on one machine type, in one location of one cloud provider
   (Table~\ref{tab:testbed}). Larger clusters and wide-area placement
-  come from the literature only (Section~\ref{sec:bftscale}).
+  come from the literature only (Chapters~\ref{ch:cft}
+  and~\ref{ch:bft}).
   \item \emph{One kind of fault.} Each trial of E5 kills one process,
   and the node does not return during the run. The Byzantine system is
   tested under this crash, not under an attack. Partitions, slow nodes
@@ -78,9 +80,10 @@ Section~\ref{sec:threats} states each of them in full:
   \item \emph{One implementation per protocol.} Each measurement
   describes etcd v3.4.30, the Multi-Paxos and EPaxos of Paxi, or
   CometBFT v0.38.17. In Paxi, both protocols keep their state in
-  memory. Its Multi-Paxos has no failure detector, and its EPaxos has no
-  recovery and executes without the dependency graph
-  (Sections~\ref{sec:paxi} and~\ref{sec:paxiepaxos}).
+  memory, and its Multi-Paxos has no failure detector. Its EPaxos sends
+  PreAccept to every replica, so at \(n = 3\) it has no unconditional
+  one-reply fast path. It also has no recovery and executes without the
+  dependency graph (Sections~\ref{sec:paxi} and~\ref{sec:paxiepaxos}).
   \item \emph{Four measured systems.} Zab, KRaft, PBFT and HotStuff
   enter the framework of Chapter~\ref{ch:decision} from the literature
   only. For them, the framework reports mechanisms and published
