@@ -94,8 +94,28 @@ Laptop numbers are functional evidence only, never thesis data:
   "retry budget spent"; `verify.sh` says NOT SAFE for that row only, and one
   `accepted-missing.txt` line makes it SAFE; a second launch on one tree
   exits 1.
-- **Not verified:** the whole rehearsal was not run again on the merged tip.
-  Its jar predates the retry budget, the tree lock and the window rule D40.
+- **Rehearsal again on `0d9276c`, 19 Dec 00:31–02:40 UTC** (jar sha256
+  `e8284a51…`, with the Java parts of D41–D44; D40 is in the scripts of the
+  same commit), in the order of the campaign guide, with the compose
+  inventory, warmup 10 s and measure 30 s: bring-up (bootstrap, images, obs,
+  dead-man fixture dry run, preflight 42 passed, 0 failed, 8 skipped; 43, 0
+  and 7 when it gets a plan), canary (7 runs, archive SAFE, all 7 invalid on
+  `clock_discipline`), G3 (its defaults: 225 ops/s, 60 s + 120 s), the four
+  E1 ladders at their default rates (12 of 14 steps per ladder do not divide
+  10⁹), the CometBFT replan with a lower start, `rates`, `gen_plan.py` (31
+  rows), `launch`, the JVM killed twice in one row and launched again,
+  collect, verify, analyse. Results: etcd `r_max` 2441 (1562, 1953 and 2441
+  have 0 unsent: D44 holds in the real flow); the second kill gives "retry
+  budget spent (resume): 2 attempts", and the archive is SAFE after one
+  `accepted-missing.txt` line (D41); a second `launch` and a second
+  `campaign-run` on one tree each exit 1 (D42); every complete run has
+  `omitted_by_schedule` 0; `analyse.py` excludes all 31 planned runs by
+  default (29 as `environment=compose`, 1 failed, 1 missing). With
+  `--include-env compose` it builds 4 of the 5 figures: no `leader_kill` run
+  was valid. G3 exited 2 because the laptop's clock offset (6.1 and 8.5 ms)
+  failed `clock_discipline`. **Not run:** the pilot baselines (9 runs,
+  planned only) and the E3 ladders; G3 gave no valid comparison. Evidence:
+  `/space/cbt-rehearsal-out/`.
 
 **Left before the Hetzner canary, pilot and campaign (21–26 Dec):**
 1. **G2, the author's read-through** of the four new or changed goldens
