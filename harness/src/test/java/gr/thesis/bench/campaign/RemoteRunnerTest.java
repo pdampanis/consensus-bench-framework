@@ -818,6 +818,18 @@ class RemoteRunnerTest {
     }
 
     @Test
+    void theManifestRecordsWhenTheFaultWasPlanned(@TempDir Path out) {
+        // D46: the mark is taken after the kill returns, up to 2 s late; the
+        // rate_adherence window must end before the planned kill.
+        var kill = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.LEADER_KILL, 3, 100, 240,
+                60, 64, 1024, 0.0, 120, 0, 0, out, "r012", Path.of("deploy/inventory.env"), "root");
+        assertEquals("120", RemoteRunner.campaignFields(kill).get("fault_at_secs"));
+        var base = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 3, 100, 6, 2,
+                64, 1024, 0.0, 3, 0, 0, out, "r013", Path.of("deploy/inventory.env"), "root");
+        assertEquals("null", RemoteRunner.campaignFields(base).get("fault_at_secs"));
+    }
+
+    @Test
     void theHotStuffManifestRecordsDurabilityAndClientRoutingToo(@TempDir Path out)
             throws Exception {
         var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(

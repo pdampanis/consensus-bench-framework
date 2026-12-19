@@ -439,6 +439,10 @@ public final class RemoteRunner {
         f.put("rep", t == null ? "null" : String.valueOf(t.rep()));
         f.put("rate_pct", t == null ? "null"
                 : java.math.BigDecimal.valueOf(t.ratePct()).stripTrailingZeros().toPlainString());
+        // D46: the planned fault time. The mark comes after the injection
+        // returns, so the rate_adherence window ends by this one.
+        f.put("fault_at_secs", spec.scenario() == Scenario.BASELINE ? "null"
+                : String.valueOf(spec.faultAtSecs()));
         return f;
     }
 

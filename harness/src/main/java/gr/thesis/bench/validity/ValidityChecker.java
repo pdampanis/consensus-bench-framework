@@ -70,6 +70,9 @@ public final class ValidityChecker {
      *  bound of its planned send time (D46). */
     static final int ON_SCHEDULE_SECS =
             (int) (gr.thesis.bench.core.WorkloadEngine.OP_BOUND_MILLIS / 1_000);
+    /** Gate 1: the backlog at each end of the window is its lowest value in
+     *  the last this many seconds, so it is read just after a block (D46). */
+    static final int BACKLOG_TROUGH_SECS = 10;
     /** Gate 1d (F52/D15): a BASELINE run's whole-run failure fraction ceiling.
      *  PROVISIONAL until M6.2, and chosen from measured evidence rather than
      *  taste — M0 recorded 0 errors and the CometBFT G1 acceptance ran under
@@ -134,7 +137,8 @@ public final class ValidityChecker {
             java.util.Map.entry("rate_adherence", new GateSpec(
                     "ops due in the window that committed within " + ON_SCHEDULE_SECS
                             + " s of their planned send time / planned ops >= "
-                            + RATE_ADHERENCE_MIN, "§4.1 / D46",
+                            + RATE_ADHERENCE_MIN + "; growth of the backlog over the window"
+                            + " / planned ops <= 0.01", "§4.1 / D46",
                     "the SYSTEM failed or stalled on those ops (read baseline_error_rate and"
                             + " outcomes.csv first); a short warmup or a cold JVM depresses"
                             + " the early window")),
@@ -282,18 +286,24 @@ public final class ValidityChecker {
         return "hotstuff".equals(system);
     }
 
-    /** Gate 1a (§4.1, D46): of the ops PLANNED in the measurement window, ≥99%
-     *  must commit within {@link #ON_SCHEDULE_SECS} of their planned send
-     *  time. Counted by the second an op was due (outcomes.csv,
-     *  due_committed), not the second it completed: CometBFT completes ops in
-     *  blocks, so a block just outside a 60 s window moved the completion
-     *  count by one block (98.1% with no op lost) and failed a client that
-     *  kept its schedule. An op that failed, came later or was never sent
-     *  still counts against the run. Saturation runs (rate 0) have no target
-     *  → N/A. A fault run is judged before its mark only (R8), and its window
-     *  ends ON_SCHEDULE_SECS before it: an op due later can be in flight at
-     *  the kill, so the fault may decide it. The completion rate is reported
-     *  beside the share, never judged. */
+    /** Gate 1a (§4.1, D46): the run held its rate over the measurement window.
+     *  Two conditions, 1% each, because CometBFT completes ops in blocks and
+     *  a block just outside a 60 s window moves the plain completion count by
+     *  a block (98.1% with every op on time):
+     *  (1) ≥99% of the ops PLANNED in the window commit within
+     *  {@link #ON_SCHEDULE_SECS} of their planned send time, counted by the
+     *  second an op was due (outcomes.csv, due_committed). An op that failed,
+     *  came later or was never sent counts against the run.
+     *  (2) the backlog (ops due minus ops committed) grows by ≤1% of the
+     *  planned ops. Without this, a run 3% too slow passes (1) for as long as
+     *  it is less than 5 s behind. At each end it is the LOWEST backlog of
+     *  the last {@link #BACKLOG_TROUGH_SECS}, so a block at the edge does not
+     *  count and a real lag does.
+     *  Saturation runs (rate 0) have no target → N/A. A fault run is judged
+     *  before the fault only (R8): before the planned time, because the mark
+     *  comes after the kill returns, and for (1) ON_SCHEDULE_SECS earlier,
+     *  because an op due later can be in flight at the kill. The completion
+     *  rate is reported beside them, never judged. */
     private static GateResult gateRateAdherence(Path dir, JsonNode m, String system) throws IOException {
         if (hasNoThroughputSeries(system)) {
             return GateResult.skip("rate_adherence",
@@ -304,27 +314,31 @@ public final class ValidityChecker {
         if (target <= 0) {
             return GateResult.na("rate_adherence", "saturation run (no target rate) — N/A");
         }
+        if (!m.path("duration_secs").canConvertToInt()) {
+            return GateResult.fail("rate_adherence", "the manifest has no duration_secs");
+        }
         int warmup = m.path("warmup_secs").asInt(0);
-        int duration = m.path("duration_secs").asInt(Integer.MAX_VALUE);
-        if (!"baseline".equals(m.path("scenario").asText(""))) {
+        int duration = m.path("duration_secs").asInt();
+        boolean fault = !"baseline".equals(m.path("scenario").asText(""));
+        if (fault) {
             JsonNode mark = m.get("fault_injected_at_ms");
             if (mark == null || !mark.isNumber()) {
                 return GateResult.fail("rate_adherence",
                         "fault run without a mark — no pre-fault window to judge (R8)");
             }
             duration = (int) Math.min(duration, mark.asLong() / 1_000);
+            duration = Math.min(duration, m.path("fault_at_secs").asInt(duration));
         }
         double[] window = throughputWindow(dir, warmup, duration);
         if (window.length == 0) {
             return GateResult.fail("rate_adherence", "throughput.csv has no measurement-window rows");
         }
-        boolean fault = !"baseline".equals(m.path("scenario").asText(""));
         int end = fault ? duration - ON_SCHEDULE_SECS : duration;
         if (end <= warmup) {
             return GateResult.fail("rate_adherence", String.format(
                     "no second to judge: the warmup ends at %d s, and the ops due in the last"
-                            + " %d s before the mark's second (%d s) may still be in flight at"
-                            + " the fault", warmup, ON_SCHEDULE_SECS, duration));
+                            + " %d s before the fault (%d s) may still be in flight at it",
+                    warmup, ON_SCHEDULE_SECS, duration));
         }
         Long onSchedule = dueCommitted(dir, warmup, end);
         if (onSchedule == null) {
@@ -334,14 +348,36 @@ public final class ValidityChecker {
         }
         long planned = target * (end - warmup);
         double share = onSchedule / (double) planned;
-        String detail = String.format("%d of the %d ops due in [%d, %d) s (%.2f%%) committed within"
-                        + " %d s of their planned send time; completed in [%d, %d) s: %.1f%% of"
-                        + " target (%.1f/%d ops/s)",
+        double growth = backlogGrowth(dir, target, warmup, duration);
+        double held = 1 - growth / (target * (duration - warmup));
+        String detail = String.format(java.util.Locale.ROOT,
+                "%d of the %d ops due in [%d, %d) s (%.2f%%) committed within %d s of their"
+                        + " planned send time; the backlog grew by %.0f ops in [%d, %d) s (%.2f%%"
+                        + " of the planned ops); completed there: %.1f%% of target (%.1f/%d ops/s)",
                 onSchedule, planned, warmup, end, share * 100, ON_SCHEDULE_SECS,
-                warmup, duration, mean(window) / target * 100, mean(window), target);
-        return share >= RATE_ADHERENCE_MIN
+                growth, warmup, duration, (1 - held) * 100,
+                mean(window) / target * 100, mean(window), target);
+        return share >= RATE_ADHERENCE_MIN && held >= RATE_ADHERENCE_MIN
                 ? GateResult.pass("rate_adherence", detail)
-                : GateResult.fail("rate_adherence", "only " + detail + " — client-bound?");
+                : GateResult.fail("rate_adherence", "the run did not hold its rate: " + detail
+                        + " — client-bound?");
+    }
+
+    /** Ops by which the backlog (due minus committed) grew over [from, to):
+     *  its lowest value in the last BACKLOG_TROUGH_SECS of the window minus
+     *  the same before the window. A second without a row committed nothing. */
+    private static double backlogGrowth(Path dir, long rate, int from, int to) throws IOException {
+        int first = Math.max(0, from - BACKLOG_TROUGH_SECS);
+        double[] done = java.util.Arrays.copyOf(throughputWindow(dir, first, to), to - first);
+        double backlog = 0;
+        double before = from == 0 ? 0 : Double.MAX_VALUE;
+        double after = Double.MAX_VALUE;
+        for (int t = first; t < to; t++) {
+            backlog += rate - done[t - first];
+            if (t < from) before = Math.min(before, backlog);
+            else if (t >= to - BACKLOG_TROUGH_SECS) after = Math.min(after, backlog);
+        }
+        return after - before;
     }
 
     /** outcomes.csv's due_committed summed over due seconds [from, to); null

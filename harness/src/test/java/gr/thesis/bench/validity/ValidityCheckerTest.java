@@ -660,14 +660,75 @@ class ValidityCheckerTest {
         // tendermint-n4-lk-r25-b2-1 of 19 Dec 2026: 1766 of 1800 ops completed
         // in [60, 120) because a block landed just outside it. Every op due
         // there committed on schedule, so the client was not the limit.
+        // One loss at each end of the window (the block before it took the ops).
         int[] completed = constant(240, 30);
-        completed[119] = 0;
-        completed[118] = 26;
+        completed[59] = 45;
+        completed[60] = 15;
+        completed[119] = 11;
         cometKill(dir, completed, constant(240, 30));
         Report r = ValidityChecker.check(dir);
         assertEquals(State.PASS, stateOf(r, "rate_adherence"), detailOf(r, "rate_adherence"));
         assertTrue(detailOf(r, "rate_adherence").contains("98.1%"),
                 "the completion rate is still reported: " + detailOf(r, "rate_adherence"));
+    }
+
+    @Test
+    void aBlockEdgeDoesNotFailABaselineEither(@TempDir Path dir) throws IOException {
+        int[] completed = constant(180, 100);
+        completed[179] = 0;
+        completed[178] = 20;   // 180 of 12 000 ops still in the next block: 98.5 %
+        Files.writeString(dir.resolve("manifest.json"), manifest(100, 60, 180, "baseline", null));
+        perSecond(dir, completed, constant(180, 100));
+        Report r = ValidityChecker.check(dir);
+        assertEquals(State.PASS, stateOf(r, "rate_adherence"), detailOf(r, "rate_adherence"));
+    }
+
+    @Test
+    void aRunThatFallsBehindFailsEvenIfEveryOpCommitsInTime(@TempDir Path dir) throws IOException {
+        // 97 of the 100 planned ops/s for 120 s: at the end the run is 3.6 s
+        // behind. Every op still commits inside the 5 s bound, so the due
+        // count alone reads 100 % for a rate that the run did not hold.
+        int[] completed = constant(180, 97);
+        java.util.Arrays.fill(completed, 0, 60, 100);
+        Files.writeString(dir.resolve("manifest.json"), manifest(100, 60, 180, "baseline", null));
+        perSecond(dir, completed, constant(180, 100));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "rate_adherence"));
+    }
+
+    @Test
+    void bothConditionsAllowExactlyOnePercent(@TempDir Path dir) throws IOException {
+        // 12 000 planned ops in [60, 180): 120 may be missing, 121 may not.
+        for (int missing : new int[]{120, 121}) {
+            State want = missing == 120 ? State.PASS : State.FAIL;
+            int[] lost = constant(180, 100);
+            lost[100] = 0;
+            lost[101] = 200 - missing;
+            for (boolean byDue : new boolean[]{true, false}) {
+                Path d = dir.resolve(missing + "-" + byDue);
+                Files.createDirectories(d);
+                Files.writeString(d.resolve("manifest.json"), manifest(100, 60, 180, "baseline", null));
+                perSecond(d, byDue ? constant(180, 100) : lost, byDue ? lost : constant(180, 100));
+                assertEquals(want, stateOf(ValidityChecker.check(d), "rate_adherence"),
+                        missing + " missing, " + (byDue ? "by due second" : "in the backlog"));
+            }
+        }
+    }
+
+    @Test
+    void aKillThatReturnsLateDoesNotChargeItsOwnEffect(@TempDir Path dir) throws IOException {
+        // tendermint-n4-lk-r25-b1-2-1 of 19 Dec 2026: kill planned at 120 s,
+        // marked at 122.101 s. The window ends 5 s before the PLANNED kill,
+        // which can never come after the real one.
+        int[] completed = constant(240, 30);
+        java.util.Arrays.fill(completed, 120, 240, 0);
+        int[] due = constant(240, 30);
+        java.util.Arrays.fill(due, 115, 240, 0);
+        String m = manifest(30, 60, 240, "leader_kill", "122101");
+        Files.writeString(dir.resolve("manifest.json"),
+                m.replace("\"error_rate\"", "\"fault_at_secs\": 120,\n  \"error_rate\""));
+        perSecond(dir, completed, due);
+        Report r = ValidityChecker.check(dir);
+        assertEquals(State.PASS, stateOf(r, "rate_adherence"), detailOf(r, "rate_adherence"));
     }
 
     @Test
@@ -763,7 +824,8 @@ class ValidityCheckerTest {
         ValidityChecker.check(dir);
         String v = Files.readString(dir.resolve("validity.json"));
         assertTrue(v.contains("\"threshold\": \"ops due in the window that committed within 5 s"
-                + " of their planned send time / planned ops >= 0.99\""), v);
+                + " of their planned send time / planned ops >= 0.99; growth of the backlog"
+                + " over the window / planned ops <= 0.01\""), v);
         assertTrue(v.contains("\"reference\": \"§4.1 / D46\""), v);
     }
 
