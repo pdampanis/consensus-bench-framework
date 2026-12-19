@@ -1,37 +1,78 @@
-% fig-synchrony — the three timing models, one vertical stroke per message.
-% Structure figure: dgflow. dgCFT marks a message that arrives inside a known
-% bound, dgBFT one that does not — the standard's own key/bad pairing.
-% The axis is 7.5 cm long so that the whole figure, row labels included, comes
-% out at \dgwidth like every other figure; the message positions are the
-% original ones scaled by 7.5/9.6.
-\begin{dgflow}
-  % --- synchronous -------------------------------------------------------
-  \draw[dgaxis] (0,3.0) -- (7.5,3.0);
-  \node[anchor=east, inner sep=4pt] at (-0.1,3.0) {\fl{sync.model.synchronous}};
-  \node[dgnote, anchor=north west] at (0,2.84) {\fl{sync.note.synchronous}};
-  \foreach \x in {0.781,1.875,2.969,4.063,5.156,6.250}{
-    \draw[dgarrow,-,draw=dgCFT] (\x,2.88) -- (\x,3.12);}
+% fig-synchrony — Figure 2.2: the three timing models as space-time diagrams.
+% Structure figure: dgflow. Each model is one row with two processes, p
+% (sender, upper line) and q (receiver, lower line); every message is an
+% arrow from its send time on p to its delivery time on q, so the horizontal
+% length of an arrow is the delay of that message.
+%
+% Content base: the author's own Figure 2.2 (Word chapter, Dec 2026): three
+% panels, the bound Delta, the GST, and "safety throughout, liveness after
+% GST". Changed: the messages are drawn as messages (send -> delivery) rather
+% than as ticks, so the reader sees the bound instead of reading about it;
+% no title, no text boxes, no FLP box (FLP has its own subsection), no
+% protocol list (the caption and Section 2.2 carry it).
+%
+% Encoding, never colour alone: a message whose delay the model bounds by
+% Delta is solid dgAux (the standard's "correct"); a message with no bound is
+% dashed dgSand ("attention"); a lost message ends in a cross. The
+% asynchronous model loses no message (it assumes reliable delivery); before
+% the GST, partial synchrony may lose messages [Dwork, Lynch and Stockmeyer].
+%
+% x is tied to \dgwidth, 12.9 units across: model notes 0-3.2, time 3.5-12.9.
+% The time part is drawn in its own coordinates (3.3-12.9) and mapped onto
+% 3.5-12.9 by one scope, so the message positions stay readable numbers.
+\begin{dgflow}[x={\dgwidth/12.9}]
+  % --- the three models: name and one-line rule ---------------------------
+  \begin{scope}[every node/.append style={align=left, inner sep=2pt}]
+  \node[anchor=north west] at (0.0, 0.12)  {\fl{sync.model.synchronous}};
+  \node[dgnote, anchor=north west] at (0.0,-0.36) {\fl{sync.note.synchronous}};
+  \node[anchor=north west] at (0.0,-1.38) {\fl{sync.model.asynchronous}};
+  \node[dgnote, anchor=north west] at (0.0,-1.86) {\fl{sync.note.asynchronous}};
+  \node[anchor=north west] at (0.0,-3.08) {\fl{sync.model.partial}};
+  \node[dgnote, anchor=north west] at (0.0,-4.0)  {\fl{sync.note.partial}};
+  \end{scope}
 
-  % --- asynchronous ------------------------------------------------------
-  \draw[dgaxis] (0,1.6) -- (7.5,1.6);
-  \node[anchor=east, inner sep=4pt] at (-0.1,1.6) {\fl{sync.model.asynchronous}};
-  \node[dgnote, anchor=north west] at (0,1.44) {\fl{sync.note.asynchronous}};
-  \foreach \x in {0.469,0.859,2.344,5.078,5.313,6.719}{
-    \draw[dgarrow,-,draw=dgBFT] (\x,1.48) -- (\x,1.72);}
+  \begin{scope}[shift={(0.26875,0)}, xscale=0.979167]
 
-  % --- partially synchronous --------------------------------------------
-  \draw[dgaxis] (0,0.2) -- (7.5,0.2);
-  \node[anchor=east, inner sep=4pt] at (-0.1,0.2) {\fl{sync.model.partial}};
-  \foreach \x in {0.469,1.172,2.031,2.891}{
-    \draw[dgarrow,-,draw=dgBFT] (\x,0.08) -- (\x,0.32);}
-  \foreach \x in {4.063,4.922,5.781,6.641}{
-    \draw[dgarrow,-,draw=dgCFT] (\x,0.08) -- (\x,0.32);}
-  % The dashed line stops above the note: in the original it ran through it.
-  \draw[dgaxis,-,dashed] (3.594,-0.45) -- (3.594,0.85);
-  \node[dgtag, fill=dgPaper, text=dgAux, anchor=south] at (3.594,0.85) {\textbf{GST}};
-  \node[dgtag, fill=dgPaper, text=dgBFT, anchor=north] at (1.62,-0.05)
-       {\fl{sync.liveness.none}};
-  \node[dgtag, fill=dgPaper, text=dgCFT, anchor=north] at (5.60,-0.05)
-       {$\le\Delta$, \fl{sync.liveness.guaranteed}};
-  \node[dgnote, anchor=north west] at (-1.2,-0.75) {\fl{sync.note.safety}};
+  % --- lifelines: p sends, q receives; time runs to the right -------------
+  \foreach \yp in {0,-1.5,-3.2}{
+    \draw[dgaxis] (3.3,\yp) -- (12.9,\yp);
+    \draw[dgaxis] (3.3,\yp-0.7) -- (12.9,\yp-0.7);
+    \node[anchor=east, inner sep=2pt] at (3.3,\yp)     {\(p\)};
+    \node[anchor=east, inner sep=2pt] at (3.3,\yp-0.7) {\(q\)};}
+
+  % --- synchronous: every message within Delta, and Delta is known --------
+  \foreach \s/\r in {3.7/4.3, 5.0/5.8, 6.3/6.7, 7.6/8.5, 9.0/9.6,
+                     10.4/11.1, 11.6/12.3}{
+    \draw[dgarrowkey, draw=dgAux] (\s,0) -- (\r,-0.7);}
+  \draw[dgaxis, -, dotted] (5.0,0) -- (5.0,-0.86);
+  \draw[dgarrow, |-|] (5.0,-0.86) -- (5.9,-0.86);
+  \node[dgtag, anchor=north] at (5.45,-0.9) {\(\Delta\)};
+
+  % --- asynchronous: every message arrives, but no bound holds ------------
+  \foreach \s/\r in {3.6/4.3, 4.7/7.9, 8.3/8.9, 9.2/12.4}{
+    \draw[dgarrowbad, draw=dgSand] (\s,-1.5) -- (\r,-2.2);}
+
+  % --- partially synchronous: no bound before the GST, Delta after it -----
+  \foreach \s/\r in {3.6/5.6, 5.9/6.4}{
+    \draw[dgarrowbad, draw=dgSand] (\s,-3.2) -- (\r,-3.9);}
+  % a message lost before the GST
+  \draw[dgarrowbad, draw=dgSand, -] (6.7,-3.2) -- (7.0,-3.55);
+  \draw[dgarrowkey, draw=dgSand, -] (6.9,-3.45) -- (7.1,-3.65);
+  \draw[dgarrowkey, draw=dgSand, -] (6.9,-3.65) -- (7.1,-3.45);
+  \foreach \s/\r in {8.3/8.9, 9.4/10.1, 10.7/11.3, 11.8/12.5}{
+    \draw[dgarrowkey, draw=dgAux] (\s,-3.2) -- (\r,-3.9);}
+  \draw[dgaxis, -, dotted] (9.4,-3.2) -- (9.4,-4.06);
+  \draw[dgarrow, |-|] (9.4,-4.06) -- (10.3,-4.06);
+  \node[dgtag, anchor=north] at (9.85,-4.1) {\(\Delta\)};
+
+  % the GST: an instant that exists in every run, unknown to the processes
+  \draw[dgaxis, -, dashed] (8.0,-2.95) -- (8.0,-5.1);
+  \node[anchor=south, inner sep=2pt] at (8.0,-2.95) {\textbf{GST}};
+
+  % what holds where: safety on the whole axis, liveness only after the GST
+  \draw[dgarrow, |-|] (3.3,-4.7) -- (12.9,-4.7)
+        node[dgtag, pos=0.25] {\fl{sync.safety}};
+  \draw[dgarrow, |-|] (8.0,-5.1) -- (12.9,-5.1)
+        node[dgtag, pos=0.5] {\fl{sync.liveness}};
+  \end{scope}
 \end{dgflow}
