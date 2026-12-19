@@ -372,6 +372,13 @@ class TruthCheckTest(unittest.TestCase):
         self.assertIn('T10', codes)
         self.assertIn('T02', codes)   # the figure changed after the graph
 
+    def test_a_label_that_spans_lines_is_read_whole(self):
+        path = os.path.join(self.t.root, 'figures', 'labels-en.tex')
+        with open(path, 'a', encoding='utf-8') as f:
+            f.write('\\deflabel{f.long}{\\textbf{Load}\\\\\n  open loop}  % note\n')
+        self.assertEqual(tc.labels(self.t.root)['f.long'],
+                         '\\textbf{Load}\\\\\n  open loop')
+
     def test_T02_figure_text_changed_after_the_graph_was_built(self):
         # The paragraph text is the same, but what the figure SAYS moved.
         self.t.replace(os.path.join(self.t.root, 'figures', 'labels-en.tex'),
