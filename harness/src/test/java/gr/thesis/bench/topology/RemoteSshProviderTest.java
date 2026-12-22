@@ -565,4 +565,104 @@ class RemoteSshProviderTest {
         assertTrue(err.contains("validity.json"),
                 "the warning must point at what to go and check: " + err);
     }
+
+    // ---- CR-24: one failed removal must not leave the other containers up ----
+
+    /** Kafka+ZK (brokers and auxiliary containers) whose removals can fail:
+     *  {@code failures} maps a container name to what its removal throws. */
+    private static final class RemovalSsh implements SshExecutor {
+        final RecordingSshExecutor inner = kraftReadyRecorder();
+        final java.util.Map<String, Exception> failures = new java.util.HashMap<>();
+        final List<String> removals = new java.util.ArrayList<>();
+
+        @Override public ExecResult exec(String host, int port, String command)
+                throws Exception {
+            if (command.startsWith("docker rm -f ")) {
+                String name = command.substring("docker rm -f ".length());
+                // Every sshj wait throws at once when the flag is already set.
+                if (Thread.interrupted()) throw new InterruptedException("before " + name);
+                removals.add(name);
+                if (failures.containsKey(name)) throw failures.get(name);
+            }
+            return inner.exec(host, port, command);
+        }
+        @Override public void close() { }
+    }
+
+    private static RemoteSshProvider startedKafkaZk(SshExecutor ssh) throws Exception {
+        var provider = new RemoteSshProvider(ssh, IPS, Duration.ofSeconds(5));
+        provider.start(SystemUnderTest.KAFKA_ZK, 3);
+        return provider;
+    }
+
+    @Test
+    void stopTriesEveryRemovalAndASecondStopRetriesOnlyWhatIsLeft() throws Exception {
+        var ssh = new RemovalSsh();
+        var provider = startedKafkaZk(ssh);
+        ssh.failures.put("thesis-k1", new IllegalStateException("k1 timed out"));
+        ssh.failures.put("thesis-zk2", new IllegalStateException("zk2 timed out"));
+
+        var e = assertThrows(IllegalStateException.class, provider::stop);
+        assertEquals(List.of("thesis-k1", "thesis-k2", "thesis-k3",
+                "thesis-zk1", "thesis-zk2", "thesis-zk3"), ssh.removals,
+                "a failed removal must not stop the ones after it");
+        assertEquals("k1 timed out", e.getMessage());
+        assertEquals(List.of("zk2 timed out"), java.util.Arrays.stream(e.getSuppressed())
+                .map(Throwable::getMessage).toList(), "the later failure rides along");
+
+        ssh.failures.clear();
+        ssh.removals.clear();
+        provider.stop();
+        assertEquals(List.of("thesis-k1", "thesis-zk2"), ssh.removals,
+                "a second stop() retries only the containers that are left");
+        ssh.removals.clear();
+        provider.stop();
+        assertEquals(List.of(), ssh.removals, "nothing is left to remove");
+    }
+
+    @Test
+    void anInterruptedRemovalStillTriesTheRestAndKeepsTheInterrupt() throws Exception {
+        // sshj clears the flag and wraps the interrupt in its own IOException.
+        var ssh = new RemovalSsh();
+        var provider = startedKafkaZk(ssh);
+        ssh.failures.put("thesis-k2",
+                new java.io.IOException("wrapped", new InterruptedException()));
+        assertThrows(java.io.IOException.class, provider::stop);
+        assertTrue(Thread.interrupted(), "the caller must still see the interrupt");
+        assertEquals(6, ssh.removals.size(), "tried: " + ssh.removals);
+    }
+
+    @Test
+    void aStopOnAnInterruptedThreadStillRemovesEveryContainer() throws Exception {
+        var ssh = new RemovalSsh();
+        var provider = startedKafkaZk(ssh);
+        Thread.currentThread().interrupt();
+        try {
+            provider.stop();
+        } finally {
+            assertTrue(Thread.interrupted(), "the caller must still see the interrupt");
+        }
+        assertEquals(6, ssh.removals.size(), "tried: " + ssh.removals);
+    }
+
+    @Test
+    void closeNamesEveryContainerItCouldNotRemove() throws Exception {
+        var ssh = new RemovalSsh();
+        var provider = startedKafkaZk(ssh);
+        // One dead transport can hand out the same exception object twice.
+        var dead = new java.io.IOException("transport is dead");
+        ssh.failures.put("thesis-k1", dead);
+        ssh.failures.put("thesis-zk1", dead);
+        PrintStream realErr = System.err;
+        var captured = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(captured));
+        try {
+            provider.close();
+        } finally {
+            System.setErr(realErr);
+        }
+        String err = captured.toString();
+        assertTrue(err.contains("thesis-k1") && err.contains("thesis-zk1"), err);
+        assertTrue(err.contains("stop() failed during close(): java.io.IOException"), err);
+    }
 }

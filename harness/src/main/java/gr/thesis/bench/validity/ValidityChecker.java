@@ -1,5 +1,6 @@
 package gr.thesis.bench.validity;
 
+import com.fasterxml.jackson.core.io.JsonStringEncoder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -1064,12 +1065,11 @@ public final class ValidityChecker {
         return s / xs.length;
     }
 
-    /** Minimal JSON string escaping — the report is assembled by hand like
-     *  the manifest, and a quote in a gate detail would otherwise emit
-     *  broken JSON that every downstream reader then fails on (F21's class). */
+    /** JSON string escaping by Jackson: the report is assembled by hand like
+     *  the manifest, and a quote or a tab in a gate detail would otherwise emit
+     *  broken JSON that every downstream reader then fails on (F21's class, CR-25). */
     private static String json(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", " ").replace("\r", " ");
+        return new String(JsonStringEncoder.getInstance().quoteAsString(s));
     }
 
     private static void writeReport(Path dir, Report r) throws IOException {
