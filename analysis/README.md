@@ -22,7 +22,8 @@ analysis uses `<results_root>/rates.json` when that file exists (where the
 archive keeps it) and says so in a NOTE. When `SHA256SUMS` lists the
 archive's `rates.json`, the file given with `--rates`, wherever it lies,
 must have the same sha256, or the analysis refuses; when it lists none, a
-WARNING says that nothing shows the file is unchanged. It is tied to the archive by the r_max cells: every included
+WARNING says that nothing shows the file is unchanged. It is tied to the
+archive by the r_max cells: every included
 run at `rate_pct` 100 must have run at exactly the `r_max` of its system
 and size, or the analysis refuses (exit, nothing about capacity written).
 A malformed file (an entry without `r_max`, `window`, `p99_us`, `run_id`,
@@ -65,7 +66,10 @@ Outputs in `--out` (statistics per D28):
   censored last one marked `>=`), `zero_gaps_premark_s` (the gaps that end
   before the second that contains the mark: they are not gaps of the fault
   and enter none of the other gap columns; a gap that reaches the mark's
-  second does, with its whole length) and, from
+  second does, with its whole length), `zero_gap_note` (the resolution:
+  the gaps count whole seconds without a commit, so k s stand for a stall
+  of more than k and less than k + 2 s; it says when the longest gap is
+  below `failover_ms`, which is exact to the ms) and, from
   `outcomes.csv` with the manifest's `fault_injected_at_ms`, the outcome
   classes after the mark, to the end of the file, drain tail included
   (blank without `outcomes.csv`). The file has whole seconds; with s the
@@ -76,7 +80,8 @@ Outputs in `--out` (statistics per D28):
   s + 1 on, `post_5s_second_committed` is second s + 5 alone (it contains
   mark + 5 s, so its commits can be on either side of it) and
   `post_5s_committed` counts from second s + 6 on: every one of these is
-  more than 5 s after the mark (H-CFT-1b). `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
+  more than 5 s after the mark (H-CFT-1b).
+  `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
   metric): the aggregate CPU % of the cluster's consensus nodes from
   `metrics/node_cpu.csv` (per node the busy fraction averaged over its own
   vCPUs, so 100 % = one whole node; summed over nodes), using only the
@@ -143,7 +148,9 @@ Outputs in `--out` (statistics per D28):
   recovery time. The longest zero-commit gap of the fault over trials:
   `zero_gap_median_s` (the ⌈n/2⌉-th smallest), `zero_gap_ci_lo_s` /
   `_hi_s` (the order-statistic 95 % CI, blank when R gives none),
-  `zero_gap_points_s` and `zero_gap_censored_n`; a value that is only a
+  `zero_gap_points_s`, `zero_gap_censored_n` and `zero_gap_note` (the
+  resolution, and how many trials have a longest gap below their
+  `failover_ms`); a value that is only a
   lower bound is marked `>=`. `zero_gaps_all_s` / `zero_gaps_all_n`: the
   whole gap distribution, every gap of the fault of every trial, sorted (CometBFT stalls
   at each turn of the dead proposer, not once). H-CFT-1b:

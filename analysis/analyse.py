@@ -12,10 +12,23 @@ whatever their routing, durability, size and run length; E2's variants
 pair with E1's cell), and Mann-Whitney U with Holm correction ONLY for the E4
 cells of Paxos vs EPaxos (D17), one Holm family per cell pair; a missing
 E4 pair is a warning. Failover: an ECDF over all trials (an
-unrecovered or censored trial counts as +inf) with its median (and its order-statistic CI) and p95. Fault runs: the longest
-zero-commit gap and the gap count from the kill on, in the measured
-window (a gap that ends before the second of the fault mark is listed
-apart); and the commits later than 5 s after the mark (H-CFT-1b).
+unrecovered or censored trial counts as +inf) with its median (and its order-statistic CI) and p95. Fault runs: the
+longest zero-commit gap, the gap count and the commits after the mark, by
+the rules below.
+
+FAULT-RUN RULES (how the texts of PREDICTIONS.md are read; s is the whole
+second that contains the fault mark, the return of the kill command):
+ * never recovered: failover_ms is null, i.e. no write committed from the
+   mark to the end of the run, drain tail included, whatever the censored
+   flag says. Censored: a failover_ms that the client's full window set.
+ * a gap is a run of whole seconds without a commit; k s stand for a stall
+   of more than k and less than k + 2 s. A gap that ends before second s is
+   not a gap of the fault (listed apart); one that reaches it counts whole.
+ * a gap still open when the load ends closes at the first later second
+   with a commit; it is a lower bound (censored) only when none follows.
+ * later than 5 s after the mark (H-CFT-1b): the commits of second s + 6 on,
+   or a failover_ms above 5000. Second s + 5 contains mark + 5 s: commits in
+   it alone leave the trial undecided, and are never read as "no commit".
 
 HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
  * percentiles are NEVER averaged across runs — per-run percentiles are
@@ -727,12 +740,35 @@ def censored_order_stat(obs, k):
     return v, sum(1 for o, c in obs if not c and o <= v) >= k
 
 
+# The gaps count whole seconds without a commit. The last commit before a gap
+# of k s and the first one after it lie more than k s and less than k + 2 s
+# apart (k = 0: less than 2 s), so the longest gap can be below failover_ms,
+# which is exact to the ms.
+GAP_RESOLUTION = "whole seconds: k s is a stall of k to k + 2 s"
+
+
+def gap_below_failover(run):
+    """Whether the run's longest gap reads shorter than its failover time."""
+    return (run.get("failover_ms") or 0) > 1000 * run["throughput"]["zero_gap_longest_s"]
+
+
+def gap_note(run):
+    """runs.csv's note beside the longest gap: the stall it stands for."""
+    k = run["throughput"]["zero_gap_longest_s"]
+    return ("whole seconds: a stall of " + (f"more than {k} s" if run["throughput"][
+        "zero_gap_censored"] else f"{k} to {k + 2} s")
+            + ("; below failover_ms" if gap_below_failover(run) else ""))
+
+
 def gap_summary(fault_runs):
     """The longest zero-commit gap of the fault over trials (split_gaps: no
     gap from before the kill): the lower median (the
     ceil(n/2)-th, failover's ECDF rule), its order-statistic 95 % CI when R
     allows one, the raw points and the censored count. A value that is only
-    a lower bound is marked '>='."""
+    a lower bound is marked '>='. zero_gap_note gives the resolution
+    (GAP_RESOLUTION) and how many trials have a longest gap below their
+    failover_ms; how H-BFT-3 treats the resolution is not decided here: its
+    7.5 s are compared with the counted seconds."""
     obs = [(r["throughput"]["zero_gap_longest_s"], r["throughput"]["zero_gap_censored"])
            for r in fault_runs if r.get("throughput")]
     if not obs:
@@ -744,6 +780,7 @@ def gap_summary(fault_runs):
     n = len(obs)
     j, coverage = _order_stat(n)
     ok = coverage >= 0.95
+    below = sum(gap_below_failover(r) for r in fault_runs if r.get("throughput"))
     # The whole distribution: every gap of every trial (CometBFT stalls at
     # each turn of the dead proposer, not once); a censored last gap is >=.
     every = sorted((g, censored and k == len(gaps) - 1)
@@ -756,6 +793,9 @@ def gap_summary(fault_runs):
             "zero_gap_ci_hi_s": show(n - j + 1) if ok else "",
             "zero_gap_points_s": "|".join(f">={o}" if c else str(o) for o, c in sorted(obs)),
             "zero_gap_censored_n": sum(c for _, c in obs),
+            "zero_gap_note": GAP_RESOLUTION + (
+                f"; the longest gap is below failover_ms in {below} of {n} trials"
+                if below else ""),
             "zero_gaps_all_s": "|".join(f">={g}" if c else str(g) for g, c in every),
             "zero_gaps_all_n": len(every)}
 
@@ -1513,7 +1553,7 @@ def gap_tex(runs, src):
             if v.startswith(">=") else secs)
     ci = (f"; 95 % CI [{g['zero_gap_ci_lo_s']}, {g['zero_gap_ci_hi_s']}]"
           if g["zero_gap_ci_lo_s"] else "; no 95 % CI at this R")
-    return text, f"{src}; points {g['zero_gap_points_s']}{ci}"
+    return text, f"{src}; points {g['zero_gap_points_s']}{ci}; {g['zero_gap_note']}"
 
 
 def holm_p(comps, metric, conflict):
@@ -2090,6 +2130,7 @@ def flat_run(r):
         row["tp_cov"] = round(r["throughput"]["cov"], 4)
         if r["scenario"] != "baseline":
             row["zero_gap_longest_s"] = r["throughput"]["zero_gap_longest_s"]
+            row["zero_gap_note"] = gap_note(r)
             row["zero_gap_count"] = r["throughput"]["zero_gap_count"]
             row["zero_gap_censored"] = r["throughput"]["zero_gap_censored"]
             gaps = r["throughput"]["zero_gaps_s"]
@@ -2775,6 +2816,16 @@ def selftest_stats(td: Path):
     assert {n: r["zero_gaps_premark_s"] for n, r in fault.items() if r["zero_gaps_premark_s"]} == {
         "k3": "0:3"}, fault
     assert {r["fault_injected_at_ms"] for r in runs} == {"4500", ""}, runs
+    # The gap counts whole seconds, so its resolution stands beside it, and a
+    # longest gap below failover_ms says so (review 22 Dec, 11): k4 has 2 s
+    # and more against 5000 ms.
+    assert {n: r["zero_gap_note"] for n, r in fault.items()} == {
+        **{f"k{i}": "whole seconds: a stall of 2 to 4 s" for i in (0, 1, 3, 5)},
+        "k2": "whole seconds: a stall of 3 to 5 s",
+        "k4": "whole seconds: a stall of more than 2 s; below failover_ms"}, fault
+    assert kill["zero_gap_note"] == (
+        "whole seconds: k s is a stall of k to k + 2 s; the longest gap is below failover_ms in "
+        "1 of 6 trials"), kill
     assert [(fault[f"k{i}"]["post_mark_committed"], fault[f"k{i}"]["post_mark_rejected"],
              fault[f"k{i}"]["post_mark_indeterminate"]) for i in range(6)] == [
         ("10", "1", "5"), ("10", "2", "5"), ("10", "3", "5"), ("10", "4", "5"),
@@ -3461,6 +3512,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     assert "n=7 lower by at least one pilot step" in status["pilot.ratio.etcd.n3n7"]["source"], status
     assert status["scaling.etcd.dropn3n7pct"]["source"].startswith("pilot rates.json"), status
     assert "points >=10|>=11|>=12" in status["paxos.failover.gap"]["source"], status
+    assert "k s is a stall of k to k + 2 s" in status["paxos.failover.gap"]["source"], status
     assert "joint coverage >= 90.6 %" in status["e2.flushshare.p50.lo"]["source"], status
     assert "lower bound" in status["etcd.p999.n3"]["source"], status
     assert "lower bound" not in status["etcd.p99.n3"]["source"], status
@@ -3641,8 +3693,8 @@ def main():
                     help="the pilot's rates.json (the file gen_plan.py made the plan from): "
                          "capacity.csv, capacity_pairs.csv and the pilot.* keys; refused when "
                          "an r_max cell of the archive ran at another rate, or when its sha256 "
-                         "is not that of the rates.json in SHA256SUMS (default: ROOT/rates.json when "
-                         "it exists)")
+                         "is not that of the rates.json in SHA256SUMS (default: ROOT/rates.json "
+                         "when it exists)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:

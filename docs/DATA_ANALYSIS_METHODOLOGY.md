@@ -226,7 +226,11 @@ the longest and their count) and, from `outcomes.csv`, its rejected and
 indeterminate operations after the fault mark. A gap that ends before the
 second that contains the mark is a stall from before the kill: it is listed
 in a column of its own and enters neither the longest gap nor the count. A
-gap that reaches the mark's second counts with its whole length. The commits
+gap that reaches the mark's second counts with its whole length. The gaps
+count whole seconds without a commit, so a gap of k s stands for a stall of
+more than k and less than k + 2 s, and the longest gap can be below
+`failover_ms`, which is exact to the millisecond: `zero_gap_note` says both
+beside the number. The commits
 after the mark are counted in whole seconds too. With s the second that
 contains the mark, the commits of second s can be from before the kill, so
 they stand apart; those of second s + 5, which contains mark + 5 s, are
