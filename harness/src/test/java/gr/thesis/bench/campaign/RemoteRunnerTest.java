@@ -629,6 +629,85 @@ class RemoteRunnerTest {
                 "the collection was tried: " + commands);
     }
 
+    // ---- CR-3: one lost SSH read must not cost a run its docker-events audit ----
+
+    /** Finishes a two-node baseline whose node 1 fails its first
+     *  {@code failures} docker-events reads. Returns the reads, in order. */
+    private static List<String> finishWithFailingEventReads(Path out, int failures,
+                                                            boolean interrupted) throws Exception {
+        var reads = new java.util.ArrayList<String>();
+        var logs = cannedLogs();
+        var ssh = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
+                if (!command.startsWith("docker events")) {
+                    return logs.exec(host, port, command);
+                }
+                reads.add(host + " " + command);
+                if (host.equals("10.0.0.11") && reads.size() <= failures) {
+                    if (interrupted) Thread.currentThread().interrupt();
+                    throw new java.io.IOException("ssh transport lost");
+                }
+                return new ExecResult(0, "1754229600 thesis-etcd1 oom\n", "");
+            }
+            @Override public void close() { }
+        };
+        var nodes = List.of(
+                new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                        0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"),
+                new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                        1, "thesis-etcd2", "10.0.0.12", "10.0.0.12"));
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 2,
+                100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r003",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(List.of("10.0.0.11", "10.0.0.12"), "10.0.0.20",
+                Optional.empty(), Path.of("key"), "hetzner");
+        try {
+            RemoteRunner.finishRun(ssh, nodes, List.<String[]>of(), spec, inv, spec.identity(),
+                    steadyResult(), RemoteRunner.engineConfig(spec),
+                    java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+            assertFalse(interrupted, "an interrupt ends the run's collection");
+        } catch (InterruptedException e) {
+            assertTrue(interrupted, "nobody interrupted this one");
+        } finally {
+            Thread.interrupted();   // never leak the flag into the next test
+        }
+        return reads;
+    }
+
+    private static Path eventsOf(Path out, String host) {
+        return out.resolve("etcd/baseline/size2/r003/events/" + host + ".txt");
+    }
+
+    @Test
+    void aFailedDockerEventsReadIsTriedAgainOverTheSameWindow(@TempDir Path out) throws Exception {
+        List<String> reads = finishWithFailingEventReads(out, 2, false);
+        assertEquals(4, reads.size(), "node 1 three times, node 2 once: " + reads);
+        assertEquals(1, reads.subList(0, 3).stream().distinct().count(),
+                "the same window, so a late read returns the same events: " + reads);
+        assertTrue(java.nio.file.Files.readString(eventsOf(out, "10.0.0.11")).contains("oom"));
+        assertTrue(java.nio.file.Files.exists(eventsOf(out, "10.0.0.12")));
+    }
+
+    @Test
+    void aNodeThatNeverAnswersLeavesNoEventsFileAndTheOthersAreRead(@TempDir Path out)
+            throws Exception {
+        List<String> reads = finishWithFailingEventReads(out, 3, false);
+        assertEquals(4, reads.size(), "at most 3 attempts on node 1: " + reads);
+        assertFalse(java.nio.file.Files.exists(eventsOf(out, "10.0.0.11")),
+                "an empty file would say that nothing died");
+        assertTrue(java.nio.file.Files.exists(eventsOf(out, "10.0.0.12")));
+    }
+
+    @Test
+    void anInterruptEndsTheWaitForTheNextRead(@TempDir Path out) throws Exception {
+        List<String> reads = finishWithFailingEventReads(out, 3, true);
+        assertEquals(1, reads.size(), "no further attempt, no further node: " + reads);
+        assertFalse(java.nio.file.Files.exists(
+                out.resolve("etcd/baseline/size2/r003/validity.json")),
+                "a cut collection leaves no verdict, so a resume runs it again (CR-4)");
+    }
+
     // ---- 1.7: plan rows carry their tags into the manifest, and their target ----
 
     private static RemoteRunner.Spec planSpec(SystemUnderTest system, Scenario scenario,

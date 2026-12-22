@@ -697,27 +697,49 @@ public final class RemoteRunner {
         }
     }
 
+    /** CR-3: how often one node's docker events are read before its audit is
+     *  given up, and the pause between two reads. A read ends within the SSH
+     *  command timeout (30 s, SshjExecutor), so a node whose command hangs
+     *  costs 3 x 30 s + 2 x 2 s = 94 s, 64 s more than one read. */
+    private static final int EVENTS_ATTEMPTS = 3;
+    private static final long EVENTS_RETRY_MILLIS = 2_000;
+
     /**
      * P4.5's other half — the docker-events audit per node, into
      * {@code events/<container-host>.txt}. Best-effort like the logs: the
      * measurement is already on disk, and an unreachable node costs the
-     * audit, never the run.
+     * audit, never the run. But gate 4 fails a run whose audit lacks a node
+     * (CR-3), so one lost SSH read is tried again over the same window. A
+     * node that never answers leaves no file: an empty one would say that
+     * nothing died.
      */
     private static void collectDockerEvents(SshExecutor ssh, List<NodeHandle> nodes, Path runDir,
-                                            Instant started, Instant ended) {
+                                            Instant started, Instant ended)
+            throws InterruptedException {
         try {
             Path events = runDir.resolve("events");
             Files.createDirectories(events);
             for (NodeHandle n : nodes) {
-                try {
-                    Files.writeString(events.resolve(n.host() + ".txt"),
-                            RemoteLogs.dockerEvents(ssh, n.host(), started, ended));
-                } catch (Exception e) {
-                    log.warn("could not collect docker events from {}: {}", n.host(), e.toString());
+                Path file = events.resolve(n.host() + ".txt");
+                for (int attempt = 1; attempt <= EVENTS_ATTEMPTS; attempt++) {
+                    try {
+                        Files.writeString(file,
+                                RemoteLogs.dockerEvents(ssh, n.host(), started, ended));
+                        break;
+                    } catch (Exception e) {
+                        Files.deleteIfExists(file);   // a cut write
+                        log.warn("could not collect docker events from {} (attempt {} of {}): {}",
+                                n.host(), attempt, EVENTS_ATTEMPTS, e.toString());
+                    }
+                    if (attempt < EVENTS_ATTEMPTS) {
+                        Thread.sleep(EVENTS_RETRY_MILLIS);
+                    }
                 }
             }
+        } catch (InterruptedException e) {
+            throw e;   // the process is being stopped: no more waiting
         } catch (Exception e) {
-            log.warn("could not create the events audit dir for {}: {}", runDir, e.toString());
+            log.warn("could not collect the events audit for {}: {}", runDir, e.toString());
         }
     }
 
