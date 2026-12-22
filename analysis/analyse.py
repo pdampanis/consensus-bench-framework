@@ -925,7 +925,8 @@ def censored_order_stat(obs, k):
 # of k s and the first one after it lie more than k s and less than k + 2 s
 # apart (k = 0: less than 2 s), so the longest gap can be below failover_ms,
 # which is exact to the ms.
-GAP_RESOLUTION = "whole seconds: k s is a stall of k to k + 2 s"
+GAP_RESOLUTION = "k s is a stall of k to k + 2 s"
+GAP_LOWER_BOUND = ">=k s, a stall of more than k s"      # no commit follows the gap
 
 
 def gap_below_failover(run):
@@ -947,7 +948,7 @@ def gap_summary(fault_runs):
     ceil(n/2)-th, failover's ECDF rule), its order-statistic 95 % CI when R
     allows one, the raw points and the censored count. A value that is only
     a lower bound is marked '>='. zero_gap_note gives the resolution
-    (GAP_RESOLUTION) and how many trials have a longest gap below their
+    (GAP_RESOLUTION, GAP_LOWER_BOUND) and how many trials have a longest gap below their
     failover_ms; how H-BFT-3 treats the resolution is not decided here: its
     7.5 s are compared with the counted seconds."""
     obs = [(r["throughput"]["zero_gap_longest_s"], r["throughput"]["zero_gap_censored"])
@@ -974,7 +975,9 @@ def gap_summary(fault_runs):
             "zero_gap_ci_hi_s": show(n - j + 1) if ok else "",
             "zero_gap_points_s": "|".join(f">={o}" if c else str(o) for o, c in sorted(obs)),
             "zero_gap_censored_n": sum(c for _, c in obs),
-            "zero_gap_note": GAP_RESOLUTION + (
+            "zero_gap_note": "whole seconds: " + "; ".join(
+                [GAP_RESOLUTION] * any(not c for _, c in obs)
+                + [GAP_LOWER_BOUND] * any(c for _, c in obs)) + (
                 f"; the longest gap is below failover_ms in {below} of {n} trials"
                 if below else ""),
             "zero_gaps_all_s": "|".join(f">={g}" if c else str(g) for g, c in every),
@@ -3045,8 +3048,8 @@ def selftest_stats(td: Path):
         "k2": "whole seconds: a stall of 3 to 5 s",
         "k4": "whole seconds: a stall of more than 2 s; below failover_ms"}, fault
     assert kill["zero_gap_note"] == (
-        "whole seconds: k s is a stall of k to k + 2 s; the longest gap is below failover_ms in "
-        "1 of 6 trials"), kill
+        "whole seconds: k s is a stall of k to k + 2 s; >=k s, a stall of more than k s; the "
+        "longest gap is below failover_ms in 1 of 6 trials"), kill
     assert [(fault[f"k{i}"]["post_mark_committed"], fault[f"k{i}"]["post_mark_rejected"],
              fault[f"k{i}"]["post_mark_indeterminate"]) for i in range(6)] == [
         ("10", "1", "5"), ("10", "2", "5"), ("10", "3", "5"), ("10", "4", "5"),
@@ -3887,7 +3890,11 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     assert "n=7 lower by at least one pilot step" in status["pilot.ratio.etcd.n3n7"]["source"], status
     assert status["scaling.etcd.dropn3n7pct"]["source"].startswith("pilot rates.json"), status
     assert "points >=10|>=11|>=12" in status["paxos.failover.gap"]["source"], status
-    assert "k s is a stall of k to k + 2 s" in status["paxos.failover.gap"]["source"], status
+    # "k to k + 2 s" never stands beside lower bounds alone.
+    assert status["paxos.failover.gap"]["source"].split("; whole seconds: ")[1].startswith(
+        ">=k s, a stall of more than k s"), status
+    assert "whole seconds: k s is a stall of k to k + 2 s" in status["etcd.failover.gap"][
+        "source"], status
     assert "joint coverage >= 90.6 %" in status["e2.flushshare.p50.lo"]["source"], status
     assert "lower bound" in status["etcd.p999.n3"]["source"], status
     assert "lower bound" not in status["etcd.p99.n3"]["source"], status

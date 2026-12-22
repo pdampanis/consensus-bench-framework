@@ -96,7 +96,8 @@ Outputs in `--out` (statistics per D28):
   the mark. Without the event it is `fault_at_secs`, else the mark, and the
   cell's `warning` names the run), `zero_gap_note` (the resolution:
   the gaps count whole seconds without a commit, so k s stand for a stall
-  of more than k and less than k + 2 s; it says when the longest gap is
+  of more than k and less than k + 2 s, and a lower bound `>=k` for one of
+  more than k s; it says when the longest gap is
   below `failover_ms`, which is exact to the ms) and, from
   `outcomes.csv` with the manifest's `fault_injected_at_ms`, the outcome
   classes after the mark, to the end of the file, drain tail included
