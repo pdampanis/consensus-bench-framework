@@ -703,9 +703,10 @@ public final class RemoteRunner {
     }
 
     /** CR-3: how often one node's docker events are read before its audit is
-     *  given up, and the pause between two reads. A read ends within the SSH
-     *  command timeout (30 s, SshjExecutor), so a node whose command hangs
-     *  costs 3 x 30 s + 2 x 2 s = 94 s, 64 s more than one read. */
+     *  given up, and the pause between two reads. A command that hangs ends
+     *  at the SSH command timeout (30 s, SshjExecutor): 3 x 30 s + 2 x 2 s =
+     *  94 s for such a node. On an open but dead connection sshj also waits
+     *  up to 30 s each to open the channel and to send the command: 274 s. */
     private static final int EVENTS_ATTEMPTS = 3;
     private static final long EVENTS_RETRY_MILLIS = 2_000;
 
