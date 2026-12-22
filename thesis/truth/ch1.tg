@@ -66,7 +66,7 @@ ev    = supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impos
         supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 2 | no completely asynchronous consensus protocol can tolerate even a single unannounced process death
 
 [block intro.context.psync]
-hash   = dc8bb4dee3ae
+hash   = ca7cae239389
 gist   = Real systems assume partial synchrony: safety always holds, liveness only after the network stabilizes (GST).
 serves = ch1.why RQ1 E5
 
@@ -169,7 +169,7 @@ cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | a new proposal has a communication footprint of O(n 3 ) authenticators in PBFT
 
 [block intro.context.bftmodern]
-hash   = 506b0c0980c1
+hash   = 8dcb17441457
 gist   = Blockchains revived BFT: Tendermint/CometBFT (rotation, gossip, ABCI) and HotStuff (linear view change), then two-phase successors; E1, E3, E5 measure CometBFT.
 serves = ch1.why RQ1 E1 E3 E5
 
@@ -189,7 +189,7 @@ ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Conse
         supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | with communication complexity that is linear in the number of
         supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 6 | The protocol is Optimistically Responsive because there is no explicit “wait-for-∆” step
         supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 6 | with the help of the three-phase paradigm
-        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | it is very easy to pipeline HotStuff
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | throughput is not affected due to the efficient pipeline
 
 [claim intro.context.bftmodern#3]
 says  = Fast-HotStuff and HotStuff-2 later reduced the pipeline to two phases.
@@ -200,7 +200,7 @@ ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 
 # ================================================================ §1.2
 
 [block intro.confounds.01]
-hash   = 6cd4ee1d2b93
+hash   = bdbc70c85bab
 gist   = Asymptotic complexity does not settle deployed latency and throughput; four confounds make published measurements hard to compare.
 serves = ch1.gap RQ3
 
@@ -301,7 +301,7 @@ ev    = supports maricq2018taming | web:https://www.usenix.org/system/files/osdi
 says  = Duplyakin et al. collected nearly 2.3 million measurements; run order could bias performance by 50% or more and change the conclusion in 72% of the configurations.
 cites = duplyakin2023ordering
 ev    = supports duplyakin2023ordering | note | abstract | 2.3M measurements
-        supports duplyakin2023ordering | web:https://www.usenix.org/system/files/atc23-duplyakin.pdf | PDF p. 1 | the order can bias performance by 50% or more and potentially alters conclusions in 72% of cases
+        supports duplyakin2023ordering | web:https://www.usenix.org/system/files/atc23-duplyakin.pdf | PDF p. 2 | the order can bias performance by 50% or more and potentially alters conclusions in 72% of cases
 review = The paper says "72% of cases", the text says "72% of the configurations".
 
 [claim intro.confounds.bias2#3]
@@ -540,7 +540,7 @@ serves = ch1.plan RQ3 RQ4 RQ5 ch6 ch7
 [claim intro.contrib.comparison#1]
 says  = Runs are ordered in randomized blocks across systems because run order biases results.
 cites = duplyakin2023ordering
-ev    = supports duplyakin2023ordering | web:https://www.usenix.org/system/files/atc23-duplyakin.pdf | PDF p. 1 | experiment order is a factor that cannot be neglected
+ev    = supports duplyakin2023ordering | web:https://www.usenix.org/system/files/atc23-duplyakin.pdf | PDF p. 2 | experiment order is a factor that cannot be neglected
 
 [claim intro.contrib.comparison#2]
 says  = The comparison reports medians with order-statistic confidence intervals.
@@ -576,6 +576,6 @@ gist   = Why two paths by fault model and one results chapter: the shared bound 
 serves = ch1.plan ch3 ch4 ch6
 
 [block intro.structure.summary]
-hash   = af9cd1fab022
-gist   = A measured difference has several possible causes, so the thesis asks five questions, measures four systems under one load model and keeps the confounds visible; Chapter 2 gives the vocabulary.
+hash   = e26945a437df
+gist   = A measured difference has several possible causes, so the thesis asks five questions, measures four systems under one load model and says what each comparison can show; Chapter 2 gives the vocabulary.
 serves = ch1.plan ch2

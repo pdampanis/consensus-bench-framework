@@ -22,8 +22,8 @@ reviewer's job.
        content was read (UNVERIFIED, or only VERIFIED-DOI/IDX)
   T07  the quote is not in the copy named (a web copy: INFO, unchecked)
   T08  a block that serves no spine element
-  T09  a \\meas key that is not declared, or whose group names no
-       experiment in data/measurements.tex
+  T09  a \\meas key that is not declared, or whose group in
+       data/measurements.tex names no experiment, pilot or testbed
   T10  a figure label (\\fl key) that no claim covers
   T11  a broken reference: unknown spine id, bib key, copy or label; a
        line of a graph file that cannot be read, such as a bad header
@@ -68,6 +68,9 @@ datacheck = _load('_tc_datacheck', 'data-check.py')
 LIST_KEYS = ('ev',)          # a continuation line is a NEW item
 CITE = re.compile(r'\\cite(?:\[[^\]]*\])?\{([^}]+)\}')
 MEAS = re.compile(r'\\meas\{([^}]+)\}')
+# The groups of measurements.tex: an experiment, or the two that set up and
+# describe the campaign.
+MEASGROUP = re.compile(r'\bE\d\b|\bthe (?:pilot|testbed)\b')
 FIGIN = re.compile(r'\\input\{figures/src/([^}]+?)(?:\.tex)?\}')
 FL = re.compile(r'\\fl\{([^}]+)\}')
 DEFLABEL = re.compile(r'\\deflabel\{([^}]+)\}\{((?:[^{}]|\{[^{}]*\})*)\}')
@@ -357,13 +360,20 @@ def check(chapter, root=None, repo=None):
             if k not in registry:
                 warn(tex, b.line, 'T09', '%s: \\meas{%s} is not declared in '
                      'data/measurements.tex' % (b.id, k))
-            elif not re.search(r'\bE\d\b', registry[k][2]):
+            elif not MEASGROUP.search(registry[k][2]):
                 warn(tex, b.line, 'T09', '%s: \\meas{%s} sits in the group '
                      '"%s", which names no experiment' % (b.id, k, registry[k][2]))
 
         # -- figures: every label covered, and the figure is current (T10, T02)
-        for name in b.figures:
-            keys = figure_keys(root, name)
+        figkeys = {name: figure_keys(root, name) for name in b.figures}
+        if any(keys is not None for keys in figkeys.values()):
+            used = {k for keys in figkeys.values() for k in keys or []}
+            for c in claims.get(b.id, []):
+                for k in split_ids(first(c, 'covers')):
+                    if k not in used:
+                        warn(gpath, c.line, 'T11', '%s covers "%s", which %s '
+                             'does not use' % (c.id, k, ' or '.join(figkeys)))
+        for name, keys in figkeys.items():
             if keys is None:
                 warn(tex, b.line, 'T11', '%s: figure source %s.tex not found'
                      % (b.id, name))
@@ -371,11 +381,7 @@ def check(chapter, root=None, repo=None):
             fsec = figs.get(name)
             covered = set(split_ids(first(fsec, 'structural')))
             for c in claims.get(b.id, []):
-                for k in split_ids(first(c, 'covers')):
-                    if k not in keys:
-                        warn(gpath, c.line, 'T11', '%s covers "%s", which %s '
-                             'does not use' % (c.id, k, name))
-                    covered.add(k)
+                covered |= set(split_ids(first(c, 'covers')))
             missing = [k for k in dict.fromkeys(keys) if k not in covered]
             if missing:
                 warn(tex, b.line, 'T10', '%s: %d statement(s) of %s with no '
