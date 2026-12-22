@@ -213,7 +213,9 @@ ECDF over all n trials as its inverse: the ⌈q·n⌉-th smallest time. For an
 even n the median is therefore the lower of the two middle trials, not their
 mean. A trial that never recovered, or whose recovery was censored by the
 client's 5 s bound (`failover_censored`), counts as +∞, so a quantile that
-lands on it is reported as `inf`, never as a time. Every fault run also
+lands on it is reported as `inf`, never as a time. The median has its
+order-statistic CI (`failover_ci_lo_ms`, `failover_ci_hi_ms`; at 30 trials
+the 10th and the 21st time, coverage 95.7 %). Every fault run also
 reports every zero-commit gap in the measured window (in time order, with
 the longest and their count) and, from `outcomes.csv`, its rejected and
 indeterminate operations after the fault mark. Per fault cell the whole

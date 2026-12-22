@@ -1,0 +1,1490 @@
+# ch4.tg — the claim graph of Chapter 4 (the Byzantine path).
+#
+# Built from content/en/ch4.tex on branch w/graph-ch4, 22 Dec 2026, and brought
+# up to date the same day with the review fixes of the chapter. The text
+# is NOT changed here: this file records what the chapter says, what
+# supports it, and what is missing. Format: see the header of ch1.tg.
+# Check it: python3 tools/truth-check.py ch4
+#
+# "PDF p." is the page of the PDF file. "line" is a line of the file at the
+# commit or tag named in the copy (for repo: at the time of writing).
+# PBFT: the text layer of the copy drops f, + and superscripts, so its quotes
+# avoid the formulas.
+
+# ================================================================ opening
+
+[block bft.intro.01]
+hash   = b06864192c20
+gist   = A Byzantine replica can behave arbitrarily, so a protocol needs n >= 3f + 1 replicas and quorums that always share a correct replica.
+serves = ch4.job RQ2
+
+[claim bft.intro.01#1]
+says  = To tolerate f Byzantine faults a protocol needs n >= 3f + 1; at n = 3f + 1 a quorum has 2f + 1 replicas and two quorums share at least f + 1.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 3 | minimum number of replicas that allow an asynchronous system to provide the safety and liveness properties when
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 3 | there must still be enough responses that those from non-faulty replicas outnumber those from faulty ones
+review = This block cites nothing; Chapter 2 derives and cites the bound (Equation eq:bftquorum). The overlap f + 1 is arithmetic: 2(2f + 1) - (3f + 1).
+
+[claim bft.intro.01#2]
+says  = The algorithm of PBFT is correct only while fewer than one third of the replicas are faulty, and a correct replica does not vote for two values at one position in one view.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | non-faulty replicas agree on the sequence numbers of requests that commit locally
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | it requires that the total voting power of faulty processes is smaller than one third of the total voting power
+
+[block bft.intro.02]
+hash   = 07f99b54612a
+gist   = Beyond the larger quorum, Byzantine protocols pay for authenticated votes and for a safe change of leader; the second cost separates them.
+serves = ch4.job RQ1 RQ2
+
+[claim bft.intro.02#1]
+says  = Replicas sign their votes or authenticate them with MACs.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 8 | are replaced by vectors of MACs that we call authenticators
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 9 | uses digital signatures universally (where BFT-SMaRt only uses MACs for votes)
+
+[claim bft.intro.02#2]
+says  = Table tab:viewchange places the protocols on the axis of the view-change cost.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | line 1195 | Four representative positions on the view-change axis
+review = The table holds PBFT, Tendermint, HotStuff and HotStuff-2. Fast-HotStuff is only in its note.
+
+[block bft.intro.03]
+hash   = 302812f68a78
+gist   = The chapter goes from PBFT to Tendermint/CometBFT to the HotStuff family, then to published results at scale and a synthesis table.
+serves = ch4.job
+
+[claim bft.intro.03#1]
+says  = Yin et al. call PBFT the first practical protocol for partial synchrony.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | the first practical BFT replication solution in the partial synchrony model
+review = Uncited in this block; bft.pbft.hist.02 cites it.
+
+[block bft.intro.04]
+hash   = f8ab4728e454
+gist   = Only CometBFT v0.38.17 is measured, under crashes and not under attacks, so the results show the cost of Byzantine tolerance, not its strength.
+serves = ch4.job RQ4
+
+[claim bft.intro.04#1]
+says  = The experiments stop validators and inject no Byzantine behavior.
+ev    = supports repo | repo:campaign/matrix.yaml | line 43 | leader_kill
+        supports repo | repo:docs/PROJECT_STATE.md | line 475 | Measure etcd, Paxos, EPaxos and CometBFT
+
+# ================================================================ PBFT
+
+[block bft.pbft.intro]
+hash   = d1f31aef3036
+gist   = PBFT is the reference design; the section gives origin, phases, view change and why its numbers come from the literature.
+serves = ch4.job
+
+[block bft.pbft.hist.01]
+hash   = 44e244ce096f
+gist   = PBFT needs synchrony only for liveness, while most earlier designs were too slow or, as Rampart and SecureRing, needed it for correctness.
+serves = RQ1 ch4.job
+
+[claim bft.pbft.hist.01#1]
+says  = Castro and Liskov presented PBFT at OSDI in 1999.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | Appears in the Proceedings of the Third Symposium on Operating Systems Design and Implementation
+
+[claim bft.pbft.hist.01#2]
+says  = Most earlier Byzantine replication was too slow to use in practice or assumed synchrony.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | too inefficient to be used in practice
+
+[claim bft.pbft.hist.01#3]
+says  = Rampart and SecureRing relied on synchrony for correctness, so an attacker could break safety by delaying correct replicas until they were excluded as faulty.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | rely on the synchrony assumption for correctness
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | attacker may compromise the safety of a service by delaying non-faulty nodes
+
+[claim bft.pbft.hist.01#4]
+says  = PBFT does not rely on synchrony for safety, only for liveness; otherwise it would solve consensus in an asynchronous system.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 2 | does not rely on synchrony to provide safety
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 2 | otherwise it could be used to implement consensus in an asynchronous system, which is not possible
+
+[block bft.pbft.hist.02]
+hash   = c093fb047822
+gist   = PBFT was shown practical: its file system BFS was only 3% slower than standard NFS in normal operation.
+serves = RQ1 ch4.job
+
+[claim bft.pbft.hist.02#1]
+says  = In the Andrew benchmark BFS was only 3% slower than the NFS daemon of Digital Unix in normal operation.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | only 3% slower than the standard NFS daemon in the Digital Unix kernel during normal-case operation
+review = PDF p. 12 gives the detail: the strict version is 3% slower, the version with the read-only lookup optimization 2% faster.
+
+[claim bft.pbft.hist.02#2]
+says  = Yin et al. call PBFT the first practical BFT replication solution in the partial synchrony model.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | the first practical BFT replication solution in the partial synchrony model
+
+[block bft.pbft.alg.01]
+hash   = a51ea65d676d
+gist   = In a view the primary orders a request through pre-prepare, prepare (2f matching prepares) and commit (2f + 1 commits), and the client waits for f + 1 replies.
+serves = RQ2 ch4.job
+
+[claim bft.pbft.alg.01#1]
+says  = In view v replica v mod n is the primary and the others are backups.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 3 | In a view one replica is the primary and the others are backups
+
+[claim bft.pbft.alg.01#2]
+says  = The primary multicasts a pre-prepare with view, sequence number and digest; the request travels with it.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | piggybacked to all the backups
+
+[claim bft.pbft.alg.01#3]
+says  = A replica has prepared a request when its log holds the request, the pre-prepare and 2f matching prepares from different backups.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | prepares from different backups that match the pre-prepare
+
+[claim bft.pbft.alg.01#4]
+says  = A replica has committed locally when it has prepared and accepted 2f + 1 matching commits, possibly including its own.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | possibly including its own
+
+[claim bft.pbft.alg.01#5]
+says  = A replica executes a request after all requests with lower sequence numbers; the client waits for f + 1 replies with the same result.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | executes the operation requested by
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | This ensures that the result is valid
+
+[block bft.pbft.alg.02]
+hash   = af56cd8d1df8
+gist   = A worked example: with an equivocating primary, only the value that two correct backups received can prepare.
+serves = RQ2 ch4.job
+
+[claim bft.pbft.alg.02#1]
+says  = With a faulty primary A, C and D prepare x=7 while B holds one prepare for x=5 and never prepares.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | prepares from different backups that match the pre-prepare
+review = Derived by the thesis from the definition of prepared at n = 4, f = 1. B's own prepare counts as one of the two that it needs.
+
+[block bft.pbft.alg.inv]
+hash   = 80e979c63a49
+gist   = Quorum intersection makes the first two phases order requests inside a view, and prepare plus commit keep that order across views.
+serves = RQ2 ch4.job
+
+[claim bft.pbft.alg.inv#1]
+says  = The pre-prepare and prepare phases order the requests inside one view even when the primary is faulty.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | guarantee that non-faulty replicas agree on a total order for the requests within a view
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | even when the primary, which proposes the ordering of requests, is faulty
+
+[claim bft.pbft.alg.inv#2]
+says  = The prepare and commit phases make the order hold across views, because a request committed locally has prepared at f + 1 or more correct replicas.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | are used to ensure that requests that commit are totally ordered across views
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | ensures that any request that commits locally at a non-faulty replica will commit at
+
+[block bft.pbft.alg.03]
+hash   = 86f34ac16908
+gist   = If the primary stops, timers at the backups start a view change that carries proofs of every prepared request into the next view.
+serves = RQ2 E5 ch4.job
+
+[claim bft.pbft.alg.03#1]
+says  = When its timer expires, a backup stops accepting normal messages and multicasts a VIEW-CHANGE message.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | It stops accepting messages (other than checkpoint, view-change, and new-view messages) and multicasts a VIEW-CHANGE
+
+[claim bft.pbft.alg.03#2]
+says  = The message carries the last stable checkpoint with its proof and a proof for every request prepared after it.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | valid checkpoint messages proving the correctness of
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | These 2 1 messages are the proof of correctness for the checkpoint
+
+[claim bft.pbft.alg.03#3]
+says  = The new primary waits for 2f valid view-change messages from others and multicasts a NEW-VIEW with new pre-prepares between the checkpoint and the highest prepared request.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | view-change messages for view 1 from other replicas, it multicasts a NEW-VIEW
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | creates a new pre-prepare message for view 1 for each sequence number between min-s and max-s
+
+[block bft.pbft.alg.04]
+hash   = de174d627c04
+gist   = The view change is the expensive part of PBFT: O(n^3), against O(n^2) per decision under a stable primary.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.pbft.alg.04#1]
+says  = Buchman et al. give the view change of PBFT a bit complexity of O(n^3).
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 2 | sub-protocol, having a bit complexity of O(n3 )
+        supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | we reach the cubic bit complexity of the view-change sub-protocol of PBFT
+review = Per view change, in bits.
+
+[claim bft.pbft.alg.04#2]
+says  = Yin et al. count O(n^3) authenticators for a PBFT view change, against O(n^2) per decision under a stable primary.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | leader replacement protocol
+review = Per view change and per decision, in authenticators (Table 1, PDF p. 3, read as an image). Malkhi and Nayak, and Table tab:viewchange after them, print O(n^2) for PBFT after an improvement by O(n). The block says so since 22 Dec 2026.
+
+[claim bft.pbft.alg.04#3]
+says  = Table tab:viewchange prints O(n^2) for PBFT, the bound after an improvement by a factor of O(n).
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 2 | both protocols can be easily improved by a factor of
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | for handling a steadyleader replacement incurred
+
+[block bft.pbft.alg.05]
+hash   = f08040796cd5
+gist   = PBFT keeps the normal case cheap with MACs instead of signatures and with tentative execution (four delays instead of five).
+serves = RQ1 ch4.job
+
+[claim bft.pbft.alg.05#1]
+says  = The replicas use MACs in normal operation and public-key signatures only when there are faults.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | is used only when there are faults
+
+[claim bft.pbft.alg.05#2]
+says  = Tentative execution cuts an operation from five message delays to four; the client waits for 2f + 1 matching tentative replies.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 8 | message delays for an operation invocation from 5 to 4
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 8 | matching tentative replies
+
+[claim bft.pbft.alg.05#3]
+says  = PBFT executes a read-only operation in one round trip and a read-write operation in two.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | uses only one message round trip to execute read-only operations and two to execute read-write operations
+
+[block bft.pbft.absence.01]
+hash   = bfd58802d046
+gist   = PBFT is not measured: the repository has no implementation and no driver, so it serves as the baseline design.
+serves = RQ2 ch4.job
+
+[claim bft.pbft.absence.01#1]
+says  = The harness has no driver for PBFT.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/SystemUnderTest.java | lines 17-18 | EPAXOS ("paxi", 3, false), HOTSTUFF ("hs", 4, true);
+review = SystemUnderTest lists the systems of the harness and PBFT is not among them; the driver package has classes for etcd, Kafka, CometBFT, Paxi and the HotStuff log analyzer only.
+
+[block bft.pbft.absence.02]
+hash   = bfc02c32586d
+gist   = Alqahtani and Demirbas measured PBFT with four other protocols in one framework; the authors conclude that PBFT and Tendermint suffer most and HotStuff scales better.
+serves = RQ5 RQ3
+
+[claim bft.pbft.absence.02#1]
+says  = They implemented Paxos, PBFT, Tendermint, HotStuff and Streamlet in PaxiBFT and ran them on AWS under identical conditions, in a LAN and in a WAN over four regions.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | implemented, benchmarked, and evaluated them on AWS under identical conditions
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | 4 AWS regions
+
+[claim bft.pbft.absence.02#2]
+says  = The authors conclude that none of the protocols scales well as validators are added.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 1 | these protocols do not scale well as the number of validators increases
+        contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
+review = The authors' conclusion, attributed to them. Their WAN figure goes the other way for HotStuff; bft.scale.platform reports it.
+
+[claim bft.pbft.absence.02#3]
+says  = PBFT and Tendermint suffered the most: both use all-to-all communication, and Tendermint also waits for the maximum network delay.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | PBFT and Tendermint suffer the most due to all-to-all communication they employ
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | tops them with waiting maximum network delay
+review = The delay is 2 ms in the LAN and 50 ms in the WAN.
+
+[claim bft.pbft.absence.02#4]
+says  = HotStuff showed better throughput and scalability, comparable to Paxos.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | shows improved throughput and scalability, comparable to Paxos which only provides crash fault tolerance
+
+[block bft.pbft.pred.01]
+hash   = 9dd9c7349500
+gist   = No prediction is registered for PBFT, because it is not measured.
+serves = ch4.job
+
+[claim bft.pbft.pred.01#1]
+says  = PREDICTIONS.md holds no prediction for PBFT.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 12 | H-BFT-1
+review = The only H-BFT entries are H-BFT-1 to H-BFT-3, all for CometBFT.
+
+# ==================================================== Tendermint, CometBFT
+
+[block bft.tm.intro]
+hash   = e32d0ea8a751
+gist   = Tendermint keeps the two voting phases of PBFT without a separate view change; CometBFT and three predictions follow.
+serves = ch4.job
+
+[block bft.tm.hist.01]
+hash   = 9e1234358ba5
+gist   = The descriptions of Tendermint run from Kwon's whitepaper (2014) to Buchman's thesis (2016) to the paper of Buchman, Kwon and Milosevic, which this chapter follows.
+serves = RQ1 ch4.job
+
+[claim bft.tm.hist.01#1]
+says  = Tendermint started in 2014 with a whitepaper by Kwon.
+cites = kwon2014tendermint
+ev    = supports kwon2014tendermint | web:https://tendermint.com/static/docs/tendermint.pdf | PDF p. 1 | This is from 2014
+review = The bib entry says that the source is used for the chronology only. The copy that was opened calls itself "Draft v.0.6 (outdated)".
+
+[claim bft.tm.hist.01#2]
+says  = Buchman described the protocol in his master's thesis of 2016.
+cites = buchman2016masc
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 45 | The protocol uses a round-robin approach for proposers
+
+[claim bft.tm.hist.01#3]
+says  = Buchman, Kwon and Milosevic gave the current form of the algorithm.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 1 | The latest gossip on BFT consensus
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 2 | a new termination mechanism
+
+[claim bft.tm.hist.01#4]
+says  = The README of CometBFT points to their paper for the proofs of safety and liveness.
+cites = cometbft0381spec
+ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/README.md | lines 29-30 | For detailed analysis of the consensus protocol, including safety and liveness proofs, read our paper
+
+[block bft.tm.hist.02]
+hash   = 977bce73d594
+gist   = Tendermint comes from proof-of-stake blockchains (Cosmos); CometBFT, its fork with slightly different locking rules, is the system measured here.
+serves = RQ1 ch4.job
+
+[claim bft.tm.hist.02#1]
+says  = Tendermint is the replication engine at the core of Cosmos, a network of proof-of-stake blockchains.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | Tendermint is the replication engine at the core of Cosmos, a network of proof-of-stake blockchains
+
+[claim bft.tm.hist.02#2]
+says  = A deployment in the Cosmos Hub had run without a break from 2019 to the time of the paper.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 1 | has been in continuous operation since 2019
+
+[claim bft.tm.hist.02#3]
+says  = The protocol had no definitive description in the literature.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 1 | protocol has no definitive description in the literature
+
+[claim bft.tm.hist.02#4]
+says  = CometBFT is a fork of Tendermint Core and implements the Tendermint consensus algorithm.
+cites = cometbft0381spec
+ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/README.md | lines 24-25 | It is a fork of [Tendermint Core][tm-core] and implements the Tendermint consensus algorithm
+
+[claim bft.tm.hist.02#5]
+says  = Its locking rules differ in detail from the paper: v0.38.17 also releases a lock when more than two thirds of the voting power prevotes nil.
+cites = cometbft0381spec
+ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1491 | precommit step; +2/3 prevoted for nil; unlocking
+        supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1349 | prevote step; already locked on a block; prevoting locked block
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | upon 2f + 1 hPREVOTE, hp , roundp , nili while stepp = prevote do
+review = Lines 44-46 of Algorithm 1 precommit nil and leave the lock. A second difference: a locked validator prevotes its locked block (paper: nil). The title of the bib entry does not name state.go; its note does.
+
+[block bft.tm.alg.01]
+hash   = fdc428ee0149
+gist   = One height decides one block in rounds of propose, prevote and precommit with 2f + 1 votes; a lock keeps a decided block safe.
+serves = RQ2 ch4.job
+
+[claim bft.tm.alg.01#1]
+says  = A height runs one or more rounds; each round has one proposer and three steps: propose, prevote, precommit.
+cites = buchman2018gossip cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 4 (printed p. 26) | composed of three round steps: propose, prevote, and precommit
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | The algorithm proceeds in rounds, where each round has a dedicated proposer
+
+[claim bft.tm.alg.01#2]
+says  = The algorithm assumes n > 3f and counts votes by voting power.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | The algorithm assumes that n > 3f
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | senders have aggregate voting power at least equal to 2f + 1
+
+[claim bft.tm.alg.01#3]
+says  = The proposer proposes again a valid block from an earlier round if it holds one.
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | proposal ← validV aluep
+
+[claim bft.tm.alg.01#4]
+says  = A validator prevotes for a valid block if it is not locked on a different one, and otherwise prevotes nil.
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | hasn't locked any value (lockedRound = −1) or p has locked the value v
+
+[claim bft.tm.alg.01#5]
+says  = A validator that locked in round vr or earlier prevotes for a block that received 2f + 1 prevotes in round vr, if it has itself received these prevotes.
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | if valid(v) ∧ (lockedRoundp ≤ vr ∨ lockedV aluep = v)
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | AND 2f + 1 hPREVOTE, hp , vr, id(v)i while stepp = propose
+review = Lines 28-30 of Algorithm 1.
+
+[claim bft.tm.alg.01#6]
+says  = On 2f + 1 prevotes for the block a validator locks and precommits; on 2f + 1 nil prevotes it precommits nil.
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | upon 2f + 1 hPREVOTE, hp , roundp , nili while stepp = prevote do
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | then it sends PRECOMMIT message with id(v)
+
+[claim bft.tm.alg.01#7]
+says  = A validator decides with the proposal and 2f + 1 precommits, then moves to the next height and clears its locks.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | reset lockedRoundp , lockedV aluep , validRoundp and validV aluep to initial values
+
+[claim bft.tm.alg.01#8]
+says  = Section 2 (sec:faults) used the four-validator example of Buchman to show why the lock is needed.
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 35 | if they can propose and vote for any new block, say blockY , then they might commit it and compromise safety, since D already committed blockX
+
+[block bft.tm.alg.02]
+hash   = 93a156bbec17
+gist   = Three timeouts keep a round from blocking; a silent proposer costs one round of timeouts, which E5 measures.
+serves = RQ2 E5 RQ4
+
+[claim bft.tm.alg.02#1]
+says  = A validator waits for the proposal until timeoutPropose expires, then prevotes nil; 2f + 1 votes of any kind start timeoutPrevote and timeoutPrecommit.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | nil value also in case timeoutP ropose expired
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | received any 2f + 1 PREVOTE messages
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | triggered after a process receives any set of 2f + 1 PRECOMMIT messages for the current round
+
+[claim bft.tm.alg.02#2]
+says  = If timeoutPrecommit expires without a decision, the next round starts.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | the timeoutP recommit expires and a process has not decided yet, the process starts the next round
+
+[claim bft.tm.alg.02#3]
+says  = Each timeout grows linearly with the round number and resets at every new height.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | initT imeoutX + r ∗ timeoutDelta; they are reset for every new height
+
+[block bft.tm.alg.03]
+hash   = 599e3b6c85f7
+gist   = The change of proposer is part of normal rounds: every validator takes its turn and locking rules replace the view change.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.tm.alg.03#1]
+says  = The protocol has a single mode of execution, with no separate recovery mode.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 3 | there is only a single mode of execution in Tendermint
+
+[claim bft.tm.alg.03#2]
+says  = In PBFT the primary changes only on suspicion; in Tendermint all validators take turns as first proposer of successive heights, and a failed round leads to a new one with a different proposer.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 4 (printed p. 26) | proposer is only replaced when it is suspected to be faulty, in Tendermint all validators take turns as proposers in the first round of successive heights
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 4 (printed p. 26) | a new round led by a different validator is started
+
+[claim bft.tm.alg.03#3]
+says  = The locking rules decide what must be proposed again and what may be accepted.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 4 (printed p. 26) | set of locking/unlocking rules define whether a proposer must re-propose a block accepted in a previous round
+
+[block bft.tm.alg.04]
+hash   = b8aa5bb7bf58
+gist   = Tendermint moves the cost of a leader change from messages to waiting: recovery is a local computation.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.tm.alg.04#1]
+says  = In PBFT and HotStuff a new proposer first collects the state of the previous round from other processes.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 2 | the new proposer r0 has to collect messages from
+        supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | The recovery phase in HotStuff embodies the same pattern as PBFT
+
+[claim bft.tm.alg.04#2]
+says  = In Tendermint recovery is local and needs no message, because each validator stores the latest value that could have been decided.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | is entirely comprised of local computation, requiring no message exchanges
+        supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | stores in their local state the most up-to-date value that could be decided
+
+[block bft.tm.alg.resp]
+hash   = 9680c8d3f589
+gist   = The price of the local recovery is the timeout: Tendermint is not responsive.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.tm.alg.resp#1]
+says  = A validator moves to the next round when its timeout expires, unless enough messages of a later round reach it first.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | the timeoutP recommit expires and a process has not decided yet, the process starts the next round
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | f + 1 h∗, hp , round, ∗, ∗i with round > roundp do
+        supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 2309 | Round-skip if there is any 2/3+ of votes ahead of us
+review = "Enough" is f + 1 in the paper (lines 55-56) and 2/3+ votes in CometBFT.
+
+[claim bft.tm.alg.resp#2]
+says  = The timeout gives a window to receive messages that are still in transit.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | this time window T allows processes to witness messages circulating in the system
+
+[claim bft.tm.alg.resp#3]
+says  = Malkhi and Nayak list Tendermint as not responsive: each new view waits for the maximal network delay, even under a planned rotation.
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | each new view has to wait for the maximal network delay
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | even under a planned leader rotation
+
+[block bft.tm.alg.05]
+hash   = bb254aa78453
+gist   = Three properties matter for the measurements: three communication steps, gossip instead of direct links, and a deterministic weighted round-robin proposer.
+serves = RQ4 E1 E5
+
+[claim bft.tm.alg.05#1]
+says  = With a correct proposer and timely communication Tendermint decides in three communication steps, as PBFT does.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 2 | Tendermint decides in three communication steps (the same as PBFT)
+
+[claim bft.tm.alg.05#2]
+says  = Messages travel over gossip; Buchman et al. consider Tendermint the first deployed BFT SMR system built on gossip.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 2 | Tendermint innovated as the first real-world BFT SMR system to build and deploy on a gossip-based
+
+[claim bft.tm.alg.05#3]
+says  = CometBFT chooses the proposer with a weighted round-robin, with a frequency proportional to voting power.
+cites = cometbft0381spec
+ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/spec/consensus/proposer-selection.md | line 41 | At its core, the proposer selection procedure uses a weighted round-robin algorithm
+        supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/spec/consensus/proposer-selection.md | line 28 | a validator v must be elected as proposer P/VP(v) times
+review = The upstream sentence prints the ratio the wrong way round (P/VP(v)); the example and its R2 section give VP(v) times in P elections, as the chapter says.
+
+[claim bft.tm.alg.05#4]
+says  = With equal power each of four validators is the first proposer of one height in every four.
+ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/spec/consensus/proposer-selection.md | line 305 | during a sequence of elections of length P, the number of times any process is selected as proposer is equal to its voting power
+
+[block bft.tm.impl.01]
+hash   = fd63b0443278
+gist   = CometBFT orders transactions and an application behind ABCI executes them; here the built-in kvstore, in memory.
+serves = RQ3 E1
+
+[claim bft.tm.impl.01#1]
+says  = The application connects through ABCI, called TMSP in Buchman's thesis.
+cites = buchman2016masc cason2021tendermint
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 51 | The Tendermint Socket Protocol (TMSP) defines the core interface
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | ABCI is the interface between Tendermint and the replicated
+
+[claim bft.tm.impl.01#2]
+says  = For the proxy name kvstore, v0.38.17 starts the in-memory application, whose source states that nothing is persisted.
+cites = cometbft0381kvstore
+ev    = supports cometbft0381kvstore | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/proxy/client.go | lines 112-113 | case "kvstore": return NewLocalClientCreator(kvstore.NewInMemoryApplication())
+        supports cometbft0381kvstore | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/abci/example/kvstore/kvstore.go | line 74 | Nothing will be persisted
+
+[claim bft.tm.impl.01#3]
+says  = This thesis runs the kvstore application.
+ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 144 | proxy_app=kvstore
+
+[block bft.tm.impl.deploy]
+hash   = cdfd9f146b07
+gist   = Each validator is one container on one VM from a pinned image, with equal power and a new chain per run, at n = 4 (E1, E5) and n = 7 (E3).
+serves = E1 E3 E5
+
+[claim bft.tm.impl.deploy#1]
+says  = The image is pinned by its registry digest.
+ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 106 | cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d
+
+[claim bft.tm.impl.deploy#2]
+says  = E1 and E5 use four validators and E3 also uses seven.
+ev    = supports repo | repo:campaign/matrix.yaml | line 32 | exp: E3, system: tendermint, size: 7
+        supports repo | repo:campaign/matrix.yaml | line 45 | exp: E5, system: tendermint, size: 4
+
+[claim bft.tm.impl.deploy#3]
+says  = Every run starts a new chain with new Ed25519 keys, and every validator has voting power 1.
+ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | lines 17-18 | the real material is generated fresh by the keygen every run
+        supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 125 | "power":"1"
+
+[claim bft.tm.impl.deploy#4]
+says  = The containers run as root, which changes file permissions only.
+ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 21 | Every cometbft container runs `--user root`
+
+[block bft.tm.impl.02]
+hash   = 78232da7b211
+gist   = A CometBFT write waits for durable consensus (block store and WAL flushed) but not for durable application state.
+serves = RQ3 E1
+
+[claim bft.tm.impl.02#1]
+says  = The block store saves each committed block with a synchronous write.
+cites = cometbft0381store
+ev    = supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/store/store.go | line 600 | err := batch.WriteSync()
+
+[claim bft.tm.impl.02#2]
+says  = A validator flushes its consensus WAL with fsync before it sends a message that it has signed.
+cites = cometbft0381store
+ev    = supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/wal.go | lines 199-200 | so that we write to disk before sending signed messages. // NOTE: calls fsync()
+        supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 839 | err := cs.wal.WriteSync(mi) // NOTE: fsync
+
+[claim bft.tm.impl.02#3]
+says  = The application state of kvstore stays in memory.
+ev    = supports cometbft0381kvstore | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/abci/example/kvstore/kvstore.go | line 73 | creates a new application from an in memory database
+
+[block bft.tm.impl.03]
+hash   = 9b633cc479b7
+gist   = The deployment keeps the consensus defaults (3 s, 1 s, 1 s, commit 1 s, empty blocks on) and changes three settings off the consensus path.
+serves = E1 E5 RQ3
+
+[claim bft.tm.impl.03#1]
+says  = timeout_propose is 3 s plus 0.5 s per further round.
+cites = cometbft0381config
+ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | lines 1020-1021 | TimeoutPropose: 3000 * time.Millisecond, TimeoutProposeDelta: 500 * time.Millisecond
+
+[claim bft.tm.impl.03#2]
+says  = timeout_prevote and timeout_precommit are 1 s each plus 0.5 s per further round.
+cites = cometbft0381config
+ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | lines 1022-1025 | TimeoutPrevote: 1000 * time.Millisecond, TimeoutPrevoteDelta: 500 * time.Millisecond, TimeoutPrecommit: 1000 * time.Millisecond, TimeoutPrecommitDelta: 500 * time.Millisecond
+
+[claim bft.tm.impl.03#3]
+says  = timeout_commit is 1 s: the wait after a commit before the next height, which gives a chance to receive more precommits.
+cites = cometbft0381config
+ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | line 1026 | TimeoutCommit: 1000 * time.Millisecond
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | line 997 | this gives us a chance to receive some more precommits
+
+[claim bft.tm.impl.03#4]
+says  = create_empty_blocks is true, so a block is proposed even when no transaction waits.
+cites = cometbft0381config
+ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | line 1028 | CreateEmptyBlocks: true
+
+[claim bft.tm.impl.03#5]
+says  = The deployment changes exactly three other settings: subscription clients, address book, Prometheus.
+ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 38 | The three seds are the ONLY config edits
+        supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 144 | max_subscription_clients = 2000
+        supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 41 | addr_book_strict = false
+
+[claim bft.tm.impl.03#6]
+says  = Each broadcast_tx_commit in flight holds one subscription.
+ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/rpc/core/mempool.go | line 74 | txSub, err := env.EventBus.Subscribe(subCtx, subscriber, q)
+
+[block bft.tm.impl.04]
+hash   = 55cf7c974239
+gist   = A write counts only when it is in a committed block with both codes zero, so its latency includes the wait for the block and a part or all of timeout_commit.
+serves = E1 RQ3 RQ4
+
+[claim bft.tm.impl.04#1]
+says  = The client submits with broadcast_tx_commit to the validators in turn.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/CometBftDriver.java | line 123 | "/broadcast_tx_commit?tx=0x"
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/CometBftDriver.java | line 114 | round-robin, skipping a node
+
+[claim bft.tm.impl.04#2]
+says  = A write is complete only when it is in a committed block and both result codes are zero.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/CometBftDriver.java | line 144 | check_tx.code == 0 AND tx_result.code == 0
+
+[claim bft.tm.impl.04#3]
+says  = The latency of a write includes a part or all of timeout_commit, depending on when the write arrives.
+ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | lines 996-997 | How long we wait after committing a block, before starting on the new height
+        supports repo | repo:docs/PREDICTIONS.md | line 367 | every block interval contains `timeout_commit`
+review = Derived: the wait runs once per height, after the commit. A write that arrives during the wait meets the rest of it; a write that misses a proposal meets all of the next wait. H-BFT-1 speaks of the block interval and does not conflict.
+
+[claim bft.tm.impl.04#4]
+says  = Cason et al. note that their block latencies include the artificial delay of 1 s.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | artificial delay of 1s
+
+[block bft.tm.impl.fault]
+hash   = b16b2f29ab91
+gist   = In E5 one validator is killed, rotating over the four; failed writes are reported, and two consensus metrics confirm the kill.
+serves = E5 RQ4
+
+[claim bft.tm.impl.fault#1]
+says  = The killed validator rotates over the four from one trial to the next.
+ev    = supports repo | repo:scripts/gen_plan.py | line 270 | target = str(n % row["size"] + 1)
+
+[claim bft.tm.impl.fault#2]
+says  = The client skips a validator for 1 s after a refused connection and then tries it again.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/Ejections.java | line 8 | an endpoint that refused a connection is skipped for 1 s
+
+[claim bft.tm.impl.fault#3]
+says  = A small share of the writes after the kill fails at the client and is reported, not avoided.
+ev    = supports repo | repo:docs/PROJECT_STATE.md | line 489 | of post-kill writes sent to the stopped validator are reported, not avoided
+
+[claim bft.tm.impl.fault#4]
+says  = Within 60 s after the kill the round must rise above its last value before the kill, or the missing validators must do so in at least three consecutive samples.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 755 | tendermint: cmt_rounds rises
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 98 | static final int MISSING_VALIDATOR_MIN_SAMPLES = 3
+        supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1863 | cs.metrics.MissingValidators.Set(float64(missingValidators))
+
+[block bft.tm.impl.05]
+hash   = 63023771cd39
+gist   = Cason et al. saw smooth degradation to 128 validators and a 63% loss with a third crashed; their setup differs, so only the direction transfers.
+serves = RQ5 E3 E5
+
+[claim bft.tm.impl.05#1]
+says  = They measured Tendermint 0.33.8 with up to 128 validators over a wide-area network.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | We used Tendermint version 0.33.8
+
+[claim bft.tm.impl.05#2]
+says  = Performance degraded smoothly.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | performance degraded smoothly as the system size increased
+
+[claim bft.tm.impl.05#3]
+says  = The crash of almost one third cost extra rounds and 63% of the throughput, with no violation of safety or liveness observed.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 9 (printed p. 31) | 164 tps, 63% lower than in the fault-free experiments (438 tps)
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | observe any violations of safety or liveness
+
+[block bft.tm.pred.01]
+hash   = 1f69c7892a66
+gist   = Three predictions: the block interval sets the latency (E1), a small loss from n = 4 to 7 (E3), and bounded gaps after a kill (E5).
+serves = E1 E3 E5 RQ4 RQ5
+
+[claim bft.tm.pred.01#1]
+says  = The predictions will be registered in writing before the campaign starts.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | to be committed as frozen by the author before the campaign
+review = On 22 Dec 2026 PREDICTIONS.md is a draft with an empty freeze record. Change the tense at the freeze, here and in bft.summary.02.
+
+[claim bft.tm.pred.01#2]
+says  = H-BFT-1: the median of CometBFT follows the block interval and is the highest of the four measured systems at every load level of E1.
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 365-366 | At n = 4, the median write latency of CometBFT is expected to follow the block interval, not the exchange of votes
+        supports repo | repo:campaign/matrix.yaml | line 21 | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 25
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | lines 996-997 | How long we wait after committing a block, before starting on the new height
+
+[claim bft.tm.pred.01#3]
+says  = The block interval is computed from the chain height that every validator exports.
+ev    = supports repo | repo:analysis/analyse.py | line 471 | def read_block_interval
+
+[claim bft.tm.pred.01#4]
+says  = H-BFT-2: from n = 4 to 7 the maximum sustainable rate falls a little and the latency at that rate rises.
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 396-397 | each block needs five matching votes instead of three, and every vote reaches more peers
+review = More than two thirds of 4 is 3 and of 7 is 5.
+
+[claim bft.tm.pred.01#5]
+says  = The small fall agrees with the smooth degradation of Cason et al.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput degrades gracefully as we double the number of validators
+        contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+review = The contradiction is about "small", for the author to weigh: in the LAN of PaxiBFT, Tendermint falls from about 800 tx/s at 4 nodes to about 330 at 8. That implementation waits 2 ms, not timeout_commit = 1 s. The smallest size of Cason et al. is 16. Section sec:bftscale (bft.scale.rq5) states this evidence; the item itself is unchanged.
+
+[claim bft.tm.pred.01#6]
+says  = The pilot measures the maximum rate in steps of a factor of 1.25.
+ev    = supports repo | repo:scripts/step_test.py | line 109 | DEFAULT_FACTOR = 1.25
+
+[claim bft.tm.pred.01#7]
+says  = H-BFT-3: after one kill of four CometBFT keeps committing; a height whose first proposer is stopped loses its first round; the longest gap is of the order of timeout_commit + timeout_propose + timeout_precommit.
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 439-440 | A height whose first proposer is the stopped validator is expected to lose its first round
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 2348 | cs.enterPrecommitWait(height, vote.Round)
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | upon 2f + 1 hPREVOTE, hp , roundp , nili while stepp = prevote do
+review = Checked in the code: on 2/3+ nil prevotes enterPrecommit runs at once, so timeout_prevote is not part of the sum; 2/3+ nil precommits start timeout_precommit. With the defaults the sum is 1 + 3 + 1 = 5 s.
+
+[claim bft.tm.pred.01#8]
+says  = Cason et al. saw the same mechanism with 128 validators, with latency dominated by timeouts.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | the latencies of blocks assigned to crashed validators are essentially dominated by timeouts
+
+# ================================================================ HotStuff
+
+[block bft.hs.intro]
+hash   = 1c4bf2c17234
+gist   = HotStuff removes Tendermint's wait and keeps the leader change as cheap as a normal phase; it is described, not measured.
+serves = ch4.job
+
+[block bft.hs.hist.01]
+hash   = e8da414506b7
+gist   = HotStuff starts from the scaling problem of PBFT: O(n^2) per decision and O(n^3) per leader change, up to O(n^4) under repeated changes.
+serves = RQ1 ch4.job
+
+[claim bft.hs.hist.01#1]
+says  = Yin et al. presented HotStuff at PODC in 2019.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | PODC '19, July 29-August 2, 2019, Toronto, ON, Canada
+
+[claim bft.hs.hist.01#2]
+says  = A longer preprint with the evaluation appeared under a different title.
+cites = yin2019hotstufflens
+ev    = supports yin2019hotstufflens | corpus:1803.05069v6.pdf | PDF p. 1 | HotStuff: BFT Consensus in the Lens of Blockchain
+        supports yin2019hotstufflens | corpus:1803.05069v6.pdf | PDF p. 15 | All results for HotStuff reflect end-to-end measurement from the clients
+
+[claim bft.hs.hist.01#3]
+says  = A stable PBFT leader needs O(n^2) communication per decision and a change of leader needs O(n^3).
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | round-trips per decision, and the leader replacement protocol incurs O(n3 ) communication
+
+[claim bft.hs.hist.01#4]
+says  = With O(n) view changes before one decision PBFT transmits O(n^4) authenticators, and O(n^3) with threshold signatures.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | if O(n) view-changes occur before a single consensus decision is reached is O(n 4 ) in PBFT, and even with threshold signatures is O(n3 )
+
+[block bft.hs.hist.02]
+hash   = b1a636125ffc
+gist   = HotStuff combines responsiveness with communication linear in the number of replicas.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.hs.hist.02#1]
+says  = After the network becomes synchronous a correct leader drives consensus at the pace of the actual delay (responsiveness), with linear communication.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | drive the protocol to consensus at the pace of actual (vs. maximum) network delay
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | communication complexity that is linear in the number of replicas
+
+[claim bft.hs.hist.02#2]
+says  = The authors state that, to their knowledge, HotStuff is the first partially synchronous BFT protocol with both properties.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | To our knowledge, HotStuff is the first partially synchronous BFT replication protocol exhibiting these combined properties
+
+[block bft.hs.hist.03]
+hash   = 4e5f2c98d6c7
+gist   = Fast-HotStuff and HotStuff-2 return to two phases, both starting from the cost of the third phase.
+serves = RQ1 ch4.job
+
+[claim bft.hs.hist.03#1]
+says  = Jalalzai et al. proposed Fast-HotStuff, first as a preprint in 2020 and later in a journal.
+cites = jalalzai2023fasthotstuff
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | we propose a new two-round BFT protocol called Fast-HotStuff
+review = The date and the journal rest on the bib entry (VERIFIED-IDX for the TDSC issue). The copy is version 10 of the preprint arXiv:2010.11454 (November 2022). The journal version was not opened.
+
+[claim bft.hs.hist.03#2]
+says  = Malkhi and Nayak proposed HotStuff-2 in an extended abstract that has not been refereed.
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | these properties are achievable through a two-phase HotStuff variant named HotStuff-2
+review = That it is an unrefereed extended abstract rests on the bib entry (PREPRINT); the copy names no venue.
+
+[claim bft.hs.hist.03#3]
+says  = Both start from the cost of the third phase of HotStuff.
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | the additional round of communication during normal cases results in higher latency
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | HotStuff satisfies all of the above features except the two-phase optimistic latency
+
+[block bft.hs.alg.01]
+hash   = eac01384391d
+gist   = In Basic HotStuff all votes go through the leader, which turns n - f votes into a QC, over three voting phases and a decide message.
+serves = RQ2 ch4.job
+
+[claim bft.hs.alg.01#1]
+says  = The leader combines n - f signed votes into a quorum certificate; with threshold signatures it counts as a single authenticator.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | employs a threshold signature scheme to generate a representation of (n − f ) signed votes as a single authenticator
+
+[claim bft.hs.alg.01#2]
+says  = Prepare: the leader collects new-view messages from n - f replicas, picks the highest prepare QC (highQC) and extends its block.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | collecting new-view messages from (n − f ) replicas
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | The leader selects the prepareQC with the highest view, denoted highQC
+
+[claim bft.hs.alg.01#3]
+says  = Pre-commit, commit and decide: the leader sends the QC of the phase before; a replica locks on the pre-commit QC and executes on the commit QC.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | a replica becomes locked on the precommitQC at this point
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | a committed decision, and executes the commands in the committed branch
+
+[block bft.hs.alg.02]
+hash   = 18dd212616a8
+gist   = Because of the third phase a new leader can extend the highest QC it knows, so its leader change is linear and needs no timeout.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.hs.alg.02#1]
+says  = A replica accepts a proposal that extends its locked block (safety rule) or whose QC has a higher view than its lock (liveness rule).
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | The safety rule to accept a proposal is the branch of m.node extends from the currently locked node
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | has a higher view than the current locked QC
+
+[claim bft.hs.alg.02#2]
+says  = The new leader picks the highest QC that it knows, with no further proof.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | no higher view could have reached a commit decision. The branch led by highQC .node is therefore safe
+
+[claim bft.hs.alg.02#3]
+says  = The leader change costs the same linear overhead as the other phases.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | the same, linear overhead as all the other phases of the protocol
+
+[block bft.hs.alg.03]
+hash   = c51407fa299b
+gist   = Chained HotStuff pipelines the phases, one view per proposal: higher throughput, but a commit only three views later.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.hs.alg.03#1]
+says  = Chained HotStuff changes the view at every prepare phase, so each proposal has its own view.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 7 | change the view on every prepare phase, so each proposal has its own view
+
+[claim bft.hs.alg.03#2]
+says  = A block commits when a Three-Chain forms on top of it.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 7 | forms a Three-Chain, the commit phase of b has succeeded, and b becomes a committed decision
+
+[claim bft.hs.alg.03#3]
+says  = A command proposed in view v commits only at the end of view v + 3.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 7 | becomes committed by the end of v 4
+
+[claim bft.hs.alg.03#4]
+says  = A separate module, the Pacemaker, handles liveness.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 8 | A Pacemaker is a mechanism that guarantees progress after GST
+
+[block bft.hs.alg.04]
+hash   = 9d82ed02596a
+gist   = The PODC paper reports similar latency, higher throughput and better scaling than BFT-SMaRt; the numbers are only in the preprint.
+serves = RQ5 RQ3
+
+[claim bft.hs.alg.04#1]
+says  = They compared HotStuff with BFT-SMaRt, based on a two-phase PBFT variant.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 9 | based on a two-phase PBFT variant
+
+[claim bft.hs.alg.04#2]
+says  = HotStuff signs every vote while BFT-SMaRt uses MACs for votes; the paper still reports similar latency, higher throughput and better scaling.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 9 | uses digital signatures universally (where BFT-SMaRt only uses MACs for votes), it still achieves similar latency, while being able to outperform BFT-SMaRt in throughput. It also scales better
+
+[claim bft.hs.alg.04#3]
+says  = The details are in the longer preprint, and this section takes no number from it.
+cites = yin2019hotstufflens
+ev    = supports yin2019hotstufflens | corpus:1803.05069v6.pdf | PDF p. 16 | HotStuff outperformed BFTSMaRt in throughput, with similar or comparable latency
+review = bft.scale.sim, in another section, prints 19.2k and 15.1k, the measurements of this preprint as Berger et al. quote them.
+
+[block bft.hs.succ.01]
+hash   = cc7ce133f34b
+gist   = Jalalzai et al. fault HotStuff for the latency of the extra phase and for forking attacks by a Byzantine leader.
+serves = RQ1 ch4.job
+
+[claim bft.hs.succ.01#1]
+says  = The extra phase raises the normal-case latency and HotStuff is open to performance attacks, in particular forking.
+cites = jalalzai2023fasthotstuff
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | HotStuff is vulnerable to certain performance attacks
+        supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | formation of forks, which can be exploited by Byzantine primaries to overwrite blocks from correct primaries before they are committed
+
+[claim bft.hs.succ.01#2]
+says  = The overwritten transactions must be proposed again and the latency rises.
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | averted transactions have to be re-proposed
+        supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | increase in latency and throughput degradation
+
+[block bft.hs.succ.02]
+hash   = 4e1c9271ec22
+gist   = Fast-HotStuff commits in two rounds and prevents forks with a proof, but pays quadratic view-change traffic after a failed leader.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.hs.succ.02#1]
+says  = Fast-HotStuff commits after two rounds when there is no failure.
+cites = jalalzai2023fasthotstuff
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | in the absence of failure after two rounds of communication, a replica in Fast-HotStuff commit a block without waiting for the third round
+
+[claim bft.hs.succ.02#2]
+says  = The leader must prove that the block extends the latest block seen by a majority of replicas, so a Byzantine leader cannot form a fork.
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | has to provide proof that the proposed block is extending the latest block seen by the majority of replicas
+
+[claim bft.hs.succ.02#3]
+says  = A normal rotation stays linear, but after a failed leader the view change moves a quadratic number of messages.
+cites = jalalzai2023fasthotstuff
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | the happy path in Fast-HotStuff is linear
+        supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | we are not able to avoid the transfer of quadratic view change messages over the wire during view change due to primary failure
+review = "Linear" is argued in authenticators, on the happy path. Table tab:viewchange has no Fast-HotStuff row; its note carries the point.
+
+[block bft.hs.succ.03]
+hash   = afec31affaf1
+gist   = HotStuff-2 needs two phases per view: a leader that holds the lock of the previous view proposes at once, otherwise it waits O(Delta).
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.hs.succ.03#1]
+says  = Malkhi and Nayak argue that two phases are enough for BFT.
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | two phases are enough for BFT after all
+
+[claim bft.hs.succ.03#2]
+says  = It keeps linear communication and responsiveness in the optimistic case and has O(n^2) communication in the worst case.
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | worst-case communication, optimistically linear communication, a two-phase commit regime within a view, and optimistic responsiveness
+
+[claim bft.hs.succ.03#3]
+says  = The authors state a 33% better optimistic latency than the HotStuff family at no extra complexity.
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | improves the latency of the HotStuff-based family of protocols by 33% at no extra complexity
+
+[claim bft.hs.succ.03#4]
+says  = With a lock from the previous view no higher lock can exist; otherwise the leader waits O(Delta), only after a faulty leader or before GST, when responsiveness is not possible anyway.
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | there cannot exist an even higher lock
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | this can happen when the leader from the previous view is malicious or the previous view was before GST
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | we cannot hope to obtain responsiveness anyway
+
+[claim bft.hs.succ.03#5]
+says  = The extended abstract reports no measurement.
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 6 | REFERENCES
+review = A negative claim: the words throughput, experiment and evaluation do not occur in the seven pages, and the sections end with the proofs.
+
+[block bft.hs.impl.01]
+hash   = b29287d52744
+gist   = The repository holds a pinned research implementation (dc01ac8) of a 2-chain HotStuff, not made for production.
+serves = RQ3 ch4.job
+
+[claim bft.hs.impl.01#1]
+says  = The README calls it a minimal implementation of the 2-chain variant used at the core of Diem, not designed to run in production.
+cites = hotstuffdc01ac8
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/README.md | line 10 | This repo provides a minimal implementation of the [2-chain variant of the HotStuff consensus protocol]
+        supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/README.md | line 10 | It has not been designed to run in production
+
+[claim bft.hs.impl.01#2]
+says  = A node commits a block when its direct child, from the next round, has a QC.
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/core.rs | line 331 | Check if we can commit the head of the 2-chain
+        supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/core.rs | line 333 | if b0.round + 1 == b1.round
+
+[claim bft.hs.impl.01#3]
+says  = The leader rotates round-robin over the sorted public keys, and each vote goes to the leader of the next round.
+cites = hotstuffdc01ac8
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/leader.rs | lines 18-19 | keys.sort(); keys[round as usize % self.committee.size()]
+        supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/core.rs | line 348 | let next_leader = self.leader_elector.get_leader(self.round + 1)
+
+[claim bft.hs.impl.01#4]
+says  = The repository pins the implementation at commit dc01ac8.
+ev    = supports repo | repo:infra/hotstuff/Dockerfile | line 1 | asonnino/hotstuff at dc01ac8: a research implementation of the
+
+[block bft.hs.impl.02]
+hash   = e2c932c5ab9b
+gist   = It differs from the PODC protocol in three ways: 2-chain commit, QCs as signature lists, and all-to-all timeouts.
+serves = RQ3 RQ1
+
+[claim bft.hs.impl.02#1]
+says  = A QC is a list of individual Ed25519 signatures verified as a batch.
+cites = hotstuffdc01ac8
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/messages.rs | line 168 | pub votes: Vec<(PublicKey, Signature)>
+        supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/messages.rs | line 197 | Signature::verify_batch(&self.digest(), &self.votes)
+
+[claim bft.hs.impl.02#2]
+says  = On a timeout every node broadcasts a timeout message to all nodes, so a change of leader costs a quadratic number of messages.
+cites = hotstuffdc01ac8
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/core.rs | line 166 | Timeout reached for round
+        supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/core.rs | line 195 | .broadcast(addresses, Bytes::from(message))
+review = Only a change after a timeout is quadratic; the normal rotation after a QC is linear. The sentence starts with "On a timeout", so it can be read correctly.
+
+[claim bft.hs.impl.02#3]
+says  = The README links the 2-chain variant to the Jolteon protocol of Gelashvili et al.
+cites = gelashvili2021jolteon
+ev    = supports gelashvili2021jolteon | web:https://arxiv.org/pdf/2106.10362v4 | PDF p. 1 | Jolteon and Ditto: Network-Adaptive Efficient Consensus with Asynchronous Fallback
+        supports gelashvili2021jolteon | web:https://arxiv.org/pdf/2106.10362v4 | PDF p. 2 | at the cost of a quadratic view-change
+
+[claim bft.hs.impl.02#4]
+says  = Malkhi and Nayak list Jolteon, DiemBFT-v4 and Fast-HotStuff among the two-phase variants that return to a quadratic view change.
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | revert to a PBFT quadratic view-change
+
+[block bft.hs.impl.03]
+hash   = 16ce3219de49
+gist   = HotStuff is not measured: its own client would replace the common load model, and the 2-chain code matches no single paper.
+serves = RQ3 ch4.job
+
+[claim bft.hs.impl.03#1]
+says  = The benchmark of this implementation runs its own client, which sends transactions at a fixed rate.
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/node/src/client.rs | line 32 | The rate (txs/s) at which to send the transactions
+
+[claim bft.hs.impl.03#2]
+says  = The harness can parse the logs of this client but cannot drive the system with its own load.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/HotStuffLogAnalyzer.java | line 45 | public final class HotStuffLogAnalyzer
+        supports repo | repo:docs/PROJECT_STATE.md | line 475 | HotStuff runs its own client
+
+[block bft.hs.pred.01]
+hash   = 2bd1f5cbde02
+gist   = No prediction is registered for the HotStuff family, because none of it is measured.
+serves = ch4.job
+
+# ================================================= evaluations at large scale
+
+[block bft.scale.01]
+hash   = b6415412e479
+gist   = For sizes above seven the thesis relies on published results, read with their conditions, in three kinds.
+serves = RQ5 ch4.job
+
+[claim bft.scale.01#1]
+says  = The experiments stop at seven replicas; CometBFT runs with four and seven validators.
+ev    = supports repo | repo:campaign/matrix.yaml | line 31 | exp: E3, system: etcd, size: 7
+        supports repo | repo:campaign/matrix.yaml | line 32 | exp: E3, system: tendermint, size: 7
+
+[block bft.scale.wan]
+hash   = 94edad8f0d3f
+gist   = Tendermint 0.33.8 lost 18% of its throughput from 16 to 128 validators over 16 regions, with block latency up from 2.14 s to 2.53 s.
+serves = RQ5 E3
+
+[claim bft.scale.wan#1]
+says  = Cason et al. deployed Tendermint 0.33.8 with 16, 32, 64 and 128 validators spread evenly over 16 AWS regions.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | validator nodes evenly spread among 16 AWS regions
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | From N = 16 to N = 32, 64, and 128, throughput drops, respectively, by 3%, 11%, and 18%
+
+[claim bft.scale.wan#2]
+says  = The same 1536 clients sent 1 KB transactions from one further AWS server, in a closed loop.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | We colocate all clients in a single AWS server
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | Clients submitted 1KB transactions to the validators evenly, in closed-loop
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | with 1536 clients, 12 per validator, provides the best balance
+
+[claim bft.scale.wan#3]
+says  = From 16 to 128 validators throughput fell by 18% and the mean block latency rose from 2.14 s to 2.53 s.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | latency with N = 16 was 2.14s, it increased to 2.20s (+3%), 2.38s (+11%), and 2.53s (+18%) with N = 32, 64, and 128
+
+[claim bft.scale.wan#4]
+says  = The clients submit the same number of transactions at every size, so the authors link the lower throughput directly to the longer blocks.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | As the number of transactions submitted is the same for all system sizes, the throughput degradation is directly linked to increased block latencies
+
+[claim bft.scale.wan#5]
+says  = The load was chosen as saturating at 128 validators, so the 18% is not a measured fall of the maximum rate.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | We evaluated the performance of Tendermint in a network with 128 validator nodes
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | between throughput and average latency, while saturating the system
+review = The second half is derived: the paper reports no search for the maximum rate at 16, 32 or 64 validators.
+
+[claim bft.scale.wan#6]
+says  = At 128 validators 1 s of each block was timeout_commit and about 1.5 s covered the three steps.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | It is worth noting that block latencies include an artificial delay of 1s
+
+[claim bft.scale.wan#7]
+says  = The authors relate the longer blocks to the quadratic message complexity.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | somewhat expected, as the message complexity of consensus is quadratic on the number of participants
+
+[claim bft.scale.wan#8]
+says  = The mean transaction latency rose by 27%, and the authors attribute the rest of the rise to slower spread through the mempool.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | increased by, respectively, 4%, 13%, and 27%
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | We attribute this to increased delays to propagate transactions to all validators via the mempool protocol with increasing network sizes
+
+[block bft.scale.crash]
+hash   = 29fe021b2855
+gist   = With 42 of 128 validators crashed, timeouts dominated the affected blocks and throughput fell by 63%, the mechanism behind H-BFT-3.
+serves = E5 RQ4 RQ5
+
+[claim bft.scale.crash#1]
+says  = The study crashed 42 of 128 validators, the largest number that still lets the system progress.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | we killed 42 validators. This is the maximum number of crashed validators that would still allow the system to progress
+
+[claim bft.scale.crash#2]
+says  = About 64% of the blocks had a latency of about 2.65 s, similar to the fault-free run.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | accounting for about 64% of blocks, contains latencies similar to the ones observed in the fault-free scenario, around 2.65s
+
+[claim bft.scale.crash#3]
+says  = A block with a crashed first proposer needed two to six rounds and 8.4 s to 39 s; the timeouts dominate.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | with latencies around 8.4s
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | 4% required 5 and 6 rounds, latencies around 30s and 39s
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | essentially dominated by timeouts
+
+[claim bft.scale.crash#4]
+says  = Throughput fell by 63%.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 9 (printed p. 31) | 164 tps, 63% lower than in the fault-free experiments (438 tps)
+
+[claim bft.scale.crash#5]
+says  = The authors observed no violation of safety or liveness.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | we did not observe any violations of safety or liveness
+
+[claim bft.scale.crash#6]
+says  = H-BFT-3 expects the same mechanism at four validators, where every fourth height has a stopped first proposer.
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 442-443 | the stopped validator is the first proposer again every four heights
+
+[block bft.scale.platform]
+hash   = 7e41167ccd93
+gist   = In one datacenter or local network HotStuff loses less throughput than PBFT as n grows; over wide-area links Bedrock and PaxiBFT show other orders.
+serves = RQ5 RQ3
+
+[claim bft.scale.platform#1]
+says  = Amiri et al. ran each replica on its own VM in one datacenter of EC2, 4 to 100 replicas, closed-loop clients, batches of 400 and payloads of 128 bytes.
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | runs on a separate VM) from 4 to 100 in a failure-free situation
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | Clients execute in a closed loop
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | client request/reply payload sizes of 128/128 byte
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | in contrast to the single datacenter setting
+
+[claim bft.scale.platform#2]
+says  = From 4 to 100 replicas PBFT lost 65% of its throughput, HotStuff 45% and Kauri 31%; the authors name quadratic against linear message complexity and the tree.
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | PBFT and FaB (65% and 63% reduction, respectively) due to their quadratic message complexity
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | (39%, 55% and 45% respectively) compared to PBFT and FaB due to their linear message complexity
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | less affected (31% and 32% reduction, respectively)
+review = These numbers hold inside one datacenter; the block says so.
+
+[claim bft.scale.platform#3]
+says  = At 64 replicas HotStuff had 48% more throughput than PBFT and PBFT 32% lower latency, partly because of the extra round.
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | HotStuff shows better throughput (e.g., 48% higher when n = 64), the latency of PBFT is lower
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 12 (printed p. 381) | One reason behind the high latency of HotStuff is its extra communication round
+
+[claim bft.scale.platform#4]
+says  = In four AWS regions HotStuff had a very low throughput at every size, far below PBFT, because each view waits for a round trip (a batch about every 190 ms).
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | the leader still needs to wait for one communication round (an RTT)
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | request batches are proposed on average every ∼190 ms
+review = "At every size, far below PBFT" is read from Figure 26: HotStuff near zero, PBFT from about 74 to about 12 ktrans/s.
+
+[claim bft.scale.platform#5]
+says  = Alqahtani and Demirbas measured 4 to 20 nodes in a LAN and in a WAN over four AWS regions ; in the LAN HotStuff was ahead of PBFT at every size, as in Bedrock inside one datacenter.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | network sizes of 4 to 20 nodes
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) (Figure 7, curves read as an image) | Performance with different number of replicas
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | HotStuff resolves that problem and shows improved throughput and scalability
+
+[claim bft.scale.platform#6]
+says  = In the LAN, from 4 to 16 nodes, HotStuff fell from about 4600 to 2400 tx/s, PBFT from about 1750 to 500 and Tendermint from about 800 to 150.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | is around 1750 tx/s in LAN and 870 tx/s in WAN
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | only handle around 500 tx/s and 350 tx/s in WAN
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | Tendermint degrades to 150 tx/s in LAN and around 90 tx/s in WAN
+review = 4600, 2400 and 800 are read from the plot; the others are in the text. The plot puts the last Tendermint point nearer 130 than 150.
+
+[claim bft.scale.platform#7]
+says  = Both use all-to-all communication, and Tendermint also waits for the maximum network delay.
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | inherits all of the PBFT bottlenecks and tops them with waiting maximum network delay
+
+[claim bft.scale.platform#8]
+says  = In the WAN PBFT was ahead of HotStuff at 4 and 8 nodes and behind it from 12; HotStuff rose from about 350 tx/s at 4 nodes to about 900 at 16.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
+review = Read from the plot; the text of the paper does not discuss the rise.
+
+[block bft.scale.sim]
+hash   = 71f51f5974a4
+gist   = Berger et al. run unmodified implementations in a simulator; it matched two published measurements, best for the bandwidth-bound setup.
+serves = RQ5 RQ3
+
+[claim bft.scale.sim#1]
+says  = Their toolchain runs unmodified BFT implementations as normal Linux processes on the Phantom simulator on one machine.
+cites = berger2022dicg berger2023simulation
+ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 3 | real, unmodified applications execute as normal processes on Linux
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 6 | runs on a single machine
+
+[claim bft.scale.sim#2]
+says  = In the HotStuff reproduction with 10 ms and empty payloads the simulation gave 20k against 19.2k at n = 4 and 19.2k against 15.1k at n = 128.
+cites = berger2022dicg
+ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 5 | 20k tx/s in the simulation vs. 19.2k tx/s
+        supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 5 | 84 ms vs. 106 ms and 19k.2 tx/s vs. 15.1k tx/s for
+
+[claim bft.scale.sim#3]
+says  = With 400 replicas, 100 ms and 25 Mbit/s the simulation gave 4518 against 4584 op/s for Kauri and 230 against 252.67 for HotStuff-BLS.
+cites = berger2023simulation
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 7 | 4518 op/s (real: 4584 op/s)
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 7 | 230 op/s (real: 252.67 op/s)
+
+[block bft.scale.simres]
+hash   = 9529c8ea82b9
+gist   = In simulation at 256 replicas Kauri reached almost 20 times the throughput of HotStuff; the method is fair at scale but ignores signature cost.
+serves = RQ5 RQ3
+
+[claim bft.scale.simres#1]
+says  = They simulated 64, 128 and 256 replicas over 21 AWS regions with 25 Mbit/s per replica.
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 8 | using 21 regions from the AWS cloud
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 8 | We use a 25 Mbit/s bandwidth rate
+
+[claim bft.scale.simres#2]
+says  = At 256 replicas Kauri reached almost 20 times HotStuff-secp256k1, 4917 against 246 op/s.
+cites = berger2023simulation
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 8 | our heterogeneous setup (4917 op/s vs. 246 op/s)
+review = The curves are Kauri-1k and HotStuff-secp256k1-1k (block size 1000, payload 500 bytes).
+
+[claim bft.scale.simres#3]
+says  = The network mostly dictates the performance, often from about 32 replicas on, so the simulation approximates real deployments reasonably.
+cites = berger2023simulation
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | (often as soon as n ≥ 32), the overall system performance is mostly dictated by the underlying network
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 1 | a reasonable approximation at a larger system scale
+
+[claim bft.scale.simres#4]
+says  = In the simulation creating or verifying a signature takes no time.
+cites = berger2022dicg
+ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 6 | all computations, such as creating or verifying signatures, take no time
+
+[block bft.scale.rq5]
+hash   = 1912d7b596af
+gist   = For RQ5, throughput falls with n inside one datacenter or local network, faster for all-to-all protocols; over wide-area links the studies disagree.
+serves = RQ5 E3
+
+[claim bft.scale.rq5#1]
+says  = Inside one datacenter or local network throughput falls as the quorum grows, faster for PBFT and Tendermint than for HotStuff and Kauri.
+cites = amiri2024bedrock alqahtani2021bottlenecks
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | PBFT and FaB (65% and 63% reduction, respectively) due to their quadratic message complexity
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | (39%, 55% and 45% respectively) compared to PBFT and FaB due to their linear message complexity
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | less affected (31% and 32% reduction, respectively)
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+review = Tendermint is only in PaxiBFT and Kauri only in Bedrock. In the PaxiBFT LAN the relative falls from 4 to 16 nodes are about 80% (Tendermint), 70% (PBFT) and 47% (HotStuff). Paxos, with a leader, falls by about 70% there, so the sentence names the four protocols and not all protocols with a leader.
+
+[claim bft.scale.rq5#2]
+says  = Over wide-area links the measurements do not agree: HotStuff had very low throughput at every size in Bedrock.
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
+
+[claim bft.scale.rq5#3]
+says  = In the WAN of PaxiBFT the throughput of HotStuff rose from 4 to 16 nodes.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
+
+[claim bft.scale.rq5#4]
+says  = Tendermint lost 18% from 16 to 128 validators, which the authors call graceful.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput degrades gracefully as we double the number of validators
+
+[claim bft.scale.rq5#5]
+says  = H-BFT-2 expects a fall from four to seven validators in one datacenter, which agrees with the direction found there.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 398 | rate of CometBFT is therefore expected to fall, and its latency at that rate
+
+[claim bft.scale.rq5#6]
+says  = The size may differ: in the LAN of PaxiBFT Tendermint fell from about 800 tx/s at 4 nodes to about 330 at 8, more than half.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+review = Both values are read from the plot. The same evidence stands against "small" at bft.tm.pred.01.
+
+[claim bft.scale.rq5#7]
+says  = That implementation waits 2 ms before it commits a block; CometBFT waits 1 s after each commit here.
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | waits δ time before committing the block to solve hidden lock problem
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | In LAN, We set δ time in Tendermint to be 2 ms
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | lines 996-997 | How long we wait after committing a block, before starting on the new height
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | line 1026 | TimeoutCommit: 1000 * time.Millisecond
+review = The two waits stand at different places of a height, so the text names both places.
+
+[block bft.scale.limits]
+hash   = d27f986e5dc5
+gist   = The numbers do not transfer (platform, load model, version), and no study covers Tendermint at both small and large sizes.
+serves = RQ5 RQ3
+
+[claim bft.scale.limits#1]
+says  = The studies ran on AWS or a simulated network, partly over wide-area links.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | validator nodes evenly spread among 16 AWS regions
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 8 | using 21 regions from the AWS cloud
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | in contrast to the single datacenter setting
+
+[claim bft.scale.limits#2]
+says  = Cason et al. and Amiri et al. used closed-loop clients.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | in closed-loop
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | Clients execute in a closed loop
+
+[claim bft.scale.limits#3]
+says  = Bedrock and PaxiBFT run new implementations of the protocols.
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | it was unfair to experimentally compare such original implementations with their implementations in bedrock
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | implemented, benchmarked, and evaluated them on AWS
+
+[claim bft.scale.limits#4]
+says  = Amiri et al. do not evaluate Tendermint; Alqahtani and Demirbas stop at 20 nodes; Cason et al. start at 16.
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | PBFT, Zyzzyva, SBFT, FaB, PoE, (Chained-) HotStuff, Kauri, Themis
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | network sizes of 4 to 20 nodes
+
+[claim bft.scale.limits#5]
+says  = No study measures Tendermint both at the sizes of this thesis and at large sizes under the same conditions.
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | network sizes of 4 to 20 nodes
+review = A negative claim about the studies of this section only; no search of the literature was made here.
+
+[block bft.scale.use]
+hash   = df6682f9eec9
+gist   = The simulations omit signature cost and a simulation can abstract away disk flushes, so the thesis takes only direction and shape from the literature.
+serves = RQ5 RQ3
+
+[claim bft.scale.use#1]
+says  = The simulations leave out the CPU time of signatures, and a simulation can abstract away the flush of a disk.
+ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 6 | all computations, such as creating or verifying signatures, take no time
+        supports repo | repo:thesis/content/en/ch2.tex | block background.sim.02 | It can, however, abstract away the tail latency of disk flushes
+review = The storage half rests on block background.sim.02 of Chapter 2, not on Berger et al., who mention neither disk nor storage.
+
+[claim bft.scale.use#2]
+says  = With empty payloads the gap from the real measurements grew with the size.
+ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 5 | 84 ms vs. 106 ms and 19k.2 tx/s vs. 15.1k tx/s for
+
+# =============================================================== synthesis
+
+[block bft.summary.01]
+hash   = f0045d85d741
+gist   = Table tab:cftbft puts the ten protocols of Chapters 3 and 4 side by side, by fault model, to show the common structure of RQ2.
+serves = RQ2 ch4.job
+
+[claim bft.summary.01#1]
+says  = Chapters 3 and 4 described ten protocols.
+ev    = supports repo | repo:thesis/content/en/ch3.tex | line 975 | compares the five crash-fault protocols of this
+review = Five in Table tab:cft (Multi-Paxos, Raft, EPaxos, Zab, KRaft) and five here (PBFT, Tendermint, HotStuff, Fast-HotStuff, HotStuff-2).
+
+[claim bft.summary.01#2]
+says  = Every cell comes from Chapter 3, this chapter or a cited source, except the counts marked a.
+ev    = supports repo | repo:thesis/content/en/ch3.tex | lines 976-977 | For each protocol it gives the commit path in the steady state, the quorum, the durability class and the failover mechanism
+review = Checked cell by cell; see the claims of bft.summary.tab.cftbft.
+
+[block bft.summary.tab.cftbft]
+hash   = 68e22c4ed5a7
+gist   = For ten protocols: quorum rule, commit rule, leader replacement, messages per decision and role in the thesis.
+serves = RQ2 RQ1 ch4.job
+
+[claim bft.summary.tab.cftbft#1]
+says  = Group rows: crash faults at n = 2f + 1 use quorums of f + 1 that share a replica; Byzantine faults at n = 3f + 1 use quorums of 2f + 1 that share f + 1 replicas.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | line 833 | At the minimum size \(n = 2f + 1\), the quorum is \(Q = f + 1\)
+        supports repo | repo:thesis/content/en/ch2.tex | line 860 | At the minimum size \(n = 3f + 1\), the quorum is \(Q = 2f + 1\)
+
+[claim bft.summary.tab.cftbft#2]
+says  = Multi-Paxos row: Phase 2 only, 1 RTT from a stable leader; Paxi has no failure detector, so writes stall; O(n) messages; measured in E1, E4, E5.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 5 | Paxos, Tendermint*, and HotStuff all have linear message complexity
+        supports repo | repo:thesis/content/en/ch3.tex | line 1006 | no failure detector, writes stall
+        supports repo | repo:thesis/content/en/ch3.tex | line 1045 | Multi-Paxos: measured in E1, E4 and E5
+
+[claim bft.summary.tab.cftbft#3]
+says  = Raft row: 1 RTT plus the WAL flush; election after a random timeout (1000 ms, heartbeat 100 ms); measured in E1, E2, E3, E5.
+ev    = supports repo | repo:thesis/content/en/ch3.tex | line 1013 | Random election timeout (etcd default 1000~ms, heartbeat 100~ms)
+        supports repo | repo:thesis/content/en/ch3.tex | line 1046 | Raft (etcd): measured in E1, E2, E3 and E5
+
+[claim bft.summary.tab.cftbft#4]
+says  = EPaxos row: fast path 1 RTT with f + floor((f+1)/2) replicas, slow path 2 RTT; Paxi sends PreAccept to all and uses floor(3n/4); no Explicit Prepare in Paxi; measured in E1, E4.
+ev    = supports repo | repo:thesis/content/en/ch3.tex | line 1017 | No designated leader. 1 RTT fast, 2 RTT slow. Paxi: PreAccept to all
+        supports repo | repo:thesis/content/en/ch3.tex | line 1021 | \(\lfloor 3n/4 \rfloor\), equal for every odd \(n\)
+        supports repo | repo:thesis/content/en/ch3.tex | line 1024 | Paper: Explicit Prepare. Paxi: not implemented
+review = floor(3n/4) = f + floor((f+1)/2) for odd n was recomputed for n = 3 to 101.
+
+[claim bft.summary.tab.cftbft#5]
+says  = Zab row: commit when a majority has stored and acknowledged the proposal; election, then the followers are brought up to date; literature only.
+ev    = supports repo | repo:thesis/content/en/ch3.tex | line 1031 | Leader election, then the leader brings the followers up to date
+        supports repo | repo:thesis/content/en/ch3.tex | line 895 | commits the proposal when a quorum, a majority, acknowledges it
+
+[claim bft.summary.tab.cftbft#6]
+says  = KRaft row: Raft over the metadata log only, hot-standby controllers; literature only.
+ev    = supports repo | repo:thesis/content/en/ch3.tex | line 1034 | Raft over the metadata log only
+        supports repo | repo:thesis/content/en/ch3.tex | line 1039 | Hot-standby controllers (KIP-500)
+
+[claim bft.summary.tab.cftbft#7]
+says  = Note a: Raft, EPaxos, Zab and KRaft cost a constant number of messages between the leader and each other replica, so the count is linear in n.
+ev    = supports repo | repo:thesis/content/en/ch3.tex | line 895 | commits the proposal when a quorum, a majority, acknowledges it
+        supports repo | repo:thesis/content/en/ch3.tex | line 1017 | No designated leader. 1 RTT fast, 2 RTT slow
+review = Derived by the thesis and marked so in the note; no source counts it.
+
+[claim bft.summary.tab.cftbft#8]
+says  = PBFT row, commit: pre-prepare and two all-to-all phases, 3 message delays; O(n^2) messages.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 5 | PBFT normal execution has a quadratic complexity
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 2 | three communication steps (the same as PBFT)
+
+[claim bft.summary.tab.cftbft#9]
+says  = PBFT row, leader: view change on a timeout, O(n^3) authenticators, responsive.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | has a communication footprint of O(n 3 ) authenticators in PBFT
+        supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | both HotStuff and PBFT guarantee responsiveness
+
+[claim bft.summary.tab.cftbft#10]
+says  = Note: the O(n^3) of PBFT is the count of Yin et al.; Table tab:viewchange prints O(n^2), the bound after an improvement.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | has a communication footprint of O(n 3 ) authenticators in PBFT
+        supports repo | repo:thesis/content/en/ch2.tex | lines 1222-1223 | the bounds of the table follow after both are improved by a factor of
+
+[claim bft.summary.tab.cftbft#11]
+says  = Tendermint row: 3 steps, then timeout_commit 1 s; weighted round-robin; a new round after the timeouts; not responsive; O(n^2) messages over gossip.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 5 | the protocol uses O(N 2 ) messages
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 5 | All of the protocols provide responsiveness except for the Tendermint
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | line 1026 | TimeoutCommit: 1000 * time.Millisecond
+
+[claim bft.summary.tab.cftbft#12]
+says  = HotStuff row: 3 phases of 2 delays; Chained: a Three-Chain; the new leader extends the highest QC; linear and responsive; O(n) messages.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 5 | Paxos, Tendermint*, and HotStuff all have linear message complexity
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | The leader selects the prepareQC with the highest view
+
+[claim bft.summary.tab.cftbft#13]
+says  = Fast-HotStuff row: 2 rounds, a proof that it extends the latest block, linear in rotation, quadratic after a failed leader, responsive; O(n) on the happy path.
+cites = jalalzai2023fasthotstuff
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | when no primary failure occurs, then the primary rotation or the view change requires only one authenticator to send and verify. Therefore, the happy path in Fast-HotStuff is linear
+        supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | which enjoys responsiveness and efficient view change
+review = The source counts authenticators; the note of the table says so.
+
+[claim bft.summary.tab.cftbft#14]
+says  = HotStuff-2 row: 2 phases per view; waits O(Delta) only without a lock from the previous view; responsive; O(n), worst case O(n^2).
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | worst-case communication, optimistically linear communication
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 6 | In the optimistic case, when the leader is honest, a block is committed within a view
+review = The source counts words of communication, not messages; the note of the table says so. "Responsive" is optimistic responsiveness (PDF p. 6).
+
+[block bft.summary.rq2]
+hash   = b9c536157082
+gist   = One scheme lies behind all ten protocols: commit through intersecting quorums, and a takeover rule that never loses a committed value.
+serves = RQ2
+
+[claim bft.summary.rq2#1]
+says  = Every two quorums share a replica that carries the value forward, and under Byzantine faults a correct one.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | lines 851-852 | so that one honest witness remains even when all \(f\) Byzantine nodes sit in it
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | Because highQC is the highest among (n − f ) replicas, no higher view could have reached a commit decision
+
+[claim bft.summary.rq2#2]
+says  = In Paxos Phase 1 learns the highest-numbered accepted proposal, and Raft elects only a leader with an up-to-date log.
+ev    = supports repo | repo:thesis/content/en/ch3.tex | line 195 | It replies with the highest-numbered proposal that it has
+        supports repo | repo:thesis/content/en/ch3.tex | line 438 | up-to-date as the log of each node that votes for it
+
+[claim bft.summary.rq2#3]
+says  = PBFT carries prepared requests into the new view, Tendermint keeps its locks across rounds, HotStuff continues from the highest QC.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | creates a new pre-prepare message for view 1 for each sequence number between min-s and max-s
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | The leader selects the prepareQC with the highest view
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | reset lockedRoundp , lockedV aluep
+review = Tendermint resets its locks per height only, so they last across the rounds of a height.
+
+[block bft.summary.rq2price]
+hash   = e79494c7bce6
+gist   = The protocols differ mainly in the price of these two rules: quorum size, phases, message pattern, and how a leader change is paid.
+serves = RQ2 RQ1
+
+[claim bft.summary.rq2price#1]
+says  = A change of leader is paid in messages (PBFT), in a timeout (Tendermint) or in an extra phase (HotStuff).
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | Tendermint sacrifices responsiveness
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | Thus, HotStuff obtains linear view change and responsiveness, but introducing the "key phase" makes it a three-phase protocol instead
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | the leader replacement protocol incurs O(n3 ) communication
+
+[block bft.summary.rq2b]
+hash   = 09327c4b5fa4
+gist   = The measured systems cover a stable leader, a leaderless protocol and a rotating proposer; the HotStuff family stays analytic.
+serves = RQ2 RQ3 RQ4
+
+[claim bft.summary.rq2b#1]
+says  = No measured system belongs to the HotStuff family.
+ev    = supports repo | repo:docs/PROJECT_STATE.md | line 475 | Measure etcd, Paxos, EPaxos and CometBFT
+
+[block bft.summary.02]
+hash   = ae8ecfcc1b18
+gist   = The chapter registers three predictions, H-BFT-1 to H-BFT-3, for latency, scaling and validator failure.
+serves = RQ4 RQ5 E1 E3 E5
+
+[claim bft.summary.02#1]
+says  = The predictions will be registered in writing before the campaign starts.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | to be committed as frozen by the author before the campaign
+
+[claim bft.summary.02#2]
+says  = H-BFT-1: the block interval sets the median latency, the highest of the four measured systems at every load level of E1.
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 368-369 | therefore expected to be the highest of the four measured systems at every load level of E1
+
+[claim bft.summary.02#3]
+says  = H-BFT-2: from n = 4 to 7 the maximum sustainable rate falls only a little and the latency at that rate rises.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 279 | therefore expected to fall, and its latency at that rate to rise
+
+[claim bft.summary.02#4]
+says  = H-BFT-3: CometBFT keeps committing after a kill, with a longest gap of the order of the sum of the three timeouts.
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 447-449 | The longest gap without a commit is expected to stay bounded, of the order of the sum of `timeout_commit`, `timeout_propose` and `timeout_precommit`
+
+[block bft.summary.04]
+hash   = 4ceebc01ccdb
+gist   = With protocols and predictions in place, Chapter 5 gives the method that tests them.
+serves = ch4.job

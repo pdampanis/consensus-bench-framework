@@ -5,7 +5,7 @@ to produce, and which sentence of the thesis is waiting for it?**
 
 It is not a wish list. `data/measurements.tex` (the register) is the
 authority for key names, and `make data` prints its list. Every key
-named below is in the register (checked 2026-12-18, 132 keys), except
+named below is in the register (checked 2026-12-22, 136 keys), except
 the names marked *not in the register*: they were planned before the
 register was fixed and have no key and no analysis rule.
 
@@ -38,8 +38,8 @@ every key that has an analysis rule: a key it can compute becomes
 by hand with `\declaremeasurement` on a key that has a rule is
 overwritten at the next run, or reset to pending. A hand value stays
 only on a key that no rule covers: `--write-meas` leaves that line as it
-is and counts it as `untouched`. On 2026-12-18 every one of the 132 keys
-in `data/measurements.tex` has a rule (`0 filled, 132 pending, 0
+is and counts it as `untouched`. On 2026-12-22 every one of the 136 keys
+in `data/measurements.tex` has a rule (`0 filled, 136 pending, 0
 untouched`), so no hand value survives a run. The register is the
 authority for key names: some keys named below (for example
 `env.vm.spec` and the three `pred.*` keys) are not in it.
@@ -123,7 +123,7 @@ not only in the surrounding prose — captions travel, prose does not.
 
 | keys | what it is |
 |------|------------|
-| `etcd.failover.p50/p95`, `tendermint.failover.p50/p95` | ms from the kill to the first commit, median and p95 over 30 trials (E5) |
+| `etcd.failover.p50/p95`, `tendermint.failover.p50/p95` | ms from the kill to the first commit, median and p95 over 30 trials (E5); `.p50.lo` and `.p50.hi` are the ends of the 95 % interval of the median |
 | `etcd.failover.gap`, `tendermint.failover.gap`, `paxos.failover.gap` | the longest gap with no commit; for Paxos (3 trials, no failure detector in Paxi) it records the stall, not a recovery |
 
 *Not in the register:* `etcd.failover.ms`, `tendermint.failover.ms`,

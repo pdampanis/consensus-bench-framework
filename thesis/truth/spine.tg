@@ -117,3 +117,16 @@ job  = Discussion and decision framework: the synthesis across the
 
 [chapter ch8]
 job  = Conclusions: an answer per RQ, limitations, future work.
+
+[job ch2.job]
+text = One vocabulary (n, f, quorum, durability class) and the bounds that make
+       predictions possible: SMR, synchrony and FLP, fault models, quorums,
+       correctness, durability, the timeline.
+
+[job ch3.job]
+text = The crash-fault path: history, algorithm and implementation of Paxos,
+       Raft/etcd, EPaxos and Zab to KRaft, and the registered predictions H-CFT.
+
+[job ch4.job]
+text = The Byzantine path: PBFT, Tendermint/CometBFT and the HotStuff family,
+       and the registered predictions H-BFT.

@@ -1,0 +1,106 @@
+# ch8.tg — the claim graph of Chapter 8 (conclusions).
+#
+# Built from content/en/ch8.tex on branch w/graph-ch7, 22 Dec 2026, after the
+# correction of that day. The answers, the contributions and the future work
+# wait for Chapters 6 and 7; only the design limits hold factual claims.
+# Format: see the header of ch1.tg.
+# Check it: python3 tools/truth-check.py ch8
+
+[block conclusions.lead]
+hash   = 23ac7389adce
+gist   = The chapter answers the five research questions, states the contributions, and names the limits and future work.
+serves = ch8
+
+[block conclusions.rq.01]
+hash   = 72fde1affaee
+gist   = Signpost: a short answer per research question, with a pointer to its chapter (text waits for the results).
+serves = ch8 RQ1 RQ2 RQ3 RQ4 RQ5
+
+[block conclusions.contrib.01]
+hash   = 4fdd7d57d336
+gist   = Signpost: the contributions of Chapter 1 in the light of the results (text waits for the results).
+serves = ch8
+
+[block conclusions.limits.01]
+hash   = 2d7a3e3418d0
+gist   = The limits come from two sources: the threats known in advance and any caveats that the measurements revealed.
+serves = ch8 RQ3
+
+[block conclusions.limits.design]
+hash   = caba17aee873
+gist   = Six limits of the design bound the results: small clusters in one place, one kind of fault, one implementation per protocol, four systems, one workload, few runs.
+serves = ch8 RQ3 RQ4 RQ5
+
+[claim conclusions.limits.design#1]
+says  = etcd runs with 3, 5 and 7 nodes, CometBFT with 4 and 7 and both protocols of Paxi with 3 only; all nodes have one machine type, in one location of one cloud provider.
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:infra/main.tf | consensus_node_type | default = "ccx13"
+        supports repo | repo:infra/main.tf | location, one value for every node | location = var.location
+review = All paxos and epaxos cells of matrix.yaml have size 3. One observability machine is of another type (CX33) and off the measured path.
+
+[claim conclusions.limits.design#2]
+says  = Each trial of E5 kills one process, and the node does not return during the run.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/SshFaultInjector.java | line 87 | docker kill
+        supports repo | repo:thesis/content/en/ch5.tex | method.threats.external | node does not return during the run
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3
+
+[claim conclusions.limits.design#3]
+says  = No experiment cuts the power, so the durability classes rest on documentation and source code.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/SshFaultInjector.java | line 87 | docker kill
+        supports repo | repo:thesis/content/en/ch5.tex | method.threats.external | E5 kills one process per run
+
+[claim conclusions.limits.design#4]
+says  = The systems are etcd v3.4.30, the Multi-Paxos and EPaxos of Paxi, and CometBFT v0.38.17.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/LocalDockerProvider.java | line 41 | etcd v3.4.30 pinned by REGISTRY DIGEST
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/LocalDockerProvider.java | line 50 | cometbft v0.38.17 pinned by REGISTRY DIGEST
+        supports repo | repo:infra/paxi/Dockerfile | ARG PAXI_COMMIT | PAXI_COMMIT=6823d0b0fb1690a906391bcd5b4e0b01486ea2bd
+
+[claim conclusions.limits.design#5]
+says  = Paxi keeps its state in memory, its Multi-Paxos has no failure detector, and its EPaxos sends PreAccept to all, has no recovery and executes without the dependency graph.
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/db.go | NewDatabase | make(map[Key]Value)
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | handleRequest | go r.Forward(r.Paxos.Leader(), m)
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | handleRequest | r.Broadcast(PreAccept{
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/msg.go | init(), all message types | gob.Register(PreAccept{}) gob.Register(PreAcceptReply{}) gob.Register(Accept{}) gob.Register(AcceptReply{}) gob.Register(Commit{})
+        supports repo | repo:thesis/content/en/ch3.tex | cft.epaxos.impl.02 | Paxi records the dependencies but never waits for them at execution
+
+[claim conclusions.limits.design#6]
+says  = Zab, KRaft, PBFT and HotStuff enter the framework from the literature only.
+ev    = supports repo | repo:docs/PROJECT_STATE.md | D19 | Kafka (KRaft, ZK) and HotStuff are covered from the literature
+        supports repo | repo:thesis/content/en/ch1.tex | intro.scope.01 | covers Kafka, PBFT and the HotStuff family from the literature
+
+[claim conclusions.limits.design#7]
+says  = The harness issues only writes of 1,024 bytes to 1,000 keys, drawn uniformly except for the hot key of E4.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Plan.java | line 31 | VALUE_SIZE_BYTES = 1024
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/ConsensusDriver.java | line 42 | int KEY_SPACE = 1000
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/core/WorkloadEngine.java | keyFor | the DESIGNATED conflict key
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20
+
+[claim conclusions.limits.design#8]
+says  = E1 to E3 have six runs per cell, E4 has 20, and E5 has 30 trials each for etcd and CometBFT and three for Paxos.
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3
+
+[claim conclusions.limits.design#9]
+says  = The pilot measures r_max once for each system and size, and all runs of the campaign use one deployment.
+ev    = supports repo | repo:thesis/content/en/ch5.tex | method.pilot.01 | once for each system and size, so
+        supports repo | repo:thesis/content/en/ch5.tex | method.threats.stat | All runs of the campaign use one
+review = The pilot has a deployment of its own.
+
+[block conclusions.future.01]
+hash   = 195de5d8bd93
+gist   = Signpost: each limit suggests a next measurement (text waits for the results).
+serves = ch8
