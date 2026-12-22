@@ -83,7 +83,9 @@ cp "$INV" "$DEST/provenance/inventory.env"
     # gone is a line here, never a stop.
     facts=$(on "${!var}" "echo \"kernel \$(uname -r) docker \$(docker version -f '{{.Server.Version}}')\"
       docker images --digests --format '  {{.Repository}}:{{.Tag}} {{.Digest}} {{.ID}}'") \
-      || { facts="no answer (deleted by the dead-man switch, or down)"; echo "   ${var#PUBLIC_}: $facts" >&2; }
+      || if [ $? = 255 ]; then  # ssh's own code
+           facts="no answer (deleted by the dead-man switch, or down)"; echo "   ${var#PUBLIC_}: $facts" >&2
+         else facts+=" (docker did not answer)"; echo "   ${var#PUBLIC_}: docker did not answer" >&2; fi
     echo "${var#PUBLIC_} $facts"
   done
 } > "$DEST/provenance/provenance.txt"

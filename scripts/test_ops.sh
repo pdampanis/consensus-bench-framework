@@ -445,6 +445,12 @@ check "collect: a node that the switch deleted does not stop the collection, SAF
   sh -c "test -n '$A4' && '$S/verify.sh' '$A4' | tail -1 | grep -qx 'SAFE TO DESTROY'"
 check "collect: provenance.txt says that the node gave no answer" grep -q '^NODE1 no answer' "$A4/provenance/provenance.txt"
 check "collect: the VMs that answer keep their facts" grep -q '^LOADGEN kernel .* docker 29.0' "$A4/provenance/provenance.txt"
+# A live VM whose Docker is down is not "deleted": it keeps its kernel fact.
+printf '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2; exit 1\n' > "$C/rbin/docker"
+mkdir -p "$H/192.0.2.11"; A5=$(collect "$C/dest5")
+check "collect: a live VM without Docker is not called deleted, and keeps its kernel" \
+  sh -c "grep -q '^NODE1 kernel $(uname -r)' '$A5/provenance/provenance.txt' && grep -q 'NODE1: docker did not answer' '$C/out' && ! grep -q 'no answer' '$A5/provenance/provenance.txt'"
+printf '#!/bin/sh\n[ "$1" = version ] && echo 29.0\nexit 0\n' > "$C/rbin/docker"
 mv "$C/inv.all" "$C/inv.env"
 
 [ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }

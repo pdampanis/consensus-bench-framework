@@ -81,7 +81,7 @@ of one account (Console → Limits). This shape needs 9 servers, 16 dedicated
 vCPUs (8 × ccx13) and 9 primary IPv4 addresses at one time. An increase is only
 possible after one month as a customer and a first paid invoice
 (docs.hetzner.com/cloud/servers/faq, read 2026-12-22). An apply that hits a
-limit leaves servers that bill, and no inventory for the dead-man switch.
+limit can leave servers that bill, and no inventory for the dead-man switch.
 
 Hetzner Console → your project → **Security → API tokens** → *Generate*,
 **Read & Write**. Shown once. The dead-man switch (`scripts/install_deadman.sh`,
