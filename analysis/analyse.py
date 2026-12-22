@@ -949,8 +949,8 @@ def gap_summary(fault_runs):
     allows one, the raw points and the censored count. A value that is only
     a lower bound is marked '>='. zero_gap_note gives the resolution
     (GAP_RESOLUTION, GAP_LOWER_BOUND) and how many trials have a longest gap below their
-    failover_ms; how H-BFT-3 treats the resolution is not decided here: its
-    7.5 s are compared with the counted seconds."""
+    failover_ms. H-BFT-3 compares its 7.5 s with the counted seconds
+    (PREDICTIONS.md, H-BFT-3, "Resolution"): 7 s is within, 8 s is not."""
     obs = [(r["throughput"]["zero_gap_longest_s"], r["throughput"]["zero_gap_censored"])
            for r in fault_runs if r.get("throughput")]
     if not obs:
@@ -1738,7 +1738,10 @@ def failover_tex(v, runs, src):
 def gap_tex(runs, src):
     r"""failover.gap: the lower median of each trial's longest zero-commit gap
     in whole seconds, with its unit; a lower bound reads
-    \ensuremath{\geq}X\,s (c of n censored). CI and points go to the source."""
+    \ensuremath{\geq}X\,s (c of n censored). A median of 0 means that every
+    whole second from the kill on has a commit, so the stall is shorter than
+    2 s, and it reads \ensuremath{<}2\,s. CI and points, with the counted 0,
+    go to the source."""
     g = gap_summary(runs)
     if not g:
         raise Pending("no throughput.csv in the fault runs")
@@ -1746,7 +1749,7 @@ def gap_tex(runs, src):
     v = g["zero_gap_median_s"]
     secs = f"{int(v.removeprefix('>=')):,}".replace(",", "\\,") + "\\,s"
     text = (f"{GEQ}{secs} ({g['zero_gap_censored_n']} of {n} censored)"
-            if v.startswith(">=") else secs)
+            if v.startswith(">=") else LESS + "2\\,s" if v == "0" else secs)
     ci = (f"; 95 % CI [{g['zero_gap_ci_lo_s']}, {g['zero_gap_ci_hi_s']}]"
           if g["zero_gap_ci_lo_s"] else "; no 95 % CI at this R")
     return text, f"{src}; points {g['zero_gap_points_s']}{ci}; {g['zero_gap_note']}"
@@ -3084,6 +3087,16 @@ def selftest_stats(td: Path):
         "although writes commit after the mark: null; failover_ms set, but no commit later than "
         "5 s after the mark: brief"), failover_doubt(trials)
     assert failover_doubt(trials[:1] + trials[3:4]) == ""
+    # Table 6.9: a median of 0 counted seconds is a stall of less than 2 s,
+    # never "0 s"; a lower bound of 0 and every other value print as they are.
+    def gap_text(*obs):
+        return gap_tex([{"throughput": {"zero_gap_longest_s": s, "zero_gap_censored": c,
+                                        "zero_gaps_s": [(9, s)] if s else []}} for s, c in obs],
+                       "src")[0]
+    assert (gap_text((0, False), (0, False), (4, False)), gap_text((3, False)),
+            gap_text((0, True)), gap_text((11, True))) == (
+        "\\ensuremath{<}2\\,s", "3\\,s", "\\ensuremath{\\geq}0\\,s (1 of 1 censored)",
+        "\\ensuremath{\\geq}11\\,s (1 of 1 censored)")
     # Per cell: the lower median (failover's ECDF rule), its order-statistic
     # CI, the raw points (a censored one marked >=) and the censored count;
     # and the whole gap distribution, every gap of every trial.
@@ -3268,6 +3281,10 @@ def selftest_gate_trials(td: Path):
         assert status[key]["status"] == "filled", status[key]
         assert "never recovered: " + ("tm-" if key[0] == "t" else "") + "never" in \
             status[key]["source"], status[key]
+    # Every second from the kill on has a commit in 19 of the 20 trials.
+    assert (status["etcd.failover.gap"]["value"], status["tendermint.failover.gap"]["value"]) == (
+        "\\ensuremath{<}2\\,s", "\\ensuremath{\\geq}19\\,s (1 of 1 censored)"), status
+    assert "points 0|0|" in status["etcd.failover.gap"]["source"], status
 
 
 FIXTURE_FP = "9c833e1e9aba"

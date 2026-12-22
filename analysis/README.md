@@ -342,7 +342,9 @@ that never recovered or was censored (`inf` in `cells.csv`) is a result:
 it prints `unknown`, and its source in `meas.csv` counts those trials.
 `failover.gap`
 keys carry their unit: `3\,s`, or `\ensuremath{\geq}120\,s (3 of 3
-censored)` when the median is only a lower bound. It refuses `--include-env` (only
+censored)` when the median is only a lower bound, or `\ensuremath{<}2\,s`
+when it is 0 (every whole second from the kill on has a commit, so the stall
+is shorter than 2 s; the CSV tables and the source keep the counted 0). It refuses `--include-env` (only
 hetzner runs are thesis data) and a results tree from which no run was
 included (the wrong folder would reset every key), and needs hdrhistogram.
 
