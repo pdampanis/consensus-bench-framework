@@ -1199,4 +1199,105 @@ class ValidityCheckerTest {
         assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
                 "2 before the mark, 3 at the first scrape after it: the kill moved the leader");
     }
+
+    // ---- CR-1: a witness is a CHANGE at the fault, not a state it was already in ----
+
+    private static final long MARK = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+
+    /** Metric rows for one node: one value every 5 s from {@code firstDt}
+     *  seconds after the mark. */
+    private static String samples(String node, int firstDt, int... values) {
+        StringBuilder rows = new StringBuilder();
+        for (int i = 0; i < values.length; i++) {
+            rows.append(MARK + firstDt + 5L * i).append(',').append(node).append(',')
+                    .append(values[i]).append('\n');
+        }
+        return rows.toString();
+    }
+
+    private static State groundTruth(Path dir) throws IOException {
+        return stateOf(ValidityChecker.check(dir), "fault_ground_truth");
+    }
+
+    @Test
+    void anExporterThatWasDownBeforeTheFaultDoesNotCorroborateIt(@TempDir Path dir)
+            throws IOException {
+        faultRun(dir, "etcd");
+        metric(dir, "etcd_leader_chg", samples("10.0.0.11", -10, 2, 2, 2, 2));
+        metric(dir, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1)
+                + samples("10.0.0.17", -10, 0, 0, 0, 0));
+        assertEquals(State.FAIL, groundTruth(dir),
+                "node 7's exporter was down all along: nothing changed at the fault");
+    }
+
+    @Test
+    void aNodeThatGoesDownAtTheFaultCorroboratesOnlyIfTheRunUsedIt(@TempDir Path dir)
+            throws IOException {
+        // events/ holds one file per node of the run, named by its address.
+        faultRun(dir, "etcd");
+        events(dir, "");
+        metric(dir, "etcd_leader_chg", samples("10.0.0.11", -10, 2, 2, 2, 2));
+        String up = samples("10.0.0.11", -10, 1, 1, 1, 1);
+        metric(dir, "node_up", up + samples("10.0.0.17", -10, 1, 1, 0, 0));
+        assertEquals(State.FAIL, groundTruth(dir), "10.0.0.17 is not a node of this run");
+
+        // The exporter's own label column.
+        metric(dir, "node_up", samples("__name__=up instance=10.0.0.11 job=node", -10, 1, 1, 0, 0));
+        assertEquals(State.PASS, groundTruth(dir), "10.0.0.11 is");
+    }
+
+    @Test
+    void withoutAnEventsAuditTheChangeAloneDecidesNodeUp(@TempDir Path dir) throws IOException {
+        faultRun(dir, "etcd");
+        metric(dir, "etcd_leader_chg", samples("10.0.0.11", -10, 2, 2, 2, 2));
+        metric(dir, "node_up", samples("10.0.0.17", -10, 1, 1, 0, 0));
+        assertEquals(State.PASS, groundTruth(dir));
+    }
+
+    @Test
+    void partitionsUnderReplicatedBeforeTheKillAreNotItsEvidence(@TempDir Path dir)
+            throws IOException {
+        faultRun(dir, "kraft");
+        metric(dir, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1));
+        metric(dir, "kafka_urp", samples("10.0.0.11", -10, 4, 4, 4, 4));
+        assertEquals(State.FAIL, groundTruth(dir), "4 before the kill and 4 after it");
+
+        metric(dir, "kafka_urp", samples("10.0.0.11", -10, 4, 4, 9, 9));
+        assertEquals(State.PASS, groundTruth(dir), "it rose at the kill");
+    }
+
+    @Test
+    void aChainStuckInARoundBeforeTheKillIsNotItsEvidence(@TempDir Path dir) throws IOException {
+        faultRun(dir, "tendermint");
+        metric(dir, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1));
+        metric(dir, "cmt_rounds", samples("10.0.0.12", -10, 1, 1, 1, 0));
+        assertEquals(State.FAIL, groundTruth(dir));
+    }
+
+    @Test
+    void aValidatorMissingSinceBeforeTheKillIsNotItsEvidence(@TempDir Path dir)
+            throws IOException {
+        faultRun(dir, "tendermint");
+        metric(dir, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1));
+        metric(dir, "cmt_rounds", samples("10.0.0.12", -10, 0, 0, 0, 0, 0, 0));
+        metric(dir, "cmt_missing_vals", samples("10.0.0.12", -10, 1, 1, 1, 1, 1, 1));
+        assertEquals(State.FAIL, groundTruth(dir));
+
+        metric(dir, "cmt_missing_vals", samples("10.0.0.12", -10, 1, 1, 2, 2, 2, 2));
+        assertEquals(State.PASS, groundTruth(dir), "a second validator went missing at the kill");
+    }
+
+    @Test
+    void aSeriesWithNoSampleBeforeTheMarkMustChangeInsideTheWindow(@TempDir Path dir)
+            throws IOException {
+        // With nothing before the mark, the first sample after it is the
+        // reference: a value that is there from the start shows no change.
+        faultRun(dir, "tendermint");
+        metric(dir, "node_up", samples("10.0.0.11", 1, 0, 0, 0, 0));
+        metric(dir, "cmt_missing_vals", samples("10.0.0.12", 1, 1, 1, 1, 1));
+        assertEquals(State.FAIL, groundTruth(dir));
+
+        metric(dir, "cmt_missing_vals", samples("10.0.0.12", 1, 0, 1, 1, 1));
+        assertEquals(State.PASS, groundTruth(dir));
+    }
 }

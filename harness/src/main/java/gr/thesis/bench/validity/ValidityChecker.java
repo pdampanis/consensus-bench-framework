@@ -92,7 +92,7 @@ public final class ValidityChecker {
     static final double CLOCK_OFFSET_MAX_S = 0.005;
     /** Gate 3: the witness must move in [mark, mark + 60 s] (§4.3, F-S8). */
     static final long FAULT_WINDOW_MS = 60_000;
-    /** Gate 3, CometBFT (review B-S M1): consecutive samples > 0 that make
+    /** Gate 3, CometBFT (review B-S M1): consecutive raised samples that make
      *  cmt_missing_vals a witness — 15 s at the 5 s step. The real kill on
      *  the fake cloud gave 7 or more; the noise in no-fault runs gave 1. */
     static final int MISSING_VALIDATOR_MIN_SAMPLES = 3;
@@ -181,7 +181,8 @@ public final class ValidityChecker {
                     "chrony steps hard after a VM resumes; a single spike at boot does"
                             + " not invalidate a window that is otherwise disciplined")),
             java.util.Map.entry("fault_ground_truth", new GateSpec(
-                    "witness moves in [mark, mark + " + (FAULT_WINDOW_MS / 1000) + " s]",
+                    "witness moves from its last sample before the mark, in [mark, mark + "
+                            + (FAULT_WINDOW_MS / 1000) + " s]",
                     "§4.3 / F41",
                     "node_up cannot witness a `docker kill` — the host node_exporter"
                             + " survives it. An unmoved witness on paxi/hotstuff is the"
@@ -752,17 +753,17 @@ public final class ValidityChecker {
      * Prometheus timestamps and the loadgen's mark. The corroboration source is
      * PER-SYSTEM (F41) — the same window rule, different witness:
      *  - etcd: etcd_leader_chg counter increments (a real re-election);
-     *  - tendermint: cmt_rounds rises above zero (a height needed extra
+     *  - tendermint: cmt_rounds rises (a height needed extra
      *    rounds — a healthy chain sits at round 0). A GAUGE (the current
      *    round, 1.1/M2): a recovered chain reads 0 -> 2 -> 0; OR
-     *    cmt_missing_vals stays above zero in one series for at least
+     *    cmt_missing_vals stays raised in one series for at least
      *    {@value #MISSING_VALIDATOR_MIN_SAMPLES} consecutive samples (a
      *    validator signed no commit). The second is needed (F-S5, PLAN 2.5):
      *    an extra round after a kill lasts less than one 5 s scrape, so no
      *    cmt_rounds sample saw one, while missing_validators stays 1 from
      *    the kill to the end. ONE sample is not enough (review B-S M1): two
      *    no-fault baselines showed single noisy samples of 1;
-     *  - kraft/kafka_zk: kafka_urp rises above zero (replication degraded —
+     *  - kraft/kafka_zk: kafka_urp rises (replication degraded —
      *    the broker-fault signature the F6 dashboards read);
      *  - paxos/epaxos/hotstuff: NO server-side metric exists (documented
      *    §2/§7 limitation; the preregistered F26 wedge changes no leader BY
@@ -771,7 +772,11 @@ public final class ValidityChecker {
      *    gap as a fault-targeting bug.
      * node_up (node_exporter liveness) is kept as a generic extra witness,
      * but it only moves for VM-level faults — a `docker kill` of the SUT
-     * container never silences the host's node_exporter.
+     * container never silences the host's node_exporter. It counts only for
+     * the run's own nodes, where the events audit names them.
+     * Every witness is a CHANGE at the fault (CR-1, {@link #movesInWindow}):
+     * an exporter that was down, or partitions that were under-replicated,
+     * before the fault say nothing about it.
      * Baseline runs: N/A. A fault run with a present-but-unmoved witness is
      * the run analyse.py must reclassify, never average in.
      */
@@ -845,15 +850,15 @@ public final class ValidityChecker {
             return GateResult.fail("fault_ground_truth",
                     "cannot align fault mark: unreadable started_at (" + e.getMessage() + ")");
         }
-        boolean witnessMoved = witness.equals("kafka_urp") || witness.equals("cmt_rounds")
-                ? seriesExceedsZeroInWindow(dir, witness, faultEpochSec)
-                : counterIncreasesInWindow(dir, witness, faultEpochSec);
+        boolean witnessMoved = movesInWindow(metricSamples(dir, witness), faultEpochSec, 1, true);
         if (!witnessMoved && system.equals("tendermint")
-                && missingValidatorPersists(dir, faultEpochSec)) {
+                && movesInWindow(metricSamples(dir, "cmt_missing_vals"), faultEpochSec,
+                        MISSING_VALIDATOR_MIN_SAMPLES, true)) {
             witness = "cmt_missing_vals";
             witnessMoved = true;
         }
-        boolean nodeDropped = seriesHitsZeroInWindow(dir, "node_up", faultEpochSec);
+        boolean nodeDropped = movesInWindow(ownNodes(dir, metricSamples(dir, "node_up")),
+                faultEpochSec, 1, false);
         if (witnessMoved || nodeDropped) {
             return GateResult.pass("fault_ground_truth",
                     "corroborated (" + (witnessMoved ? witness + " moved" : "")
@@ -865,7 +870,7 @@ public final class ValidityChecker {
         boolean anyPresent = !metricValues(dir, witness).isEmpty()
                 || !metricValues(dir, "node_up").isEmpty();
         String named = system.equals("tendermint")
-                ? "cmt_rounds movement, no cmt_missing_vals above zero for "
+                ? "cmt_rounds movement, no cmt_missing_vals rise for "
                         + MISSING_VALIDATOR_MIN_SAMPLES + " samples"
                 : witness + " movement";
         return GateResult.fail("fault_ground_truth", anyPresent
@@ -922,7 +927,9 @@ public final class ValidityChecker {
     }
 
     /**
-     * A counter increments WITHIN one series or not at all (M1). The
+     * Did one series move after the fault: {@code minSamples} consecutive
+     * samples in [mark, mark + 60 s] above its reference ({@code rise}), or
+     * below it? A series moves WITHIN itself or not at all (M1). The
      * exporter writes series-major rows — every sample of node1, then every
      * sample of node2 — so comparing the first row to the last row compares
      * node1's earliest value to node3's latest. That is the exporter's
@@ -933,32 +940,50 @@ public final class ValidityChecker {
      * The reference is the series' last sample BEFORE the mark (F-S8): an
      * election ends ~1 s after the kill, so the first sample after the mark
      * may already carry the new value. With no sample before the mark, the
-     * first one inside the window is the reference.
+     * first one inside the window is the reference, so a value that is
+     * already there when the series starts is not a move.
      */
-    private static boolean counterIncreasesInWindow(Path dir, String name, double faultEpochSec)
-            throws IOException {
+    private static boolean movesInWindow(List<Sample> samples, double faultEpochSec,
+                                         int minSamples, boolean rise) {
         Map<String, List<Sample>> bySeries = new LinkedHashMap<>();
-        for (Sample s : metricSamples(dir, name)) {
+        for (Sample s : samples) {
             bySeries.computeIfAbsent(s.series(), k -> new ArrayList<>()).add(s);
         }
         for (List<Sample> series : bySeries.values()) {
             series.sort(java.util.Comparator.comparingDouble(Sample::t));
             Double reference = null;
+            int run = 0;
             for (Sample s : series) {
                 if (s.t() < faultEpochSec) {
                     reference = s.value();
                 } else if (inWindow(s.t(), faultEpochSec)) {
                     if (reference == null) reference = s.value();
-                    else if (s.value() > reference) return true;
+                    boolean moved = rise ? s.value() > reference : s.value() < reference;
+                    run = moved ? run + 1 : 0;
+                    if (run >= minSamples) return true;
                 }
             }
         }
         return false;
     }
 
+    /** The samples of the run's own nodes: events/ holds one file per node,
+     *  named by the address that is also the {@code instance} label. All the
+     *  samples when there is no events/ (nothing names the nodes). */
+    private static List<Sample> ownNodes(Path dir, List<Sample> samples) throws IOException {
+        Path events = dir.resolve("events");
+        if (!Files.isDirectory(events)) return samples;
+        try (var files = Files.list(events)) {
+            List<String> nodes = files.map(f -> f.getFileName().toString().replace(".txt", ""))
+                    .toList();
+            return samples.stream().filter(s -> java.util.Arrays.stream(s.series().split(" "))
+                    .anyMatch(label -> nodes.contains(label.replace("instance=", "")))).toList();
+        }
+    }
+
     /** One CSV row with its series identity kept. {@link #metricValues}
-     *  drops it, which is safe for the any-sample gauge checks and fatal for
-     *  the counter check above. */
+     *  drops it, which is safe for the any-sample checks and fatal for
+     *  the per-series check above. */
     private record Sample(double t, String series, double value) { }
 
     /** As {@link #metricValues}, but keeping the label column the exporter
@@ -984,48 +1009,6 @@ public final class ValidityChecker {
                 // a non-numeric row (stray label) is not a sample; skip it.
             }
         }
-        return out;
-    }
-
-    private static boolean seriesHitsZeroInWindow(Path dir, String name, double faultEpochSec)
-            throws IOException {
-        return inWindow(metricValues(dir, name), faultEpochSec).stream().anyMatch(v -> v[1] == 0.0);
-    }
-
-    /** Gauge witness (kafka_urp, cmt_rounds): any sample above zero inside
-     *  the window — under-replicated partitions exist only while replication
-     *  is degraded, and a round above 0 only while a height is stuck. */
-    private static boolean seriesExceedsZeroInWindow(Path dir, String name, double faultEpochSec)
-            throws IOException {
-        return inWindow(metricValues(dir, name), faultEpochSec).stream().anyMatch(v -> v[1] > 0.0);
-    }
-
-    /** CometBFT's second witness (F-S5, review B-S M1): one series of
-     *  cmt_missing_vals above zero for {@value #MISSING_VALIDATOR_MIN_SAMPLES}
-     *  consecutive samples inside [mark, mark + 60 s]. */
-    private static boolean missingValidatorPersists(Path dir, double faultEpochSec)
-            throws IOException {
-        Map<String, List<Sample>> bySeries = new LinkedHashMap<>();
-        for (Sample s : metricSamples(dir, "cmt_missing_vals")) {
-            if (inWindow(s.t(), faultEpochSec)) {
-                bySeries.computeIfAbsent(s.series(), k -> new ArrayList<>()).add(s);
-            }
-        }
-        for (List<Sample> series : bySeries.values()) {
-            series.sort(java.util.Comparator.comparingDouble(Sample::t));
-            int run = 0;
-            for (Sample s : series) {
-                run = s.value() > 0 ? run + 1 : 0;
-                if (run >= MISSING_VALIDATOR_MIN_SAMPLES) return true;
-            }
-        }
-        return false;
-    }
-
-    /** Samples whose epoch-second timestamp falls in [mark, mark + 60 s]. */
-    private static List<double[]> inWindow(List<double[]> series, double faultEpochSec) {
-        List<double[]> out = new ArrayList<>();
-        for (double[] v : series) if (inWindow(v[0], faultEpochSec)) out.add(v);
         return out;
     }
 
