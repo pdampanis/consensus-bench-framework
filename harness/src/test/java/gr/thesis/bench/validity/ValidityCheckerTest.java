@@ -67,6 +67,7 @@ class ValidityCheckerTest {
         return "{\n"
                 + "  \"system\": \"etcd\",\n"
                 + "  \"scenario\": \"" + scenario + "\",\n"
+                + "  \"cluster_size\": 1,\n"
                 + "  \"started_at\": \"2026-08-03T14:00:00Z\",\n"
                 + "  \"rate_ops_s\": " + rate + ",\n"
                 + "  \"warmup_secs\": " + warmup + ",\n"
@@ -1349,5 +1350,46 @@ class ValidityCheckerTest {
 
         events(dir, one + two);
         assertRestarts(State.PASS, dir, "thesis-etcd2 die");
+    }
+
+    // ---- CR-3: a node the audit could not read is not a quiet node ----
+
+    private static void clusterSize(Path dir, String field) throws IOException {
+        Path f = dir.resolve("manifest.json");
+        Files.writeString(f, Files.readString(f).replace("\"cluster_size\": 1,", field));
+    }
+
+    @Test
+    void anAuditWithoutAFileForEveryNodeFails(@TempDir Path dir) throws IOException {
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        clusterSize(dir, "\"cluster_size\": 3,");
+        Path e = Files.createDirectories(dir.resolve("events"));
+        assertRestarts(State.FAIL, dir, "0 of 3");
+
+        Files.writeString(e.resolve("10.0.0.11.txt"), "");
+        Files.writeString(e.resolve("10.0.0.13.txt"), "");
+        assertRestarts(State.FAIL, dir, "2 of 3");
+
+        // An empty file is a node that was read and had no event.
+        Files.writeString(e.resolve("10.0.0.12.txt"), "");
+        assertRestarts(State.PASS, dir, "no container died");
+    }
+
+    @Test
+    void aKillRunNeedsTheWholeAuditToo(@TempDir Path dir) throws IOException {
+        // The node that is missing is where a second death would hide.
+        runWithErrorRate(dir, "leader_kill", 0.0, "3000");
+        clusterSize(dir, "\"cluster_size\": 3,");
+        events(dir, "1797532088 thesis-etcd1 kill\n1797532088 thesis-etcd1 die\n");
+        assertRestarts(State.FAIL, dir, "1 of 3");
+    }
+
+    @Test
+    void anAuditWithoutAClusterSizeCannotBeCheckedAndFails(@TempDir Path dir)
+            throws IOException {
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        clusterSize(dir, "");
+        events(dir, "");
+        assertRestarts(State.FAIL, dir, "cluster_size");
     }
 }

@@ -173,7 +173,8 @@ public final class ValidityChecker {
                             + " rerun before reading anything into the numbers")),
             java.util.Map.entry("container_restarts", new GateSpec(
                     "die/restart/oom events: baseline none; leader_kill one death and"
-                            + " double_kill two, nothing else; other fault runs at least one",
+                            + " double_kill two, nothing else; other fault runs at least one;"
+                            + " one events/ file per cluster node",
                     "§4.4 / P4.5",
                     "a fault scenario's OWN kill is an expected restart — the audit must"
                             + " be read against the run's scenario, never in isolation")),
@@ -634,6 +635,20 @@ public final class ValidityChecker {
         if (!Files.isDirectory(events)) {
             return GateResult.skip("container_restarts",
                     "no events/ dir — the docker-events audit did not run for this cell");
+        }
+        // CR-3: the collector writes one file per node it could read, empty
+        // when nothing happened there.
+        int nodes = m.path("cluster_size").asInt(0);
+        long audited;
+        try (var files = Files.list(events)) {
+            audited = files.count();
+        }
+        if (nodes < 1 || audited < nodes) {
+            return GateResult.fail("container_restarts", nodes < 1
+                    ? "the manifest has no cluster_size, so the docker-events audit cannot be"
+                            + " checked for missing nodes"
+                    : "the docker-events audit has " + audited + " of " + nodes + " node files —"
+                            + " a node that could not be read is not a quiet one (§4 meta-rule)");
         }
         List<String> disruptive = new ArrayList<>();
         List<String> dead = new ArrayList<>();
