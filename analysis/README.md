@@ -60,11 +60,17 @@ Outputs in `--out` (statistics per D28):
   before the second that contains the mark: they are not gaps of the fault
   and enter none of the other gap columns; a gap that reaches the mark's
   second does, with its whole length) and, from
-  `outcomes.csv` with the manifest's `fault_injected_at_ms`,
-  `post_mark_committed` / `_rejected` / `_indeterminate` (completion
-  seconds from the mark's second to the end of the file, drain tail
-  included: the complement of R7's pre-mark window; blank without
-  `outcomes.csv`). `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
+  `outcomes.csv` with the manifest's `fault_injected_at_ms`, the outcome
+  classes after the mark, to the end of the file, drain tail included
+  (blank without `outcomes.csv`). The file has whole seconds; with s the
+  second that contains the mark: `post_mark_rejected` /
+  `_indeterminate` count from second s on (the complement of R7's
+  pre-mark window), `mark_second_committed` is second s alone (its commits
+  can be from before the kill), `post_mark_committed` counts from second
+  s + 1 on, `post_5s_second_committed` is second s + 5 alone (it contains
+  mark + 5 s, so its commits can be on either side of it) and
+  `post_5s_committed` counts from second s + 6 on: every one of these is
+  more than 5 s after the mark (H-CFT-1b). `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
   metric): the aggregate CPU % of the cluster's consensus nodes from
   `metrics/node_cpu.csv` (per node the busy fraction averaged over its own
   vCPUs, so 100 % = one whole node; summed over nodes), using only the
@@ -128,7 +134,14 @@ Outputs in `--out` (statistics per D28):
   `zero_gap_points_s` and `zero_gap_censored_n`; a value that is only a
   lower bound is marked `>=`. `zero_gaps_all_s` / `zero_gaps_all_n`: the
   whole gap distribution, every gap of the fault of every trial, sorted (CometBFT stalls
-  at each turn of the dead proposer, not once). A fault cell has its planned trial count
+  at each turn of the dead proposer, not once). H-CFT-1b:
+  `post_5s_trials_n`, the trials that commit a write more than 5 s after
+  the mark (`post_5s_committed` > 0, or `failover_ms` > 5000);
+  `post_5s_undecided_n`, the trials that the files cannot decide (their
+  only candidate commits are in second s + 5, or they have no
+  `outcomes.csv`); `post_5s_committed_points`, the count per trial (`?` =
+  unknown). A trial with no `failover_ms` has no commit after the mark, so
+  it is in neither. A fault cell has its planned trial count
   (E5 Paxos: 3), so it gets no R < 6 warning.
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw

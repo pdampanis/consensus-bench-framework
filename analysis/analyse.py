@@ -15,7 +15,7 @@ E4 pair is a warning. Failover: an ECDF over all trials (an
 unrecovered or censored trial counts as +inf) with its median (and its order-statistic CI) and p95. Fault runs: the longest
 zero-commit gap and the gap count from the kill on, in the measured
 window (a gap that ends before the second of the fault mark is listed
-apart).
+apart); and the commits later than 5 s after the mark (H-CFT-1b).
 
 HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
  * percentiles are NEVER averaged across runs — per-run percentiles are
@@ -441,21 +441,59 @@ def read_throughput(run_dir: Path, run):
             "zero_gaps_premark_s": before}
 
 
+WRITE_BOUND_S = 5      # the client's per-write bound (R3); H-CFT-1b's limit after the mark
+
+
 def read_post_mark(run_dir: Path, run):
     """E5: the outcome classes of a fault run after the fault mark, from
-    outcomes.csv (completion seconds, t_off,committed,rejected,indeterminate):
-    every second from the mark's second to the end of the file, drain tail
-    included, i.e. the complement of R7's pre-mark window [warmup, mark
-    second). {} (unknown, never 0) without outcomes.csv or a mark."""
+    outcomes.csv (completion seconds, t_off,committed,rejected,indeterminate)
+    to the end of the file, drain tail included. The file has whole seconds
+    and the mark falls inside one, s = mark // 1000, so:
+      * rejected, indeterminate: from second s on, the complement of R7's
+        pre-mark window [warmup, s): the kill ends the writes in flight in
+        its own second;
+      * mark_second_committed: the commits of second s, which can be from
+        before or after the mark; post_mark_committed: those of second s + 1
+        on, which are all after it;
+      * post_5s_second_committed: the commits of second s + 5, which
+        contains mark + 5 s, so they can be on either side of it;
+        post_5s_committed: those of second s + 6 on, which are all more than
+        5 s after the mark (H-CFT-1b).
+    {} (unknown, never 0) without outcomes.csv or a mark."""
     f, mark = run_dir / "outcomes.csv", run.get("fault_injected_at_ms")
     if not f.exists() or not isinstance(mark, (int, float)):
         return {}
-    total = Counter()
+    second = mark // 1000
+    late = second + WRITE_BOUND_S
+    n = Counter()
     with f.open(newline="") as fh:
         for row in csv.DictReader(fh):
-            if int(row["t_off"]) >= mark // 1000:
-                total.update({k: int(row[k]) for k in ("committed", "rejected", "indeterminate")})
-    return {f"post_mark_{k}": total[k] for k in ("committed", "rejected", "indeterminate")}
+            t, committed = int(row["t_off"]), int(row["committed"])
+            if t < second:
+                continue
+            n.update(post_mark_rejected=int(row["rejected"]),
+                     post_mark_indeterminate=int(row["indeterminate"]))
+            n["mark_second_committed" if t == second else "post_mark_committed"] += committed
+            if t >= late:
+                n["post_5s_second_committed" if t == late else "post_5s_committed"] += committed
+    return {k: n[k] for k in ("mark_second_committed", "post_mark_committed",
+                              "post_5s_second_committed", "post_5s_committed",
+                              "post_mark_rejected", "post_mark_indeterminate")}
+
+
+def late_commit(run):
+    """H-CFT-1b: whether the run commits a write more than 5 s after the
+    mark. True: a commit in a second that lies wholly after mark + 5 s, or
+    a failover_ms (the first commit after the mark, exact to the ms) above
+    5000. False: failover_ms is null, no commit at all after the mark, or no
+    commit from the second that contains mark + 5 s on. None, undecided and
+    never read as False: commits in that second only, or no outcomes.csv."""
+    first, post = run.get("failover_ms"), run.get("post_mark") or {}
+    if post.get("post_5s_committed") or (first or 0) > 1000 * WRITE_BOUND_S:
+        return True
+    if first is None:
+        return False
+    return None if not post or post["post_5s_second_committed"] else False
 
 
 # metrics/node_cpu.csv: a busy fraction per node every CPU_STEP s, each a
@@ -940,6 +978,12 @@ def summarize_cell(runs):
         ci = failover_ci(failovers, len(fault_runs))
         row.update(failover_ci_lo_ms="" if ci is None else "inf" if ci[0] is None else ci[0],
                    failover_ci_hi_ms="" if ci is None else "inf" if ci[1] is None else ci[1])
+        late = [late_commit(r) for r in fault_runs]
+        counts = [r.get("post_mark", {}).get("post_5s_committed") for r in fault_runs]
+        row.update(post_5s_trials_n=late.count(True), post_5s_undecided_n=late.count(None),
+                   post_5s_committed_points="|".join(
+                       [str(c) for c in sorted(c for c in counts if c is not None)]
+                       + ["?"] * counts.count(None)))
         row.update(gap_summary(fault_runs))
     return row
 
@@ -2323,6 +2367,30 @@ def selftest_stats(td: Path):
     assert split_gaps([(16, 8), (25, 1)], 24_803) == ([(16, 8)], [(25, 1)])
     assert split_gaps([(16, 9), (30, 1)], 24_803) == ([], [(16, 9), (30, 1)])
     assert split_gaps([(16, 8)], None) == ([], [(16, 8)])       # no mark: nothing left out
+    # The whole-second rules after the mark (review 22 Dec, 4 and 10): mark
+    # at 120.9 s, so second 120 is undecided, 121 .. 124 lie within mark +
+    # 5 s, second 125 holds mark + 5 s itself, 126 and later are after it.
+    d = td / "post-mark"
+    d.mkdir(parents=True)
+
+    def after_mark(rows, failover):
+        (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n" + "".join(
+            f"{t},{c},{t % 2},0\n" for t, c in rows.items()))
+        r = {"fault_injected_at_ms": 120_900, "failover_ms": failover}
+        r["post_mark"] = read_post_mark(d, r)
+        return ([r["post_mark"][k] for k in ("mark_second_committed", "post_mark_committed",
+                                             "post_5s_second_committed", "post_5s_committed")],
+                late_commit(r))
+    # Three commits in the mark's second and none after it, failover_ms null:
+    # all three are from before the kill, H-CFT-1b holds.
+    assert after_mark({119: 7, 120: 3, 121: 0}, None) == ([3, 0, 0, 0], False)
+    assert after_mark({120: 3, 124: 2}, 3500) == ([3, 2, 0, 0], False)
+    assert after_mark({120: 3, 124: 2, 125: 1}, 3500) == ([3, 3, 1, 0], None)    # undecided
+    assert after_mark({120: 3, 125: 1}, 4950) == ([3, 1, 1, 0], None)
+    assert after_mark({120: 3, 125: 1}, 5001) == ([3, 1, 1, 0], True)      # the first is late
+    assert after_mark({120: 3, 125: 1, 126: 2}, 4950) == ([3, 3, 1, 2], True)
+    assert late_commit({"post_mark": {}, "failover_ms": 80}) is None       # no outcomes.csv
+    assert late_commit({"post_mark": {}, "failover_ms": None}) is False    # never committed
     # Two systems pair at equal f (etcd n = 3 and CometBFT n = 4: f = 1),
     # never when a size is unknown (f unknown is not "equal f").
     def key(system, size):
@@ -2547,6 +2615,20 @@ def selftest_stats(td: Path):
              fault[f"k{i}"]["post_mark_indeterminate"]) for i in range(6)] == [
         ("10", "1", "5"), ("10", "2", "5"), ("10", "3", "5"), ("10", "4", "5"),
         ("5", "5", "5"), ("", "", "")], fault
+    # Commits of the whole second that contains the mark can be from before
+    # the kill, so they stand apart; the kill ends in-flight writes in that
+    # same second, so rejected and indeterminate count from it. H-CFT-1b:
+    # the mark is at 4.5 s, so mark + 5 s falls in second 9; only run 2
+    # commits later (second 10).
+    assert [(fault[f"k{i}"]["mark_second_committed"], fault[f"k{i}"]["post_5s_second_committed"],
+             fault[f"k{i}"]["post_5s_committed"]) for i in range(6)] == [
+        ("0", "0", "0"), ("0", "0", "0"), ("0", "0", "5"), ("0", "0", "0"),
+        ("0", "0", "0"), ("", "", "")], fault
+    # Per cell: the trials that commit later than mark + 5 s, and those the
+    # files cannot decide; run 5 has no outcomes.csv, but its null
+    # failover_ms says that no commit followed the mark.
+    assert (kill["post_5s_trials_n"], kill["post_5s_undecided_n"],
+            kill["post_5s_committed_points"]) == ("1", "0", "0|0|0|0|5|?"), kill
     # Per cell: the lower median (failover's ECDF rule), its order-statistic
     # CI, the raw points (a censored one marked >=) and the censored count;
     # and the whole gap distribution, every gap of every trial.
