@@ -223,10 +223,18 @@ the 10th and the 21st time, coverage 95.7 %). Every fault run also
 reports every zero-commit gap of the fault in the measured window (start
 and length, in time order, with
 the longest and their count) and, from `outcomes.csv`, its rejected and
-indeterminate operations after the fault mark. A gap that ends before the
-second that contains the mark is a stall from before the kill: it is listed
-in a column of its own and enters neither the longest gap nor the count. A
-gap that reaches the mark's second counts with its whole length. The gaps
+indeterminate operations after the fault mark. The mark is the return of
+`docker kill`, which came up to 3.8 s after the kill in the rehearsals, so the
+gaps count from the second of the docker kill event (`events/`; not before the
+planned fault time, because the event has whole seconds, and not after the
+mark). A gap that ends before that second is a stall from before the kill: it
+is listed in a column of its own and enters neither the longest gap nor the
+count. A gap that reaches it counts with its whole length. Without the event
+the planned fault time stands in, else the mark, with a warning. `runs.csv`
+has the lag from the event to the mark (`kill_to_mark_ms`): `failover_ms` is
+short by it, "later than 5 s after the mark" is later than 5 s plus the lag
+after the kill, and the commits between the kill and the mark are in no count
+after the mark. The gaps
 count whole seconds without a commit, so a gap of k s stands for a stall of
 more than k and less than k + 2 s, and the longest gap can be below
 `failover_ms`, which is exact to the millisecond: `zero_gap_note` says both

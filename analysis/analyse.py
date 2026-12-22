@@ -17,13 +17,16 @@ longest zero-commit gap, the gap count and the commits after the mark, by
 the rules below.
 
 FAULT-RUN RULES (how the texts of PREDICTIONS.md are read; s is the whole
-second that contains the fault mark, the return of the kill command):
+second that contains the fault mark, the return of the kill command, so
+every time from the mark is short by kill_to_mark_ms of runs.csv):
  * never recovered: failover_ms is null, i.e. no write committed from the
    mark to the end of the run, drain tail included, whatever the censored
    flag says. Censored: a failover_ms that the client's full window set.
  * a gap is a run of whole seconds without a commit; k s stand for a stall
-   of more than k and less than k + 2 s. A gap that ends before second s is
-   not a gap of the fault (listed apart); one that reaches it counts whole.
+   of more than k and less than k + 2 s. A gap that ends before the second
+   of the kill (the docker kill event, fault_second; the mark can come
+   seconds later) is not a gap of the fault (listed apart); one that
+   reaches it counts whole.
  * a gap still open when the load ends closes at the first later second
    with a commit; it is a lower bound (censored) only when none follows.
  * later than 5 s after the mark (H-CFT-1b): the commits of second s + 6 on,
@@ -197,6 +200,7 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             "failover_ms": m.get("failover_ms"),
             # ms from the engine's origin, the origin of the per-second buckets
             "fault_injected_at_ms": m.get("fault_injected_at_ms"),
+            "fault_at_secs": m.get("fault_at_secs"),        # the planned fault time
             "ops_after_warmup": m.get("ops_after_warmup"),
             "duration_secs": m.get("duration_secs"),
             "warmup_secs": m.get("warmup_secs"),
@@ -209,6 +213,9 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             "hw_fingerprint_record": m.get("hw_fingerprint_record"),
             **{k: m.get(k) for k in (*BUILD_FIELDS, *OUTCOME_FIELDS)},
         }
+        if run["scenario"] != "baseline":
+            run["docker_events"] = read_events(d)
+            run["kill_event_ms"] = kill_event_ms(run)
         if run["status"] != "complete":
             yield run, f"status={run['status']}"
             continue
@@ -482,8 +489,9 @@ def read_throughput(run_dir: Path, run):
     """Measured-window [warmup, duration) mean ops/s, CoV and zero-commit
     gaps from throughput.csv; {} when absent. A missing second counts as a
     zero-commit second (the harness writes every second, zeros included).
-    In a fault run only the gaps that reach the second of the fault mark
-    count as gaps of the fault (split_gaps); the others are kept apart."""
+    In a fault run only the gaps that reach the second of the kill count
+    as gaps of the fault (fault_second, split_gaps); the others are kept
+    apart."""
     f = run_dir / "throughput.csv"
     if not f.exists():
         return {}
@@ -501,11 +509,66 @@ def read_throughput(run_dir: Path, run):
     mean = statistics.fmean(vals)
     cov = (statistics.pstdev(vals) / mean) if mean > 0 else float("inf")
     gaps, censored = zero_gaps(per_sec, warmup, run["duration_secs"])
-    before, gaps = split_gaps(gaps, run.get("fault_injected_at_ms"))
+    before, gaps = split_gaps(gaps, fault_second(run))
     return {"mean_ops_s": mean, "cov": cov, "seconds": len(vals),
             "zero_gaps_s": gaps, "zero_gap_longest_s": max((n for _, n in gaps), default=0),
             "zero_gap_count": len(gaps), "zero_gap_censored": censored,
             "zero_gaps_premark_s": before}
+
+
+def read_events(run_dir: Path):
+    """[(Unix second, container, action)] in time order: the docker events
+    of the run's window, one "<second> <container> <action>" line each in
+    events/<host>.txt (RemoteLogs.dockerEvents). Other lines are skipped."""
+    found = []
+    for f in (run_dir / "events").glob("*.txt"):
+        for line in f.read_text(errors="replace").splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[0].isdigit():
+                found.append((int(parts[0]), parts[1], parts[2]))
+    return sorted(found)
+
+
+def kill_event_ms(run):
+    """The first docker kill event of a fault run in ms from its start, or
+    None without one. The event has whole seconds, so the kill came at this
+    time or less than 1 s after it."""
+    start = run_start(run)
+    kills = [t for t, _, action in run["docker_events"] if action == "kill"]
+    if start is None or not kills:
+        return None
+    return round(1000 * (kills[0] - start - float("0" + run["started_at"][19:-1])))
+
+
+def fault_second(run):
+    """The whole second from which the gaps of a fault run count; None for a
+    steady run. fault_injected_at_ms is not it: the mark is taken when
+    docker kill RETURNS, up to 3.8 s after the kill in the rehearsals, and a
+    stall can start and end in between. So: the second of the docker kill
+    event, never before the planned fault time (the event has whole
+    seconds, so it can read up to 1 s early) and never after the mark's
+    second. Without the event (no events/ file, or no kill in it) the
+    planned fault time stands in: it is the earlier of the two, so it can
+    add a stall from just before the kill but hides none. Without that too,
+    only the mark is left, which can hide a stall. kill_doubt warns about
+    both."""
+    mark = run.get("fault_injected_at_ms")
+    if mark is None:
+        return None
+    kill = run.get("kill_event_ms")
+    known = [s for s in (run.get("fault_at_secs"), None if kill is None else kill // 1000)
+             if s is not None]
+    return min(mark // 1000, max(known, default=mark // 1000))
+
+
+def kill_doubt(fault_runs):
+    """The warning of a fault cell whose runs have no docker kill event, with
+    what stands in for it in each (fault_second); "" when all have one."""
+    blind = [r for r in fault_runs if r.get("kill_event_ms") is None]
+    return "no docker kill event: " + ", ".join(
+        f"{r['run_id']} (gaps from "
+        + ("the mark: a stall that ended before it is not counted)"
+           if r.get("fault_at_secs") is None else "fault_at_secs)") for r in blind) if blind else ""
 
 
 WRITE_BOUND_S = 5      # the client's per-write bound (R3); H-CFT-1b's limit after the mark
@@ -526,6 +589,9 @@ def read_post_mark(run_dir: Path, run):
         contains mark + 5 s, so they can be on either side of it;
         post_5s_committed: those of second s + 6 on, which are all more than
         5 s after the mark (H-CFT-1b).
+    The mark is the return of docker kill, so the commits between the kill
+    and the mark are in no column here, and mark + 5 s is later than kill +
+    5 s by the lag (kill_to_mark_ms in runs.csv).
     {} (unknown, never 0) without outcomes.csv or a mark."""
     f, mark = run_dir / "outcomes.csv", run.get("fault_injected_at_ms")
     if not f.exists() or not isinstance(mark, (int, float)):
@@ -716,17 +782,14 @@ def zero_gaps(per_sec, lo, hi):
     return gaps, end is None
 
 
-def split_gaps(gaps, mark_ms):
+def split_gaps(gaps, second):
     """(gaps before the fault, gaps of the fault). H-BFT-3 and H-CFT-1b are
-    about the time after the kill, so a gap whose last second is before the
-    second that contains the fault mark is not a gap of the fault. A gap
-    that reaches the mark's second is, and it keeps its whole length: the
-    mark is taken when the kill command returns, so a stall that the kill
-    caused can start before it. Without a mark (a steady run) nothing is
-    left out."""
-    if mark_ms is None:
+    about the time after the kill, so a gap whose last second is before
+    `second`, the second of the kill (fault_second), is not a gap of the
+    fault. A gap that reaches it is, and it keeps its whole length. None (a
+    steady run): nothing is left out."""
+    if second is None:
         return [], gaps
-    second = mark_ms // 1000
     return ([(s, n) for s, n in gaps if s + n - 1 < second],
             [(s, n) for s, n in gaps if s + n - 1 >= second])
 
@@ -2069,10 +2132,11 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
         cell_rows.append(row)
         lost = lost_runs(len(runs), planned_n(plan, runs), ident["system"],
                          ident["scenario"] != "baseline")
-        row["warning"] = "; ".join(w for w in (row["warning"], lost, build_mix(runs)) if w)
+        fault_runs = [r for r in runs if r["scenario"] != "baseline"]
+        row["warning"] = "; ".join(w for w in (row["warning"], lost, build_mix(runs),
+                                               kill_doubt(fault_runs)) if w)
         if row["warning"]:
             warnings.append("/".join(str(v) for v in key) + ": " + row["warning"])
-        fault_runs = [r for r in runs if r["scenario"] != "baseline"]
         reported = recovered(fault_runs)
         ecdf_rows += [{**ident, "failover_ms": v, "ecdf": round(k / len(fault_runs), 4)}
                       for k, v in enumerate(reported, 1)]
@@ -2125,6 +2189,8 @@ def flat_run(r):
             "fault_injected_at_ms", "failover_ms", "ops_after_warmup",
             "validity_skipped", *BUILD_FIELDS, *OUTCOME_FIELDS]
     row = {k: r.get(k) for k in keep}
+    if None not in (r.get("kill_event_ms"), r.get("fault_injected_at_ms")):
+        row["kill_to_mark_ms"] = r["fault_injected_at_ms"] - r["kill_event_ms"]
     if r.get("throughput"):
         row["tp_mean_ops_s"] = round(r["throughput"]["mean_ops_s"], 1)
         row["tp_cov"] = round(r["throughput"]["cov"], 4)
@@ -2184,6 +2250,7 @@ def selftest() -> int:
         selftest_filter(Path(td) / "filter")
         selftest_planned(Path(td) / "planned")
         selftest_stats(Path(td) / "stats")
+        selftest_fault_second(Path(td) / "fault-second")
         selftest_outputs(Path(td) / "outputs")
     pinned = selftest_requirements()
     # The message names only what ran: without hdrhistogram only the
@@ -2564,11 +2631,11 @@ def selftest_stats(td: Path):
     assert zero_gaps({34: 5, 44: 15, 48: 1}, 34, 40) == ([(35, 9)], False)
     assert zero_gaps({0: 5, 3: 5, 7: 5}, 0, 8) == ([(1, 2), (4, 3)], False)
     assert zero_gaps({60: 5, 61: 5}, 60, 62) == ([], False)
-    # A gap belongs to the fault when it reaches the mark's second: with the
-    # mark at 24.803 s (rehearsal 17 Dec, etcd) the 8 s gap of seconds 16-23
-    # ends before the kill; one that spans the mark's second stays whole.
-    assert split_gaps([(16, 8), (25, 1)], 24_803) == ([(16, 8)], [(25, 1)])
-    assert split_gaps([(16, 9), (30, 1)], 24_803) == ([], [(16, 9), (30, 1)])
+    # A gap belongs to the fault when it reaches the second of the kill: with
+    # the kill in second 24 (rehearsal 17 Dec, etcd) the 8 s gap of seconds
+    # 16-23 ends before it; one that spans second 24 stays whole.
+    assert split_gaps([(16, 8), (25, 1)], 24) == ([(16, 8)], [(25, 1)])
+    assert split_gaps([(16, 9), (30, 1)], 24) == ([], [(16, 9), (30, 1)])
     assert split_gaps([(16, 8)], None) == ([], [(16, 8)])       # no mark: nothing left out
     # The whole-second rules after the mark (review 22 Dec, 4 and 10): mark
     # at 120.9 s, so second 120 is undecided, 121 .. 124 lie within mark +
@@ -2890,6 +2957,40 @@ def selftest_stats(td: Path):
     # The timed-out count, and the share beside the comparison percentiles.
     assert (px["timedout_n"], ep["timedout_n"]) == ("60", ""), (px, ep)
     assert (c50["timedout_share_a"], c50["timedout_share_b"]) == ("", ""), c50
+
+
+def selftest_fault_second(td: Path):
+    """Review of w/analysis-fix, M1: the mark is the RETURN of docker kill,
+    which can come seconds after the kill, so the gaps of the fault count
+    from the second of the kill (fault_second), not of the mark."""
+    root, out = td / "lag", td / "out-lag"
+    tps = {"late-return": [0 if t in (21, 22) else 5 for t in range(30)],
+           # 172449Z etcd: the injection itself was late, and an 8 s stall
+           # ended before the kill: not a gap of the fault.
+           "late-kill": [0 if t in (*range(12, 20), 25) else 5 for t in range(30)]}
+    tps["no-event"] = tps["no-event-no-plan"] = tps["late-return"]
+    kill = {"late-return": 20, "late-kill": 24}       # the event, whole seconds after the start
+    for name, series in tps.items():
+        mk_run(root / name, scenario="leader_kill", tps=series, warmup=5, failover=300,
+               kill=kill.get(name), extra={
+                   "fault_injected_at_ms": 24_803 if name == "late-kill" else 23_600,
+                   **({} if name == "no-event-no-plan" else {"fault_at_secs": 20})})
+    dirs = [root / name for name in tps]
+    seal(root, root, plan=dirs, sums=dirs, exp={d.name: "E5" for d in dirs})
+    stats = analyse(root, out, include_env=[])
+    runs = {r["run_id"]: r for r in csv.DictReader((out / "runs.csv").open())}
+    assert {n: (r["zero_gaps_s"], r["zero_gaps_premark_s"], r["zero_gap_longest_s"])
+            for n, r in runs.items()} == {
+        "late-return": ("21:2", "", "2"), "late-kill": ("25:1", "12:8", "1"),
+        # Without the event: from the planned fault time, else from the mark.
+        "no-event": ("21:2", "", "2"), "no-event-no-plan": ("", "21:2", "0")}, runs
+    # The lag: the mark minus the docker event (start 0.123 s into its second).
+    assert {n: r["kill_to_mark_ms"] for n, r in runs.items()} == {
+        "late-return": "3723", "late-kill": "926", "no-event": "", "no-event-no-plan": ""}, runs
+    cell, = csv.DictReader((out / "cells.csv").open())
+    assert ("no docker kill event: no-event (gaps from fault_at_secs), no-event-no-plan (gaps from "
+            "the mark: a stall that ended before it is not counted)") in cell["warning"], cell
+    assert any("no docker kill event" in w for w in stats["warnings"]), stats
 
 
 FIXTURE_FP = "9c833e1e9aba"
@@ -3616,12 +3717,13 @@ def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
            p50=1, avg=1, duration=None, validity="valid", scenario="baseline",
            failover=None, warmup=0, durability=None, client_routing=None,
            manifest_text=None, lat_values=None, timedout_values=None, extra=None,
-           cpu=None, events=None):
+           cpu=None, events=None, kill=None):
     """cpu: {host: busy fraction} -> metrics/node_cpu.csv, one sample every
     5 s (the export step) over [start, duration], the exporter's format.
     Samples whose 30 s rate window reaches before start + warmup are busy
     1.0, as is one sample after the run: none of them may count. events:
-    hosts -> events/<host>.txt."""
+    hosts -> events/<host>.txt. kill: whole seconds from FIXTURE_START to
+    the docker kill and die events of node 1."""
     d.mkdir(parents=True)
     if cpu is not None:
         (d / "metrics").mkdir()
@@ -3635,6 +3737,10 @@ def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
     for host in events or ():
         (d / "events").mkdir(exist_ok=True)
         (d / "events" / f"{host}.txt").write_text("2026-12-26T10:00:01Z container start\n")
+    if kill is not None:
+        (d / "events").mkdir(exist_ok=True)
+        (d / "events" / "10.0.0.11.txt").write_text("".join(
+            f"{1_798_279_200 + kill} thesis-{system}1 {action}\n" for action in ("kill", "die")))
     if validity == "corrupt":
         (d / "validity.json").write_text("{broken")
     elif validity is not None:

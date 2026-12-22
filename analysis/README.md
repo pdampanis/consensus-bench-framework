@@ -56,7 +56,11 @@ Outputs in `--out` (statistics per D28):
   (`committed`, `rejected`, `indeterminate`, `omitted_by_schedule`,
   `timed_out_after_warmup`, `p99_success`, `p99_all`, `non_committed_rate`,
   `first_cause_*`, `failover_censored`; blank = not measured), failover_ms,
-  and for fault runs `fault_injected_at_ms` (the mark), the longest
+  and for fault runs `fault_injected_at_ms` (the mark: the return of
+  `docker kill`), `kill_to_mark_ms` (the lag: the mark minus the docker kill
+  event of `events/`. The event has whole seconds, so the true lag is up to
+  1 s smaller. `failover_ms` starts at the mark, so it is short by the lag,
+  and commits between the kill and the mark are in no `post_*` column), the longest
   zero-commit gap of the fault and the count of such gaps in
   [warmup, duration), `zero_gap_censored` (no commit follows the last
   gap, so the longest gap is only a lower bound; a gap still open at the
@@ -64,9 +68,12 @@ Outputs in `--out` (statistics per D28):
   `zero_gaps_s`
   (every gap of the fault in time order as `start:length` in seconds, a
   censored last one marked `>=`), `zero_gaps_premark_s` (the gaps that end
-  before the second that contains the mark: they are not gaps of the fault
-  and enter none of the other gap columns; a gap that reaches the mark's
-  second does, with its whole length), `zero_gap_note` (the resolution:
+  before the second of the kill: they are not gaps of the fault
+  and enter none of the other gap columns; a gap that reaches the kill's
+  second does, with its whole length. The second of the kill is that of the
+  docker kill event, not before the manifest's `fault_at_secs` and not after
+  the mark. Without the event it is `fault_at_secs`, else the mark, and the
+  cell's `warning` names the run), `zero_gap_note` (the resolution:
   the gaps count whole seconds without a commit, so k s stand for a stall
   of more than k and less than k + 2 s; it says when the longest gap is
   below `failover_ms`, which is exact to the ms) and, from
