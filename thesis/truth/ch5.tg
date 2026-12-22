@@ -61,7 +61,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvRe
         supports repo | repo:observability/export_queries.txt | line 2 | over [run_start, run_end] after every run, writing metrics/<name>.csv into the run directory
 
 [block method.harness.fig]
-hash   = 96c42b6a99ae
+hash   = 8ddcdabaf55e
 gist   = Figure: the path of one write (engine, driver, cluster) and where the evidence of a run goes (recorder, Prometheus, run directory).
 serves = ch5 RQ4
 
@@ -81,7 +81,7 @@ ev    = supports repo | repo:infra/main.tf | line 94 | N dedicated-vCPU consensu
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | line 38 | golden-tested provider + injector
 
 [claim method.harness.fig#3]
-says  = The latency recorder (HdrHistogram) holds the latency from the intended send time.
+says  = The latency recorder (HdrHistogram) holds the latency of every committed or timed-out write, from the intended send time.
 covers = harness.recorder harness.tag.latency
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/WorkloadEngine.java | line 22 | Latency is recorded against the INTENDED send time
         supports repo | repo:harness/src/main/java/gr/thesis/bench/core/LatencyRecorder.java | line 9 | Thread-safe latency recorder on real HdrHistogram
@@ -340,8 +340,8 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/CometB
 # ================================================================ 5.1.4 The workload
 
 [block method.workload.01]
-hash   = 8a9b6e34c3d5
-gist   = Writes only, 1,024-byte values, 1,000 reused keys, and a seeded key sequence that is the same for every system in the same block and run.
+hash   = e370d88d574e
+gist   = Writes only, 1,024-byte values, 1,000 reused keys, and a seeded key sequence that is the same for two systems at the same block, run number and conflict ratio.
 serves = RQ3 RQ4
 
 [claim method.workload.01#1]
@@ -361,7 +361,7 @@ ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Diss
         supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/ConsensusDriver.java | line 36 | Paxi Table 3: K = 1000 reused keys
 
 [claim method.workload.01#4]
-says  = The key of a write is a fixed function of its position, the conflict ratio and a key seed, so every system gets the same sequence.
+says  = The key of a write is a fixed function of its position, the conflict ratio and a key seed, so runs of two systems with the same three get the same sequence.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/WorkloadEngine.java | line 421 | the key is a PURE function of (keySeed, i, c)
         supports repo | repo:harness/src/main/java/gr/thesis/bench/core/WorkloadEngine.java | line 44 | Two runs with the same seed issue the same keys op for op
 
@@ -371,7 +371,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Plan
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Plan.java | line 58 | block and the rep only, never the system or the cell
 
 [block method.workload.02]
-hash   = 5b7cdf427e8c
+hash   = e602668a1530
 gist   = The conflict ratio c sends a share c of the writes to one conflict key; E4 compares c = 0 with c = 50 %.
 serves = RQ4 E4
 
@@ -535,7 +535,7 @@ ev    = supports repo | repo:observability/export_queries.txt | line 29 | Export
 # ================================================================ 5.3 The pilot and the load levels
 
 [block method.pilot.01]
-hash   = 6a3e72348f52
+hash   = 7ffc7ea74cf3
 gist   = Loads are percentages of each system's own r_max, which a ladder of steps with factor 1.25 measures once before the campaign.
 serves = RQ3 RQ4 E1
 
@@ -557,7 +557,7 @@ ev    = supports repo | repo:scripts/step_test.py | line 53 | r_max = the highes
 review = Recomputed: 3,990/4,000 = 99.75 % qualifies, 4,600/5,000 = 92 % does not; 25, 75 and 100 % of 4,000 are 1,000, 3,000 and 4,000; 5,000 is one step (x 1.25) above 4,000.
 
 [block method.pilot.stages]
-hash   = 8ee986e382a4
+hash   = c4cd62803915
 gist   = The pilot has five stages on its own deployment; then the method is frozen and the campaign runs on new machines of the same type.
 serves = ch5 RQ4
 
@@ -570,7 +570,7 @@ ev    = supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 298 | the canary (P
 review = The rules "deployment deleted, new one for the campaign" and "a changed CometBFT driver reruns its ladders" are in PLAN.md, which is not in the repository; this lane did not see a copy.
 
 [claim method.pilot.stages#2]
-says  = The rate check of the 100 % cells shows whether the new machines still sustain r_max, not whether they would sustain more.
+says  = The rate check of the 100 % cells shows whether each system sustains r_max on the new machines, not whether they would sustain more.
 ev    = supports repo | repo:analysis/analyse.py | line 1056 | they show that r_max held
 
 [block method.pilot.03]
@@ -605,7 +605,7 @@ says  = The Paxos comparison uses values of 10 bytes on both sides.
 ev    = supports repo | repo:scripts/g3.sh | line 17 | Paxos 10 B on both sides, because Paxi's client always writes a 10-byte varint
 
 [block method.pilot.ladder]
-hash   = cf1f717354fa
+hash   = c33a855a201a
 gist   = The rules of the ladder: no retry, stop after two failed steps, a window that timeouts cannot fill (capped for CometBFT), no validity checks.
 serves = RQ4 RQ5 ch5
 
@@ -629,8 +629,14 @@ ev    = supports repo | repo:scripts/step_test.py | line 245 | One step against 
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | line 32 | D22: achieved >= 95 % of offered
 review = judge() reads the manifest and throughput.csv only; it does not read validity.json.
 
+[claim method.pilot.ladder#5]
+says  = A step that falls short by slightly more than 1 % can qualify, but the rate check of the campaign lets the backlog grow by at most 1 % of the planned writes.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | line 33 | QUALIFY_SHARE = 0.95
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 74 | BACKLOG_GROWTH_MAX = 0.01
+review = Recomputed: over 180 s the lag reaches the 5 s bound at a shortfall of 5/180 = 2.8 %, so a smaller shortfall gives no timeout and the step qualifies.
+
 [block method.pilot.02]
-hash   = e871f2d48f03
+hash   = 24c642edbddf
 gist   = The ladder fixes the window as twice r_max times the largest qualifying p99; node-kill runs hold at least rate times 6 s; one file carries both values to the plan.
 serves = RQ4 E5 ch5
 
@@ -650,7 +656,7 @@ says  = The plan is generated from the file with r_max and the windows, and the 
 ev    = supports repo | repo:scripts/verify.sh | line 16 | results/rates.json, the r_max it was made from
 
 [block method.pilot.baselines]
-hash   = 572885c9ca32
+hash   = a0ffb8852d8e
 gist   = Nine runs give the provisional thresholds, check the warmup with the drift of the median, and confirm that the Paxos stall stays in the data.
 serves = RQ4 E5 ch5
 
@@ -726,7 +732,7 @@ ev    = supports repo | repo:campaign/matrix.yaml | line 44 | system: etcd, size
         supports repo | repo:scripts/gen_plan.py | line 414 | CometBFT rotates over all 4 nodes; etcd kills the detected leader
 
 [block method.exp.list]
-hash   = 4a80fc943902
+hash   = 9b0ace7509dd
 gist   = What each experiment shows and which registered prediction it tests.
 serves = E1 E2 E3 E4 E5 RQ3 RQ4 RQ5
 
@@ -745,7 +751,7 @@ says  = Each E4 run records its true share of the system's own r_max.
 ev    = supports repo | repo:campaign/matrix.yaml | line 36 | gen_plan writes each row's true rate_pct: below 75 for the system with the larger r_max
 
 [block method.exp.length]
-hash   = 5cb35cdd0b0b
+hash   = 4aeacccad89b
 gist   = The run length follows from the tail: at least 15,000 writes, so p99.9 has 15 writes above it; node-kill runs are 60 + 60 + 120 s.
 serves = RQ4 E1 E5
 
@@ -761,6 +767,11 @@ says  = A node-kill run: warmup 60 s, kill at 120 s, end at 240 s.
 ev    = supports repo | repo:scripts/gen_plan.py | line 65 | FAILOVER_MEASURE = 180
         supports repo | repo:scripts/gen_plan.py | line 273 | fault_at=w + m // 3
 review = Recomputed: 60 + 180/3 = 120; 60 + 180 = 240.
+
+[claim method.exp.length#3]
+says  = The 15,000 writes of a run are not independent: one stall can delay many of them, so the p99.9 of one run can rest on one event.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/WorkloadEngine.java | line 22 | Latency is recorded against the INTENDED send time
+review = Follows from the open loop: every write due during a stall is charged with it.
 
 [block method.exp.fault]
 hash   = bbb4e50c1850
@@ -783,7 +794,7 @@ ev    = supports repo | repo:scripts/gen_plan.py | line 413 | Paxos leader_kill 
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | line 454 | the run records the F26 wedge (no commit after the kill), not the loss of the only entry
 
 [block method.exp.failover]
-hash   = 8b57bd49fb57
+hash   = 1678e49319eb
 gist   = Failover time is mark to first commit; it is censored when the client's window was full, and the longest gap stands beside it.
 serves = RQ4 E5
 
@@ -800,6 +811,12 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/EventLog
 [claim method.exp.failover#3]
 says  = The longest gap counts one-second intervals without a commit in the measured window.
 ev    = supports repo | repo:analysis/analyse.py | line 585 | length of every run of consecutive zero seconds
+
+[claim method.exp.failover#4]
+says  = Only whole seconds without a commit count, so the gap can be almost 2 s shorter than the stall; the window includes the 60 s before the kill.
+ev    = supports repo | repo:analysis/analyse.py | line 585 | length of every run of consecutive zero seconds
+        supports repo | repo:scripts/gen_plan.py | line 273 | fault_at=w + m // 3
+review = Recomputed: a stall can lose almost one second at each end; warmup end 60 s, kill 120 s.
 
 # ================================================================ 5.5 Run order
 
@@ -1003,7 +1020,7 @@ ev    = supports repo | repo:analysis/analyse.py | line 668 | Coverage = 1 - 2 P
 review = Recomputed: 1 - 2/64 = 96.875 %; R = 20 gives j = 6 with 95.86 %, and j = 7 gives 88.5 %.
 
 [block method.stats.pool]
-hash   = 9d0196c01633
+hash   = 20061e10bac4
 gist   = Percentiles are never averaged: the histograms of a cell are merged before a percentile is read.
 serves = RQ4 E1
 
@@ -1018,6 +1035,11 @@ says  = A percentile plot shows the pooled distribution, for the E1 cells at 75 
 ev    = supports repo | repo:analysis/analyse.py | line 1756 | E1 at 75 % of r_max: the pooled distribution
         supports repo | repo:analysis/analyse.py | line 1754 | qs = (50, 75, 90, 95, 99, 99.5, 99.9, 99.95, 99.99)
 review = write_figures draws this figure for E1 at 75 % only.
+
+[claim method.stats.pool#3]
+says  = With 15,000 writes in each of six runs, about nine pooled writes lie above the 99.99th percentile.
+ev    = supports repo | repo:scripts/gen_plan.py | line 61 | N_FLOOR = 15000
+review = Recomputed: 90,000 x 0.0001 = 9; it holds at 125 writes/s or less.
 
 [block method.stats.delta]
 hash   = 197a8703e56c
@@ -1086,7 +1108,7 @@ says  = The test uses the all-outcomes values only and is refused without them.
 ev    = supports repo | repo:analysis/analyse.py | line 1020 | and the test never uses committed-only values
 
 [block method.stats.failover]
-hash   = 1eb085a1c238
+hash   = 426224deea43
 gist   = Failover times are reported as an ECDF with median and p95 over all trials; censored or unrecovered trials count as infinite, and every gap is reported.
 serves = RQ4 E5
 
@@ -1110,6 +1132,11 @@ ev    = supports repo | repo:analysis/analyse.py | line 623 | every gap of every
 says  = Each fault run reports the writes after the kill that ended rejected or indeterminate.
 ev    = supports repo | repo:analysis/analyse.py | line 439 | the outcome classes of a fault run after the fault mark
 
+[claim method.stats.failover#5]
+says  = With 30 trials the 95th percentile is the 29th smallest time.
+ev    = supports repo | repo:analysis/analyse.py | line 787 | the ceil(q * n)-th smallest, or None when that trial never recovered
+review = Recomputed: ceil(0.95 x 30) = 29.
+
 [block method.stats.cpu]
 hash   = 50fb14cc9157
 gist   = CPU-normalized throughput (committed writes per second over the summed CPU of the nodes) helps to explain throughput and never replaces it.
@@ -1127,7 +1154,7 @@ ev    = supports repo | repo:analysis/analyse.py | line 508 | so 100 % = one who
         supports repo | repo:analysis/analyse.py | line 515 | a node has under 80 % of the window's expected samples
 
 [block method.stats.predmetrics]
-hash   = 4b9658f21a44
+hash   = 4c4def087135
 gist   = Three quantities decide parts of the predictions: the CPU per node, the share of the etcd-Paxos gap that the flush explains, and the CometBFT block interval.
 serves = RQ3 RQ4 E1 E2
 
@@ -1146,18 +1173,28 @@ review = Recomputed: 1 - 3 x 2/64 = 90.625 %.
 says  = The mean block interval of CometBFT comes from the chain height that every validator exports.
 ev    = supports repo | repo:thesis/data/measurements.tex | line 94 | from the chain height that every validator exports
 
+[claim method.stats.predmetrics#4]
+says  = The interval of the share combines the extremes of numerator and denominator, and there is none when the interval of the gap reaches zero.
+ev    = supports repo | repo:analysis/analyse.py | line 706 | nums, dens = (la - hb, ha - lb), (la - hc, ha - lc)
+        supports repo | repo:analysis/analyse.py | line 697 | hi are None when the CI of the gap a - c reaches 0
+review = Wider than necessary: the etcd median is in both parts, but its extremes are taken independently.
+
 [block method.levels.01]
-hash   = 1f0ffcbf3afe
+hash   = acdee70ebf82
 gist   = RQ3 asks when a comparison is legitimate; four levels say what a difference may be attributed to.
 serves = RQ3
 
+[claim method.levels.01#1]
+says  = In E5 the killed node is the leader in etcd, but one of four equal validators in CometBFT.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 435 | one CometBFT validator of four killed, rotating over the four
+
 [block method.levels.tab]
-hash   = c76b1ce66b2c
+hash   = 5ff1c9b098ef
 gist   = Table: the four levels of comparability, from one setting of one system to a comparison with a published measurement.
 serves = RQ3 E1 E2 E3 E4
 
 [claim method.levels.tab#1]
-says  = Level 1: an E2 variant changes one setting of etcd; E3 changes the size.
+says  = Level 1: an E2 variant changes one setting of etcd; E3 changes the size, and E4 changes the conflict ratio.
 ev    = supports repo | repo:campaign/matrix.yaml | line 25 | E2 durability and client routing: etcd @ 75 %
         supports repo | repo:campaign/matrix.yaml | line 29 | E3 scaling: @ r_max of that size
 review = The levels are the author's classification; the evidence shows only which cells exist.
@@ -1167,7 +1204,7 @@ says  = Level 2: Paxos and EPaxos are one framework, each with its own client ro
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/PaxiDriver.java | line 91 | PAXOS = one client entry (endpoint 0, forwarding internal); EPAXOS = round-robin (leaderless)
 
 [block method.claim.01]
-hash   = c48410424c65
+hash   = 0b0d106a7ee1
 gist   = The claim rule: a direction only when the two 95 % intervals do not overlap; E4 also needs p < 0.05, and a capacity claim needs a whole step.
 serves = RQ3 RQ4 RQ5 E1 E4
 
@@ -1181,14 +1218,18 @@ review = Recomputed: with six runs, intervals that do not overlap mean complete 
 says  = A capacity difference is claimed only when the larger r_max reaches the step at which the other ladder failed.
 ev    = supports repo | repo:analysis/analyse.py | line 1108 | the larger r_max is at or above the step at which the other ladder failed
 
+[claim method.claim.01#3]
+says  = The capacity rule has no known error probability, because each ladder runs once.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | line 19 | A step runs once: a step that fails above saturation is data, not an accident, so it is never retried
+
 [block method.claim.02]
 hash   = f6e8d7622615
 gist   = A claim also needs a mechanism in the protocol and its caveat in the same sentence; agreement with published results is context, not a condition.
 serves = RQ3 RQ1
 
 [block method.claim.03]
-hash   = b842802cd57c
-gist   = The predictions were registered in a commit before the campaign, each with experiment, metric and refuting result.
+hash   = 62e51d3eceae
+gist   = The predictions were registered in a commit before the campaign, each with experiment, metric and refuting result; a test has four outcomes.
 serves = ch5 RQ4 RQ5
 
 [claim method.claim.03#1]
@@ -1200,10 +1241,16 @@ review = Pending the freeze by the author; the text prints \PENDING for the comm
 says  = The registration names for each prediction its experiment, its metric and the result that would refute it.
 ev    = supports repo | repo:docs/PREDICTIONS.md | line 10 | what result would refute it
 
+[claim method.claim.03#3]
+says  = A prediction or a part of one ends as supported, refuted, no clear difference, or not testable.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 33 | Each prediction ends in exactly one of these outcomes
+        supports repo | repo:docs/PREDICTIONS.md | line 38 | The opposite direction meets the claim rule, or a threshold of the prediction is violated by a result that meets the claim rule
+        supports repo | repo:docs/PREDICTIONS.md | line 39 | Neither direction meets the claim rule
+
 # ================================================================ 5.8 Reproducibility
 
 [block method.repro.01]
-hash   = 248069494c39
+hash   = f64d1b116852
 gist   = The environment is code with pinned images and tested start commands, and every run writes a manifest that identifies it.
 serves = ch5 RQ4
 
@@ -1259,7 +1306,7 @@ gist   = The section names the threats known before the campaign, by the kind of
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = 4ce7b598d11a
+hash   = fc07cb498c1b
 gist   = Internal threats: laptop runs, shared hosts, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
 serves = RQ4 E1 E3 E5
 
@@ -1286,8 +1333,18 @@ says  = r_max has the resolution of one step of 1.25, and a step is judged witho
 ev    = supports repo | repo:scripts/step_test.py | line 109 | DEFAULT_FACTOR = 1.25
         supports repo | repo:scripts/step_test.py | line 245 | One step against D22: status complete, 0 errors in the status window
 
+[claim method.threats.internal#6]
+says  = A run that fails a check is excluded and not repeated; one such run leaves a cell of six without a 95 % interval.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 286 | not complete after its attempt (it threw, or its manifest is not
+review = MatrixRunner retries only a run that is not complete. Recomputed: with five runs the coverage is 1 - 2/32 = 93.75 %.
+
+[claim method.threats.internal#7]
+says  = A failed rate check does not prove slower machines, because the pilot accepts a step by a looser rule.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | line 33 | QUALIFY_SHARE = 0.95
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 68 | RATE_ADHERENCE_MIN = 0.99
+
 [block method.threats.construct]
-hash   = 610ab8753879
+hash   = 961c1a7115f6
 gist   = Construct threats: client view, different acknowledgments, routing, relative load, storage of each system, one shape of write, and Paxi's EPaxos.
 serves = RQ3 RQ4 E2 E4 E5
 
@@ -1327,6 +1384,11 @@ cites = paxi6823d0b
 ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/msg.go | line 15 | gob.Register(Commit{})
 review = msg.go registers PreAccept, PreAcceptReply, Accept, AcceptReply and Commit only; an absence claim, checked by reading epaxos/.
 
+[claim method.threats.construct#7]
+says  = In E2b the leader is looked up once, before the run; if it moves, the old leader forwards the writes.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/EtcdDriver.java | line 41 | leadership moves during the run, the puts keep going to that node, which
+review = No validity check reads the leader changes of a run without a fault.
+
 [block method.threats.external]
 hash   = 3c146481d67c
 gist   = External threats: small clusters, one datacenter, one implementation per protocol, four systems, one kind of crash fault.
@@ -1342,8 +1404,8 @@ says  = Kafka and HotStuff are not measured.
 ev    = supports repo | repo:docs/DATA_ANALYSIS_METHODOLOGY.md | line 499 | Four systems are measured (D19)
 
 [block method.threats.stat]
-hash   = b4fc80c3ce43
-gist   = Statistical threats: six runs, one deployment, and 36 comparisons in E1 without a correction (chance of a false separation at most about 8 %).
+hash   = 50dd97e7a4b7
+gist   = Statistical threats: six runs, runs that share a block, one deployment, and 36 comparisons in E1 without a correction (chance of a false separation at most about 8 %).
 serves = RQ4 E1
 
 [claim method.threats.stat#1]
@@ -1355,6 +1417,15 @@ ev    = supports maricq2018taming | web:https://www.usenix.org/system/files/osdi
 says  = E1 makes 36 comparisons; the chance of at least one separation without any difference is at most 36 x 2/924.
 ev    = supports repo | repo:campaign/matrix.yaml | line 11 | 4 systems x {25, 75, 100} % of r_max
 review = Recomputed: 6 pairs x 3 levels x 2 percentiles = 36; 72/924 = 7.8 % (union bound).
+
+[claim method.threats.stat#3]
+says  = In E4 and E5 several runs of a cell share a block, but the intervals and the test treat them as independent.
+ev    = supports repo | repo:scripts/gen_plan.py | line 15 | other count is spread over the blocks so that per-block counts differ by
+review = 20 or 30 runs over six blocks.
+
+[claim method.threats.stat#4]
+says  = The leader of Paxos is always node 1.
+ev    = supports repo | repo:analysis/analyse.py | line 560 | Paxos: node 1, since endpoint 0 takes every write and the readiness probe write to node 1 makes it the leader
 
 # ================================================================ 5.10 Summary
 
