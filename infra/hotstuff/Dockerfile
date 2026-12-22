@@ -3,11 +3,12 @@
 # NOT the PODC'19 paper's three-phase protocol) — built from SOURCE because
 # the project publishes no container image. Reproducibility pin (D2,
 # adapted — the paxi pattern):
-# the SOURCE COMMIT is baked in below. HONEST CAVEAT: upstream ships NO
-# Cargo.lock, so dependency versions resolve at build time within the
-# semver ranges of node/Cargo.toml — the commit pin alone does NOT pin
-# the dependency tree. The image id recorded at first build is therefore
-# the real reproducibility anchor; record it in the campaign notes.
+# the SOURCE COMMIT is baked in below. Upstream ships NO Cargo.lock, so the
+# commit alone does not pin the dependency tree: Cargo.lock beside this file
+# does (22 Dec 2026, `CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback cargo
+# generate-lockfile` with this rustc). Without it the build broke in December
+# 2026: "textwrap@0.16.4 requires rustc 1.88". Images built before that date
+# (the suite's local ones) resolved their dependencies at build time.
 #
 #   docker build -t hotstuff:dc01ac8 infra/hotstuff
 #
@@ -20,7 +21,7 @@
 #            --nodes [ADDR...]  (waits for every --nodes address to be
 #            reachable before starting; the SUT's OWN load generator —
 #            the documented measurement boundary for this system)
-# rust >= 1.85: the floating dep tree resolves zeroize_derive 1.5.0,
+# rust >= 1.85: the locked dependency tree has zeroize_derive 1.5.0,
 # whose manifest needs the edition2024 cargo feature (measured red on
 # 1.82: "feature `edition2024` is required").
 FROM rust:1.85-slim-bookworm AS build
@@ -37,7 +38,8 @@ RUN git clone https://github.com/asonnino/hotstuff.git /src \
 WORKDIR /src/node
 # The client binary requires the benchmark feature (Cargo.toml
 # required-features); building from the node crate dir builds both bins.
-RUN cargo build --release --features benchmark
+COPY Cargo.lock /src/Cargo.lock
+RUN cargo build --release --locked --features benchmark
 
 FROM debian:bookworm-slim
 COPY --from=build /src/target/release/node /usr/local/bin/node

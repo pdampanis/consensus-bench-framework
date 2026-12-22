@@ -265,7 +265,7 @@ than average-in broken runs (no silent outlier removal, ever).
 │  Paxi     :8080 http   │:1735 tcp  │ (no server metrics — documented)     │
 │  HotStuff :26000 cons  │:26001 tx  │:26002 mempool (no metrics — logs)    │
 │  every VM: node_exporter :9100 (cloud-init) · chrony · stress-ng ·        │
-│            /opt/thesis/jmx_prometheus_javaagent.jar (pinned download)     │
+│            /opt/thesis/jmx_prometheus_javaagent.jar (Kafka only, by hand) │
 └───────────────────────────────────────────────────────────────────────────┘
 ┌─ obs .21 (cpx21) ─────────────────────────────────────────────────────────┐
 │ Prometheus (5 s scrape: :9100 all VMs · :2381 · :7071 · :7000 · :26660 ·  │

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# preflight.sh — the free checks on the LIVE cluster, after bootstrap_loadgen,
-# ship_images, deploy_obs and install_deadman, before the first run
+# preflight.sh — the free checks on the LIVE cluster, after install_deadman
+# (first), bootstrap_loadgen, ship_images and deploy_obs, before the first run
 # (deployment-design §4.1 row 5; the pack's PASS/FAIL/SKIP style). Every
 # check here costs nothing to fix now and money to discover mid-campaign.
 #   nodes    tools, chrony, the pinned images, node_exporter

@@ -29,10 +29,10 @@ cd $REPO/harness
 mvn21 clean verify
 ```
 
-**Expect** (counts as of 2026-12-22 — counts only grow):
+**Expect** (counts as of 2026-12-22 — a count falls only when a decision names the removed test; D50 removed one):
 
 ```
-Tests run: 541, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 540, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
@@ -50,7 +50,7 @@ What the 229 tests pin, so you know what a failure means (headline
 additions since 143: the sixth-review batch — ValidityCheckerTest ×19
 [the six §4 gates, per-system fault witnesses, the consulted-metrics ↔
 export_queries contract], KafkaJmxAgentTest ×3 [real broker serves the
-pinned JMX names; version pinned across pom/cloud-init], the F45
+pinned JMX names; version pinned in the pom; ×2 since D50], the F45
 deadline-polled HotStuff commit gate, the F47 pre-start fault-mark guard,
 the F48 baseline-Spec pin; earlier headline additions since 114: the
 4-node HotStuff formation — real client traffic

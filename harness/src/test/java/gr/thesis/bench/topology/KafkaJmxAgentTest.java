@@ -30,20 +30,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *  - the agent jar is STAGED BY THE POM (dependency-plugin copy of the
  *    pinned Maven Central artifact) — a missing jar fails closed naming
  *    the fix, never skips;
- *  - cloud-init downloads the SAME pinned version to the SAME VM path the
- *    goldens bind-mount ({@code /opt/thesis/jmx_prometheus_javaagent.jar});
+ *    The VMs no longer get the jar from cloud-init: Kafka is not measured
+ *    (D19), and infra/tests/cloudinit_lint.py refuses the download;
  *  - the rules the provider printf's onto each node are the repo rules
  *    file's functional lines, byte-for-byte (comments stripped).
  */
 class KafkaJmxAgentTest {
 
-    /** Pinned agent version — pom staging, cloud-init download, and this
-     *  test must agree; the version-pin tests below enforce it. */
+    /** Pinned agent version, as staged by the pom. */
     static final String AGENT_VERSION = "1.0.1";
 
     private static final Path AGENT_JAR = Path.of("target/jmx/jmx_prometheus_javaagent.jar");
     private static final Path RULES_FILE = Path.of("../observability/kafka-jmx-rules.yml");
-    private static final Path CLOUD_INIT = Path.of("../infra/cloud-init.yaml");
 
     @Test
     void agentServesTheExportQueryNamesOnARealBroker() throws Exception {
@@ -78,17 +76,6 @@ class KafkaJmxAgentTest {
                     "ISR-shrink counter (the F6 failover series) missing:\n"
                             + firstLines(r.body()));
         }
-    }
-
-    @Test
-    void cloudInitDownloadsTheSamePinnedAgentVersionToTheMountedPath() throws Exception {
-        String cloudInit = Files.readString(CLOUD_INIT);
-        assertTrue(cloudInit.contains(
-                        "jmx_prometheus_javaagent/" + AGENT_VERSION
-                                + "/jmx_prometheus_javaagent-" + AGENT_VERSION + ".jar"),
-                "cloud-init must download the pinned agent version " + AGENT_VERSION);
-        assertTrue(cloudInit.contains("/opt/thesis/jmx_prometheus_javaagent.jar"),
-                "cloud-init must place the jar at the path the goldens bind-mount");
     }
 
     @Test

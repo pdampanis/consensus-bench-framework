@@ -341,7 +341,7 @@ public final class RemoteSshProvider implements ClusterProvider {
      * would serve acks=all silently degraded — refuse it). The bench
      * topic is KafkaDriver.connect()'s job, not the provider's.
      */
-    /** M5.2/P4.3 (F46): gate the cloud-init-downloaded agent jar per node
+    /** M5.2/P4.3 (F46): gate the agent jar (put there by hand, D19) per node
      *  (fail-closed BEFORE anything starts — a missing jar would otherwise
      *  surface as an opaque never-started broker), then printf the
      *  execution-verified rules. Shared by BOTH Kafka modes: one wiring is
@@ -352,8 +352,9 @@ public final class RemoteSshProvider implements ClusterProvider {
             SshExecutor.ExecResult r = ssh.exec(ip, SSH_PORT, "test -f " + KAFKA_JMX_AGENT_JAR);
             if (r.exitCode() != 0) {
                 throw new IllegalStateException(KAFKA_JMX_AGENT_JAR + " is missing on node "
-                        + ip + " — cloud-init's pinned download did not run (see"
-                        + " infra/cloud-init.yaml; re-run it or curl the jar by hand)");
+                        + ip + " — Kafka left the campaign (D19), so cloud-init no longer"
+                        + " downloads it: put jmx_prometheus_javaagent 1.0.1 from Maven"
+                        + " Central there by hand");
             }
         }
         String printfRules = "printf '%s\\n'" + KAFKA_JMX_RULES_LINES.stream()

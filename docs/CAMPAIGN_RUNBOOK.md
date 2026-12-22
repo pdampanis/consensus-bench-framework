@@ -69,7 +69,25 @@ list` before the first apply and sync `local.hourly_eur` in main.tf.** A
 session costs ≈ €0.571 × the hours the VMs are up (≈ €6.9 for the default
 12 h `expires_at`). `expires_at` (D25) has no default: whole epoch seconds,
 in the future, at most 72 h ahead; it labels every server for the dead-man
-switch.
+switch. **The label alone deletes nothing: run `scripts/install_deadman.sh
+deploy/inventory.env` first, right after the apply.** It waits up to 10 min
+for SSH and jq and must end with exit 0; else it names the VMs without the
+switch and the reason.
+
+A second apply does not replace a running server because of an edited
+`cloud-init.yaml` or a new SSH key (`ignore_changes` in main.tf). A new
+`location` replaces all servers, and a smaller node count deletes some: never
+change them while results are on the VMs. Never apply with another SSH key on a
+running cluster either: the servers keep the old key, but the inventory then
+names the new one.
+
+To roll out an edited `cloud-init.yaml`, destroy and apply. To keep the other
+servers, add `-replace='hcloud_server.vm["node1"]'` (this deletes that server's
+disk). The new server has a new host key, no switch and no paxi image: on the
+loadgen run `ssh-keygen -R <its private IP>`, then run `install_deadman.sh`,
+`bootstrap_loadgen.sh`, `ship_images.sh`, `deploy_obs.sh` and `preflight.sh`
+again. If a script on the laptop says `Host key verification failed`, delete
+`deploy/inventory.known_hosts`.
 
 Every cell runs on this shape: CFT cells use nodes 1–3, CometBFT nodes 1–4,
 the scaling cells 5 or 7 (D21). The run lengths come from the plan (D22,
@@ -574,7 +592,7 @@ collect and verify still work after the nodes are gone). The stages:
 
 | Stage | Runs | Hours | Source |
 |---|---|---|---|
-| 5.2 apply, bootstrap, images, obs, preflight, node_facts | — | 0.5–1 | bootstrap_loadgen took 7 min 35 s on the fake cloud; the rest is an estimate |
+| 5.2 apply, dead-man switch, bootstrap (with node_facts), images, obs, preflight | — | 0.5–1 | bootstrap_loadgen took 7 min 35 s on the fake cloud; the rest is an estimate |
 | 5.3 canary: B2 checks, then `campaign/canary.yaml` | 7 | 1–1.5 | 7 runs ≈ 0.6–0.75 h (1520 s of run shapes + 60–120 s overhead each + the Paxos leader_kill verdict, 129 s on the fake cloud); the manual checks are an estimate |
 | 5.4 G3 at one rate (`scripts/g3.sh`) | 4 (2 harness, 2 native) | ≈ 0.5 | 13 min on the fake cloud (18 Dec: 4 × 180 s of load plus 4 formations); Hetzner's overhead is an estimate |
 | 5.5 step test (this section) | 42–98 | 2.8–8.2 | table above |

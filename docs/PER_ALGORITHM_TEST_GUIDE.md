@@ -288,11 +288,13 @@ ordered cell list without executing anything.
 ## 8. Canary first-contact checklist (P3.4 — before any full phase)
 
 1. `hcloud server-type list` → sync prices in `main.tf` (P3.5).
-2. `terraform apply` (2 VMs variant) — G2 must be signed off FIRST.
+2. `terraform apply` (2 VMs variant) — G2 must be signed off FIRST. Then at
+   once `scripts/install_deadman.sh deploy/inventory.env` (D25, D50).
 3. cloud-init done? `cloud-init status --wait`; images pre-pulled
-   (`docker images`); chrony synced (`chronyc tracking`); **JMX agent
-   downloaded** (`ls -l /opt/thesis/jmx_prometheus_javaagent.jar` — the
-   Kafka branches gate on it fail-closed, F46).
+   (`docker images`); chrony synced (`chronyc tracking`). A Kafka run also
+   needs the JMX agent, put there by hand since D19
+   (`/opt/thesis/jmx_prometheus_javaagent.jar`; the Kafka branches gate on it
+   fail-closed, F46).
 4. Ship paxi/hotstuff images if this canary touches them.
 5. One etcd baseline cell via remote-run; then one leader_kill cell.
    **Exporter first-contact (F46 — names are execution-pinned locally;
