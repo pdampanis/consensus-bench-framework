@@ -106,7 +106,7 @@ $MVN -Dtest='KafkaDriverTest,KafkaPerfTestParityTest,KraftMultiBrokerFormationTe
 
 **Checklist — tests**:
 1. `KafkaDriverTest` — acks=all commit in the send callback; dead broker →
-   asynchronous failure < 8 s (delivery.timeout 5 s, F18); partition-0
+   asynchronous failure < 8 s (delivery.timeout 6 s, F18, CR-18); partition-0
    leader mapped by endpoint or THROWS (never kills the wrong node).
 2. `KafkaPerfTestParityTest` — order-of-magnitude band vs
    `kafka-producer-perf-test` (the G1 flaw-B tripwire); its javadoc carries

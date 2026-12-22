@@ -110,7 +110,7 @@ shuffle; the F31 pkill self-match fix and the F32 fail-closed CLI keys):
 - `KafkaDriverTest` (2, integration) — the production Kafka driver (P2.2b):
   committed acks=all write timed in the callback; the single broker maps to
   leader index 0; **dead broker → the write fails within delivery.timeout
-  (5 s) + slack, asynchronously** (metadata warmed at connect, so `send()`
+  (6 s) + slack, asynchronously** (metadata warmed at connect, so `send()`
   never blocks the issue loop).
 - `KafkaPerfTestParityTest` (1, integration, ~70 s) — the G1 flaw-B
   regression: harness saturation vs `kafka-producer-perf-test` exec'd
@@ -162,7 +162,8 @@ shuffle; the F31 pkill self-match fix and the F32 fail-closed CLI keys):
   (F20) and host-networked endpoints; unsupported systems and oversized
   clusters fail closed; the health gate fails closed NAMING the node.
 - `RemoteSshProviderTest` also: `stop()` tries every removal, throws once,
-  and a second `stop()` retries only what is left (CR-24).
+  and a second `stop()` retries only what is left (CR-24); a failed pre-clean
+  still cleans the other nodes, then fails the start (CR-29).
 - `ValidityJsonTest` (1): `validity.json` parses and keeps the gate text
   whatever a gate quotes (CR-25).
 - `MatrixRunnerHeartbeatTest` (8): every abort path writes the heartbeat, and

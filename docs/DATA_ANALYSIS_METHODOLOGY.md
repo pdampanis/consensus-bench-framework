@@ -329,7 +329,9 @@ at all SKIPs those gates, with the reason.)
    by itself in 6 of 243 rehearsal and smoke runs. A missing witness series fails the
    gate as broken retrieval. Paxi and
    HotStuff expose no server metrics (§2): their witness is the
-   docker-events audit (P4.5), a die/kill of the container in the run. A
+   docker-events audit (P4.5), a die/kill of the container in the run.
+   `packet_loss`, `network_partition` and `slow_node` kill no container: for
+   these systems nothing in the run shows them, so the gate SKIPs (D48). A
    "leader_kill" whose witness did not move is reclassified, not averaged
    in. The witness must move in [mark, mark + 60 s] (F-S8): a move before
    the mark is not evidence of the fault. Every witness is compared, within
@@ -346,7 +348,8 @@ at all SKIPs those gates, with the reason.)
    no unexpected container restarts (`docker events` audit). A kill run
    holds exactly its own deaths (`leader_kill` 1, `double_kill` 2, in
    different containers), and the audit needs one file per node: a node that
-   could not be read is not a quiet one (D47).
+   could not be read is not a quiet one (D47). The other faults must show no
+   death at all (D48).
 5. **Convergence**: warmup-tail vs measurement-head throughput agreement
    within the pilot-derived threshold. For a fault run the head is
    [warmup, mark) (R8, F-S7), as for rate and error rate in item 1: what
