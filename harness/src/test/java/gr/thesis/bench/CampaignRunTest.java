@@ -337,4 +337,38 @@ class CampaignRunTest {
         assertTrue(e.getMessage().contains("--system") && e.getMessage().contains("--plan"),
                 e.getMessage());
     }
+
+    /** remote-run etcd n=3 baseline --run {@code run} into {@code out}; it must be refused. */
+    private static String refusedRemoteRun(Path dir, Path out, String run) throws Exception {
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        String[] args = {"--system", "etcd", "--size", "3", "--inventory", inv.toString(),
+                "--out", out.toString(), "--run", run};
+        return String.valueOf(assertThrows(Exception.class,
+                () -> Main.remoteRun(Main.parse(args))).getMessage());
+    }
+
+    @Test
+    void aRemoteRunNamedLikeACellNeverMovesTheRunsInsideIt(@TempDir Path dir) throws Exception {
+        // review CR-D S1: a conflict cell's runs lie in size3/c10/<run>. A
+        // remote-run --run c10 has that folder as its own run directory.
+        Path out = dir.resolve("results");
+        Path run = Files.createDirectories(out.resolve("etcd/baseline/size3/c10/r001"));
+        Files.writeString(run.resolve("manifest.json"), "{\"status\": \"complete\"}");
+        String refusal = refusedRemoteRun(dir, out, "c10");
+        assertTrue(Files.exists(run.resolve("manifest.json")), "the cell's run was moved");
+        assertTrue(refusal.contains("other runs"), refusal);
+    }
+
+    @Test
+    void aRemoteRunNeverWritesIntoAPlansTree(@TempDir Path dir) throws Exception {
+        // review CR-D S2: its run could stand in for a row whose two attempts
+        // are spent (D41), at another rate than the plan's.
+        Path out = Files.createDirectories(dir.resolve("results"));
+        Files.writeString(out.resolve("plan.tsv"), PLAN);
+        Path failed = Files.createDirectories(out.resolve("etcd/baseline/size3/a-b1"));
+        String refusal = refusedRemoteRun(dir, out, "a-b1");
+        assertTrue(Files.exists(failed), "the row's failed attempt was moved");
+        assertTrue(refusal.contains("plan.tsv"), refusal);
+    }
 }

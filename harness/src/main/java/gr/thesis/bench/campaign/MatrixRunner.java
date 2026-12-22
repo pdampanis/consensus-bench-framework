@@ -504,6 +504,13 @@ public final class MatrixRunner {
         if (!Files.exists(dir)) {
             return;
         }
+        // review CR-D S1: --run c10 names the folder of a conflict cell's runs.
+        try (var files = Files.walk(dir)) {
+            if (files.anyMatch(f -> f.endsWith("manifest.json") && !f.getParent().equals(dir))) {
+                throw new IllegalStateException(dir + " holds other runs, not an earlier attempt of "
+                        + spec.runId() + ". Nothing moved. Give this run another run id");
+            }
+        }
         Path tree = out.toAbsolutePath().normalize();
         Path aside = tree.resolveSibling("failed-attempts").resolve(tree.getFileName());
         Files.createDirectories(aside);
