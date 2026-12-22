@@ -74,15 +74,20 @@ deploy/inventory.env` first, right after the apply.** It waits up to 10 min
 for SSH and jq and must end with exit 0; else it names the VMs without the
 switch and the reason.
 
-A second apply never replaces a running server because of an edited
-`cloud-init.yaml` or a new SSH key (`ignore_changes` in main.tf). To roll out
-such a change, destroy and apply; to keep the other servers, add
-`-replace='hcloud_server.vm["node1"]'` (this deletes that server's disk). The
-new server has a new host key, no switch and no paxi image: on the loadgen run
-`ssh-keygen -R <its private IP>`, then run `install_deadman.sh`,
+A second apply does not replace a running server because of an edited
+`cloud-init.yaml` or a new SSH key (`ignore_changes` in main.tf). A new
+`location` replaces all servers, and a smaller node count deletes some: never
+change them while results are on the VMs. Never apply with another SSH key on a
+running cluster either: the servers keep the old key, but the inventory then
+names the new one.
+
+To roll out an edited `cloud-init.yaml`, destroy and apply. To keep the other
+servers, add `-replace='hcloud_server.vm["node1"]'` (this deletes that server's
+disk). The new server has a new host key, no switch and no paxi image: on the
+loadgen run `ssh-keygen -R <its private IP>`, then run `install_deadman.sh`,
 `bootstrap_loadgen.sh`, `ship_images.sh`, `deploy_obs.sh` and `preflight.sh`
-again. Never apply with another SSH key on a running cluster: the servers keep
-the old key, but the inventory then names the new one.
+again. If a script on the laptop says `Host key verification failed`, delete
+`deploy/inventory.known_hosts`.
 
 Every cell runs on this shape: CFT cells use nodes 1–3, CometBFT nodes 1–4,
 the scaling cells 5 or 7 (D21). The run lengths come from the plan (D22,
