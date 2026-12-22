@@ -1302,15 +1302,15 @@ ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 |
 review = A negative claim about the studies of this section only; no search of the literature was made here.
 
 [block bft.scale.use]
-hash   = bd8d67434138
-gist   = The simulations omit signature cost and simulations often idealize storage, so the thesis takes only direction and shape from the literature.
+hash   = df6682f9eec9
+gist   = The simulations omit signature cost and a simulation can abstract away disk flushes, so the thesis takes only direction and shape from the literature.
 serves = RQ5 RQ3
 
 [claim bft.scale.use#1]
-says  = The simulations leave out the CPU time of signatures, and simulations often idealize the storage.
+says  = The simulations leave out the CPU time of signatures, and a simulation can abstract away the flush of a disk.
 ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 6 | all computations, such as creating or verifying signatures, take no time
-        supports repo | repo:thesis/content/en/ch2.tex | lines 1505-1507 | Often idealized. Howard et al., for example, assume persistent storage that cannot be corrupted
-review = The storage half rests on Table tab:livesim of Chapter 2, not on Berger et al.
+        supports repo | repo:thesis/content/en/ch2.tex | block background.sim.02 | It can, however, abstract away the tail latency of disk flushes
+review = The storage half rests on block background.sim.02 of Chapter 2, not on Berger et al., who mention neither disk nor storage.
 
 [claim bft.scale.use#2]
 says  = With empty payloads the gap from the real measurements grew with the size.

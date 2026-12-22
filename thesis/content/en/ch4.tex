@@ -892,9 +892,9 @@ do not evaluate Tendermint. The step from \(n = 4\) to
 sizes.
 
 %%blk bft.scale.use
-Third, the simulations leave out the CPU time of signatures, and
-simulations often idealize the storage as well
-(Table~\ref{tab:livesim}). In the HotStuff validation with empty
+Third, the simulations leave out the CPU time of signatures. A
+simulation can also abstract away the flush of a disk
+(Section~\ref{sec:performance}). In the HotStuff validation with empty
 payloads, the gap from the real measurements grew with the size. This thesis
 therefore takes from the literature only the direction and the shape
 of the scaling, and Chapter~\ref{ch:results} reports no number from it.

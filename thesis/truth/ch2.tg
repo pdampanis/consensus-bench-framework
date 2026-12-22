@@ -1596,7 +1596,7 @@ ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf
 
 [claim background.timeline.era3#6]
 says  = CometBFT is a fork of the implementation of Tendermint.
-ev    = supports repo | repo:thesis/content/en/ch4.tex | line 310 | CometBFT is a fork of Tendermint Core and implements the same
+ev    = supports repo | repo:thesis/content/en/ch4.tex | line 310 | CometBFT is a fork of Tendermint Core and implements the Tendermint
 review = The source is cited in Chapter 4 (cometbft0381spec).
 
 [block background.timeline.era4]
