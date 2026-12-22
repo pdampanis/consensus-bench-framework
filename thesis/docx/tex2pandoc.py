@@ -249,10 +249,10 @@ def measurements():
     path = os.path.join(config.ROOT, 'data', 'measurements.tex')
     out = {}
     for line in open(path, encoding='utf-8'):
-        code = line.split('%')[0]
-        m = re.search(r'\\declaremeasurement\{([^}]+)\}\{([^}]*)\}', code)
+        code = T.strip_comments(line)
+        m = re.search(r'\\declaremeasurement\{([^}]+)\}(?=\{)', code)
         if m:
-            out[m.group(1)] = m.group(2)
+            out[m.group(1)] = T.match_brace(code, m.end())[0]
             continue
         m = re.search(r'\\pendingmeasurement\{([^}]+)\}', code)
         if m:
