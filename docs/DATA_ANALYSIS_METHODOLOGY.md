@@ -33,7 +33,8 @@ in-flight window drives every driver, and latency is recorded against the
 where a blocked closed-loop client stops sampling exactly while the system
 stalls. `r_max` per system and cluster size is the highest rate in the
 pilot's step test whose achieved rate is ≥ 95 % of the offered rate with 0
-errors. A cell's rate is a percentage of its own system's `r_max`
+errors, and that passes the campaign's `rate_adherence` gate (§4 item 1, D49).
+A cell's rate is a percentage of its own system's `r_max`
 (`rate_pct` in the plan and the manifest), so systems are compared at equal
 relative load; the "saturation" cells run at `r_max` itself.
 
@@ -302,6 +303,9 @@ at all SKIPs those gates, with the reason.)
    planned send time. For an E5 run with a long failover, read the
    completion rate in the gate's detail: a stall that began before the kill
    is part of that failover time.
+   The step test that sets `r_max` applies the same two conditions (D49).
+   They need at least 90 s of measurement on CometBFT; over 30 s, block timing
+   alone can fail a healthy run.
    Also: the in-flight window not pinned at its
    ceiling, judged from the warmup's end (D47: a baseline to the end of the
    exported series, because a sample is up to 5 s old and a stall in the last

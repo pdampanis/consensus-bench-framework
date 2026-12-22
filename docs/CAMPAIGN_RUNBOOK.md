@@ -271,14 +271,19 @@ rules that differ from campaign rows (`StepLadder.java`):
   0 errors in the status window [warmup, end) (the manifest's `errors` less
   those that completed in a warmup second, from `outcomes.csv`; without
   `outcomes.csv` the whole-run count), `omitted_by_schedule` = 0, and the
-  mean committed ops/s over [warmup, duration) is ≥ 95 % of `rate_ops_s`.
+  mean committed ops/s over [warmup, duration) is ≥ 95 % of `rate_ops_s`,
+  and the step meets `rate_adherence`'s two conditions (D49: ≥ 99 % of the
+  planned ops committed within 5 s of their planned send time, backlog
+  growth ≤ 1 %). A step without `due_committed` in `outcomes.csv` does not
+  qualify.
   `r_max` = the highest qualifying step. `window` = ⌈2 × `r_max` [ops/s] ×
   p99 [s]⌉, in ops in flight, where p99 is the largest `latency.csv` p99
   (µs) over every run of every qualifying step (all ≤ `r_max`; a dip never
   counts); `rates.json` keeps it as `p99_us` and its step as `p99_step`. It
   writes nothing and exits 2 when a pair has no qualifying step, when the
   top step qualified (the ladder never saturated, so `r_max` is only a
-  lower bound), or when the step above `r_max` has no run. A failed step
+  lower bound), when the step above `r_max` has no run, or when a step lacks
+  only `due_committed` (a harness before D46: run the step test again). A failed step
   below `r_max` (a dip) is a warning only. The rule is the same in Java (the
   runner's stop) and Python (`rates`): both test it on the same cases,
   `harness/src/test/resources/step-qualification/`. `rates` also checks
@@ -654,9 +659,9 @@ pilot session.
 ```bash
 scripts/step_test.py plan --only etcd:3 --only paxos:3 --only epaxos:3 --only tendermint:4 \
     --start etcd=50 --start paxos=50 --start epaxos=50 --start tendermint=25 \
-    --factor 2 --steps 5 --warmup 10 --measure 30 \
+    --factor 2 --steps 5 --warmup 10 --measure 90 \
     --inventory deploy/inventory.compose.env --out step-plan-compose.tsv
-#   20 runs in 4 ladders; at most ~0.6 h
+#   20 runs in 4 ladders; at most ~0.9 h (30 s of measurement is too short for CometBFT's blocks, D49)
 ```
 
 Run it as above with `deploy/inventory.compose.env`, then
