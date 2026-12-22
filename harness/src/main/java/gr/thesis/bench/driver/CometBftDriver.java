@@ -95,11 +95,9 @@ public final class CometBftDriver implements ConsensusDriver {
                 .build();
         // Fail closed before any latency sample: /health answers 200 only
         // from a live RPC server. connectTimeout covers only the TCP connect,
-        // so the request has its own bound (CR-13).
-        HttpResponse<Void> health = client.send(
-                HttpRequest.newBuilder(URI.create(endpoints.get(0) + "/health"))
-                        .timeout(OP_BACKSTOP).GET().build(),
-                HttpResponse.BodyHandlers.discarding());
+        // so the probe has its own bound (CR-13).
+        HttpResponse<Void> health = ConnectProbe.send(client,
+                HttpRequest.newBuilder(URI.create(endpoints.get(0) + "/health")).GET().build());
         if (health.statusCode() != 200) {
             throw new IllegalStateException("cometbft /health returned " + health.statusCode());
         }

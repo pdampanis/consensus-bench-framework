@@ -210,7 +210,7 @@ public final class PaxiDriver implements ConsensusDriver {
      *  thread (injection time), so one probe write lands inside the
      *  measurement window — a single unrecorded op, stated not hidden. */
     private HttpResponse<Void> probePut(int endpointIdx) throws Exception {
-        return client.send(put(endpointIdx, PROBE_KEY, new byte[8]), HttpResponse.BodyHandlers.discarding());
+        return ConnectProbe.send(client, put(endpointIdx, PROBE_KEY, new byte[8]));
     }
 
     /** Every PUT, measured or probe, carries its own command id (F9). */
