@@ -546,7 +546,10 @@
                   (PRDC 2023) και επαληθεύτηκε μέσω Crossref.
                   VERIFIED-PDF 2026-12-22: the corpus copy
                   (arXiv:2309.17245v1), PDF pages 1, 2 and 5-10, for the
-                  simulated and real numbers of Section 4.4}
+                  simulated and real numbers of Section 4.4.
+                  VERIFIED-PDF 2026-12-22: PDF pp. 2, 3, 5 and 6 of the
+                  corpus copy read; a word search of the whole copy finds
+                  neither "disk" nor "storage"}
 }
 
 @mastersthesis{sondhi2021empirical,
@@ -793,7 +796,13 @@
                   υπό ισχυρά προσαρμοστικό αντίπαλο με after-the-fact
                   removal) διαβάστηκε από το ανοικτό θεσμικό αντίτυπο
                   users.cs.duke.edu/~kartik/papers/podc2019.pdf. Δεν
-                  παρατίθεται τίποτα αυτούσιο}
+                  παρατίθεται τίποτα αυτούσιο.
+                  VERIFIED-WEB 2026-12-22: PDF pp. 3, 6, 7 and 8 of
+                  arXiv:1805.03391v4 (15 Feb 2020) read for the
+                  restatement of the Dolev-Reischuk bound (p. 7: "in every
+                  deterministic Byzantine Broadcast protocol honest nodes
+                  need to send at least" order f^2 messages; p. 8: the
+                  proof). Not compared with the PODC text}
 }
 
 % =====================================================================
@@ -1447,16 +1456,22 @@
 
 @misc{cometbft0381store,
   author       = {{CometBFT}},
-  title        = {store.go and wal.go, {CometBFT} v0.38.17 Source Code},
+  title        = {store.go, wal.go and state.go, {CometBFT} v0.38.17 Source
+                  Code},
   howpublished = {GitHub},
   url          = {https://github.com/cometbft/cometbft/tree/v0.38.17},
-  note         = {Accessed: Dec.~13, 2026},
+  note         = {Accessed: Dec.~22, 2026},
   verification = {GREY (source code). VERIFIED-WEB 2026-12-13: in
                   store/store.go, SaveBlock ends in saveStateAndWriteDB,
                   which calls batch.WriteSync(); in consensus/wal.go,
                   WriteSync "is called when we receive a msg from
                   ourselves so that we write to disk before sending signed
-                  messages" and "calls fsync()"}
+                  messages" and "calls fsync()". VERIFIED-WEB 2026-12-22:
+                  consensus/state.go line 839, every message of the
+                  internal queue (own proposal, block parts, prevote and
+                  precommit, lines 568-579 and 2469) goes through
+                  cs.wal.WriteSync, "NOTE: fsync", before it is handled;
+                  line 1757 flushes again at the end of a height}
 }
 
 @misc{cometbft0381spec,
