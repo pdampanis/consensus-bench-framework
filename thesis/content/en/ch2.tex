@@ -1539,7 +1539,7 @@ addresses a limit that the previous one exposed.
   detectors~\cite{chandra1996unreliable}. Lamport published
   Paxos~\cite{lamport1998parttime} and later a simpler description of
   it~\cite{lamport2001simple}. Google's Chubby lock
-  service~\cite{burrows2006chubby} and Spanner
+  service~\cite{burrows2006chubby,chandra2007paxoslive} and Spanner
   database~\cite{corbett2012spanner} use Paxos. The specification of
   Paxos left the details of a log of many commands open, and
   implementations
@@ -1574,9 +1574,9 @@ addresses a limit that the previous one exposed.
 %%blk background.timeline.era4
   \item[Era 4: linear responsive BFT and empirical studies (2019--2025).]
   Yin et al.\ introduced HotStuff~\cite{yin2019hotstuff}, which combines
-  a linear view change with optimistic responsiveness through
-  threshold-signed quorum certificates and a chained three-phase
-  pipeline. Fast-HotStuff~\cite{jalalzai2023fasthotstuff}, first released
+  a linear view change, through threshold-signed quorum certificates,
+  with optimistic responsiveness, through a third voting phase. Its
+  phases can be chained into a pipeline. Fast-HotStuff~\cite{jalalzai2023fasthotstuff}, first released
   as a preprint in 2020, and HotStuff-2~\cite{malkhi2023hotstuff2}\prep\
   then reduced responsive BFT to two phases. HotStuff-2 keeps linear
   communication in the optimistic case, while Fast-HotStuff pays with a
