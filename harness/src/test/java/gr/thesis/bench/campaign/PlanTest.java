@@ -144,6 +144,7 @@ class PlanTest {
                 Path run = spec.identity().dir(spec.out());
                 Files.createDirectories(run);
                 Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
+                Files.writeString(run.resolve("validity.json"), "{}");
             }
         };
         assertThrows(Error.class, () -> MatrixRunner.runPlan(Plan.parse(planFile), runner, false,
