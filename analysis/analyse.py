@@ -11,17 +11,21 @@ E3 on rate_pct at every load level and within E4 on the absolute rate,
 whatever their routing, durability, size and run length; E2's variants
 pair with E1's cell), and Mann-Whitney U with Holm correction ONLY for the E4
 cells of Paxos vs EPaxos (D17), one Holm family per cell pair; a missing
-E4 pair is a warning. Failover: an ECDF over all trials (an
+E4 pair is a warning. Failover: an ECDF over all decided trials (an
 unrecovered or censored trial counts as +inf) with its median (and its order-statistic CI) and p95. Fault runs: the
 longest zero-commit gap, the gap count and the commits after the mark, by
 the rules below.
 
 FAULT-RUN RULES (how the texts of PREDICTIONS.md are read; s is the whole
 second that contains the fault mark, the return of the kill command, so
-every time from the mark is short by kill_to_mark_ms of runs.csv):
- * never recovered: failover_ms is null, i.e. no write committed from the
-   mark to the end of the run, drain tail included, whatever the censored
-   flag says. Censored: a failover_ms that the client's full window set.
+no time from the mark includes the lag, kill_to_mark_ms of runs.csv):
+ * never recovered (recovery): no write commits later than 5 s after the
+   mark, up to the end of the run, drain tail included, whatever
+   failover_ms and the censored flag say. Commits within the 5 s can have
+   been in flight at the kill. Undecided: the files do not show on which
+   side of the limit the last commits fall; such a trial is in no failover
+   value and no gap, and not in the minimum number of trials. Censored: a
+   recovery whose failover_ms the client's full window set.
  * a gap is a run of whole seconds without a commit; k s stand for a stall
    of more than k and less than k + 2 s. A gap that ends before the second
    of the kill (the docker kill event, fault_second; the mark can come
@@ -29,11 +33,10 @@ every time from the mark is short by kill_to_mark_ms of runs.csv):
    reaches it counts whole.
  * a gap still open when the load ends closes at the first later second
    with a commit; it is a lower bound (censored) only when none follows.
- * later than 5 s after the mark (H-CFT-1b): the commits of second s + 6 on,
-   or a failover_ms above 5000. Second s + 5 contains mark + 5 s: commits in
-   it alone leave the trial undecided, never read as "no commit", unless
-   failover_ms places the only one before the limit. Commits only within
-   the 5 s count as no recovery (they can have been in flight).
+ * later than 5 s after the mark (late_commit): the commits of second s + 6
+   on, or a failover_ms above 5000. Second s + 5 contains mark + 5 s: commits
+   in it alone leave the trial undecided, never read as "no commit", unless
+   failover_ms places the only one before the limit.
  * too few valid trials: a limit on a median is Not testable, but one trial
    that refutes an "any valid trial ..." threshold still does; the warning
    names both facts (lost_runs, counterexamples).
@@ -282,9 +285,9 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             # gate for that reason alone. The checks below still apply to it.
             why = recovery_doubt(d, run, planned.get("target"))
             if why:
-                yield run, f"{reason}; not a trial without recovery (PREDICTIONS.md 1.1): {why}"
+                yield run, f"{reason}; {NOT_COUNTED} (PREDICTIONS.md 1.1): {why}"
                 continue
-            run["failover_only"] = (f"failed only {FAULT_GATE}; no commit from the kill on, and the "
+            run["failover_only"] = (f"failed only {FAULT_GATE}; no commit later than 5 s after the mark, and the "
                                     "target container died: a trial that never recovered "
                                     "(PREDICTIONS.md 1.1), in the failover values only")
         # 3.1: only what the plan scheduled and the seal covers is thesis
@@ -353,32 +356,26 @@ def failed_gates(verdict):
     return [str(g.get("gate")) for g in verdict.get("gates", []) if g.get("state") == "FAIL"]
 
 
+NOT_COUNTED = "not counted as never recovered"
+
+
 def recovery_doubt(run_dir: Path, run, target):
     """PREDICTIONS.md 1.1: a fault run whose only failed gate is
     fault_ground_truth is a trial that never recovered when no write commits
-    from the kill to the end of the run and the docker events show that the
-    target node's container died. "" when both hold, else the one that does
-    not.
-    No commit: failover_ms is null (no commit after the mark, the return of
-    docker kill) and outcomes.csv has none in any whole second that begins
-    after the kill, i.e. 1 s after its event or at the mark, whichever is
-    first. Commits in the second of the kill can be from before it, so they
-    do not count against the trial.
+    later than 5 s after the mark (late_commit, from outcomes.csv) and the
+    docker events show that the target node's container died. "" when both
+    hold, else the one that does not.
     target: the plan's node number (CometBFT), or "leader" (etcd: the node
     that the harness found to lead, which only the docker kill event
     names)."""
-    mark, kill = run["fault_injected_at_ms"], run["kill_event_ms"]
-    if mark is None:
+    if run["fault_injected_at_ms"] is None:
         return "no fault mark"
-    if run["failover_ms"] is not None:
-        return "a write commits after the kill"
-    f = run_dir / "outcomes.csv"
-    if not f.exists():
+    if not (run_dir / "outcomes.csv").exists():
         return "no outcomes.csv to confirm it"
-    after = math.ceil((mark if kill is None else min(mark, kill + 1000)) / 1000)
-    with f.open(newline="") as fh:
-        if any(int(row["t_off"]) >= after and int(row["committed"]) for row in csv.DictReader(fh)):
-            return "a write commits after the kill"
+    late = late_commit({**run, "post_mark": read_post_mark(run_dir, run)})
+    if late is not False:
+        return ("a write commits later than 5 s after the mark" if late else
+                "undecided: the files do not place the last commits before or after mark + 5 s")
     killed, died = ([name for _, name, action in run["docker_events"] if action == what]
                     for what in ("kill", "die"))
     if (target or "").isdigit():
@@ -391,7 +388,8 @@ def recovery_doubt(run_dir: Path, run, target):
 def excluded_trial(run, reason):
     """(entry of cells.csv's excluded_fault_runs, whether the run shows no
     recovery) for an excluded fault run with a fault mark: its failed gates,
-    its failover_ms and what its docker events show."""
+    its failover_ms, why 1.1 does not count it, and what its docker events
+    show."""
     d = Path(run["dir"])
     try:
         gates = failed_gates(read_validity(d) or {})
@@ -402,12 +400,14 @@ def excluded_trial(run, reason):
     except (ValueError, KeyError, TypeError):         # an excluded run's file can be broken
         late = None
     first = run["failover_ms"]
+    why = reason.split(f"{NOT_COUNTED} (PREDICTIONS.md 1.1): ")[1:]
     ends = [f"{name} {action}" for _, name, action in run["docker_events"]
             if action in ("kill", "die")]
     entry = (f"{run['run_id']} (" + (f"failed gates: {', '.join(gates)}" if gates else reason) + "; "
              + ("no failover_ms" if first is None else f"failover_ms {first}")
              + {True: "", False: "" if first is None else ", no commit later than 5 s after the mark",
                 None: ", a commit later than 5 s after the mark is not shown"}[late]
+             + (f"; {NOT_COUNTED}: {why[0]}" if why else "")
              + "; docker events: " + (", ".join(ends) or "no kill, no die") + ")")
     return entry, first is None or late is not True
 
@@ -423,7 +423,7 @@ def no_recovery_shown(entries):
     """The warning that names a cell's excluded fault runs with no recovery
     after the kill, of excluded_trial's entries; "" for none."""
     silent = [entry for entry, unrecovered in entries if unrecovered]
-    return "excluded, but without a recovery: " + ", ".join(silent) if silent else ""
+    return "excluded, no recovery shown: " + ", ".join(silent) if silent else ""
 
 
 def unrun_planned(root: Path, plan, runs):
@@ -498,27 +498,30 @@ def lost_runs(n, planned, system, fault):
 
 
 def counterexamples(system, fault_runs):
-    """The trials of a cell that refute an "any valid trial ..." threshold,
-    which one trial does, also under the minimum (PREDICTIONS.md 1.1): in
+    """What single trials of a cell decide (PREDICTIONS.md 1.1). One trial
+    refutes an "any valid trial ..." threshold, also under the minimum: in
     etcd and CometBFT one that never recovered (H-CFT-3, H-BFT-3), in Paxos
-    one that commits later than 5 s after the mark (H-CFT-1b). A Paxos trial
-    that late_commit leaves undecided is not one of the 3 that H-CFT-1b
-    needs. "" when there is nothing to say."""
-    n = len(fault_runs)
-    if system in ("etcd", "tendermint"):
-        k = sum(r.get("failover_ms") is None for r in fault_runs)
-        what = "never recovered"
-    elif system == "paxos":
-        late = [late_commit(r) for r in fault_runs]
-        k, undecided, least = late.count(True), late.count(None), MIN_TRIALS["paxos"]
-        what = "commit later than 5 s after the mark"
-        if undecided and not k:
-            return (f"{undecided} of {n} trials undecided for H-CFT-1 (b): n={n - undecided} decided"
-                    + (f", under the minimum of {least}: Not testable, unless another trial "
-                       "refutes it" if n - undecided < least else ""))
-    else:
+    one that commits later than 5 s after the mark (H-CFT-1b). The text names
+    each of them. An undecided trial does not refute and is not one of the
+    minimum. "" when there is nothing to say."""
+    n, least = len(fault_runs), MIN_TRIALS.get(system)
+    if least is None:
         return ""
-    return f"{k} of {n} trials {what}: enough to refute (PREDICTIONS.md 1.1)" if k else ""
+    ends = [recovery(r) for r in fault_runs]
+    undecided = ends.count("undecided")
+    if system == "paxos":
+        hits, what = [r for r in fault_runs if late_commit(r)], "commit later than 5 s after the mark"
+        about, fails = " for H-CFT-1 (b)", "Not testable, unless another trial refutes it"
+        undecided = 0 if hits else undecided         # the part is refuted
+    else:
+        hits, what = [r for r, end in zip(fault_runs, ends) if end == "never"], "never recovered"
+        about, fails = "", "a limit on the median is Not testable (PREDICTIONS.md 1.1)"
+    return "; ".join(
+        [f"{len(hits)} of {n} trials {what}: enough to refute (PREDICTIONS.md 1.1): "
+         + ", ".join(sorted(r["run_id"] for r in hits))] * bool(hits)
+        + [f"{undecided} of {n} trials undecided{about}: n={n - undecided} decided"
+           + (f", under the minimum of {least}: {fails}" if n - undecided < least else "")]
+        * bool(undecided))
 
 
 def build_mix(runs):
@@ -700,26 +703,25 @@ def kill_doubt(fault_runs):
 
 
 def failover_doubt(fault_runs):
-    """The warning of a fault cell whose failover_ms cannot be read as it
-    stands; "" when all can. Absent: the manifest does not say, and it
-    counts as never recovered. Null although commits follow the mark: the
-    two files contradict each other. Set, but no commit later than 5 s after
-    the mark: writes in flight at the kill can do that, so the trial counts
-    as recovered in the failover values although nothing shows that it
-    did (H-CFT-1b counts it as no recovery)."""
-    first = {r["run_id"]: r.get("failover_ms") for r in fault_runs}
+    """The warning of a fault cell that names each trial whose failover_ms
+    cannot be read as it stands; "" when all can. Absent: the manifest does
+    not say. Null although commits follow the mark: the two files contradict
+    each other. Set, but with commits only within 5 s of the mark: never
+    recovered (recovery). Undecided: in no failover value and no gap."""
+    ends = [(r["run_id"], recovery(r), r) for r in fault_runs]
     kinds = (("failover_ms absent from the manifest, read as never recovered",
-              [r["run_id"] for r in fault_runs if r.get("failover_absent")]),
+              [i for i, end, r in ends if r.get("failover_absent") and end == "never"]),
              ("failover_ms null although writes commit after the mark",
-              [r["run_id"] for r in fault_runs if first[r["run_id"]] is None
+              [i for i, _, r in ends if r.get("failover_ms") is None
                and r.get("post_mark", {}).get("post_mark_committed")]),
-             ("failover_ms set, but no commit later than 5 s after the mark",
-              [r["run_id"] for r in fault_runs if first[r["run_id"]] is not None
-               and late_commit(r) is False]))
+             ("commits only within 5 s of the mark, counted as never recovered",
+              [i for i, end, r in ends if r.get("failover_ms") is not None and end == "never"]),
+             ("undecided, in no failover value and no gap",
+              [i for i, end, _ in ends if end == "undecided"]))
     return "; ".join(f"{what}: {', '.join(ids)}" for what, ids in kinds if ids)
 
 
-WRITE_BOUND_S = 5      # the client's per-write bound (R3); H-CFT-1b's limit after the mark
+WRITE_BOUND_S = 5      # the client's per-write bound (R3); the limit after the mark (1.1)
 
 
 def read_post_mark(run_dir: Path, run):
@@ -763,20 +765,23 @@ def read_post_mark(run_dir: Path, run):
 
 
 def late_commit(run):
-    """H-CFT-1b: whether the run commits a write more than 5 s after the
-    mark. True: a commit in a second that lies wholly after mark + 5 s, or
+    """Whether the run commits a write more than 5 s after the mark
+    (PREDICTIONS.md 1.1 and H-CFT-1b). True: a commit in a second that lies wholly after mark + 5 s, or
     a failover_ms (the first commit after the mark, exact to the ms) above
     5000. False, which counts as no recovery, also when writes commit within
     the 5 s (they can have been in flight at the kill): failover_ms is null,
     or no commit from the second that contains mark + 5 s on, or one in that
     second that failover_ms places before the limit, because it is the first
     commit after the mark. None, undecided and never read as False: other
-    commits in that second, or no outcomes.csv."""
+    commits in that second (also against a null failover_ms), or no
+    outcomes.csv (with a null failover_ms: only when the manifest does not
+    have the key, because the harness writes null for "no commit")."""
     first, post = run.get("failover_ms"), run.get("post_mark") or {}
     if post.get("post_5s_committed") or (first or 0) > 1000 * WRITE_BOUND_S:
         return True
     if first is None:
-        return False
+        no_evidence = run.get("failover_absent") and not post
+        return None if no_evidence or post.get("post_5s_second_committed") else False
     if not post:
         return None
     mark = run.get("fault_injected_at_ms", 0)
@@ -1226,24 +1231,39 @@ def pooled_latency(runs):
     return row
 
 
+def recovery(run):
+    """The end of a fault trial (PREDICTIONS.md 1.1). "never": no commit
+    later than 5 s after the mark. "undecided": the files do not show it, or
+    they contradict each other (commits later than that, but no failover_ms).
+    "censored": it recovered, but the client's window was full at some time
+    between the mark and the first commit, so it could not send and
+    failover_ms is not the cluster's time. Else "recovered". (A complete run
+    with a null failover_ms has no commit from the mark to its end:
+    EventLog.failoverMillis; a run that lost that evidence is "failed", F70.)"""
+    late = late_commit(run)
+    if late is False:
+        return "never"
+    if late is None or run.get("failover_ms") is None:
+        return "undecided"
+    return "censored" if run.get("failover_censored") else "recovered"
+
+
+def decided(fault_runs):
+    """The trials that enter the failover values and the gaps."""
+    return [r for r in fault_runs if recovery(r) != "undecided"]
+
+
 def recovered(fault_runs):
-    """Sorted failover times of the trials that recovered. A censored trial
-    (failover_censored: the client's window was full at some time between
-    the mark and the first commit, so it could not send) is not a recovery
-    time: like a null one, it counts as +inf in the ECDF."""
-    return sorted(r["failover_ms"] for r in fault_runs
-                  if r.get("failover_ms") is not None and not r.get("failover_censored"))
+    """Sorted failover times of the trials that recovered. Every other
+    decided trial, never recovered or censored, counts as +inf in the ECDF."""
+    return sorted(r["failover_ms"] for r in fault_runs if recovery(r) == "recovered")
 
 
-def censored_n(fault_runs):
-    """The trials whose recovery time was set by the client's full window.
-    A null failover_ms is not one of them: on a complete run it means that
-    no write committed from the mark to the end of the run, drain included
-    (EventLog.failoverMillis; a run that lost that evidence is "failed",
-    F70), so the trial never recovered, and the flag only adds that the
-    client's window was full."""
-    return sum(1 for r in fault_runs
-               if r.get("failover_censored") and r.get("failover_ms") is not None)
+def ecdf_points(fault_runs):
+    """[(failover time, share of the decided trials up to it)]: the ECDF of
+    failover_ecdf.csv and its figure."""
+    n = len(decided(fault_runs))
+    return [(v, k / n) for k, v in enumerate(recovered(fault_runs), 1)]
 
 
 def summarize_cell(runs):
@@ -1259,8 +1279,8 @@ def summarize_cell(runs):
     # F70's downstream half: a fault run whose failover is null was silently
     # dropped from this list, so an ECDF quietly lost exactly the trials that
     # did not recover — or whose evidence was lost. Count them instead.
-    failovers = recovered(fault_runs)
-    censored = censored_n(fault_runs)
+    failovers, trials = recovered(fault_runs), decided(fault_runs)
+    ends = Counter(recovery(r) for r in fault_runs)
     # The R < 6 warning and the CI coverage count the values, not the runs.
     # A fault cell has its own planned trial count (E5 Paxos: 3): lost_runs.
     k = min(len(tp), len(p50s))
@@ -1304,14 +1324,15 @@ def summarize_cell(runs):
         # read as the latter when it is the former.
         # A quantile that lands on a trial that never recovered is +inf,
         # printed as "inf", never left blank.
-        q50, q95 = (ecdf_quantile(failovers, len(fault_runs), q) for q in (0.5, 0.95))
+        q50, q95 = (ecdf_quantile(failovers, len(trials), q) for q in (0.5, 0.95))
         row.update(failover_reported_n=len(failovers),
-                   failover_censored_n=censored,
-                   failover_unreported_n=len(fault_runs) - len(failovers) - censored,
+                   failover_censored_n=ends["censored"],
+                   failover_unreported_n=ends["never"],
+                   failover_undecided_n=ends["undecided"],
                    failover_gate_n=sum(1 for r in fault_runs if r.get("failover_only")),
-                   failover_median_ms="inf" if q50 is None else q50,
-                   failover_p95_ms="inf" if q95 is None else q95)
-        ci = failover_ci(failovers, len(fault_runs))
+                   failover_median_ms="" if not trials else "inf" if q50 is None else q50,
+                   failover_p95_ms="" if not trials else "inf" if q95 is None else q95)
+        ci = failover_ci(failovers, len(trials))
         row.update(failover_ci_lo_ms="" if ci is None else "inf" if ci[0] is None else ci[0],
                    failover_ci_hi_ms="" if ci is None else "inf" if ci[1] is None else ci[1])
         late = [late_commit(r) for r in fault_runs]
@@ -1320,7 +1341,7 @@ def summarize_cell(runs):
                    post_5s_committed_points="|".join(
                        [str(c) for c in sorted(c for c in counts if c is not None)]
                        + ["?"] * counts.count(None)))
-        row.update(gap_summary(fault_runs))
+        row.update(gap_summary(trials))
     return row
 
 
@@ -1768,9 +1789,9 @@ def failover_tex(v, runs, src):
     "unknown", not [PENDING]; the source counts those trials."""
     if v is not None:
         return tex_num(v), src
-    never = sum(r.get("failover_ms") is None for r in runs)
-    return UNKNOWN, (f"{src}; lands on a trial without a recovery time ({never} never "
-                     f"recovered, {censored_n(runs)} censored of {len(runs)})")
+    ends = Counter(recovery(r) for r in runs)
+    return UNKNOWN, (f"{src}; lands on a trial without a recovery time ({ends['never']} never "
+                     f"recovered, {ends['censored']} censored of {len(runs)})")
 
 
 def gap_tex(runs, src):
@@ -1834,7 +1855,10 @@ def resolve(key, cells, comps, rates=None, facts=None, notes=None):
     def e5(system, **kw):
         runs, src = one_cell(cells, {"E5"}, system=system, scenario="leader_kill", **kw)
         note = (notes or {}).get(cell_key(runs[0]))
-        return runs, src + (f"; WARNING: {note}" if note else "")
+        trials = decided(runs)
+        if len(trials) < kw.get("min_r", MIN_R):
+            raise Pending(f"{len(trials)} decided trials of {len(runs)}")
+        return trials, src + (f"; WARNING: {note}" if note else "")
 
     if m := re.fullmatch(r"([a-z_]+)\.tput\.n(\d+)", key):
         v, src = tput(cells, m[1], int(m[2]))
@@ -2149,16 +2173,16 @@ def write_figures(fig_dir: Path, cells, include_env=()):
              legend=any_lower)
 
     kills = cells_where(cells, {"E5"}, scenario="leader_kill")
-    if kills:   # E5: ECDF over all trials; an unrecovered trial never reaches the curve
+    if kills:   # E5: ECDF over the decided trials; an unrecovered trial never reaches the curve
         fig, ax = plt.subplots(figsize=(6, 3.5))
         for c, runs in kills:
-            times = recovered(runs)
-            ax.step([0, *times], [k / len(runs) for k in range(len(times) + 1)],
+            curve = [(0, 0), *ecdf_points(runs)]
+            ax.step([v for v, _ in curve], [share for _, share in curve],
                     where="post", color=style(c["system"])["color"],
                     label=f"{c['system']} n={c['cluster_size']} "
-                          f"({len(times)} of {len(runs)} recovered)")
+                          f"({len(curve) - 1} of {len(decided(runs))} recovered)")
         ax.set_ylim(0, 1)
-        save(fig, ax, "fig-failover-ecdf.pdf", "time from kill to first commit (ms)",
+        save(fig, ax, "fig-failover-ecdf.pdf", "time from the return of the kill command to the first commit (ms)",
              "share of trials")
 
     # E4: per-run all-outcomes p50 against the conflict rate, the median
@@ -2329,9 +2353,8 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
         notes[key] = row["warning"]
         if row["warning"]:
             warnings.append("/".join(str(v) for v in key) + ": " + row["warning"])
-        reported = recovered(fault_runs)
-        ecdf_rows += [{**ident, "failover_ms": v, "ecdf": round(k / len(fault_runs), 4)}
-                      for k, v in enumerate(reported, 1)]
+        ecdf_rows += [{**ident, "failover_ms": v, "ecdf": round(share, 4)}
+                      for v, share in ecdf_points(fault_runs)]
     warnings += ["/".join(str(v) for v in key) + ": no analysed run; " + no_recovery_shown(entries)
                  for key, entries in left_out.items() if no_recovery_shown(entries)]
     write_csv(out / "cells.csv", cell_rows)
@@ -2401,6 +2424,7 @@ def flat_run(r):
             row["zero_gaps_premark_s"] = "|".join(
                 f"{s}:{g}" for s, g in r["throughput"]["zero_gaps_premark_s"])
     if r["scenario"] != "baseline":
+        row["recovery"] = recovery(r)
         row.update(r.get("post_mark", {}))
     for m in ("avg", "p50", "p95", "p99", "max"):
         if r.get("latency_us", {}).get(m) is not None:
@@ -2447,6 +2471,7 @@ def selftest() -> int:
         selftest_stats(Path(td) / "stats")
         selftest_fault_second(Path(td) / "fault-second")
         selftest_gate_trials(Path(td) / "gate-trials")
+        selftest_five_seconds(Path(td) / "five-seconds")
         selftest_outputs(Path(td) / "outputs")
     pinned = selftest_requirements()
     # The message names only what ran: without hdrhistogram only the
@@ -2745,17 +2770,46 @@ def selftest_planned(td: Path):
     # One counterexample is enough, also below the minimum (1.1): both facts
     # stand side by side. For Paxos it is a late commit (H-CFT-1b), and an
     # undecided trial is not one of the 3 that the prediction needs.
-    never, back = {"failover_ms": None}, {"failover_ms": 900}
-    late, open_ = ({"failover_ms": 900, "post_mark": {
-        "post_mark_committed": 9, "post_5s_second_committed": 1, "post_5s_committed": k}}
-        for k in (8, 0))
+    never = {"run_id": "n", "failover_ms": None}
+    back = late = {"run_id": "b", "failover_ms": 900, "post_mark": {
+        "post_mark_committed": 9, "post_5s_second_committed": 1, "post_5s_committed": 8}}
+    open_ = {"run_id": "o", "failover_ms": 900, "post_mark": {**back["post_mark"], "post_5s_committed": 0}}
+    brief = {"run_id": "f", "failover_ms": 90, "post_mark": {
+        "post_mark_committed": 3, "post_5s_second_committed": 0, "post_5s_committed": 0}}
     assert [counterexamples(s, runs) for s, runs in (
         ("etcd", [never, back, back]), ("tendermint", [back] * 3), ("paxos", [never] * 3),
-        ("paxos", [never, late, never]), ("paxos", [never, open_, never]))] == [
-        "1 of 3 trials never recovered: enough to refute (PREDICTIONS.md 1.1)", "", "",
-        "1 of 3 trials commit later than 5 s after the mark: enough to refute (PREDICTIONS.md 1.1)",
+        ("paxos", [never, late, never]), ("paxos", [never, open_, never]),
+        ("tendermint", [back, brief]), ("etcd", [back] * 20 + [open_]),
+        ("tendermint", [back] * 19 + [open_]), ("etcd", [never, open_]))] == [
+        "1 of 3 trials never recovered: enough to refute (PREDICTIONS.md 1.1): n", "", "",
+        "1 of 3 trials commit later than 5 s after the mark: enough to refute (PREDICTIONS.md 1.1): b",
         "1 of 3 trials undecided for H-CFT-1 (b): n=2 decided, under the minimum of 3: Not testable, "
-        "unless another trial refutes it"]
+        "unless another trial refutes it",
+        # The 5 s rule covers etcd and CometBFT too (1.1): commits only
+        # within it are no recovery; an undecided trial does not refute and
+        # is not one of the 20.
+        "1 of 2 trials never recovered: enough to refute (PREDICTIONS.md 1.1): f",
+        "1 of 21 trials undecided: n=20 decided",
+        "1 of 20 trials undecided: n=19 decided, under the minimum of 20: a limit on the median is "
+        "Not testable (PREDICTIONS.md 1.1)",
+        "1 of 2 trials never recovered: enough to refute (PREDICTIONS.md 1.1): n; "
+        "1 of 2 trials undecided: n=1 decided, under the minimum of 20: a limit on the median is "
+        "Not testable (PREDICTIONS.md 1.1)"]
+    # The outcome of a trial. The client's full window (censored) counts
+    # only on a trial that recovered. No failover_ms against commits later
+    # than 5 s contradicts itself: undecided, never "never recovered". So is
+    # a trial with no evidence at all (no failover_ms key, no outcomes.csv).
+    flag = {"failover_censored": True}
+    assert [recovery(x) for x in (back, {**back, **flag}, never, {**never, **flag}, brief,
+                                  {**brief, **flag}, open_, {"failover_ms": 80},
+                                  {**back, "failover_ms": None},
+                                  {**never, "failover_absent": True})] == [
+        "recovered", "censored", "never", "never", "never", "never", "undecided", "undecided",
+        "undecided", "undecided"]
+    # A cell with only undecided trials has no quantile: blank, never "inf".
+    row = summarize_cell([{**open_, "scenario": "leader_kill", "failover_only": "x"}])
+    assert (row["failover_undecided_n"], row["failover_median_ms"], row["failover_p95_ms"],
+            row["failover_ci_lo_ms"], row.get("zero_gap_median_s")) == (1, "", "", "", None), row
     assert (lost_runs(20, 20, "paxos", False), lost_runs(7, 20, "paxos", False)) == (
         "", "n=7 of 20 planned runs")                                   # E4
 
@@ -2882,6 +2936,7 @@ def selftest_stats(td: Path):
         for n, ms in ((1, 4300), (2, 4300), (1, 3000), (1, 5000), (1, 5001))] == [
         False, None, None, None, True]
     assert late_commit({"post_mark": {}, "failover_ms": None}) is False    # never committed
+    assert after_mark({120: 3, 125: 1}, None) == ([3, 1, 1, 0], None)      # the files disagree
     # Two systems pair at equal f (etcd n = 3 and CometBFT n = 4: f = 1),
     # never when a size is unknown (f unknown is not "equal f").
     def key(system, size):
@@ -2964,19 +3019,20 @@ def selftest_stats(td: Path):
     # second by class. Before it one write is REJECTED (pre-mark, not
     # counted); after it 4 in-flight writes end INDETERMINATE at the kill,
     # 1 + i probes of the dead node end REJECTED, and 1 more INDETERMINATE
-    # lands in the drain tail (t = 9). Runs 2 and 4 end inside a gap: run 2
-    # commits again in the drain tail (t = 10), so its gap is 7-9, 3 s; run
-    # 4 never does, so its gap is censored;
+    # lands in the drain tail (t = 13). Runs 2 and 4 end inside a gap: run 2
+    # commits again in the drain tail (t = 14), so its gap is 11-13, 3 s; run
+    # 4 never does, so its gap is censored. All but run 5 commit later than
+    # 5 s after the mark (second 10 on): they recovered;
     # run 5 has no outcomes.csv (an older harness): unknown, never 0.
     for i, fo in enumerate([800, 900, 1000, 1100, 5000, None]):
         d = root / f"etcd/leader_kill/size3/k{i}"
-        tps = ([0 if i == 3 else 5] * 3 + [5, 0, 0, 5, 0, 0 if i in (2, 4) else 5]
+        tps = ([0 if i == 3 else 5] * 3 + [5, 0, 0, *([5] * 5), 0, 0 if i in (2, 4) else 5]
                + ([0, 5] if i == 2 else []))
-        mk_run(d, scenario="leader_kill", tps=tps, duration=9, failover=fo,
+        mk_run(d, scenario="leader_kill", tps=tps, duration=13, failover=fo,
                extra={"failover_censored": fo in (5000, None), "fault_injected_at_ms": 4500})
         if i < 5:
-            rows = [(c, {1: 1, 5: 1, 7: i}.get(t, 0), {4: 4, 9: 1}.get(t, 0))
-                    for t, c in enumerate(tps + [0] * (10 - len(tps)))]
+            rows = [(c, {1: 1, 5: 1, 11: i}.get(t, 0), {4: 4, 13: 1}.get(t, 0))
+                    for t, c in enumerate(tps + [0] * (14 - len(tps)))]
             (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n" + "".join(
                 f"{t},{c},{r},{x}\n" for t, (c, r, x) in enumerate(rows)))
         every.append(d)
@@ -3075,13 +3131,13 @@ def selftest_stats(td: Path):
     assert ("n=6 trials, under the minimum of 20: a limit on the median is Not testable "
             "(PREDICTIONS.md 1.1); 1 of 6 trials never recovered: enough to refute") in kill[
         "warning"], kill
-    assert "no commit later than 5 s after the mark: k0, k1, k3, k4" in kill["warning"], kill
+    assert "within 5 s of the mark" not in kill["warning"], kill
     # Failover: ECDF over all trials; the unrecovered and the censored ones
     # count at +inf, and a censored value is never shown as a recovery time.
     # A null failover_ms is a trial that never recovered, whatever the
     # censored flag says: it refutes H-CFT-3 / H-BFT-3, a censored one does not.
     assert (kill["failover_reported_n"], kill["failover_censored_n"],
-            kill["failover_unreported_n"]) == ("4", "1", "1"), kill
+            kill["failover_unreported_n"], kill["failover_undecided_n"]) == ("4", "1", "1", "0"), kill
     assert kill["failover_ms_all"] == "800|900|1000|1100", kill
     assert float(kill["failover_median_ms"]) == 1000.0, kill     # 3rd of 6
     assert (kill["failover_ci_lo_ms"], kill["failover_ci_hi_ms"]) == ("800", "inf"), kill
@@ -3101,9 +3157,9 @@ def selftest_stats(td: Path):
                 "", "", ""), r
     assert {name: (r["zero_gaps_s"], r["zero_gap_longest_s"], r["zero_gap_count"],
                    r["zero_gap_censored"]) for name, r in fault.items()} == {
-        **{f"k{i}": ("4:2|7:1", "2", "2", "False") for i in (0, 1, 3, 5)},
-        "k2": ("4:2|7:3", "3", "2", "False"),
-        "k4": ("4:2|7:>=2", "2", "2", "True")}, fault
+        **{f"k{i}": ("4:2|11:1", "2", "2", "False") for i in (0, 1, 3, 5)},
+        "k2": ("4:2|11:3", "3", "2", "False"),
+        "k4": ("4:2|11:>=2", "2", "2", "True")}, fault
     assert {n: r["zero_gaps_premark_s"] for n, r in fault.items() if r["zero_gaps_premark_s"]} == {
         "k3": "0:3"}, fault
     assert {r["fault_injected_at_ms"] for r in runs} == {"4500", ""}, runs
@@ -3119,37 +3175,42 @@ def selftest_stats(td: Path):
         "longest gap is below failover_ms in 1 of 6 trials"), kill
     assert [(fault[f"k{i}"]["post_mark_committed"], fault[f"k{i}"]["post_mark_rejected"],
              fault[f"k{i}"]["post_mark_indeterminate"]) for i in range(6)] == [
-        ("10", "1", "5"), ("10", "2", "5"), ("10", "3", "5"), ("10", "4", "5"),
-        ("5", "5", "5"), ("", "", "")], fault
+        ("30", "1", "5"), ("30", "2", "5"), ("30", "3", "5"), ("30", "4", "5"),
+        ("25", "5", "5"), ("", "", "")], fault
     # Commits of the whole second that contains the mark can be from before
     # the kill, so they stand apart; the kill ends in-flight writes in that
     # same second, so rejected and indeterminate count from it. H-CFT-1b:
-    # the mark is at 4.5 s, so mark + 5 s falls in second 9; only run 2
-    # commits later (second 10).
+    # the mark is at 4.5 s, so mark + 5 s falls in second 9.
     assert [(fault[f"k{i}"]["mark_second_committed"], fault[f"k{i}"]["post_5s_second_committed"],
              fault[f"k{i}"]["post_5s_committed"]) for i in range(6)] == [
-        ("0", "0", "0"), ("0", "0", "0"), ("0", "0", "5"), ("0", "0", "0"),
-        ("0", "0", "0"), ("", "", "")], fault
+        ("0", "5", "10"), ("0", "5", "10"), ("0", "5", "10"), ("0", "5", "10"),
+        ("0", "5", "5"), ("", "", "")], fault
+    assert [fault[f"k{i}"]["recovery"] for i in range(6)] == [
+        "recovered"] * 4 + ["censored", "never"], fault
+    assert {r["recovery"] for r in runs if r["scenario"] == "baseline"} == {""}, runs
     # Per cell: the trials that commit later than mark + 5 s, and those the
     # files cannot decide; run 5 has no outcomes.csv, but its null
     # failover_ms says that no commit followed the mark.
     assert (kill["post_5s_trials_n"], kill["post_5s_undecided_n"],
-            kill["post_5s_committed_points"]) == ("1", "0", "0|0|0|0|5|?"), kill
+            kill["post_5s_committed_points"]) == ("5", "0", "5|10|10|10|10|?"), kill
     # failover_ms against the counts after the mark: absent is not null, a
-    # null one with commits after the mark contradicts itself, and one with
-    # no commit later than 5 s after the mark is no lasting recovery.
+    # null one with commits after the mark contradicts itself (undecided when
+    # they come later than 5 s), and commits only within 5 s of the mark are
+    # no recovery.
     def after(within, later):
         return {"post_mark_committed": within + later, "post_5s_second_committed": 0,
                 "post_5s_committed": later}
     trials = [{"run_id": "ok", "failover_ms": 800, "post_mark": after(1, 2)},
-              {"run_id": "absent", "failover_ms": None, "failover_absent": True},
+              {"run_id": "absent", "failover_ms": None, "failover_absent": True,
+               "post_mark": after(0, 0)},
               {"run_id": "null", "failover_ms": None, "post_mark": after(0, 1)},
               {"run_id": "never", "failover_ms": None, "post_mark": after(0, 0)},
               {"run_id": "brief", "failover_ms": 90, "post_mark": after(3, 0)}]
     assert failover_doubt(trials) == (
         "failover_ms absent from the manifest, read as never recovered: absent; failover_ms null "
-        "although writes commit after the mark: null; failover_ms set, but no commit later than "
-        "5 s after the mark: brief"), failover_doubt(trials)
+        "although writes commit after the mark: null; commits only within 5 s of the mark, counted "
+        "as never recovered: brief; undecided, in no failover value and no gap: null"), \
+        failover_doubt(trials)
     assert failover_doubt(trials[:1] + trials[3:4]) == ""
     # Table 6.9: a median of 0 counted seconds is a stall of less than 2 s,
     # never "0 s"; a lower bound of 0 and every other value print as they are.
@@ -3216,8 +3277,9 @@ def selftest_fault_second(td: Path):
     root, out = td / "lag", td / "out-lag"
     tps = {"late-return": [0 if t in (21, 22) else 5 for t in range(30)],
            # 172449Z etcd: the injection itself was late, and an 8 s stall
-           # ended before the kill: not a gap of the fault.
-           "late-kill": [0 if t in (*range(12, 20), 25) else 5 for t in range(30)]}
+           # ended before the kill: not a gap of the fault. Nor is the stall in
+           # 22, between the planned fault time (20) and the kill event (24).
+           "late-kill": [0 if t in (*range(12, 20), 22, 25) else 5 for t in range(30)]}
     tps["no-event"] = tps["no-event-no-plan"] = tps["late-return"]
     kill = {"late-return": 20, "late-kill": 24}       # the event, whole seconds after the start
     for name, series in tps.items():
@@ -3231,7 +3293,7 @@ def selftest_fault_second(td: Path):
     runs = {r["run_id"]: r for r in csv.DictReader((out / "runs.csv").open())}
     assert {n: (r["zero_gaps_s"], r["zero_gaps_premark_s"], r["zero_gap_longest_s"])
             for n, r in runs.items()} == {
-        "late-return": ("21:2", "", "2"), "late-kill": ("25:1", "12:8", "1"),
+        "late-return": ("21:2", "", "2"), "late-kill": ("25:1", "12:8|22:1", "1"),
         # Without the event: from the planned fault time, else from the mark.
         "no-event": ("21:2", "", "2"), "no-event-no-plan": ("", "21:2", "0")}, runs
     # The lag: the mark minus the docker event (start 0.123 s into its second).
@@ -3243,6 +3305,24 @@ def selftest_fault_second(td: Path):
     assert any("no docker kill event" in w for w in stats["warnings"]), stats
 
 
+def kill_trial(d, system="etcd", size=3, gates=(), after=0, fo=None, die=1, kill=1,
+               mark=10_400, commits=None, outcomes=True):
+    """A 30 s run, killed at 10 s, with `after` commits in each second
+    from 11 on (commits: {second: n} replaces some)."""
+    tps = [(commits or {}).get(t, 5 if t <= 10 else after) for t in range(30)]
+    mk_run(d, system=system, scenario="leader_kill", tps=tps, warmup=2, failover=fo,
+           p50=7 if gates else 1, gates=gates,
+           extra={"fault_injected_at_ms": mark, "fault_at_secs": 10, "cluster_size": size})
+    (d / "events").mkdir()
+    name_of = {"etcd": "etcd", "tendermint": "tm"}[system]
+    (d / "events" / "10.0.0.11.txt").write_text("".join(
+        f"{1_798_279_210} thesis-{name_of}{k} {action}\n"
+        for k, action in ((kill, "kill"), (die, "die")) if k))
+    if outcomes:
+        (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n" + "".join(
+            f"{t},{c},0,0\n" for t, c in enumerate(tps)))
+
+
 def selftest_gate_trials(td: Path):
     """Review of w/analysis-fix, M2, and PREDICTIONS.md 1.1: a cluster that
     never recovers can fail the gate fault_ground_truth for that reason
@@ -3251,24 +3331,9 @@ def selftest_gate_trials(td: Path):
     out and is listed."""
     root, out, dirs, target = td / "gate", td / "out-gate", [], {}
 
-    def trial(name, system="etcd", size=3, gates=(), after=0, fo=None, die=1, kill=1, node="leader",
-              mark=10_400, commits=None, outcomes=True):
-        """A 30 s run, killed at 10 s, with `after` commits in each second
-        from 11 on (commits: {second: n} replaces some)."""
-        d = root / name
-        tps = [(commits or {}).get(t, 5 if t <= 10 else after) for t in range(30)]
-        mk_run(d, system=system, scenario="leader_kill", tps=tps, warmup=2, failover=fo,
-               p50=7 if gates else 1, gates=gates,
-               extra={"fault_injected_at_ms": mark, "fault_at_secs": 10, "cluster_size": size})
-        (d / "events").mkdir()
-        name_of = {"etcd": "etcd", "tendermint": "tm"}[system]
-        (d / "events" / "10.0.0.11.txt").write_text("".join(
-            f"{1_798_279_210} thesis-{name_of}{k} {action}\n"
-            for k, action in ((kill, "kill"), (die, "die")) if k))
-        if outcomes:
-            (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n" + "".join(
-                f"{t},{c},0,0\n" for t, c in enumerate(tps)))
-        dirs.append(d)
+    def trial(name, node="leader", **kw):
+        kill_trial(root / name, **kw)
+        dirs.append(root / name)
         target[name] = node
 
     for i in range(19):
@@ -3277,8 +3342,6 @@ def selftest_gate_trials(td: Path):
     trial("never", gates=gate)                                   # all three conditions hold
     trial("two-gates", gates=(*gate, "loadgen_cpu"))
     trial("recovered", gates=gate, after=5, fo=700)
-    trial("late-mark", gates=gate, mark=13_400, commits={12: 1})  # after the kill, before the mark
-    trial("in-flight", gates=gate, commits={11: 3}, fo=90)        # and never again
     trial("no-die", gates=gate, die=None)
     trial("other-died", gates=gate, die=2)
     trial("no-outcomes", gates=gate, outcomes=False)
@@ -3287,7 +3350,7 @@ def selftest_gate_trials(td: Path):
     trial("tm-other", system="tendermint", size=4, gates=gate, node="3", kill=2, die=2)
     seal(root, root, plan=dirs, sums=dirs, exp={d.name: "E5" for d in dirs}, target=target)
     stats = analyse(root, out, include_env=[])
-    assert (stats["included"], stats["excluded"]) == (21, 8), stats
+    assert (stats["included"], stats["excluded"]) == (21, 6), stats
     cells = {c["system"]: c for c in csv.DictReader((out / "cells.csv").open())}
     etcd, tm = cells["etcd"], cells["tendermint"]
     # 19 valid trials and this one: 20, refuted and not "Not testable".
@@ -3315,20 +3378,20 @@ def selftest_gate_trials(td: Path):
             cell["warning"], cell
         assert any(f"never recovered: {name}" in w for w in stats["warnings"]), stats
     listed = dict(e.split(" ", 1) for e in etcd["excluded_fault_runs"].split("|"))
-    assert set(listed) == {"two-gates", "recovered", "late-mark", "in-flight", "no-die",
-                           "other-died", "no-outcomes"}, listed
+    assert set(listed) == {"two-gates", "recovered", "no-die", "other-died", "no-outcomes"}, listed
     assert listed["two-gates"] == ("(failed gates: fault_ground_truth, loadgen_cpu; no failover_ms; "
                                    "docker events: thesis-etcd1 kill, thesis-etcd1 die)"), listed
-    assert "no commit later than 5 s after the mark" in listed["in-flight"], listed
     assert "docker events: thesis-etcd1 kill)" in listed["no-die"], listed
+    # Why 1.1 does not count it as a trial that never recovered.
+    assert "not counted as never recovered: no die event of the target node;" in listed["other-died"], listed
+    assert "not counted as never recovered: no outcomes.csv to confirm it;" in listed["no-outcomes"], listed
     assert tm["excluded_fault_runs"].startswith("tm-other (failed gates: fault_ground_truth;"), tm
     # A warning for each that shows no recovery; "recovered" did recover.
-    shown = etcd["warning"].split("excluded, but without a recovery: ")[1]
+    shown = etcd["warning"].split("excluded, no recovery shown: ")[1]
     assert {n for n in listed if f"{n} (" in shown} == set(listed) - {"recovered"}, etcd
     why = {Path(r["dir"]).name: r["reason"] for r in csv.DictReader((out / "excluded.csv").open())}
     assert {n: r.rsplit("1.1): ", 1)[-1] for n, r in why.items() if n != "two-gates"} == {
-        "recovered": "a write commits after the kill", "late-mark": "a write commits after the kill",
-        "in-flight": "a write commits after the kill",
+        "recovered": "a write commits later than 5 s after the mark",
         "no-die": "no die event of the target node", "other-died": "no die event of the target node",
         "tm-other": "no die event of the target node",
         "no-outcomes": "no outcomes.csv to confirm it"}, why
@@ -3349,6 +3412,96 @@ def selftest_gate_trials(td: Path):
     assert (status["etcd.failover.gap"]["value"], status["tendermint.failover.gap"]["value"]) == (
         "\\ensuremath{<}2\\,s", "\\ensuremath{\\geq}19\\,s (1 of 1 censored)"), status
     assert "points 0|0|" in status["etcd.failover.gap"]["source"], status
+
+
+def selftest_five_seconds(td: Path):
+    """PREDICTIONS.md 1.1, "Commits only within 5 s are not a recovery", for
+    etcd and CometBFT: the kill is in second 10 and the mark at 10.4 s, so
+    second 15 holds the limit."""
+    root, out, dirs = td / "five", td / "out-five", []
+
+    def trial(name, **kw):
+        kill_trial(root / name, **kw)
+        dirs.append(root / name)
+
+    gate = ("fault_ground_truth",)
+    # 14 trials recover. Four never do: a write commits only just after the
+    # kill, in a valid trial and in one that failed the gate; only between
+    # the kill and the mark; only at 15.1 s, which failover_ms places before
+    # the limit. One is undecided: two commits in second 15.
+    for i in range(14):
+        trial(f"ok{i:02}", after=5, fo=1000 + 10 * i)
+    trial("halts", commits={11: 3}, fo=90)
+    trial("in-flight", gates=gate, commits={11: 3}, fo=90)
+    trial("late-mark", gates=gate, mark=13_400, commits={12: 1})
+    trial("placed", commits={15: 1}, fo=4700)
+    trial("unplaced", commits={11: 1, 15: 2}, fo=90)
+    # Out: the same with the gate failed, and one that commits at 16 s.
+    trial("gate-unplaced", gates=gate, commits={11: 1, 15: 2}, fo=90)
+    trial("gate-late", gates=gate, commits={11: 1, 16: 1}, fo=90)
+    seal(root, root, plan=dirs, sums=dirs, exp={d.name: "E5" for d in dirs},
+         target={d.name: "leader" for d in dirs})
+    stats = analyse(root, out, include_env=[])
+    assert (stats["included"], stats["excluded"]) == (19, 2), stats
+    five, = csv.DictReader((out / "cells.csv").open())
+    # 18 of the 19 trials are decided. The median is the 9th of 18, its
+    # interval the 5th and the 14th (coverage 96.9 %), p95 the 18th, which
+    # never recovered; the curve ends at 14 / 18.
+    assert (five["n"], five["failover_reported_n"], five["failover_censored_n"],
+            five["failover_unreported_n"], five["failover_undecided_n"], five["failover_gate_n"]) == (
+        "19", "14", "0", "4", "1", "2"), five
+    assert (five["failover_median_ms"], five["failover_p95_ms"], five["failover_ci_lo_ms"],
+            five["failover_ci_hi_ms"]) == ("1080", "inf", "1040", "1130"), five
+    ecdf = [r["ecdf"] for r in csv.DictReader((out / "failover_ecdf.csv").open())]
+    assert ecdf[-1] == "0.7778" and len(ecdf) == 14, ecdf
+    # Gaps from the second of the kill (10): 12-29, 12-29, 13-29 and 16-29,
+    # all open. The undecided trial's 14 s is not there.
+    assert five["zero_gap_points_s"] == "|".join(["0"] * 14 + [">=14", ">=17", ">=18", ">=18"]), five
+    assert five["zero_gap_censored_n"] == "4", five
+    # A valid trial keeps its throughput, whatever its end: 14 + 3.
+    assert len(five["tp_points"].split("|")) == 17, five
+    for said in ("4 of 19 trials never recovered: enough to refute (PREDICTIONS.md 1.1): halts, "
+                 "in-flight, late-mark, placed; 1 of 19 "
+                 "trials undecided: n=18 decided, under the minimum of 20: a limit on the median is "
+                 "Not testable (PREDICTIONS.md 1.1)",
+                 "commits only within 5 s of the mark, counted as never recovered: halts, in-flight, "
+                 "placed; undecided, in no failover value and no gap: unplaced",
+                 "2 trials that failed only fault_ground_truth count as never recovered: in-flight, "
+                 "late-mark"):
+        assert said in five["warning"], (said, five["warning"])
+    ends = {r["run_id"]: r["recovery"] for r in csv.DictReader((out / "runs.csv").open())}
+    assert {k: ends[k] for k in ("ok00", "halts", "in-flight", "late-mark", "placed",
+                                 "unplaced")} == {
+        "ok00": "recovered", "halts": "never", "in-flight": "never",
+        "late-mark": "never", "placed": "never", "unplaced": "undecided"}, ends
+    why = {Path(r["dir"]).name: r["reason"].rsplit("1.1): ", 1)[-1]
+           for r in csv.DictReader((out / "excluded.csv").open())}
+    assert why == {"gate-late": "a write commits later than 5 s after the mark",
+                   "gate-unplaced": "undecided: the files do not place the last commits before or "
+                                    "after mark + 5 s"}, why
+    for name in why:
+        assert f"{name} (failed gates: fault_ground_truth; failover_ms 90" in \
+            five["excluded_fault_runs"], five
+    if HdrHistogram is None:
+        return
+    meas = td / "five.tex"
+    want = {"etcd.failover.p50": "1\\,080", "etcd.failover.p50.lo": "1\\,040",
+            "etcd.failover.p50.hi": "1\\,130", "etcd.failover.p95": "unknown",
+            "etcd.failover.gap": "\\ensuremath{<}2\\,s"}
+    meas.write_text("".join(f"\\pendingmeasurement{{{k}}}\n" for k in want))
+    analyse(root, out, include_env=[], write_meas=meas)
+    got = {r["key"]: r for r in csv.DictReader((out / "meas.csv").open())}
+    assert {k: got[k]["value"] for k in want} == want, got
+    assert "4 never recovered, 0 censored of 18" in got["etcd.failover.p95"]["source"], got
+    assert "undecided, in no failover value and no gap: unplaced" in got["etcd.failover.p50"][
+        "source"], got
+    # The register's R >= 6 counts the decided trials: 5 of these 6.
+    few = [root / name for name in ("ok00", "ok01", "ok02", "ok03", "ok04", "unplaced")]
+    seal(root, root, plan=few, sums=few, exp={d.name: "E5" for d in few})
+    analyse(root, out, include_env=[], write_meas=meas)
+    got = {r["key"]: r for r in csv.DictReader((out / "meas.csv").open())}
+    assert (got["etcd.failover.p50"]["status"], got["etcd.failover.p50"]["reason"]) == (
+        "pending", "5 decided trials of 6"), got
 
 
 FIXTURE_FP = "9c833e1e9aba"
@@ -3425,7 +3578,8 @@ def selftest_outputs(td: Path):
 
     def cell(name, n, system="etcd", lat=1000, rate=300, rate_pct=75, exp="E1",
              size=3, conflict=0.0, durability=None, routing=None, scenario="baseline",
-             failovers=None, cpu=None, timeouts=None, ops=100, tps=None, warmup=0):
+             failovers=None, cpu=None, timeouts=None, ops=100, tps=None, warmup=0, mark=None):
+        """mark: the fault mark in ms, with the outcomes.csv of tps."""
         for i in range(n):
             d = root / f"{name}-{i}"
             node_cpu, hosts = cpu(i) if cpu else (None, None)
@@ -3438,7 +3592,11 @@ def selftest_outputs(td: Path):
                    extra={"rate_ops_s": rate, "rate_pct": rate_pct, "cluster_size": size,
                           "conflict_ratio": conflict,
                           "hw_fingerprint_record": {str(k): FIXTURE_FP
-                                                    for k in range(1, size + 1)}})
+                                                    for k in range(1, size + 1)},
+                          **({} if mark is None else {"fault_injected_at_ms": mark})})
+            if mark is not None:
+                (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n" + "".join(
+                    f"{t},{c},0,0\n" for t, c in enumerate(tps(i))))
             every.append(d)
             plan[d.name] = exp
 
@@ -3524,12 +3682,13 @@ def selftest_outputs(td: Path):
         d = root / f"tm-rmax-{i}" / "metrics"
         d.mkdir()
         (d / "cmt_height.csv").write_text("t_unix,t_iso,series,value\n" + "\n".join(rows) + "\n")
-    # E5: etcd's longest zero-commit gaps are 1 .. 6 s (the lower median of 6
-    # is the 3rd); Paxos (3 trials, Paxi has no failure detector) never
+    # E5: etcd's longest zero-commit gaps are 1 .. 4 s, then two trials that
+    # never commit again (the lower median of 6 is the 3rd); Paxos (3 trials, Paxi has no failure detector) never
     # commits again: 10, 11 and 12 s to the end of the window, all censored.
     cell("etcd-kill", 6, scenario="leader_kill", rate=500, rate_pct=50, exp="E5",
          failovers=[800, 900, 1000, 1100, None, None],
-         tps=lambda i: [500] + [0] * (i + 1) + [500] * (6 - i), **etcd)
+         tps=lambda i: [500] + ([0] * (i + 1) + [500] * (6 - i) if i < 4 else [0] * 7),
+         mark=1000, **etcd)
     cell("paxos-kill", 3, system="paxos", scenario="leader_kill", rate=300, rate_pct=50,
          exp="E5", routing="single-entry", tps=lambda i: [300] * (4 - i) + [0] * (10 + i))
     seal(root, root, plan=every, sums=every, exp=plan)
