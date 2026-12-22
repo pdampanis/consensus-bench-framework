@@ -296,6 +296,58 @@ class RemoteRunnerTest {
         assertTrue(java.nio.file.Files.exists(id.dir(out).resolve("manifest.json")));
     }
 
+    @Test
+    void aRunTheCheckerCannotJudgeSaysSoInItsVerdict(@TempDir Path dir) throws Exception {
+        // CR-4: without validity.json a run reads as cut, and a resume runs
+        // it again. A checker that threw is not a cut run: its evidence is
+        // whole. The verdict file says why there is no verdict, never valid.
+        java.nio.file.Files.writeString(dir.resolve("manifest.json"), "{ cut");
+        RemoteRunner.checkAndLog(dir);
+        var v = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                dir.resolve("validity.json").toFile());
+        assertFalse(v.get("valid").asBoolean(true), v.toString());
+        assertTrue(v.get("gates").isEmpty(), v.toString());
+        assertFalse(v.get("error").asText().isBlank(), v.toString());
+    }
+
+    @Test
+    void anEarlierVerdictIsGoneBeforeTheNewManifestIsWritten(@TempDir Path out) throws Exception {
+        // CR-4: block mode and remote-run write a rerun into the failed run's
+        // directory. Its old validity.json beside the new manifest would make
+        // a run cut during the log dump look finished.
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"));
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 1,
+                100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r006",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
+                Optional.empty(), Path.of("key"), "hetzner");
+        Path dir = spec.identity().dir(out);
+        java.nio.file.Files.createDirectories(dir);
+        java.nio.file.Files.writeString(dir.resolve("validity.json"), "{\"valid\": false}");
+
+        var staleWhileCollecting = new java.util.concurrent.atomic.AtomicBoolean();
+        var logs = cannedLogs();
+        var ssh = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
+                if (java.nio.file.Files.exists(dir.resolve("manifest.json"))
+                        && java.nio.file.Files.exists(dir.resolve("validity.json"))) {
+                    staleWhileCollecting.set(true);
+                }
+                return logs.exec(host, port, command);
+            }
+            @Override public void close() { }
+        };
+        RemoteRunner.finishRun(ssh, nodes, java.util.List.<String[]>of(), spec, inv,
+                spec.identity(), steadyResult(), RemoteRunner.engineConfig(spec),
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+
+        assertFalse(staleWhileCollecting.get(), "a kill here would leave a finished-looking run");
+        assertTrue(java.nio.file.Files.readString(dir.resolve("validity.json"))
+                .contains("container_restarts"), "the run's own verdict comes last");
+    }
+
     /** Canned executor: the docker-events audit answers with a real event
      *  line, everything else with a benign empty success. */
     private static gr.thesis.bench.topology.SshExecutor cannedEvents(String events) {

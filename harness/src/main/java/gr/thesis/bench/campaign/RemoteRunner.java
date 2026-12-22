@@ -266,6 +266,9 @@ public final class RemoteRunner {
                           Instant started, Instant ended) throws Exception {
         Path runDir = id.dir(spec.out());
         exportMetrics(inv, runDir, started, ended);
+        // CR-4: validity.json marks a run whose evidence is whole, so an
+        // earlier attempt's must not sit beside this run's manifest.
+        Files.deleteIfExists(runDir.resolve("validity.json"));
         // The measurement first: every collector below is best-effort
         // BECAUSE the numbers are already safe, and that licence has to be
         // true when they run, not merely intended.
@@ -576,9 +579,8 @@ public final class RemoteRunner {
      * already on disk when the check runs, and a thrown check is logged and
      * swallowed. Losing a measured cell because we could not grade it would
      * be the worst available trade — this is {@code checkTree}'s
-     * record-and-continue rule applied one level down. A cell that could not
-     * be graded simply has no validity.json, which analyse.py treats as
-     * ungraded rather than as valid.
+     * record-and-continue rule applied one level down. A run that could not
+     * be judged gets a validity.json that says so ({@link #checkAndLog}).
      */
     static void writeResultsAndCheck(Path out, CsvResultsWriter.RunIdentity id,
                                      WorkloadEngine.Result result, WorkloadEngine.Config cfg,
@@ -594,6 +596,11 @@ public final class RemoteRunner {
      * collectors between them (M3): the measurement lands first — which is
      * what the forensics collectors' "already on disk" licence depends on —
      * and the judgement lands last, when every artifact a gate reads exists.
+     *
+     * <p>CR-4: a resume reads a run without validity.json as cut and runs it
+     * again. So a checker that throws leaves one too, with valid false and
+     * the cause: the run is kept, never repeated for the checker's fault, and
+     * analyse.py excludes it. The plan's grading judges it once more.
      */
     static void checkAndLog(Path dir) {
         try {
@@ -609,6 +616,14 @@ public final class RemoteRunner {
         } catch (Exception e) {
             log.error("could not evaluate validity for {} — the MEASUREMENT is safe on disk,"
                     + " the verdict is not: {}", dir, e.toString());
+            var verdict = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode()
+                    .put("valid", false).put("error", "not judged: " + e);
+            verdict.putArray("gates");
+            try {
+                Files.writeString(dir.resolve("validity.json"), verdict.toPrettyString() + "\n");
+            } catch (java.io.IOException io) {
+                log.error("could not write validity.json in {}: {}", dir, io.toString());
+            }
         }
     }
 
@@ -841,18 +856,14 @@ public final class RemoteRunner {
                         spec.durationSecs(), spec.warmupSecs(), spec.ratePerSec(),
                         spec.window(), spec.valueSizeBytes(), spec.conflictRatio()),
                         LocalDockerProvider.HOTSTUFF_IMAGE));
+        Files.deleteIfExists(dir.resolve("validity.json"));   // CR-4, as in finishRun
         Files.writeString(dir.resolve("manifest.json"), manifest);
         ManifestFields.add(dir.resolve("manifest.json"), campaignFields(spec));
         // S3.2 applies here too: HotStuff's gates are mostly honest SKIPs
         // (no throughput.csv BY DESIGN — F42), but "mostly SKIP" is a
         // verdict the run should carry rather than one a reader has to
         // reconstruct.
-        try {
-            ValidityChecker.check(dir);
-        } catch (Exception e) {
-            log.error("could not evaluate validity for {} — the SUMMARY and logs are safe"
-                    + " on disk, the verdict is not: {}", dir, e.toString());
-        }
+        checkAndLog(dir);
         log.info("hotstuff results -> {}", dir);
     }
 }

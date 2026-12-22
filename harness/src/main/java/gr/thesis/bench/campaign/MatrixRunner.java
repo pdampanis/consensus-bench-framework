@@ -26,7 +26,8 @@ import java.util.Random;
  * (scenarios x rates x conflicts x n repetitions), shuffles WITHIN the
  * block with a SEEDED Random (methodology §1 randomization — the seed is
  * logged so the order itself is reproducible), skips cells whose
- * manifest already says {@code "status": "complete"} (resume = rerun the
+ * manifest already says {@code "status": "complete"} and that have their
+ * verdict ({@link #alreadyComplete}; resume = rerun the
  * same command; path identity IS run identity), and on a cell failure
  * records it to {@code campaign-log.jsonl} and CONTINUES — an invalid
  * cell is rerun by hand, never silently hidden and never allowed to
@@ -527,7 +528,7 @@ public final class MatrixRunner {
             runner.run(spec);
             t.ran++;
             t.consecutiveFailures = 0;
-            complete = alreadyComplete(spec);
+            complete = manifestComplete(spec);   // it returned: nothing was cut (CR-4)
             journal(out, cell, tags, complete || block == null ? "ran" : "incomplete", start,
                     complete || block == null ? "" : "the manifest is not complete");
         } catch (Exception e) {
@@ -580,8 +581,18 @@ public final class MatrixRunner {
         return cells;
     }
 
-    /** A cell is complete when its manifest says so — the resume check. */
+    /**
+     * The resume check: the manifest says complete AND validity.json exists.
+     * CR-4: RemoteRunner writes the manifest before it collects the logs and
+     * the docker events, and the verdict last, so a run without a verdict was
+     * cut while it collected its evidence (the loadgen died). It is run again.
+     */
     static boolean alreadyComplete(RemoteRunner.Spec spec) {
+        return manifestComplete(spec)
+                && Files.exists(spec.identity().dir(spec.out()).resolve("validity.json"));
+    }
+
+    private static boolean manifestComplete(RemoteRunner.Spec spec) {
         Path manifest = spec.identity().dir(spec.out()).resolve("manifest.json");
         try {
             return Files.exists(manifest)
@@ -796,9 +807,10 @@ public final class MatrixRunner {
                     continue; // never ran; imprecision, counted by absence
                 }
                 // A run that could not evidence its own claim is not a
-                // failing measurement, it is an ABSENT one (F50/F70).
-                if (!Files.readString(dir.resolve("manifest.json"))
-                        .contains("\"status\": \"complete\"")) {
+                // failing measurement, it is an ABSENT one (F50/F70). Nor is
+                // a cut run judged here (CR-4): check() writes validity.json,
+                // and with one the run would count as done and as data.
+                if (!alreadyComplete(spec)) {
                     voidRuns++;
                     continue;
                 }
