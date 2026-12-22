@@ -82,7 +82,7 @@ public final class Main {
         } else if (remote) {
             remoteRun(a);
         } else if (oracle) {
-            gr.thesis.bench.campaign.OracleRunner.run(oracleSpec(a));
+            oracleRun(a);
         } else if (local) {
             localRun(a, log);
         } else {
@@ -138,7 +138,7 @@ public final class Main {
                         + " (valid: " + builders.keySet() + ")");
             }
             var named = builder.build(system, size, rates, seed, out, inventory, sshUser);
-            return underTreeLock(named.out(), a.containsKey("dry-run"), () ->
+            return underLocks(inventory, named.out(), a.containsKey("dry-run"), () ->
                     gr.thesis.bench.campaign.MatrixRunner.run(named,
                             gr.thesis.bench.campaign.RemoteRunner::run, a.containsKey("dry-run"))
                             .exitCode());
@@ -148,7 +148,7 @@ public final class Main {
                 system, size, scenarios, rates, conflicts,
                 Integer.parseInt(a.getOrDefault("reps", "5")),
                 seed, out, inventory, sshUser);
-        return underTreeLock(block.out(), a.containsKey("dry-run"), () ->
+        return underLocks(inventory, block.out(), a.containsKey("dry-run"), () ->
                 gr.thesis.bench.campaign.MatrixRunner.run(block,
                         gr.thesis.bench.campaign.RemoteRunner::run, a.containsKey("dry-run"))
                         .exitCode());
@@ -173,7 +173,7 @@ public final class Main {
         gr.thesis.bench.campaign.Inventory.parse(inventory);   // preflight, as in block mode
         var rows = gr.thesis.bench.campaign.Plan.parse(planFile);
         boolean dryRun = a.containsKey("dry-run");
-        return underTreeLock(out, dryRun, () -> {
+        return underLocks(inventory, out, dryRun, () -> {
             if (!dryRun) {
                 // The archive carries its plan (analyse.py and collect.sh look
                 // beside the results tree), and one tree holds one plan.
@@ -203,7 +203,26 @@ public final class Main {
      */
     static java.nio.channels.FileChannel lockTree(Path out) throws java.io.IOException {
         Files.createDirectories(out);
-        Path file = out.resolve(".lock");
+        return lock(out.resolve(".lock"), out + " is in use: another campaign-run");
+    }
+
+    /**
+     * CR-10: one harness process per cluster. Every start removes all
+     * thesis-* containers of the nodes first, so a second campaign-run,
+     * remote-run or oracle-run, whatever its --out, would delete the live
+     * run's cluster. The lock is an OS lock, as in {@link #lockTree}, on
+     * {@code <inventory>.lock} beside the real inventory file (symlinks
+     * resolved). Two copies of one inventory are two locks.
+     * @throws IllegalStateException when another process holds the cluster
+     */
+    static java.nio.channels.FileChannel lockCluster(Path inventory) throws java.io.IOException {
+        Path real = inventory.toRealPath();
+        return lock(real.resolveSibling(real.getFileName() + ".lock"),
+                "the cluster of " + inventory + " is in use: another harness process");
+    }
+
+    private static java.nio.channels.FileChannel lock(Path file, String busy)
+            throws java.io.IOException {
         var ch = java.nio.channels.FileChannel.open(file,
                 java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
         java.nio.channels.FileLock lock;
@@ -217,20 +236,21 @@ public final class Main {
         }
         if (lock == null) {
             ch.close();
-            throw new IllegalStateException(out + " is in use: another campaign-run holds " + file
+            throw new IllegalStateException(busy + " holds " + file
                     + ". Nothing started. Wait for it to end, or find it on this machine"
-                    + " (pgrep -af '^java -jar consensus-bench.jar campaign-run')");
+                    + " (pgrep -af 'java .*(campaign|remote|oracle)-run')");
         }
         return ch;
     }
 
-    /** Runs body under the tree's lock, except for a dry run (see lockTree). */
-    private static int underTreeLock(Path out, boolean dryRun,
-                                     java.util.concurrent.Callable<Integer> body) throws Exception {
+    /** Runs a campaign-run's body under the cluster's lock, then its tree's:
+     *  always in this order. A dry run touches neither and takes no lock. */
+    static int underLocks(Path inventory, Path out, boolean dryRun,
+                          java.util.concurrent.Callable<Integer> body) throws Exception {
         if (dryRun) {
             return body.call();
         }
-        try (var lock = lockTree(out)) {
+        try (var cluster = lockCluster(inventory); var tree = lockTree(out)) {
             return body.call();
         }
     }
@@ -240,8 +260,18 @@ public final class Main {
      *  campaign.RemoteRunner. Campaign defaults: valsize 1024 (the
      *  cross-system contract, F21), duration 480 = 180 warmup + 300
      *  measurement (runbook §3), fault at warmup+60. */
-    private static void remoteRun(Map<String, String> a) throws Exception {
-        gr.thesis.bench.campaign.RemoteRunner.run(remoteSpec(a));
+    static void remoteRun(Map<String, String> a) throws Exception {   // package-private: tested
+        var spec = remoteSpec(a);
+        try (var cluster = lockCluster(spec.inventoryFile())) {
+            gr.thesis.bench.campaign.RemoteRunner.run(spec);
+        }
+    }
+
+    static void oracleRun(Map<String, String> a) throws Exception {   // package-private: tested
+        var spec = oracleSpec(a);
+        try (var cluster = lockCluster(spec.inventoryFile())) {
+            gr.thesis.bench.campaign.OracleRunner.run(spec);
+        }
     }
 
     /** oracle-run's arguments (G3, PLAN 5.4): the cluster to start and the
