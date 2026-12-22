@@ -46,7 +46,9 @@ Two rules for the E5 trials (author, 22 Dec 2026):
 
 - **One counterexample is enough.** A threshold of the form "any valid trial
   ..." refutes its prediction also when the cell has fewer valid trials than
-  the minimum above. A threshold on a median still needs the minimum.
+  the minimum above. A threshold on a median still needs the minimum. The
+  text then reports both facts: the limit on the median is Not testable, and
+  the named trial refutes the prediction.
 - **A trial without recovery is not lost.** In etcd and CometBFT, the check
   "fault ground truth" needs a server metric that moves within 60 s after the
   kill (for etcd, a leader change). A cluster that never recovers can fail
@@ -54,7 +56,11 @@ Two rules for the E5 trials (author, 22 Dec 2026):
   never recovered when three conditions hold: this check is the only one that
   failed, no write commits from the kill to the end of the run, and the Docker
   events show that the container of the target node died. The text names each
-  such trial.
+  such trial. The kill is the Docker kill event, which has whole seconds: a
+  commit in the second of the kill does not count against the trial, and a
+  commit in a later second does. In etcd, the target node is the one that
+  this event names. The trial counts in the failover times, the gaps and the
+  minimum number of trials, and in no other statistic.
 
 ### 1.2 Claim rule
 
@@ -93,8 +99,7 @@ and the published-results context check (review T4 H1, M4). -->
 - Context check, not a gate: where a published measurement of the same system
   exists, the text reports beside the claim whether its direction agrees, and
   explains a disagreement (Chapter 5, Table 5.5, level 4). This does not
-  decide the claim. (DATA_ANALYSIS_METHODOLOGY §6 lists it as a gate; §6 must
-  follow the author's choice.)
+  decide the claim.
 
 ### 1.3 Metrics
 
@@ -195,7 +200,9 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
 
 **Part (b) — no recovery after a leader kill.**
 - Metric: commits after the kill mark; failover time; longest gap
-  (`paxos.failover.gap`).
+  (`paxos.failover.gap`); in `cells.csv`, `failover_unreported_n`,
+  `post_5s_trials_n` and `post_5s_undecided_n`. The mark is the return of the
+  kill command, which can come seconds after the kill.
 - Supported: in every valid trial, no write commits from the kill mark to
   the end of the run (failover "unknown", gap reaching the end of the
   window, a lower bound), apart from commits within the first 5 s (below).
@@ -277,7 +284,8 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   stall with no recovery (H-CFT-1).
 - Metric: failover time ECDF, median with its 95 % interval, and p95
   (`etcd.failover.p50` with `.lo` and `.hi`, `etcd.failover.p95`); longest gap (`etcd.failover.gap`); share of
-  unrecovered or censored trials.
+  unrecovered or censored trials (`failover_unreported_n`, of which
+  `failover_gate_n` failed the check of 1.1).
 - Supported: every valid trial recovers (no unrecovered trial), and the
   median failover time lies between **0.5 s and 3 s** (0.5 to 3 times the
   configured election timeout of 1,000 ms).
@@ -486,7 +494,8 @@ as in Matte, Charapko and Aghayev.
 - Metric: failover time ECDF, median with its 95 % interval, and p95
   (`tendermint.failover.p50` with `.lo` and `.hi`, `tendermint.failover.p95`); longest gap (`tendermint.failover.gap`); every
   gap of every trial; writes after the kill that ended rejected or
-  indeterminate.
+  indeterminate; `failover_unreported_n`, of which `failover_gate_n` failed
+  the check of 1.1.
 - Supported: every valid trial commits again after the kill (no unrecovered
   trial), and the median longest gap is at most **7.5 s**
   (1.5 times the sum of the three defaults, 1 s + 3 s + 1 s = 5 s; the factor

@@ -108,7 +108,8 @@
 %  over the runs of the leader's CPU and of the busier follower's, and
 %  Cliff's delta of the leader against the busier follower (delta > 0:
 %  the leader is busier). Per-node CPU of every run is in runs.csv; for
-%  etcd the leader is not recorded, so only the busiest node is reported.
+%  etcd the leader is exported, but the analysis does not read it, so only
+%  the busiest node is reported.
 \pendingmeasurement{paxos.cpu.leader.n3.rmax}
 \pendingmeasurement{paxos.cpu.follower.n3.rmax}
 \pendingmeasurement{e1.delta.cpu.paxos.leader}

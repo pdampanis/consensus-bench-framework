@@ -680,7 +680,7 @@ serves = E1 E3 E5 RQ4 RQ5
 
 [claim bft.tm.pred.01#1]
 says  = The predictions will be registered in writing before the campaign starts.
-ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | to be committed as frozen by the author before the campaign
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | to be committed as frozen by the author before the pilot
 review = On 22 Dec 2026 PREDICTIONS.md is a draft with an empty freeze record. Change the tense at the freeze, here and in bft.summary.02.
 
 [claim bft.tm.pred.01#2]
@@ -1470,7 +1470,7 @@ serves = RQ4 RQ5 E1 E3 E5
 
 [claim bft.summary.02#1]
 says  = The predictions will be registered in writing before the campaign starts.
-ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | to be committed as frozen by the author before the campaign
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | to be committed as frozen by the author before the pilot
 
 [claim bft.summary.02#2]
 says  = H-BFT-1: the block interval sets the median latency, the highest of the four measured systems at every load level of E1.
