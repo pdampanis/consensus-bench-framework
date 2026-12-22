@@ -146,7 +146,7 @@ serves = ch2.job RQ2
 says  = Atomic broadcast is also called total-order broadcast.
 cites = defago2004total
 ev    = supports defago2004total | web:https://dspace.jaist.ac.jp/dspace/bitstream/10119/4883/1/defago_et_al.pdf | PDF p. 2 | Total order broadcast and multicast (also called atomic broadcast/multicast)
-review = Opened on 22 Dec 2026 in the JAIST repository copy (PDF pp. 2-4 only); the bib note still says VERIFIED-DOI only, so T06 stands.
+review = Read in the JAIST repository copy, PDF pp. 2-3 only.
 
 [claim background.smr.consensus.02#2]
 says  = Total order: two correct processes that deliver m and m' deliver them in the same order.
@@ -165,16 +165,15 @@ ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf
         supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 20 | certain subtle considerations must be made, especially for handling Byzantine faults
 
 [block background.smr.consensus.03]
-hash   = bcfb8be5deb4
+hash   = 86fb39d4c5ca
 gist   = Crash-fault protocols decide log positions, Byzantine blockchain protocols decide hash-linked blocks.
 serves = ch2.job RQ1 RQ2
 
 [claim background.smr.consensus.03#1]
-says  = Multi-Paxos and Raft assign consecutive log positions to single commands or small batches.
+says  = Multi-Paxos and Raft assign one command to each log position.
 cites = lamport2001simple ongaro2014raft
 ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 11 | separate instances of the Paxos consensus algorithm
         supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 7 | Each log entry stores a state machine command along with the term number
-review = Both sources give ONE command per position. Batching appears in Raft only as a possible improvement ("it easily supports batching and pipelining requests", PDF p. 13). "Small batches" per position is wider than the sources.
 
 [claim background.smr.consensus.03#2]
 says  = Tendermint and HotStuff commit hash-linked blocks, one block for each height.
@@ -224,7 +223,7 @@ cites = schneider1990implementing
 ev    = supports schneider1990implementing | web:https://www.cs.cornell.edu/fbs/publications/SMSurvey.pdf | PDF p. 2 | Each command is implemented by a deterministic program
 
 [block background.smr.04]
-hash   = d91169d6f819
+hash   = b4ad6eb91480
 gist   = 2f+1 (or f+1) counts replicas whose outputs are voted on; 3f+1 counts what it costs to solve agreement.
 serves = ch2.job RQ2 RQ5
 
@@ -238,11 +237,11 @@ ev    = supports schneider1990implementing | web:https://www.cs.cornell.edu/fbs/
 says  = 3f+1 is the cost of solving agreement, that is, of the consensus protocol itself.
 cites = pease1980reaching
 ev    = supports pease1980reaching | web:https://lamport.azurewebsites.net/pubs/reaching.pdf | PDF p. 2 (printed p. 229) | algorithms can be devised to guarantee interactive consistency for and only for
-review = The page image reads "n >= 3m + 1" (also in the abstract, printed p. 228). Pease et al. prove it for a synchronous system without signatures. The protocols of this thesis need 3f+1 for another reason (partial synchrony, Dwork et al. Theorem 4.4), which Section 2.4 explains later; the sentence gives no condition.
+review = The page image reads "n >= 3m + 1" (also in the abstract, printed p. 228). Pease et al. prove it for a synchronous system without signatures. The protocols of this thesis need 3f+1 for another reason (partial synchrony, Dwork et al. Theorem 4.4), which Section 2.4 explains; the text points there for the conditions.
 
 [block background.smr.05]
-hash   = 3408600192c4
-gist   = The thesis uses 3f+1 everywhere: CometBFT runs with n = 4 and n = 7.
+hash   = 18ed50484279
+gist   = For Byzantine faults the thesis always uses 3f+1: CometBFT runs with n = 4 and n = 7.
 serves = RQ5 E1 E3
 
 [claim background.smr.05#1]
@@ -317,7 +316,7 @@ says  = In every execution there is a moment, unknown to the nodes, from which t
 ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 3 (printed p. 290) | stabilization time (GST), unknown to the processors, such that the message system respects the upper bound
 
 [block background.synchrony.05b]
-hash   = 3d9940bb92fa
+hash   = ffaf43d029c8
 gist   = Before the GST messages may be late or lost; a data-center partition plays that role.
 serves = ch2.job RQ2
 
@@ -365,19 +364,27 @@ ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/paper
 review = "No code computes it" follows from "unknown to the processors"; it is the thesis's own sentence.
 
 [block background.synchrony.07]
-hash   = 3b56e8114e36
-gist   = The evaluated protocols assume partial synchrony: safety always, liveness after the GST; E5 measures the gap.
+hash   = 4b3a0c6014ca
+gist   = The protocols of the thesis fit partial synchrony, as their papers say: safety always, liveness after the GST; E5 measures the gap.
 serves = RQ2 RQ4 E5
 
 [claim background.synchrony.07#1]
-says  = The protocols that this thesis evaluates assume this model, and the Byzantine ones state it explicitly.
-cites = yin2019hotstuff malkhi2023hotstuff2
-ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 3 | We adopt the partial synchrony model of Dwork et al
+says  = The papers on Tendermint, HotStuff and HotStuff-2 state the model explicitly.
+cites = cason2021tendermint buchman2018gossip yin2019hotstuff malkhi2023hotstuff2
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 2 | For progress, Tendermint relies on partial synchrony
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 3 | variant of the partially synchronous system model
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 3 | We adopt the partial synchrony model of Dwork et al
         supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | it is possible to solve the known log replication problem in the partial synchrony model
-review = The two cited protocols are NOT evaluated: the only Byzantine system measured is CometBFT (docs/PROJECT_STATE.md, D19). The source that states the model for Tendermint is cason2021tendermint (PDF p. 2: "For progress, Tendermint relies on partial synchrony"), also buchman2018gossip (PDF p. 3).
+review = The Tendermint paper calls its model a variant of the one of Dwork et al.
+
+[claim background.synchrony.07#2]
+says  = Raft does not name the model; its log consistency does not depend on timing.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 3 | They do not depend on timing to ensure the consistency of the logs
+review = "Does not name the model" was checked by a search of the whole corpus copy.
 
 [block background.flp.01]
-hash   = cdc37fc45c95
+hash   = ba4a3266afcd
 gist   = FLP: in a fully asynchronous system a scheduler can keep any deterministic protocol undecided, because a silent peer may be crashed or only slow.
 serves = ch2.job RQ1 RQ2
 
@@ -423,7 +430,7 @@ gist   = Practical systems relax one assumption of FLP, and three mechanisms do 
 serves = ch2.job RQ2
 
 [block background.escape.list]
-hash   = 0af4ac4bd04d
+hash   = f3e1893e5d43
 gist   = The three ways: partial synchrony, unreliable failure detectors, randomization.
 serves = ch2.job RQ1 RQ2 E5
 
@@ -459,11 +466,12 @@ says  = A randomized protocol is not covered by FLP and terminates with probabil
 ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 19 | the probability of coming to consensus tends to 1
 
 [claim background.escape.list#6]
-says  = Ben-Or: own coins, expected rounds exponential in the number of processes; Rabin: a common coin from Shamir's secret sharing, constant expected rounds (footnote).
+says  = Ben-Or: a process with no majority for one value changes its vote at random; rounds exponential in the number of processes when asynchronous. Rabin: a common coin from Shamir's secret sharing, a fixed number of rounds (footnote).
 cites = buchman2016masc
-ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 89 | the algorithm requires a number of rounds exponential in the number of validators
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 89 | it randomly changes the value it votes for the next round
+        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 89 | the algorithm requires a number of rounds exponential in the number of validators
+        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 89 | common coin could be constructed using secret sharing
         supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 89 | to achieve consensus in a fixed number of rounds
-review = Buchman does not say "expected", and he calls Ben-Or's scheme itself a common coin ("This approach came to be known as a common coin"). The own-coin wording and "expected" are right in the literature (yin2019hotstuff PDF p. 2: "independently random coin flips", "constant expected rounds") but not in the source cited.
 
 [claim background.escape.list#7]
 says  = Raft election timeouts are random, for example 150-300 ms, so that repeated split votes are unlikely.
@@ -518,7 +526,7 @@ ev    = supports lamport1982byzantine | web:https://lamport.azurewebsites.net/pu
 review = Dwork et al. still assume that a receiver knows the sender; "no guarantee" leaves this out.
 
 [block background.faults.recovery]
-hash   = 3a0755ea17df
+hash   = efb6c5943ce3
 gist   = A node that restarts must remember its vote, so it writes to stable storage before it replies; this puts the flush on the commit path.
 serves = RQ1 RQ3 E2
 
@@ -649,7 +657,7 @@ ev    = supports repo | repo:campaign/matrix.yaml | E1 | {exp: E1, system: tende
 review = The sizes of the crash-fault cells are in the same file.
 
 [block background.faults.tab.dls]
-hash   = 7c97be8337e3
+hash   = 5f49db095710
 gist   = Table 2.1: the smallest n per fault kind and timing model, three of the five columns of Dwork et al.
 serves = ch2.job RQ2 RQ5
 
@@ -665,16 +673,16 @@ says  = Synchronous with authentication: any number of faults.
 ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 2 | any number of faults can be tolerated
 
 [claim background.faults.tab.dls#3]
-says  = The infinity sign means that no such n exists, "which is the FLP result".
-ev    = supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 2 | no completely asynchronous consensus protocol can tolerate even a single unannounced process death
-        supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 4 | asynchronous column are due to
-review = Dwork et al. credit the asynchronous column to Dolev, Dwork and Stockmeyer [4] and to FLP [10], not to FLP alone.
+says  = The asynchronous column comes from the FLP paper and from a paper by Dolev, Dwork and Stockmeyer.
+ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 4 | asynchronous column are due to
+        supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 36 | minimal synchronism needed for distributed consensus
+review = References [10] and [4] of Dwork et al.
 
 # ================================================================ §2.4 Bounds
 
 [block background.bounds.roadmap]
-hash   = 59ffed8a7440
-gist   = Besides FLP three results bound the protocols: nodes, messages, phases.
+hash   = 75198d73b485
+gist   = Besides FLP three results bound the Byzantine protocols: nodes, messages, phases.
 serves = ch2.job RQ2
 
 [block background.bounds.04]
@@ -735,7 +743,7 @@ gist   = Signatures are enough only in the synchronous model.
 serves = ch2.job RQ2
 
 [block background.bounds.08]
-hash   = 200b73654507
+hash   = 95b1fa9fda74
 gist   = Agreement has a minimum message cost: quadratic in f for every deterministic algorithm.
 serves = ch2.job RQ2
 
@@ -790,7 +798,7 @@ cites = malkhi2023hotstuff2
 ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | PBFT is two-phased
 
 [block background.bounds.15]
-hash   = 680bc05469b6
+hash   = 6380c997526a
 gist   = Saving a phase costs nodes; no protocol of the thesis takes the two-step path.
 serves = ch2.job RQ2
 
@@ -809,7 +817,7 @@ ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | two phas
         supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | new two-round BFT protocol called Fast-HotStuff
 
 [block background.bounds.tab.bounds]
-hash   = 07c7cfe8e884
+hash   = cc2f4f308b25
 gist   = Table 2.2: the five bounds with their sources.
 serves = ch2.job RQ2
 
@@ -819,10 +827,9 @@ cites = fischer1985impossibility
 ev    = supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 2 | no completely asynchronous consensus protocol can tolerate even a single unannounced process death
 
 [claim background.bounds.tab.bounds#2]
-says  = n >= 3f+1, Byzantine: Pease, Shostak and Lamport.
+says  = n >= 3f+1, Byzantine without authentication, synchronous: Pease, Shostak and Lamport.
 cites = pease1980reaching
 ev    = supports pease1980reaching | web:https://lamport.azurewebsites.net/pubs/reaching.pdf | PDF p. 2 (printed p. 229) | algorithms can be devised to guarantee interactive consistency for and only for
-review = The table row does not say "without authentication (synchronous)", although the next row does.
 
 [claim background.bounds.tab.bounds#3]
 says  = With signatures the bound collapses in the synchronous model.
@@ -941,7 +948,7 @@ says  = Smaller replication quorums, larger election quorums.
 ev    = supports howard2016flexiblepaxos | web:https://drops.dagstuhl.de/storage/00lipics/lipics-vol070-opodis2016/LIPIcs.OPODIS.2016.25/LIPIcs.OPODIS.2016.25.pdf | PDF p. 1 | much smaller phase 2 quorums, while increasing the leader election (phase 1) quorums
 
 [block background.quorums.epaxos]
-hash   = 050be886cccc
+hash   = 09041b47df68
 gist   = EPaxos's larger fast-path quorum lets non-interfering commands commit in one round trip; E4 measures Paxi's variant, which has no dependency graph.
 serves = RQ1 RQ2 E4
 
@@ -976,16 +983,17 @@ cites = tollman2021epaxosrevisited
 ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 5 | causes high execution latency for skewed workloads
 
 [block background.quorums.constantf]
-hash   = 6661ca80eb5d
-gist   = A fair comparison of the fault models holds f constant, not n; the E3 pairs follow it.
+hash   = 810d98dba016
+gist   = A fair comparison of the fault models holds f constant, not n; the scaling pairs of E1 and E3 follow it.
 serves = RQ5 E3
 
 [claim background.quorums.constantf#1]
-says  = E3 pairs 3 with 4 at f = 1 and 5 with 7 at f = 2; etcd n = 7 has no partner.
-ev    = supports repo | repo:campaign/matrix.yaml | E3 | {exp: E3, system: etcd, size: 5, scenario: baseline
+says  = The pairs are 3 with 4 at f = 1 (E1 cells) and 5 with 7 at f = 2 (E3 cells); etcd n = 7 has no partner.
+ev    = supports repo | repo:campaign/matrix.yaml | E1 | {exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 100
+        supports repo | repo:campaign/matrix.yaml | E3 | {exp: E3, system: etcd, size: 5, scenario: baseline
         supports repo | repo:campaign/matrix.yaml | E3 | {exp: E3, system: etcd, size: 7, scenario: baseline
         supports repo | repo:campaign/matrix.yaml | E3 | {exp: E3, system: tendermint, size: 7, scenario: baseline
-review = The matrix has no E3 rows at n = 3 and n = 4: that pair reuses E1 cells.
+review = Agrees with Table 1.1 (RQ5) and with Chapter 5 (method.exp.list and Table 5.2: "Smallest sizes: the E1 cells at 100%").
 
 # ================================================================ §2.6 Correctness, linearizability, CAP
 
@@ -995,7 +1003,7 @@ gist   = Two questions: the order that the protocol guarantees, and what a clien
 serves = ch2.job
 
 [block background.correctness.01]
-hash   = 784fcb47b4f7
+hash   = 58b84ca8e239
 gist   = Safety: nothing bad, violated by a finite prefix for good. Liveness: something good eventually, violated only by an infinite execution.
 serves = ch2.job RQ2
 
@@ -1016,7 +1024,7 @@ says  = E5 measures the time from a node kill to the first new commit.
 ev    = supports repo | repo:campaign/matrix.yaml | E5 | {exp: E5, system: tendermint, size: 4, scenario: leader_kill
 
 [block background.correctness.03]
-hash   = dd0613c86cf5
+hash   = 06d2948ade9d
 gist   = Linearizability excludes a client's view going back in time: one instant per operation, real-time order kept.
 serves = ch2.job RQ2
 
@@ -1032,7 +1040,7 @@ gist   = The real-time constraint is what makes linearizability cost coordinatio
 serves = ch2.job RQ2
 
 [block background.correctness.seq]
-hash   = ef2d40c568b3
+hash   = 2f4a44d20809
 gist   = Sequential consistency keeps each program's order but no real time, so it allows the stale read.
 serves = ch2.job RQ2
 
@@ -1107,14 +1115,16 @@ ev    = supports abadi2012consistency | web:https://www.cs.umd.edu/~abadi/papers
 review = Abadi classifies neither etcd nor the other measured systems; PC/EC is the thesis's own classification.
 
 [block background.correctness.tab.consistency]
-hash   = 3396bf0170d0
+hash   = 92928cef02e6
 gist   = Table 2.3: the guarantee, the quorum and example systems for each regime.
 serves = ch2.job RQ2
 
 [claim background.correctness.tab.consistency#1]
-says  = Crash-fault SMR gives one total order of the writes that respects real time: etcd, Multi-Paxos, EPaxos.
-ev    = contradicts moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | If two interfering commands
-review = EPaxos orders only interfering commands (linearizability per object), so "one total order of the writes" is wrong for it. The caption of Figure 2.1 itself says "EPaxos keeps no single log".
+says  = Crash-fault SMR orders the writes in real time: all writes in etcd and Multi-Paxos, the interfering writes in EPaxos.
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 3 | each computes the same state
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | they will be executed in the same order by every replica
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 3 | linearizable ordering of commands
+review = Moraru et al. guarantee linearizability for interfering commands (PDF p. 5, Execution linearizability).
 
 [claim background.correctness.tab.consistency#2]
 says  = etcd serializable reads come from one replica and can be stale.
@@ -1158,7 +1168,7 @@ cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | at the pace of actual (vs. maximum) network delay
 
 [block background.performance.tab.viewchange]
-hash   = 25d48447e155
+hash   = 36453555c35b
 gist   = Table 2.4: view-change cost, responsiveness and phases of four protocols, valid only with the source's reservation.
 serves = RQ1 RQ2
 
@@ -1172,11 +1182,10 @@ ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 2 | Comparis
 review = All rows compared with Table 1. The keys in the rows point to the protocols, not to the numbers.
 
 [claim background.performance.tab.viewchange#2]
-says  = PBFT and Tendermint are O(n^3) and O(n^2) before an improvement by O(n), which the source attributes elsewhere to signature aggregation.
+says  = PBFT and Tendermint are O(n^3) and O(n^2) before an improvement by O(n); elsewhere the source names signature aggregation for Tendermint.
 cites = malkhi2023hotstuff2
 ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 2 | both protocols can be easily improved by a factor of
         supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | Tendermint/Casper would need to incorporate signature aggregation to support
-review = "this improvement" covers PBFT and Tendermint; the page 1 sentence is about Tendermint/Casper only and does not mention PBFT.
 
 [claim background.performance.tab.viewchange#3]
 says  = Yin et al. Table 1: PBFT O(n^2), O(n^3), O(fn^3).
@@ -1192,10 +1201,10 @@ ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 
         supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | to be verified in Fast-HotStuff during the unhappy path is reduced to only two
 
 [claim background.performance.tab.viewchange#5]
-says  = Malkhi and Nayak is an unrefereed extended abstract on ePrint.
+says  = Malkhi and Nayak is an unrefereed ePrint preprint.
 cites = malkhi2023hotstuff2
 ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | two phases are enough for BFT after all
-review = The quote does not carry the claim: the corpus copy prints neither "Extended Abstract" nor a venue on page 1. The claim rests on the bib entry.
+review = The quote does not carry the claim: page 1 of the corpus copy names no venue. The claim rests on the bib entry.
 
 [claim background.performance.tab.viewchange#6]
 says  = One voting phase of PBFT is one delay because it is all-to-all.
@@ -1225,7 +1234,7 @@ gist   = Protocols are compared in phases, implementations in time, and only wit
 serves = RQ3
 
 [block background.lmin.01]
-hash   = 5f7b8dcfaa15
+hash   = 6bfd298ba924
 gist   = In a real deployment flushes, forwarding, timers and signatures can cost as much as the network.
 serves = RQ1 RQ3
 
@@ -1247,61 +1256,69 @@ gist   = The thesis's own additive latency model names the terms of a measured l
 serves = RQ1 RQ3
 
 [block background.lmin.terms]
-hash   = 2d4a3b5023a3
+hash   = ec0e7c8a4b61
 gist   = What each term of the model means for each system: client hop, k round trips, flush, batching timer, signatures.
 serves = RQ1 RQ3 E2 E4
 
 [claim background.lmin.terms#1]
-says  = Round-robin over n endpoints: (n-1)/n of the writes go through a follower; E2 pins the client to the leader.
-ev    = supports repo | repo:campaign/matrix.yaml | E2 | {exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, routing: leader
-review = "One internal hop" is too small: the follower also has to learn the commit from the leader (Raft, PDF p. 8: "it includes that index in future AppendEntries RPCs"), so the detour is about one round trip. The etcd code was not opened.
+says  = In etcd a follower forwards the proposal to the leader and learns of the commit from a later message of the leader, so the forwarding hop adds about one round trip.
+cites = etcd3430raft
+ev    = supports etcd3430raft | web:https://github.com/etcd-io/etcd/blob/v3.4.30/raft/raft.go | raft/raft.go lines 1325-1326, stepFollower | m.To = r.lead
+        supports etcd3430raft | web:https://github.com/etcd-io/etcd/blob/v3.4.30/raft/raft.go | raft/raft.go lines 1150-1154, stepLeader | if r.maybeCommit()
+        supports etcd3430raft | web:https://github.com/etcd-io/etcd/blob/v3.4.30/raft/raft.go | raft/raft.go line 1379, handleAppendEntries | r.raftLog.maybeAppend(m.Index, m.LogTerm, m.Commit, m.Entries...)
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 8 | it includes that index in future AppendEntries RPCs
+review = Read in the v3.4.30 tree on 22 Dec 2026. The client is answered only after the local apply: etcdserver/v3_server.go lines 731-748 wait on a channel that server.go line 2275 triggers. "About one round trip" is the sum of the two one-way messages; it is not a number of a source.
 
 [claim background.lmin.terms#2]
+says  = Round-robin over n endpoints: (n-1)/n of the writes go through a follower; E2 pins the client to the leader.
+ev    = supports repo | repo:campaign/matrix.yaml | E2 | {exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, routing: leader
+
+[claim background.lmin.terms#3]
 says  = k = 1.5 for PBFT and Tendermint: three message delays.
 ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 2 | decides in three communication steps (the same as PBFT)
 
-[claim background.lmin.terms#3]
+[claim background.lmin.terms#4]
 says  = Chained HotStuff commits a command at the end of the third view after the one that proposes it.
 cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 7 | This command becomes committed by the end of
 
-[claim background.lmin.terms#4]
+[claim background.lmin.terms#5]
 says  = n = 3: the optimized EPaxos always commits in one round trip if PreAccept goes only to the fast quorum.
 cites = moraru2013epaxos
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 9 (Sec. 4.4) | When not sending redundant PreAccepts
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 9 | there can be no disagreement in a set with only one acceptor
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 11 | With three replicas, an EPaxos replica can always commit after one round trip to its nearest peer
 
-[claim background.lmin.terms#5]
+[claim background.lmin.terms#6]
 says  = Paxi's EPaxos sends PreAccept to every replica.
 cites = paxi6823d0b
 ev    = supports paxi6823d0b | web:https://codeload.github.com/ailidani/paxi/tar.gz/6823d0b | epaxos/replica.go line 134 | r.Broadcast(PreAccept{
 
-[claim background.lmin.terms#6]
+[claim background.lmin.terms#7]
 says  = fdatasync about 10 ms on a spinning disk, often below 1 ms on an SSD; etcd batches requests into one proposal.
 cites = etcd34performance
 ev    = supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | section "Understanding performance" | the latency is often lower than 1ms
         supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | section "Understanding performance" | batches multiple requests together and submits them to Raft
 
-[claim background.lmin.terms#7]
+[claim background.lmin.terms#8]
 says  = timeout_commit: an artificial delay of 1 s that collects votes for the committed block.
 cites = cason2021tendermint
 ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 | an artificial delay of 1s
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 | intended to collect as many votes as possible endorsing the committed block
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 | other transactions are shifted to the subsequent block
 
-[claim background.lmin.terms#8]
+[claim background.lmin.terms#9]
 says  = CometBFT v0.38.17 keeps the 1 s default, and the deployment does not change it.
 cites = cometbft0381config
 ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | line 1026 | TimeoutCommit: 1000 * time.Millisecond
         supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 144 (the only edits of config.toml) | max_subscription_clients
 
-[claim background.lmin.terms#9]
+[claim background.lmin.terms#10]
 says  = Tendermint: Schnorr signatures over Ed25519.
 cites = buchman2016masc
 ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 71 | Tendermint uses Schnorr signatures over the ED25519 elliptic curve
 
-[claim background.lmin.terms#10]
+[claim background.lmin.terms#11]
 says  = The original HotStuff implementation uses elliptic-curve signatures without aggregation.
 cites = berger2023simulation
 ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 3 | is based on elliptic curves and does not feature signature aggregation
@@ -1326,7 +1343,7 @@ says  = Page cache: the operating system writes to disk later.
 ev    = supports kafka39design | web:https://kafka.apache.org/39/design/design/ | section "Don't fear the filesystem!" | transferred into the kernel's pagecache
 
 [block background.durability.02]
-hash   = 2949f34791c4
+hash   = 0604d1066da3
 gist   = Where each system sits: etcd first class, CometBFT mixed, Paxi memory only, Kafka page cache.
 serves = RQ3
 
@@ -1356,7 +1373,7 @@ ev    = supports kafka39design | web:https://kafka.apache.org/39/design/design/ 
         supports kafka39flush | web:https://kafka.apache.org/39/configuration/broker-configs/ | log.flush.interval.messages | 9223372036854775807
 
 [block background.durability.e2]
-hash   = 27408ec640c0
+hash   = 6467a03abe07
 gist   = E2 moves etcd from class one to class two, so the difference estimates the cost of the flush; its second cell measures the forwarding hop.
 serves = RQ1 E2
 
@@ -1389,12 +1406,12 @@ ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 5 | exe
         supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | neglects the impact of processing time due to CPU-intensive tasks
 
 [block background.sim.02]
-hash   = ab253fff01f0
+hash   = 578386702244
 gist   = Simulation gives scale and safety traces, live runs give real disks and kernels; the thesis runs live.
 serves = ch2.job RQ3
 
 [block background.sim.tab.livesim]
-hash   = 0ee0b37dc184
+hash   = 0285b3bcf485
 gist   = Table 2.6: size, storage, faults and role of simulation against live measurement.
 serves = ch2.job RQ3
 
@@ -1406,10 +1423,10 @@ ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | 256
 review = "n = 256" is on PDF p. 2.
 
 [claim background.sim.tab.livesim#2]
-says  = Simulation: storage and kernel abstracted or idealized, no real disk flush.
+says  = Simulation often idealizes the storage; Howard et al. assume persistent storage that cannot be corrupted.
+cites = howard2015raftrefloated
 ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 2 | persistent storage that cannot be corrupted
-        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 5 | execute as normal processes on Linux
-review = No source is cited. Raft Refloated idealizes the storage in its assumptions; Phantom runs the real programs, so for Phantom the row is not shown.
+review = Phantom runs the real programs (berger2023simulation, PDF p. 5), hence "often".
 
 [claim background.sim.tab.livesim#3]
 says  = Live faults are an abrupt SIGKILL.
@@ -1457,7 +1474,7 @@ cites = oki1988viewstamped
 ev    = supports oki1988viewstamped | web:https://www.cs.princeton.edu/courses/archive/fall11/cos518/papers/viewstamped.pdf | PDF p. 1 | Our approach is based on the primary copy technique
 
 [block background.timeline.era2]
-hash   = 8ac7110cb1bd
+hash   = f17dd254057c
 gist   = 1996-2012: consensus becomes practical, Paxos in industry and PBFT for Byzantine faults.
 serves = ch2.job RQ1
 
@@ -1484,25 +1501,28 @@ review = The Chubby paper itself does not name Paxos as its protocol; chandra200
 
 [claim background.timeline.era2#4]
 says  = Paxos left the multi-command log open, and implementations diverged.
-cites = howard2015raftrefloated howard2020paxosraft
+cites = howard2015raftrefloated
 ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 1 | has led to divergent interpretations and implementations
-        supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 1 | making it hard to reason about, implement correctly, and safely optimise
-review = howard2020paxosraft speaks of difficulty, not of divergence.
 
 [claim background.timeline.era2#5]
+says  = Paxos is hard to implement correctly.
+cites = howard2020paxosraft
+ev    = supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 1 | making it hard to reason about, implement correctly, and safely optimise
+
+[claim background.timeline.era2#6]
 says  = PBFT is practical under partial synchrony, with three phases.
 cites = castro1999pbft
 ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 2 | it must rely on synchrony to provide liveness
         supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | The three phases are pre-prepare, prepare, and commit
 review = The paper describes a weak synchrony assumption and does not use the name partial synchrony on the pages read.
 
-[claim background.timeline.era2#6]
+[claim background.timeline.era2#7]
 says  = PBFT authenticators: O(n^2) per decision, O(n^3) per view change.
 cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 3 | Performance of selected protocols after GST
 review = Values read in Table 1, PDF p. 3.
 
-[claim background.timeline.era2#7]
+[claim background.timeline.era2#8]
 says  = Zab: the atomic broadcast of ZooKeeper.
 cites = junqueira2011zab
 ev    = supports junqueira2011zab | web:https://www.cs.cornell.edu/courses/cs6452/2012sp/papers/zab-ieee.pdf | PDF p. 1 | atomic broadcast algorithm we designed for the ZooKeeper coordination service
@@ -1545,7 +1565,7 @@ ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 2 | Application BlockChain Interface
 
 [block background.timeline.era4]
-hash   = 362925f3738f
+hash   = 2bd0d760ca43
 gist   = 2019-2025: linear responsive BFT, and empirical studies that test older assumptions.
 serves = ch2.job RQ1 RQ3
 
@@ -1607,7 +1627,7 @@ gist   = Chapters 3 and 4 follow the protocols, and Chapter 6 measures four impl
 serves = ch2.job
 
 [block background.timeline.fig.timeline]
-hash   = 7d58232bd39d
+hash   = 05a94f55b96b
 gist   = Figure 2.5: each protocol at the year of the source the chapter cites for it, hollow if unrefereed.
 serves = ch2.job
 
@@ -1624,23 +1644,28 @@ ev    = supports lamport1978time | corpus:time-clocks.pdf | PDF p. 1 | synchroni
 says  = Milestone 1980, Byzantine agreement: Pease, Shostak and Lamport.
 covers = timeline.milestone.byzmodel
 ev    = supports pease1980reaching | web:https://lamport.azurewebsites.net/pubs/reaching.pdf | PDF p. 2 | a minimum of four processors is required in the single-fault case
-review = The paper calls the problem interactive consistency; the name Byzantine is from 1982.
+review = The paper calls the problem interactive consistency; the name Byzantine is from 1982, as the caption says.
 
 [claim background.timeline.fig.timeline#3]
+says  = SMR stands at 1990, the year of Schneider's general description; Lamport introduced the replicated state machine in 1978 (caption).
+ev    = supports schneider1990implementing | web:https://www.cs.cornell.edu/fbs/publications/SMSurvey.pdf | PDF p. 1 | general method for implementing fault-tolerant services in distributed systems
+        supports lamport1978time | corpus:time-clocks.pdf | PDF p. 5 | synchronization is specified in terms of a State Machine
+
+[claim background.timeline.fig.timeline#4]
 says  = Milestone 1988, partial synchrony: Dwork, Lynch and Stockmeyer.
 covers = timeline.milestone.partialsync
 ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 7 | we say that communication is partially synchronous
 
-[claim background.timeline.fig.timeline#4]
+[claim background.timeline.fig.timeline#5]
 says  = Milestone 1990, linearizability: Herlihy and Wing.
 covers = timeline.milestone.linearizability
 ev    = supports herlihy1990linearizability | web:https://cs.brown.edu/people/mph/HerlihyW90/p463-herlihy.pdf | PDF p. 1 | Linearizability is a correctness condition for concurrent objects
 
-[claim background.timeline.fig.timeline#5]
+[claim background.timeline.fig.timeline#6]
 says  = Tendermint stands at 2018, not at Kwon's 2014 whitepaper.
 cites = buchman2018gossip
 ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 1 | September 24, 2018
-review = The corpus copy is arXiv v3 of 22 November 2019; its title page prints 24 September 2018. The figure also has SMR at 1990 (Schneider), while the text credits the replicated state machine to Lamport 1978.
+review = The corpus copy is arXiv v3 of 22 November 2019; its title page prints 24 September 2018. 
 
 # ================================================================ Summary
 
