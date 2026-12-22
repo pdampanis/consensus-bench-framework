@@ -57,8 +57,9 @@
 %   three-replica system always commit on the fast path. floor(3n/4)
 %   equals f + floor((f+1)/2) for every odd n. The authors' code,
 %   efficient/epaxos 791b115 src/epaxos/epaxos.go:1029 and 1050,
-%   applies both of Paxi's conditions (cited as epaxos791b115); the
-%   "every dependency committed" condition is not in the paper's text.
+%   applies both of Paxi's conditions (cited as epaxos791b115). The
+%   "every dependency committed" condition is also in the paper, Sec. 4.4
+%   (PDF p. 8), as one of two options that keep recovery safe.
 %  Harness facts (main 3a26d75): RemoteSshProvider.startPaxi (probe
 %  write to node 1), PaxiDriver.endpointIndexFor (Paxos endpoint 0,
 %  EPaxos round-robin), RemoteRunner.driverEndpoints (a Paxos leader_kill
@@ -118,8 +119,8 @@ lists the predictions.
 The predictions are qualitative. Each one names a direction and the
 mechanism behind it, but no number, because they were written before
 any measurement on the testbed. The exact test of each prediction, with
-its thresholds, is registered in writing before the campaign starts,
-and Chapter~\ref{ch:results} applies it.
+its thresholds, will be registered in writing before the campaign
+starts, and Chapter~\ref{ch:results} applies it.
 
 %%blk cft.intro.03
 Two parts of the chapter come from the literature only. Zab, ZooKeeper
@@ -313,10 +314,10 @@ behind a simple key-value interface over the Hypertext Transfer
 Protocol (HTTP). They ran 9 replicas in one availability zone and
 disabled persistent logging and snapshots. Both systems reached a
 similar maximum throughput, which the single leader limited, and below
-saturation Paxi had the lower latency. The authors attribute the
-difference to the use of HTTP between the nodes, instead of
-Transmission Control Protocol (TCP) sockets, and to message
-serialization~\cite[p.~1704]{ailijiang2019dissecting}.
+saturation Paxi had the lower latency. The authors consider the
+difference likely due to the use of HTTP between the nodes, instead of
+Transmission Control Protocol (TCP) sockets, and to differences in
+message serialization~\cite[p.~1704]{ailijiang2019dissecting}.
 
 %%blk cft.paxos.impl.02
 The commit path of a write in Paxi is short. The client sends the write
@@ -462,7 +463,7 @@ Howard et al.\ implemented Raft again in OCaml, checked more than
 100,000 simulation traces against a model of the nodes, and repeated
 these election measurements in simulation. The results were very
 similar, except that the simulation took longer to elect a leader under
-high contention~\cite[p.~18]{howard2015raftrefloated}.
+high contention~\cite[pp.~12, 16, 18]{howard2015raftrefloated}.
 
 %%blk cft.raft.alg.02
 The rules of log replication give the Log Matching Property: if two
@@ -584,10 +585,12 @@ etcd in its default setup, in which the client spreads the writes over
 all members and every member flushes its WAL before it acknowledges. E2
 changes one factor at a time, at 75\% of the maximum sustainable rate:
 \begin{enumerate}[label=(\alph*),leftmargin=2.2em]
-  \item etcd runs with \texttt{-{}-unsafe-no-fsync}. The flag removes every
-  \texttt{fsync} call, the flush of the WAL included, but etcd still
-  writes the data to the page cache~\cite{etcd34changelog}\grey,
-  \cite{etcd3430source}\grey.
+  \item etcd runs with \texttt{-{}-unsafe-no-fsync}. The flag removes the
+  flush of the WAL and of the storage backend, so etcd acknowledges
+  a write without a flush of its log entry~\cite{etcd3430source}\grey.
+  etcd still writes the data to the page
+  cache~\cite{etcd34changelog}\grey. A few other flushes remain, for
+  example of snapshot files~\cite{etcd3430source}\grey.
   \item The client sends every write to the leader.
 \end{enumerate}
 Variant~(a) moves etcd from the synchronous-flush class to the
@@ -652,11 +655,11 @@ measures, and the prediction for it.
 
 %%blk cft.epaxos.hist.01
 Multi-Paxos and Raft send every write through one leader. Moraru,
-Andersen and Kaminsky name two consequences: the leader processes more
-messages than the other replicas, which limits scalability, and in
-geo-replication, clients far from the leader pay additional
-latency~\cite{moraru2013epaxos}. In 2013 they proposed Egalitarian Paxos
-(EPaxos), which has no designated leader. EPaxos has three goals. The
+Andersen and Kaminsky name several consequences. Two of them are that
+the leader processes more messages than the other replicas, which limits
+scalability, and that in geo-replication, clients far from the leader
+pay additional latency~\cite{moraru2013epaxos}. In 2013 they proposed
+Egalitarian Paxos (EPaxos), which has no designated leader. EPaxos has three goals. The
 first is optimal commit latency in the wide area with one or two
 failures, and the others are uniform load across all replicas and
 graceful degradation when replicas are slow or
@@ -748,15 +751,18 @@ more than four times slower than with Multi-Paxos, and EPaxos had a
 better p99 than Multi-Paxos only when fewer than 1\% of the operations
 conflicted~\cite[pp.~613, 621]{tollman2021epaxosrevisited}. Under
 highly skewed workloads, dependency chains grew without bound, and tail
-latencies exceeded 5~s, or the system livelocked, until the authors
-bounded the chains~\cite[p.~613]{tollman2021epaxosrevisited}. EPaxos
-kept the better mean latency for almost all
-workloads~\cite[p.~621]{tollman2021epaxosrevisited}.
+latencies exceeded 5~s. The system livelocked when all operations
+conflicted and the number of outstanding operations had no limit. The
+authors then changed EPaxos to bound the
+chains~\cite[pp.~613, 622]{tollman2021epaxosrevisited}. EPaxos kept the
+better mean latency for almost all workloads, except for clients that
+could reach the Multi-Paxos leader without a wide-area round
+trip~\cite[p.~621]{tollman2021epaxosrevisited}.
 
 %%blk cft.epaxos.crit.02
 The second study concerns the CPU. Matte, Charapko and Aghayev divide
 the throughput by the CPU utilization summed over all
-nodes~\cite{matte2021wasteful}, and Equation~\eqref{eq:cpueff} defines
+nodes~\cite{matte2021wasteful}. Equation~\eqref{eq:cpueff} defines
 this metric:
 \begin{equation}
   E_{\mathrm{CPU}} = \frac{X}{\sum_{j=1}^{n} u_j} .
@@ -791,9 +797,12 @@ replica~\cite{paxi6823d0b}\grey, so it applies the rule of the paper for
 that case. It takes the fast path only when no reply
 changes the sequence number or the dependencies that the command leader
 proposed. It also requires that every dependency has already committed,
-as the implementation of the authors of EPaxos
-does~\cite{epaxos791b115}\grey. Otherwise it runs the Paxos accept phase
-on a majority, the slow path. In the running example, the reply of
+together with all earlier instances of its command leader. Otherwise it
+runs the Paxos accept phase on a majority, the slow path. The paper
+gives the condition on committed dependencies as one of two
+options~\cite[\S4.4]{moraru2013epaxos}, and the implementation of its
+authors applies it~\cite{epaxos791b115}\grey.
+In the running example, the reply of
 \(B\) adds \(C.1\) to the dependencies of \texttt{PUT(x=5)}, so the
 EPaxos of Paxi takes the slow path. Paxi has no mode that sends
 PreAccept to the fast quorum only, so at \(n = 3\) it has no
@@ -941,14 +950,16 @@ state~\cite{kafka2019kip500}\grey.
 
 %%blk cft.zk.absence.01
 The harness of this thesis has a driver for Apache Kafka 3.9.1, in
-ZooKeeper mode and in KRaft mode, but the evaluation does not use it,
-because the Kafka data path is not the consensus path. KRaft runs Raft
+ZooKeeper mode and in KRaft mode, but the evaluation does not use it.
+The reason is that the Kafka data path is not the consensus path.
+KRaft runs Raft
 only over the cluster metadata. The records that a producer sends do not
 pass through the KRaft quorum: they go to the leader of a partition, and
 the followers fetch them like a consumer~\cite{kafka39design}\grey. With
 \texttt{acks=all}, the leader acknowledges a write when all current
 in-sync replicas have received it~\cite{kafka39design}\grey, and by
-default no replica flushes the write to disk~\cite{kafka39flush}\grey.
+default no replica flushes the write to disk before the
+acknowledgment~\cite{kafka39flush}\grey.
 
 %%blk cft.zk.absence.02
 The Kafka design states that it does not require \texttt{fsync} on every

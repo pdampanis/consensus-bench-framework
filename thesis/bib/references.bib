@@ -203,7 +203,12 @@
   pages     = {358--372},
   year      = {2013},
   doi       = {10.1145/2517349.2517350},
-  verification = {[corpus 5] VERIFIED-PDF}
+  verification = {[corpus 5] VERIFIED-PDF. Read on 2026-12-22, Section 4.4
+                  (PDF p. 8): command leaders commit on the fast path "only
+                  if for each command in deps at least one acceptor has
+                  recorded it as committed", one of two options that keep
+                  recovery safe; the other, for N <= 7, attaches updated
+                  deps to the Accept messages}
 }
 
 @inproceedings{ongaro2014raft,
@@ -280,7 +285,10 @@
   pages     = {1696--1710},
   year      = {2019},
   doi       = {10.1145/3299869.3319893},
-  verification = {[corpus 11] VERIFIED-PDF}
+  verification = {[corpus 11] VERIFIED-PDF. Read on 2026-12-22, PDF p. 10
+                  (printed 1705): "These result in EPaxos performing the
+                  worst in Paxi LAN experiments" (Fig. 9: 1000 objects,
+                  uniform, 50% reads)}
 }
 
 @inproceedings{junqueira2011zab,
@@ -758,7 +766,12 @@
                   συνέδριο είναι OPODIS 2016· ο τόμος LIPIcs 70 φέρει έτος
                   έκδοσης 2017, και γι' αυτό year=2017 με booktitle 2016. Το
                   περιεχόμενο διαβάστηκε από το ανοικτό PDF των LIPIcs· δεν
-                  παρατίθεται τίποτα αυτούσιο}
+                  παρατίθεται τίποτα αυτούσιο.
+                  VERIFIED-WEB 2026-12-22 from the open LIPIcs PDF at
+                  drops.dagstuhl.de: "it is only necessary for phase 1
+                  quorums (Q1) and phase 2 quorums (Q2) to intersect"
+                  (PDF p. 4); smaller phase 2 quorums at the price of
+                  larger leader election quorums (PDF p. 1)}
 }
 
 @inproceedings{abraham2019ccba,
@@ -1555,7 +1568,11 @@
                   VERIFIED-WEB 2026-12-22 from the same copy: Section 2
                   (PDF p. 2) says that the authors "decided to replace
                   3DB with our own solution based on the Paxos
-                  algorithm" for Chubby}
+                  algorithm" for Chubby. Also read on 2026-12-22, PDF
+                  pp. 1, 6-9 and 14: the literature on Multi-Paxos
+                  membership changes "does not spell this out, nor does it
+                  contain a proof of correctness" (p. 7); a slow replica
+                  gets a snapshot from another replica (p. 8)}
 }
 
 @misc{lamportwritings,
@@ -1602,7 +1619,11 @@
                   UnsafeNoFsync, "UnsafeNoFsync disables all uses of
                   fsync"; :167-168 set bopts.NoSync and bopts.NoGrowSync
                   from it. So the flag removes the bbolt fsync as well as
-                  the WAL fdatasync}
+                  the WAL fdatasync. Read on 2026-12-22: the flag does not
+                  cover the raft snapshot files
+                  (etcdserver/api/snap/snapshotter.go:90,
+                  WriteAndSyncFile) or the WAL directory (wal/wal.go:214
+                  and 760)}
 }
 
 @misc{kafka391raftsource,
