@@ -463,7 +463,11 @@ class RemoteRunnerTest {
      *  RemoteLogs' chunked path (stat, then one dd|base64 chunk): the
      *  forensic copy gzip'd on the node (F-S3), whose dump reports exit 0. */
     private static gr.thesis.bench.topology.SshExecutor cannedLogs() {
-        byte[] plain = NODE_LOG.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return cannedLogs(NODE_LOG);
+    }
+
+    private static gr.thesis.bench.topology.SshExecutor cannedLogs(String log) {
+        byte[] plain = log.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         byte[] gz = gzip(plain);
         return new gr.thesis.bench.topology.SshExecutor() {
             @Override public ExecResult exec(String host, int port, String command) {
@@ -564,15 +568,12 @@ class RemoteRunnerTest {
 
     @Test
     void theHotStuffManifestCarriesTheInventoryEnvironment(@TempDir Path out) throws Exception {
-        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
-                0, "thesis-hs1", "10.0.0.11", "10.0.0.11"));
         var spec = new RemoteRunner.Spec(SystemUnderTest.HOTSTUFF, Scenario.BASELINE, 4,
                 350, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r007",
                 Path.of("deploy/inventory.env"), "root");
 
-        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", "client log", List.of(NODE_LOG),
-                nodes, java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6),
-                "compose");
+        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", 0, java.time.Instant.EPOCH,
+                java.time.Instant.EPOCH.plusSeconds(6), "compose");
 
         var id = new gr.thesis.bench.results.CsvResultsWriter.RunIdentity(
                 SystemUnderTest.HOTSTUFF, Scenario.BASELINE, 4, 0.0, "r007");
@@ -646,6 +647,162 @@ class RemoteRunnerTest {
         List<String> commands = runWithAFailingEngine(out, true);
         assertTrue(commands.stream().anyMatch(c -> c.contains("docker logs thesis-etcd1")),
                 "the collection was tried: " + commands);
+    }
+
+    @Test
+    void aFailedFaultRunIsHealedBeforeItsEvidenceIsCollected(@TempDir Path out) throws Exception {
+        // review CR-B N1: the collection can take minutes and can itself fail,
+        // and a netem rule left on a node shapes every later run there.
+        var commands = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
+        var logs = cannedLogs();
+        Thread runner = Thread.currentThread();
+        var ssh = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
+                commands.add(command);
+                if (command.startsWith("ip -o route get")) {
+                    return new ExecResult(0, "127.77.0.12 dev enp7s0 src 127.77.0.11", "");
+                }
+                if (command.contains("tc qdisc add")) {
+                    runner.interrupt();   // the load fails with the fault in place
+                }
+                return logs.exec(host, port, command);
+            }
+            @Override public void close() { }
+        };
+        var ips = List.of("127.77.0.11", "127.77.0.12", "127.77.0.13");
+        var spec = new RemoteRunner.Spec(SystemUnderTest.EPAXOS, Scenario.PACKET_LOSS, 3,
+                50, 3, 0, 64, 1024, 0.0, 1, 5, 0, out, "r018",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(ips, "10.0.0.20", Optional.empty(), Path.of("key"), "hetzner");
+        // Node 1 answers paxi's PUT; the other two refuse the connection.
+        var paxi = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.77.0.11", 8080), 0);
+        paxi.createContext("/", x -> {
+            x.sendResponseHeaders(200, -1);
+            x.close();
+        });
+        paxi.start();
+        try (var provider = new gr.thesis.bench.topology.RemoteSshProvider(ssh, ips,
+                java.time.Duration.ofSeconds(5))) {
+            assertThrows(InterruptedException.class,
+                    () -> RemoteRunner.runDriverSystem(spec, inv, ssh, provider));
+        } finally {
+            Thread.interrupted();   // never leak the flag into the next test
+            paxi.stop(0);
+        }
+
+        List<String> afterFault = commands.subList(
+                commands.indexOf("sudo tc qdisc add dev enp7s0 root netem loss 5%"),
+                commands.size());
+        int healed = afterFault.indexOf("sudo tc qdisc del dev enp7s0 root");
+        int collected = -1;
+        for (int i = afterFault.size() - 1; i >= 0; i--) {
+            if (afterFault.get(i).contains("docker logs ")) collected = i;
+        }
+        assertTrue(collected > 0, "the evidence is collected: " + afterFault);
+        assertTrue(healed > 0 && healed < collected, "healed before that: " + afterFault);
+    }
+
+    /** One HotStuff n=4 run of 1 s whose client and nodes serve these logs.
+     *  {@code deadNode}'s log cannot be read (null: every node answers). */
+    private static void runHotStuff(Path out, String clientLog, String nodeLog, String deadNode)
+            throws Exception {
+        var client = cannedLogs(clientLog);
+        var node = cannedLogs(nodeLog);
+        var ssh = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
+                if (command.startsWith("cat ") && command.endsWith(".json")) {
+                    return new ExecResult(0, "{\"name\":\"PUB\",\"secret\":\"SEC\"}", "");
+                }
+                if (host.equals(deadNode) && command.contains("/tmp/thesis-log-")) {
+                    throw new java.io.IOException("ssh transport lost");
+                }
+                return (host.equals("10.0.0.20") ? client : node).exec(host, port, command);
+            }
+            @Override public void close() { }
+        };
+        var ips = List.of("10.0.0.11", "10.0.0.12", "10.0.0.13", "10.0.0.14");
+        var spec = new RemoteRunner.Spec(SystemUnderTest.HOTSTUFF, Scenario.BASELINE, 4,
+                350, 1, 0, 64, 1024, 0.0, 3, 0, 0, out, "r017",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(ips, "10.0.0.20", Optional.empty(), Path.of("key"), "hetzner");
+        try (var provider = new gr.thesis.bench.topology.RemoteSshProvider(ssh, ips,
+                java.time.Duration.ofSeconds(5))) {
+            RemoteRunner.runHotStuff(spec, inv, ssh, provider);
+        }
+    }
+
+    @Test
+    void aHotStuffRunThatCannotBeSummarizedStillLeavesItsLogs(@TempDir Path out)
+            throws Exception {
+        // NODE_LOG has no benchmark line, so the analyzer refuses it.
+        var e = assertThrows(IllegalStateException.class,
+                () -> runHotStuff(out, NODE_LOG, NODE_LOG, null));
+
+        assertTrue(e.getMessage().contains("not found in client log 0"),
+                "the analyzer's own refusal: " + e);
+        Path run = out.resolve("hotstuff/baseline/size4/r017");
+        for (String log : List.of("client", "thesis-hs1", "thesis-hs2", "thesis-hs3",
+                "thesis-hs4")) {
+            Path file = run.resolve("logs/" + log + ".log");
+            assertTrue(java.nio.file.Files.exists(file), "only the logs say why: " + file);
+            assertEquals(NODE_LOG, java.nio.file.Files.readString(file));
+        }
+        assertFalse(java.nio.file.Files.exists(run.resolve("manifest.json")),
+                "evidence of a failure, never a run");
+    }
+
+    @Test
+    void aFailedHotStuffLogReadKeepsTheLogsReadBeforeIt(@TempDir Path out) {
+        var e = assertThrows(java.io.IOException.class,
+                () -> runHotStuff(out, NODE_LOG, NODE_LOG, "10.0.0.12"));
+
+        assertEquals("ssh transport lost", e.getMessage());
+        Path logs = out.resolve("hotstuff/baseline/size4/r017/logs");
+        assertTrue(java.nio.file.Files.exists(logs.resolve("client.log")), "read before it");
+        assertTrue(java.nio.file.Files.exists(logs.resolve("thesis-hs1.log")), "read before it");
+    }
+
+    // ---- CR-20: the bursts the HotStuff client sent late are on the record ----
+
+    private static final String HS_CLIENT_LOG = """
+            [2026-07-18T10:00:00.000Z INFO client] Transactions size: 1024 B
+            [2026-07-18T10:00:00.000Z INFO client] Transactions rate: 350 tx/s
+            [2026-07-18T10:00:01.000Z INFO client] Start sending transactions
+            [2026-07-18T10:00:02.000Z INFO client] Sending sample transaction 0
+            """;
+
+    private static final String HS_NODE_LOG = """
+            [2026-07-18T10:00:00.500Z INFO consensus::config] Timeout delay set to 5000 ms
+            [2026-07-18T10:00:00.500Z INFO consensus::config] Sync retry delay set to 10000 ms
+            [2026-07-18T10:00:00.500Z INFO mempool::config] Garbage collection depth set to 50 rounds
+            [2026-07-18T10:00:00.500Z INFO mempool::config] Sync retry delay set to 5000 ms
+            [2026-07-18T10:00:00.500Z INFO mempool::config] Sync retry nodes set to 3 nodes
+            [2026-07-18T10:00:00.500Z INFO mempool::config] Batch size set to 500000 B
+            [2026-07-18T10:00:00.500Z INFO mempool::config] Max batch delay set to 100 ms
+            [2026-07-18T10:00:02.500Z INFO mempool::core] Batch abc= contains sample tx 0
+            [2026-07-18T10:00:02.500Z INFO mempool::core] Batch abc= contains 51200 B
+            [2026-07-18T10:00:03.000Z INFO consensus::core] Created B1 -> abc=
+            [2026-07-18T10:00:04.000Z INFO consensus::core] Committed B1 -> abc=
+            """;
+
+    @Test
+    void theHotStuffManifestCountsTheBurstsItsClientSentLate(@TempDir Path out) throws Exception {
+        String miss = "[2026-07-18T10:00:03.000Z WARN client] Transaction rate too high for this"
+                + " client\n";
+        runHotStuff(out.resolve("late"), HS_CLIENT_LOG + miss + miss, HS_NODE_LOG, null);
+        runHotStuff(out.resolve("clean"), HS_CLIENT_LOG, HS_NODE_LOG, null);
+
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var late = json.readTree(
+                out.resolve("late/hotstuff/baseline/size4/r017/manifest.json").toFile());
+        assertEquals("2", late.path("client_rate_misses").toString(), late.toString());
+        assertEquals("complete", late.path("status").asText(), "a record, not a gate");
+        var clean = json.readTree(
+                out.resolve("clean/hotstuff/baseline/size4/r017/manifest.json").toFile());
+        assertEquals("0", clean.path("client_rate_misses").toString(), clean.toString());
     }
 
     // ---- CR-3: one lost SSH read must not cost a run its docker-events audit ----
@@ -1050,14 +1207,11 @@ class RemoteRunnerTest {
     @Test
     void theHotStuffManifestRecordsDurabilityAndClientRoutingToo(@TempDir Path out)
             throws Exception {
-        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
-                0, "thesis-hs1", "10.0.0.11", "10.0.0.11"));
         var spec = new RemoteRunner.Spec(SystemUnderTest.HOTSTUFF, Scenario.BASELINE, 4,
                 350, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r011",
                 Path.of("deploy/inventory.env"), "root");
-        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", "client log", List.of(NODE_LOG),
-                nodes, java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6),
-                "compose");
+        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", 0, java.time.Instant.EPOCH,
+                java.time.Instant.EPOCH.plusSeconds(6), "compose");
         var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
                 spec.identity().dir(out).resolve("manifest.json").toFile());
         assertEquals("no-fsync", m.path("durability").asText(), m.toString());

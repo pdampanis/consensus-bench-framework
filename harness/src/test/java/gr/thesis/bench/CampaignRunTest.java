@@ -279,12 +279,20 @@ class CampaignRunTest {
         assertTrue(e.getMessage().contains(run.toString()) && e.getMessage().contains("--run"),
                 e.getMessage());
 
-        // A failed run may be repeated in place: this one gets past the
-        // check, to the provider (1 node in the inventory, size 3).
+        assertFalse(Files.exists(dir.resolve("failed-attempts")), "a complete run stays");
+
+        // A failed run may be repeated: this one gets past the check, to the
+        // provider (1 node in the inventory, size 3). CR-28: the failed run's
+        // files are not left beside the new ones.
         Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"failed\"\n}");
+        Files.createDirectories(run.resolve("metrics"));
+        Files.writeString(run.resolve("metrics/up.csv"), "attempt 1");
         var past = assertThrows(IllegalArgumentException.class,
                 () -> Main.remoteRun(Main.parse(args)));
         assertFalse(past.getMessage().contains("--run"), past.getMessage());
+        assertFalse(Files.exists(run), "the repeat starts from nothing");
+        assertEquals("attempt 1", Files.readString(dir.resolve(
+                "failed-attempts/out/etcd-baseline-size3-r001-1/metrics/up.csv")));
     }
 
     // ---- CR-12: --simulation runs what was typed or nothing ----

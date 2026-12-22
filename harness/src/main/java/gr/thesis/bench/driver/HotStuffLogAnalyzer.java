@@ -29,10 +29,13 @@ import java.util.regex.Pattern;
  *    round-trips its own output through that strict parser before
  *    returning, so an unparseable SUMMARY can never leave this class.
  *
- * Two deliberate departures from logs.py, both for honesty:
+ * Three deliberate departures from logs.py, all for honesty:
  *  - a run with ZERO committed batches throws instead of emitting an
  *    all-zero SUMMARY — a fabricated-looking zero row is exactly what
  *    fail-closed prevents (the wedge/no-commit case is a failed run).
+ *  - a run with no end-to-end sample in its window throws instead of
+ *    reporting a latency of 0 ms (CR-19). The client sends one sample per
+ *    50 ms burst, so a run that measured something has samples.
  *  - an optional {@code warmupSecs} window (NEXT-4b): logs.py measures the
  *    WHOLE run, but methodology §1 discards warmup for every other system,
  *    so a full-run HotStuff number would carry a ramp the others don't.
@@ -230,7 +233,13 @@ public final class HotStuffLogAnalyzer {
                 e2e.accept(committed - sent);
             }
         }
-        double e2eLatency = e2e.getCount() > 0 ? e2e.getAverage() : 0;
+        if (e2e.getCount() == 0) {
+            // DEVIATION from logs.py (which prints 0 ms), as for zero commits.
+            throw new IllegalStateException("no end-to-end sample committed in the measurement"
+                    + " window — refusing to report a latency of 0 ms (no 'contains sample tx'"
+                    + " line in node log 0, or too few commits after the warmup)");
+        }
+        double e2eLatency = e2e.getAverage();
 
         String summary = template(faults, nodeLogs.size() + faults, rateSum, txSize,
                 Math.round(e2eDuration), config,
@@ -239,6 +248,12 @@ public final class HotStuffLogAnalyzer {
                 Math.round(e2eTps), Math.round(e2eBps), Math.round(e2eLatency * 1000));
         HotStuffSummary.parse(summary); // self-check: never emit the unparseable
         return summary;
+    }
+
+    /** logs.py's {@code misses}: the 50 ms bursts of the whole run that the
+     *  client needed more than 50 ms to send. logs.py only warns about them. */
+    public static long rateMisses(String clientLog) {
+        return RATE_MISS.matcher(clientLog).results().count();
     }
 
     /** result()'s f-string, byte-identical (Locale.US "%,d" = Python "{:,}"). */

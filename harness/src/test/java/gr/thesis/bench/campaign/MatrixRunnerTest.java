@@ -502,6 +502,41 @@ class MatrixRunnerTest {
     }
 
     @Test
+    void aBlockResumeNeverWritesIntoAFailedAttemptsDirectory(@TempDir Path dir) throws Exception {
+        // CR-28: plan mode's rule holds for block mode too. Here a run id
+        // repeats in every scenario and conflict cell (rate300r01), so the
+        // name aside carries the whole cell.
+        Path out = dir.resolve("out");
+        MatrixRunner.Block b = MatrixRunner.block(SystemUnderTest.EPAXOS, 3,
+                List.of(Scenario.BASELINE), List.of(300L), List.of(0.0, 0.1), 1, 42,
+                out, Path.of("inv"), "root");
+        MatrixRunner.run(b, spec -> {
+            failedManifest(spec);
+            Path run = spec.identity().dir(out);
+            Files.createDirectories(run.resolve("metrics"));
+            Files.writeString(run.resolve("metrics/up.csv"), "attempt 1");
+        }, false);
+
+        MatrixRunner.Summary resumed = MatrixRunner.run(b, MatrixRunnerTest::writeComplete, false);
+        assertEquals(2, resumed.ran(), "block mode has no attempt budget");
+        for (String cell : List.of("size3", "size3/c10")) {
+            Path run = out.resolve("epaxos/baseline/" + cell + "/rate300r01");
+            assertTrue(Files.exists(run.resolve("validity.json")), run.toString());
+            assertFalse(Files.exists(run.resolve("metrics")), "attempt 1's metrics stay out");
+            Path aside = dir.resolve("failed-attempts/out/epaxos-baseline-"
+                    + cell.replace('/', '-') + "-rate300r01-1");
+            assertEquals("attempt 1", Files.readString(aside.resolve("metrics/up.csv")));
+            assertTrue(Files.readString(aside.resolve("manifest.json")).contains("failed"));
+        }
+
+        // A resume skips the complete cells and moves nothing.
+        assertEquals(2, MatrixRunner.run(b, MatrixRunnerTest::writeComplete, false).skipped());
+        try (var kept = Files.list(dir.resolve("failed-attempts/out"))) {
+            assertEquals(2, kept.count());
+        }
+    }
+
+    @Test
     void aFailedRetryCountsForTheBreaker(@TempDir Path out) throws Exception {
         var rows = plan(out, planRow("a-b1", 1, 1, "fsync"), planRow("b-b1", 1, 2, "fsync"),
                 planRow("c-b2", 2, 1, "fsync"));
