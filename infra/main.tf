@@ -183,6 +183,14 @@ resource "hcloud_server" "vm" {
     ip         = each.value.ip
   }
 
+  # Both force a new server. Without this, a second apply after any edit of
+  # cloud-init.yaml (even a comment) or with another SSH key would replace all
+  # VMs, with the uncollected results on them. To roll out such a change on
+  # purpose: destroy and apply, or `-replace` per server (runbook §2).
+  lifecycle {
+    ignore_changes = [user_data, ssh_keys]
+  }
+
   depends_on = [hcloud_network_subnet.thesis]
 }
 
@@ -204,7 +212,7 @@ resource "local_file" "inventory" {
 
     CONSENSUS_NODE_COUNT=${var.consensus_node_count}
     CONSENSUS_NODE_TYPE=${var.consensus_node_type}
-    SSH_KEY=${replace(var.ssh_public_key_path, ".pub", "")}
+    SSH_KEY=${replace(trimsuffix(var.ssh_public_key_path, ".pub"), pathexpand("~"), "~")}
     LOCATION=${var.location}
     ENVIRONMENT=hetzner
   EOT

@@ -4,8 +4,8 @@
 > September plan for a hand-driven canary at n=3. The current path is
 > `docs/CAMPAIGN_RUNBOOK.md`: one D21 shape (7 × ccx13 + loadgen ccx13 +
 > obs cx33, 15 resources, ≈ €0.571/h, runbook §2), the bring-up of PLAN 5.2
-> (apply, `scripts/bootstrap_loadgen.sh`, `ship_images.sh`, `deploy_obs.sh`,
-> `preflight.sh`, `node_facts.sh`), and the canary as the 7 runs of
+> (apply, `scripts/install_deadman.sh`, `bootstrap_loadgen.sh` with
+> `node_facts.sh`, `ship_images.sh`, `deploy_obs.sh`, `preflight.sh`), and the canary as the 7 runs of
 > `campaign/canary.yaml` (runbook §8 step 0). Stale below: the n=3 shape,
 > the `cpx21` obs and every price (S3: compare with `local.hourly_eur` in
 > `infra/main.tf`), `bench.jar` (the bootstrap ships

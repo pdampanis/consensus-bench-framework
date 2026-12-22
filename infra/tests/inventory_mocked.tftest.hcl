@@ -85,3 +85,22 @@ run "inventory_has_a_line_per_vm" {
     error_message = "the inventory must say ENVIRONMENT=hetzner"
   }
 }
+
+# bash expands `-var ssh_public_key_path=~/.ssh/x.pub`, but bootstrap_loadgen.sh
+# needs ~/ (the loadgen's home is not the laptop's). The checkout may lie
+# outside the home directory: then the path stays as it is.
+run "an_expanded_key_path_gets_its_tilde_back" {
+  command = apply
+
+  variables {
+    ssh_public_key_path = abspath("./tests/fixtures/id_test.pub")
+  }
+
+  assert {
+    condition = strcontains(local_file.inventory.content, format("\nSSH_KEY=%s\n",
+      startswith(abspath("."), "${pathexpand("~")}/")
+      ? "~${trimprefix(abspath("./tests/fixtures/id_test"), pathexpand("~"))}"
+    : abspath("./tests/fixtures/id_test")))
+    error_message = "SSH_KEY must start with ~/ when the key lies under the home directory"
+  }
+}

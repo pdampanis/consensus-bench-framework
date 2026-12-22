@@ -165,6 +165,29 @@ check "install_deadman: an inactive timer fails the install" \
   refuses 'LOADGEN' env FAIL_SYSTEMCTL=is-active PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
 check "install_deadman: a 401 from the API fails the install" \
   refuses '401' env DEADMAN_401=1 PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
+# Right after the apply a VM has no SSH yet, and jq only when cloud-init has
+# installed it. A VM that never gets there must not keep the switch from the others.
+W=$T/wbin; mkdir -p "$W"
+printf '#!/bin/sh\nexit 0\n' > "$W/sleep"
+cat > "$W/ssh" <<STUB
+#!/usr/bin/env bash
+host=\${@: -2:1}; echo x >> "$T/calls.\$host"
+[ "\$host" = "\${DEAD_HOST:-}" ] && exit 255
+[ "\$(wc -l < "$T/calls.\$host")" -gt 3 ] || exit 255
+exec "$L/ssh" "\$@"
+STUB
+chmod +x "$W"/*
+check "install_deadman: waits for SSH and jq on a fresh VM" \
+  sh -c "PATH='$W:$L:$PATH' '$S/install_deadman.sh' '$T/inv.env' 2>&1 | grep -q 'live dry run: ok'"
+sed 's/^PUBLIC_LOADGEN/PUBLIC_OBS=192.0.2.21\n&/' "$T/inv.env" > "$T/inv2.env"
+check "install_deadman: a VM without SSH or jq fails the install and is named" \
+  sh -c "! env DEAD_HOST=root@192.0.2.20 PATH='$W:$L:$PATH' '$S/install_deadman.sh' '$T/inv2.env' > '$T/half.out' 2>&1 && grep -q 'NO dead-man switch on: LOADGEN' '$T/half.out'"
+check "install_deadman: the other VMs still get the switch" grep -q 'live dry run: ok' "$T/half.out"
+# A second apply (a new expires_at) must not replace the servers: any edit of
+# cloud-init.yaml or a new SSH key would, with the uncollected results on them.
+check "main.tf: user_data and ssh_keys never replace a server" \
+  grep -Eq '^ *ignore_changes *= *\[user_data, ssh_keys\]' "$S/../infra/main.tf"
+
 # --- g3.sh: bad numbers are refused before anything is started or reached ----
 check "g3: a rate that is not a positive integer is refused, nothing started" \
   refuses 'positive integers' "$S/g3.sh" "$T/inv.env" "$T/g3" 22.5
