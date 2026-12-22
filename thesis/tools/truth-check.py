@@ -366,7 +366,7 @@ def check(chapter, root=None, repo=None):
 
         # -- figures: every label covered, and the figure is current (T10, T02)
         figkeys = {name: figure_keys(root, name) for name in b.figures}
-        if any(figkeys.values()):
+        if any(keys is not None for keys in figkeys.values()):
             used = {k for keys in figkeys.values() for k in keys or []}
             for c in claims.get(b.id, []):
                 for k in split_ids(first(c, 'covers')):

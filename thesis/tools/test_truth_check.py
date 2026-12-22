@@ -505,6 +505,12 @@ class TruthCheckTest(unittest.TestCase):
         got = [f for f in self.t.run() if f.level == 'WARN']
         self.assertEqual([f.code for f in got], ['T11'])   # once, not per figure
 
+    def test_T11_label_of_a_figure_that_has_no_labels(self):
+        write(os.path.join(self.t.root, 'figures', 'src', 'fig-f.tex'),
+              '\\node {};\n')
+        self.t.replace(self.t.graph, 'structural = f.head', 'structural =')
+        self.assertIn('T11', warn_codes(self.t.run()))
+
     def test_T10_new_figure_label_with_no_claim(self):
         self.t.replace(os.path.join(self.t.root, 'figures', 'src', 'fig-f.tex'),
                        r'\end{dgflow}',
