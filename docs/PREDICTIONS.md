@@ -422,7 +422,10 @@ as in Matte, Charapko and Aghayev.
   (Chapter 5, claim rule).
 - The analysis gives only the direction ("lower", "higher" or "within
   one pilot step"). The number of steps is counted from the two `pilot.rmax`
-  values, as log_1.25(r_max n=4 / r_max n=7).
+  values, as log_1.25(r_max n=4 / r_max n=7), rounded to the nearest whole
+  number. The ladder is in whole ops/s, so two neighbouring steps can give
+  slightly more than 1 (244 / 195 gives 1.005); that is one step (author,
+  22 Dec 2026).
 - Supported: r_max at n = 7 is lower than at n = 4, and by at most **one**
   pilot step, a factor of 1.25 ("small"; set by the author on 22 Dec 2026), the
   campaign's 100 % cells at both sizes are valid, and p50 at r_max is higher
@@ -469,6 +472,11 @@ as in Matte, Charapko and Aghayev.
   is the author's choice, not a value from a source).
 - Refuted: any valid trial never commits again after the kill, or the median
   longest gap above the bound.
+- Resolution: the gap is counted in whole seconds without a commit, and the
+  test uses this counted value, so a median of 7 s is within the bound and a
+  median of 8 s is above it. The stall itself can be almost 2 s longer than
+  the counted gap (Chapter 5, block `method.exp.failover`); the text states
+  this beside the value (author, 22 Dec 2026).
 - Described, not tested: the dependence on the place in the rotation, and the
   repetition every four heights. The harness does not record which validator
   was the proposer at the kill, so this part is read from the spread of the
