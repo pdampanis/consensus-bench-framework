@@ -8,9 +8,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -81,5 +83,88 @@ class MatrixRunnerHeartbeatTest {
 
         JsonNode hb = heartbeat(out);
         assertTrue(hb.get("abort_reason").asText().contains("step ladder state"), hb.toString());
+        assertEquals(2, hb.get("cells_done").asInt(), "step 3 did not run");
+    }
+
+    // ---- CR-23: cells_done reaches cells_total only when nothing is left to run ----
+
+    private static int done(Path out) throws Exception {
+        return heartbeat(out).get("cells_done").asInt();
+    }
+
+    @Test
+    void aRowWhoseRetryIsPendingIsNotDone(@TempDir Path tmp) throws Exception {
+        var rows = plan(tmp, row("a-b1", 1, 1), row("b-b2", 2, 1), row("c-b2", 2, 2));
+        Path out = tmp.resolve("out");
+        List<String> seen = new ArrayList<>();   // run_id:cells_done as its attempt starts
+        runPlan(rows, out, spec -> {
+            seen.add(spec.runId() + ":" + (Files.exists(out.resolve("heartbeat.json")) ? done(out) : 0));
+            if (seen.size() == 2) {
+                throw new IllegalStateException("b fails once");
+            }
+            if (seen.size() != 3) {   // c leaves no manifest the first time
+                writeComplete(spec);
+            }
+        });
+        assertEquals(List.of("a-b1:0", "b-b2:1", "c-b2:1", "b-b2:1", "c-b2:2"), seen);
+        assertEquals(3, done(out));
+    }
+
+    @Test
+    void aRowWhoseRetryFailedTooIsDone(@TempDir Path tmp) throws Exception {
+        var rows = plan(tmp, row("a-b1", 1, 1));
+        Path out = tmp.resolve("out");
+        runPlan(rows, out, spec -> { });   // two attempts, no manifest
+        assertEquals(1, done(out), "its budget is spent: nothing is left to run");
+
+        runPlan(rows, out, spec -> { throw new AssertionError("must not run"); });
+        assertEquals(1, done(out), "a resume skips it");
+    }
+
+    @Test
+    void aResumeCountsTheRetryOnlyAfterItRan(@TempDir Path tmp) throws Exception {
+        var rows = plan(tmp, row("a-b1", 1, 1), row("b-b1", 1, 2));
+        Path out = tmp.resolve("out");
+        assertThrows(Error.class, () -> runPlan(rows, out, spec -> {
+            if (spec.runId().equals("b-b1")) {
+                throw new Error("loadgen JVM killed (simulated)");
+            }
+            writeComplete(spec);
+        }));
+        int[] before = {-1};
+        runPlan(rows, out, spec -> {   // b-b1's second and last attempt
+            before[0] = done(out);
+        });
+        assertEquals(1, before[0]);
+        assertEquals(2, done(out));
+    }
+
+    @Test
+    void aStepThatFailedIsDone(@TempDir Path tmp) throws Exception {
+        var rows = plan(tmp, step(100, 1));
+        Path out = tmp.resolve("out");
+        runPlan(rows, out, spec -> { throw new IllegalStateException("the step threw"); });
+        assertEquals(1, done(out), "a step is never retried");
+    }
+
+    @Test
+    void anAbortLeavesThePendingRetriesOpen(@TempDir Path tmp) throws Exception {
+        var rows = plan(tmp, row("a-b1", 1, 1), row("b-b1", 1, 2), row("c-b1", 1, 3));
+        Path out = tmp.resolve("out");
+        assertTrue(runPlan(rows, out, spec -> { throw new IllegalStateException("systemic"); })
+                .aborted());
+        assertEquals(0, done(out), "3 failures stop the plan: every row still has its retry");
+    }
+
+    @Test
+    void aRowWhoseStartCannotBeJournaledIsNotDone(@TempDir Path tmp) throws Exception {
+        var rows = plan(tmp, row("a-b1", 1, 1), row("b-b1", 1, 2));
+        Path out = tmp.resolve("out");
+        assertTrue(runPlan(rows, out, spec -> {
+            writeComplete(spec);
+            Files.delete(out.resolve("journal.jsonl"));
+            Files.createDirectory(out.resolve("journal.jsonl"));   // no line can be written now
+        }).aborted());
+        assertEquals(1, done(out), "b-b1 was not attempted");
     }
 }
