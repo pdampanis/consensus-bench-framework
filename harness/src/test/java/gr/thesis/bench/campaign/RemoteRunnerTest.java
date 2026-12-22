@@ -649,6 +649,61 @@ class RemoteRunnerTest {
                 "the collection was tried: " + commands);
     }
 
+    @Test
+    void aFailedFaultRunIsHealedBeforeItsEvidenceIsCollected(@TempDir Path out) throws Exception {
+        // review CR-B N1: the collection can take minutes and can itself fail,
+        // and a netem rule left on a node shapes every later run there.
+        var commands = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
+        var logs = cannedLogs();
+        Thread runner = Thread.currentThread();
+        var ssh = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
+                commands.add(command);
+                if (command.startsWith("ip -o route get")) {
+                    return new ExecResult(0, "127.77.0.12 dev enp7s0 src 127.77.0.11", "");
+                }
+                if (command.contains("tc qdisc add")) {
+                    runner.interrupt();   // the load fails with the fault in place
+                }
+                return logs.exec(host, port, command);
+            }
+            @Override public void close() { }
+        };
+        var ips = List.of("127.77.0.11", "127.77.0.12", "127.77.0.13");
+        var spec = new RemoteRunner.Spec(SystemUnderTest.EPAXOS, Scenario.PACKET_LOSS, 3,
+                50, 3, 0, 64, 1024, 0.0, 1, 5, 0, out, "r018",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(ips, "10.0.0.20", Optional.empty(), Path.of("key"), "hetzner");
+        // Node 1 answers paxi's PUT; the other two refuse the connection.
+        var paxi = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.77.0.11", 8080), 0);
+        paxi.createContext("/", x -> {
+            x.sendResponseHeaders(200, -1);
+            x.close();
+        });
+        paxi.start();
+        try (var provider = new gr.thesis.bench.topology.RemoteSshProvider(ssh, ips,
+                java.time.Duration.ofSeconds(5))) {
+            assertThrows(InterruptedException.class,
+                    () -> RemoteRunner.runDriverSystem(spec, inv, ssh, provider));
+        } finally {
+            Thread.interrupted();   // never leak the flag into the next test
+            paxi.stop(0);
+        }
+
+        List<String> afterFault = commands.subList(
+                commands.indexOf("sudo tc qdisc add dev enp7s0 root netem loss 5%"),
+                commands.size());
+        int healed = afterFault.indexOf("sudo tc qdisc del dev enp7s0 root");
+        int collected = -1;
+        for (int i = afterFault.size() - 1; i >= 0; i--) {
+            if (afterFault.get(i).contains("docker logs ")) collected = i;
+        }
+        assertTrue(collected > 0, "the evidence is collected: " + afterFault);
+        assertTrue(healed > 0 && healed < collected, "healed before that: " + afterFault);
+    }
+
     /** One HotStuff n=4 run of 1 s whose client and nodes serve these logs.
      *  {@code deadNode}'s log cannot be read (null: every node answers). */
     private static void runHotStuff(Path out, String clientLog, String nodeLog, String deadNode)
