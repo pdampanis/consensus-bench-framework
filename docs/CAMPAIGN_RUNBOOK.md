@@ -337,8 +337,8 @@ launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-
 }
 # Each plan is done when /root/<out>.log on the loadgen has a line "plan done" AFTER its
 # last "== launch" line (a relaunch, e.g. after an ABORTED plan, keeps the old "plan done"
-# line above the new marker; B-R7 L2). rc 0 = done:
-#   on "$PUBLIC_LOADGEN" "awk '/^== launch /{d=0} /plan done/{d=1} END{exit !d}' /root/<out>.log"
+# line above the new marker; B-R7 L2). rc 0 = done and not aborted:
+#   on "$PUBLIC_LOADGEN" "awk '/^== launch /{d=0} /plan done/{d=1} /plan done.*ABORTED/{d=0} END{exit 1-d}' /root/<out>.log"
 # Loadgen JVM killed or rebooted mid-plan: run the same launch again. Rows with a
 # complete manifest and a validity.json are skipped (resume; a STEP row is never
 # rerun: see "NOT SAFE for a step" below); the killed row's partial directory
