@@ -741,12 +741,16 @@ def gap_summary(fault_runs):
 
 
 def merged_hlogs(paths):
-    """Merge every interval of the given .hlog files into one histogram."""
+    """Merge every interval of the given .hlog files into one histogram. An
+    empty one is skipped: hdrh's add() reads its minimum as 0 and would set
+    the merged minimum (timedout_min_us) to 0."""
     merged = HdrHistogram(1, MAX_LATENCY_US, 3)
     for p in paths:
         for line in p.read_text().splitlines():
             if line and not line.startswith(("#", '"')):
-                merged.decode_and_add(line.rsplit(",", 1)[1])
+                interval = HdrHistogram.decode(line.rsplit(",", 1)[1])
+                if interval.get_total_count():
+                    merged.add(interval)
     return merged
 
 
@@ -2772,6 +2776,13 @@ def selftest_stats(td: Path):
     write_hlog(td / "boundary.hlog", [1000] * 1049 + [100_000] * 11)
     h = merged_hlogs([td / "boundary.hlog"])
     assert [percentile(h, q) for q in (95, 99, 100)] == [1000, 100031, 100031]
+    # An empty timed-out histogram (a run with no timeout) does not move the
+    # smallest timed-out value of the others (review 22 Dec, 17).
+    write_hlog(td / "none.hlog", [])
+    write_hlog(td / "timed.hlog", [5_000_000] * 3)
+    for order in (("timed", "none"), ("none", "timed")):
+        h = merged_hlogs([td / f"{name}.hlog" for name in order])
+        assert (h.get_total_count(), h.get_min_value()) == (3, 4997120), (order, h.get_min_value())
     mean_p99 = statistics.fmean(float(v) for v in px["p99_success_points_us"].split("|"))
     assert float(px["lat_p99_us"]) == 1050.0 and mean_p99 > 17_000, (px, mean_p99)
     assert px["timedout_share"] == str(round(60 / 6060, 4)), px
