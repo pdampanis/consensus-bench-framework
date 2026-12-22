@@ -493,7 +493,7 @@ gist   = Three example services take the fault model and the durability first, t
 serves = ch7
 
 [block decision.framework.ex.a]
-hash   = 28d9163a8751
+hash   = 1f2529e92d1e
 gist   = Example A, a configuration store that must survive a power cut: durability narrows the choice to Raft and Zab, and the measurements of etcd decide whether it meets the stated values (open); if not, ZooKeeper stays a candidate.
 serves = ch7 RQ4 RQ5 E1 E2 E3 E5
 
@@ -538,7 +538,7 @@ ev    = supports repo | repo:thesis/content/en/ch2.tex | eq:cftquorum | At the m
 review = (3 - 1)/2 = 1 and (5 - 1)/2 = 2.
 
 [block decision.framework.ex.b]
-hash   = 461a68f35044
+hash   = cebded534099
 gist   = Example B, a ledger between organizations: over a wide-area network, CometBFT is the first candidate, because only its durability is confirmed; the measurements decide for a small group (open), and PBFT and HotStuff are the alternatives for more throughput.
 serves = ch7 RQ4 RQ5 E1 E3 E5
 

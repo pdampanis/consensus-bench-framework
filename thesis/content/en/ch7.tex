@@ -633,8 +633,8 @@ Writes are rare, at most 100 per second. As an illustration, suppose that
   with the defaults. ZooKeeper runs a leader election
   (Table~\ref{tab:dismatrixlit}). E5 measures how long the writes of
   etcd stop: \mbox{\PENDING}. The limit of 10~s is read against the longest gap of
-  every trial, plus up to 2~s, because the gap counts whole seconds only
-  (Section~\ref{sec:statistics}). The median failover time does not test
+  every trial, plus up to 2~s, because the gap counts whole seconds
+  only (Section~\ref{sec:experiments}). The median failover time does not test
   it.
   % FILL AFTER CAMPAIGN: the longest gap of every trial (cells.csv,
   % zero_gap_points_s) against the 10 s; the median failover time
@@ -767,8 +767,8 @@ requirement, and it is only just below the limit of 10~s. The longer times
 of step~4 come from several crashed proposers in a row. No study cited
 here measures the crash of one validator at this size.
 
-In PaxiBFT, however, Tendermint had less
-throughput than PBFT and HotStuff at every size and in both
+On throughput, PaxiBFT is less favorable: Tendermint had less throughput
+than PBFT and HotStuff at every size and in both
 networks~\cite{alqahtani2021bottlenecks}.
 
 If the ledger needs more throughput, PBFT and HotStuff are the
