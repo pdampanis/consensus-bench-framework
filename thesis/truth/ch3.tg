@@ -37,7 +37,7 @@ serves = ch3.job ch6
 
 [claim cft.intro.pred#1]
 says  = The exact test of each prediction, with its thresholds, will be registered in writing before the pilot starts.
-ev    = supports repo | repo:docs/PREDICTIONS.md | freeze record | must be after the commit above
+ev    = supports repo | repo:docs/PREDICTIONS.md | freeze record | must be after the commit of this file
 review = PREDICTIONS.md is still a draft: the thresholds are set (22 Dec 2026), but the freeze record is empty. The statement becomes true only at the freeze.
 
 [block cft.intro.03]

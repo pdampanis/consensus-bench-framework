@@ -1265,7 +1265,7 @@ ev    = supports repo | repo:docs/PREDICTIONS.md | line 10 | what result would r
 
 [claim method.claim.03#3]
 says  = A prediction or a part of one ends as supported, refuted, no clear difference, or not testable.
-ev    = supports repo | repo:docs/PREDICTIONS.md | line 33 | Each prediction ends in exactly one of these outcomes
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 33 | ends in exactly one of these outcomes
         supports repo | repo:docs/PREDICTIONS.md | line 38 | The opposite direction meets the claim rule, or a threshold of the prediction is violated
         supports repo | repo:docs/PREDICTIONS.md | line 39 | None of the other outcomes applies
 
