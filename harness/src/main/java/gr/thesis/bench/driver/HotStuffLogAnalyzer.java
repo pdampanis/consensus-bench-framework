@@ -250,6 +250,12 @@ public final class HotStuffLogAnalyzer {
         return summary;
     }
 
+    /** logs.py's {@code misses}: the 50 ms bursts of the whole run that the
+     *  client needed more than 50 ms to send. logs.py only warns about them. */
+    public static long rateMisses(String clientLog) {
+        return RATE_MISS.matcher(clientLog).results().count();
+    }
+
     /** result()'s f-string, byte-identical (Locale.US "%,d" = Python "{:,}"). */
     private static String template(int faults, long committee, long rate, long txSize,
                                    long durationSecs, long[] cfg,

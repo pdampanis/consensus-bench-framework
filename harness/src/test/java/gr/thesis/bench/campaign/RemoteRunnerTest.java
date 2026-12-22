@@ -463,7 +463,11 @@ class RemoteRunnerTest {
      *  RemoteLogs' chunked path (stat, then one dd|base64 chunk): the
      *  forensic copy gzip'd on the node (F-S3), whose dump reports exit 0. */
     private static gr.thesis.bench.topology.SshExecutor cannedLogs() {
-        byte[] plain = NODE_LOG.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return cannedLogs(NODE_LOG);
+    }
+
+    private static gr.thesis.bench.topology.SshExecutor cannedLogs(String log) {
+        byte[] plain = log.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         byte[] gz = gzip(plain);
         return new gr.thesis.bench.topology.SshExecutor() {
             @Override public ExecResult exec(String host, int port, String command) {
@@ -568,7 +572,7 @@ class RemoteRunnerTest {
                 350, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r007",
                 Path.of("deploy/inventory.env"), "root");
 
-        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", java.time.Instant.EPOCH,
+        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", 0, java.time.Instant.EPOCH,
                 java.time.Instant.EPOCH.plusSeconds(6), "compose");
 
         var id = new gr.thesis.bench.results.CsvResultsWriter.RunIdentity(
@@ -645,11 +649,12 @@ class RemoteRunnerTest {
                 "the collection was tried: " + commands);
     }
 
-    /** One HotStuff n=4 run whose client and nodes log {@link #NODE_LOG}: no
-     *  benchmark line, so the analyzer refuses it. {@code deadNode}'s log
-     *  cannot be read (null: every node answers). */
-    private static Exception runHotStuffThatCannotBeSummarized(Path out, String deadNode) {
-        var logs = cannedLogs();
+    /** One HotStuff n=4 run of 1 s whose client and nodes serve these logs.
+     *  {@code deadNode}'s log cannot be read (null: every node answers). */
+    private static void runHotStuff(Path out, String clientLog, String nodeLog, String deadNode)
+            throws Exception {
+        var client = cannedLogs(clientLog);
+        var node = cannedLogs(nodeLog);
         var ssh = new gr.thesis.bench.topology.SshExecutor() {
             @Override public ExecResult exec(String host, int port, String command)
                     throws Exception {
@@ -659,7 +664,7 @@ class RemoteRunnerTest {
                 if (host.equals(deadNode) && command.contains("/tmp/thesis-log-")) {
                     throw new java.io.IOException("ssh transport lost");
                 }
-                return logs.exec(host, port, command);
+                return (host.equals("10.0.0.20") ? client : node).exec(host, port, command);
             }
             @Override public void close() { }
         };
@@ -670,15 +675,16 @@ class RemoteRunnerTest {
         var inv = new Inventory(ips, "10.0.0.20", Optional.empty(), Path.of("key"), "hetzner");
         try (var provider = new gr.thesis.bench.topology.RemoteSshProvider(ssh, ips,
                 java.time.Duration.ofSeconds(5))) {
-            return assertThrows(Exception.class,
-                    () -> RemoteRunner.runHotStuff(spec, inv, ssh, provider));
+            RemoteRunner.runHotStuff(spec, inv, ssh, provider);
         }
     }
 
     @Test
     void aHotStuffRunThatCannotBeSummarizedStillLeavesItsLogs(@TempDir Path out)
             throws Exception {
-        Exception e = runHotStuffThatCannotBeSummarized(out, null);
+        // NODE_LOG has no benchmark line, so the analyzer refuses it.
+        var e = assertThrows(IllegalStateException.class,
+                () -> runHotStuff(out, NODE_LOG, NODE_LOG, null));
 
         assertTrue(e.getMessage().contains("not found in client log 0"),
                 "the analyzer's own refusal: " + e);
@@ -695,12 +701,53 @@ class RemoteRunnerTest {
 
     @Test
     void aFailedHotStuffLogReadKeepsTheLogsReadBeforeIt(@TempDir Path out) {
-        Exception e = runHotStuffThatCannotBeSummarized(out, "10.0.0.12");
+        var e = assertThrows(java.io.IOException.class,
+                () -> runHotStuff(out, NODE_LOG, NODE_LOG, "10.0.0.12"));
 
         assertEquals("ssh transport lost", e.getMessage());
         Path logs = out.resolve("hotstuff/baseline/size4/r017/logs");
         assertTrue(java.nio.file.Files.exists(logs.resolve("client.log")), "read before it");
         assertTrue(java.nio.file.Files.exists(logs.resolve("thesis-hs1.log")), "read before it");
+    }
+
+    // ---- CR-20: the bursts the HotStuff client sent late are on the record ----
+
+    private static final String HS_CLIENT_LOG = """
+            [2026-07-18T10:00:00.000Z INFO client] Transactions size: 1024 B
+            [2026-07-18T10:00:00.000Z INFO client] Transactions rate: 350 tx/s
+            [2026-07-18T10:00:01.000Z INFO client] Start sending transactions
+            [2026-07-18T10:00:02.000Z INFO client] Sending sample transaction 0
+            """;
+
+    private static final String HS_NODE_LOG = """
+            [2026-07-18T10:00:00.500Z INFO consensus::config] Timeout delay set to 5000 ms
+            [2026-07-18T10:00:00.500Z INFO consensus::config] Sync retry delay set to 10000 ms
+            [2026-07-18T10:00:00.500Z INFO mempool::config] Garbage collection depth set to 50 rounds
+            [2026-07-18T10:00:00.500Z INFO mempool::config] Sync retry delay set to 5000 ms
+            [2026-07-18T10:00:00.500Z INFO mempool::config] Sync retry nodes set to 3 nodes
+            [2026-07-18T10:00:00.500Z INFO mempool::config] Batch size set to 500000 B
+            [2026-07-18T10:00:00.500Z INFO mempool::config] Max batch delay set to 100 ms
+            [2026-07-18T10:00:02.500Z INFO mempool::core] Batch abc= contains sample tx 0
+            [2026-07-18T10:00:02.500Z INFO mempool::core] Batch abc= contains 51200 B
+            [2026-07-18T10:00:03.000Z INFO consensus::core] Created B1 -> abc=
+            [2026-07-18T10:00:04.000Z INFO consensus::core] Committed B1 -> abc=
+            """;
+
+    @Test
+    void theHotStuffManifestCountsTheBurstsItsClientSentLate(@TempDir Path out) throws Exception {
+        String miss = "[2026-07-18T10:00:03.000Z WARN client] Transaction rate too high for this"
+                + " client\n";
+        runHotStuff(out.resolve("late"), HS_CLIENT_LOG + miss + miss, HS_NODE_LOG, null);
+        runHotStuff(out.resolve("clean"), HS_CLIENT_LOG, HS_NODE_LOG, null);
+
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var late = json.readTree(
+                out.resolve("late/hotstuff/baseline/size4/r017/manifest.json").toFile());
+        assertEquals("2", late.path("client_rate_misses").toString(), late.toString());
+        assertEquals("complete", late.path("status").asText(), "a record, not a gate");
+        var clean = json.readTree(
+                out.resolve("clean/hotstuff/baseline/size4/r017/manifest.json").toFile());
+        assertEquals("0", clean.path("client_rate_misses").toString(), clean.toString());
     }
 
     // ---- CR-3: one lost SSH read must not cost a run its docker-events audit ----
@@ -1108,7 +1155,7 @@ class RemoteRunnerTest {
         var spec = new RemoteRunner.Spec(SystemUnderTest.HOTSTUFF, Scenario.BASELINE, 4,
                 350, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r011",
                 Path.of("deploy/inventory.env"), "root");
-        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", java.time.Instant.EPOCH,
+        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", 0, java.time.Instant.EPOCH,
                 java.time.Instant.EPOCH.plusSeconds(6), "compose");
         var m = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
                 spec.identity().dir(out).resolve("manifest.json").toFile());

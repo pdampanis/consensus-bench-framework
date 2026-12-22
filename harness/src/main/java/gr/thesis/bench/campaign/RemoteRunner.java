@@ -854,7 +854,8 @@ public final class RemoteRunner {
         // are saved above, so the full-run number stays recomputable.
         String summary = HotStuffLogAnalyzer.summarize(
                 List.of(clientLog), nodeLogs, 0, spec.warmupSecs());
-        writeHotStuffResults(spec, summary, started, ended, inv.environment());
+        writeHotStuffResults(spec, summary, HotStuffLogAnalyzer.rateMisses(clientLog),
+                started, ended, inv.environment());
     }
 
     /**
@@ -865,8 +866,12 @@ public final class RemoteRunner {
      * they exist and stays silent where HotStuff cannot honestly fill them.
      * Package-private: the environment label is pinned by test.
      */
-    static void writeHotStuffResults(Spec spec, String summary, Instant started, Instant ended,
-                                     String environment) throws Exception {
+    static void writeHotStuffResults(Spec spec, String summary, long rateMisses, Instant started,
+                                     Instant ended, String environment) throws Exception {
+        if (rateMisses > 0) {   // CR-20: on the record, not a gate
+            log.warn("the hotstuff client needed more than 50 ms for {} of its 50 ms bursts:"
+                    + " {} tx/s may be too high for it", rateMisses, spec.ratePerSec());
+        }
         var id = spec.identity();
         Path dir = id.dir(spec.out());
         Files.createDirectories(dir);
@@ -885,6 +890,7 @@ public final class RemoteRunner {
                   "warmup_secs": %d,
                   "rate_ops_s": %d,
                   "value_size_bytes": %d,
+                  "client_rate_misses": %d,
                   "metrics_source": "summary.txt (logs.py-port over the post-warmup window, NEXT-4b; logs/ are the raw evidence — recompute full-run from them if needed)",
                   "harness_version": "%s",
                   "config_hash": "%s",
@@ -894,6 +900,7 @@ public final class RemoteRunner {
                 """.formatted(spec.scenario().name().toLowerCase(), spec.clusterSize(),
                 spec.runId(), environment, LocalDockerProvider.HOTSTUFF_IMAGE, started, ended,
                 spec.durationSecs(), spec.warmupSecs(), spec.ratePerSec(), spec.valueSizeBytes(),
+                rateMisses,
                 // F58: HotStuff cells were the ONLY ones with no version and no
                 // config_hash, so they alone could not be shown individually
                 // reproducible (methodology 1). status stays "complete", which is
