@@ -352,8 +352,9 @@ public final class RemoteSshProvider implements ClusterProvider {
             SshExecutor.ExecResult r = ssh.exec(ip, SSH_PORT, "test -f " + KAFKA_JMX_AGENT_JAR);
             if (r.exitCode() != 0) {
                 throw new IllegalStateException(KAFKA_JMX_AGENT_JAR + " is missing on node "
-                        + ip + " — cloud-init's pinned download did not run (see"
-                        + " infra/cloud-init.yaml; re-run it or curl the jar by hand)");
+                        + ip + " — Kafka left the campaign (D19), so cloud-init no longer"
+                        + " downloads it: put jmx_prometheus_javaagent 1.0.1 from Maven"
+                        + " Central there by hand");
             }
         }
         String printfRules = "printf '%s\\n'" + KAFKA_JMX_RULES_LINES.stream()

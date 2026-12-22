@@ -148,6 +148,21 @@ def lint(path: str) -> int:
     for image in ("apache/kafka", "zookeeper"):
         if f"docker pull {image}" in runcmd_text:
             errors.append(f"runcmd pulls {image}, which D19 does not measure")
+    # One registry error on one of 9 VMs would fail that boot, and runcmd does
+    # not run again: every pull is a retry loop.
+    lines = [c if isinstance(c, str) else " ".join(c) for c in doc.get("runcmd") or []]
+    images = re.findall(r"docker pull (\S+)", runcmd_text) + re.findall(r"(quay\.io/prometheus/\S+)", runcmd_text)
+    for image in sorted(set(images)):
+        if not any(re.match(rf"for i in .*; do docker pull {re.escape(image)} && break; sleep \d+; done", c.strip())
+                   for c in lines):
+            errors.append(f"runcmd pulls {image} without a retry loop")
+    if "jmx_prometheus" in runcmd_text:
+        errors.append("runcmd downloads the Kafka JMX agent, which D19 does not need")
+    # An unattended upgrade of docker.io restarts the daemon and with it every
+    # measured container; package_upgrade: false covers only the first boot.
+    for unit in ("apt-daily.timer", "apt-daily-upgrade.timer", "unattended-upgrades.service"):
+        if not any(c.startswith("systemctl mask --now") and unit in c for c in lines):
+            errors.append(f"runcmd leaves {unit} on (Ubuntu upgrades packages during a run)")
     # cloud-init runs runcmd as one sh script without `set -e`: only the last
     # command's status counts, so a failed pull would still report "done".
     for i, c in enumerate(doc.get("runcmd") or []):
