@@ -665,4 +665,60 @@ class RemoteSshProviderTest {
         assertTrue(err.contains("thesis-k1") && err.contains("thesis-zk1"), err);
         assertTrue(err.contains("stop() failed during close(): java.io.IOException"), err);
     }
+
+    // ---- CR-29: a node that cannot be pre-cleaned must not shield the others ----
+
+    /** An etcd start whose pre-clean throws {@code failures.get(host)}. */
+    private static SshExecutor precleanFailing(RecordingSshExecutor inner,
+                                               java.util.Map<String, Exception> failures) {
+        return new SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
+                ExecResult r = inner.exec(host, port, command);
+                if (command.equals(RemoteSshProvider.PRECLEAN_CMD) && failures.containsKey(host)) {
+                    throw failures.get(host);
+                }
+                return r;
+            }
+            @Override public void close() { }
+        };
+    }
+
+    private static List<String> precleansOn(String... hosts) {
+        return java.util.Arrays.stream(hosts)
+                .map(h -> h + ":22$ " + RemoteSshProvider.PRECLEAN_CMD).toList();
+    }
+
+    @Test
+    void aFailedPrecleanStillCleansTheOtherNodesAndThenFailsTheStart() {
+        var recorder = healthyRecorder();
+        var provider = new RemoteSshProvider(precleanFailing(recorder, java.util.Map.of(
+                "10.0.0.11", new IllegalStateException("node 1 timed out"),
+                "10.0.0.13", new IllegalStateException("node 3 timed out"))),
+                IPS, Duration.ofSeconds(5));
+
+        var e = assertThrows(IllegalStateException.class,
+                () -> provider.start(SystemUnderTest.ETCD, 3));
+        assertEquals(precleansOn("10.0.0.11", "10.0.0.12", "10.0.0.13"), recorder.commands(),
+                "every node is tried, and nothing runs after a failed pre-clean");
+        assertEquals("node 1 timed out", e.getMessage());
+        assertEquals(List.of("node 3 timed out"), java.util.Arrays.stream(e.getSuppressed())
+                .map(Throwable::getMessage).toList(), "the later failure rides along");
+    }
+
+    @Test
+    void anInterruptEndsThePrecleanAtOnce() {
+        for (Exception interrupt : List.of(new InterruptedException(),
+                new java.io.IOException("sshj wraps it", new InterruptedException()))) {
+            var recorder = healthyRecorder();
+            var provider = new RemoteSshProvider(precleanFailing(recorder, java.util.Map.of(
+                    "10.0.0.11", new IllegalStateException("node 1 timed out"),
+                    "10.0.0.12", interrupt)), IPS, Duration.ofSeconds(5));
+
+            var e = assertThrows(Exception.class, () -> provider.start(SystemUnderTest.ETCD, 3));
+            assertEquals(precleansOn("10.0.0.11", "10.0.0.12"), recorder.commands(),
+                    "no node is tried after the interrupt");
+            assertEquals(interrupt, e, "the caller sees the interrupt, not node 1's failure");
+        }
+    }
 }
