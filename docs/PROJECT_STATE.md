@@ -9,12 +9,14 @@ wins (see §8).
 
 ## 0. State on 2026-12-22 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
 
-**Last verified: 2026-12-22.** `mvn21 clean verify` on `ac24fcc` (all Java
-review fixes, D47–D49), 17:56–18:04 UK: **`Tests run: 541, Failures: 0,
-Errors: 0, Skipped: 0`**, BUILD SUCCESS, 08:10, 53 test classes, shaded jar
-built; all nine goldens unchanged and matching `.goldens.sha256`. **The
-loadgen jar for Hetzner must be built from `ac24fcc` or later.** Four
-independent reviews (CR-A to CR-D); their MUST and SHOULD points are fixed.
+**Last verified: 2026-12-22.** `mvn21 clean verify` on `b6c724f` (D50, the
+infrastructure review), 19:32–19:41 UK: **`Tests run: 540, Failures: 0,
+Errors: 0, Skipped: 0`**, BUILD SUCCESS, 09:25, 53 test classes, shaded jar
+built; all nine goldens unchanged and matching `.goldens.sha256`. D50 removed
+one test (the Kafka agent download); the gate on `ac24fcc` (all Java review
+fixes, D47–D49) had 541. **The loadgen jar for Hetzner must be built from
+`ac24fcc` or later.** Four independent reviews of D47–D49 (CR-A to CR-D);
+their MUST and SHOULD points are fixed.
 
 **Rehearsed on the fake cloud with that jar** (22 Dec, 18:04–18:42 UK;
 functional evidence only; `/space/cbt-rehearsal-out/d47/`):
@@ -521,7 +523,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D29** | Every write ends in one class: committed, rejected (never sent), indeterminate or unsent; only a commit is a success. A run's status judges the non-committed fraction (unsent included) over [warmup, end) for a baseline and [warmup, mark) for a fault run, at < 1 %, with the validity gate on the same written number. The engine's 5 s bound governs; the drivers' 6 s backstop is a safety net |
 | **D30** | E4: each of its four cells (Paxos, EPaxos × c = 0 %, 50 %) has 20 runs of its own at one shared absolute rate (75 % of the smaller `r_max`), never pooled with E1; the test uses each run's all-outcomes p50/p99. The plan has 245 runs |
 | **D31** | `failover.gap` = the median of each trial's longest zero-commit gap, with its order-statistic CI and the raw points; a gap that reaches the window's end is censored and printed as ≥. A pooled percentile that falls in timed-out values prints as ≥X with the timed-out share |
-| **D32** | Claim rule (to be confirmed by the author at the predictions freeze): a direction is claimed only when the order-statistic CIs do not overlap, with Cliff's δ beside it; E4 also needs Holm-adjusted p < 0.05 |
+| **D32** | Claim rule (confirmed by the author, 22 Dec): a direction is claimed only when the order-statistic CIs do not overlap, with Cliff's δ beside it; E4 also needs Holm-adjusted p < 0.05 |
 | **D33** | Fault targets: Paxos `leader_kill` kills node 1 and the client enters via node 2; EPaxos `leader_kill` is refused; a leader-pinned client runs baseline only. CometBFT E5 keeps round-robin routing: the 0.2–0.5 % of post-kill writes sent to the stopped validator are reported, not avoided |
 | **D34** | Gate 3 (fault witness): a metric witness counts only when it moves in [mark, mark + 60 s] (F-S8, `484f574`). A counter is compared with its last sample before the mark. Since D47 every witness is compared that way, and `node_up` is none. CometBFT passes on a rise of `cmt_rounds` in that window, or of `cmt_missing_vals` for at least 3 consecutive samples (15 s at the 5 s scrape; `0ba9936`). Paxos and EPaxos have no server metric: the run's docker-events audit stays their witness (`ValidityChecker.gateFaultGroundTruth`) |
 | **D35** | Every run exports the kernel clock-sync flag: `clock_sync` = `node_timex_sync_status`, 1 = synchronised (F-S6, `cfb64c4`). It is not a gate. Gate 6 requires `clock_sync` = 1 only after the Hetzner canary shows that chrony sets it (runbook §5 item 7; the gate change is test-first, before the pilot) |
