@@ -486,7 +486,8 @@ python3 analysis/analyse.py $A/results --rates $A/results/rates.json --out <dir>
 kept (status `complete` and `validity.json` valid) or EXCLUDED with the
 failed gates, and its value for each PROVISIONAL gate:
 `non_committed_rate` (`baseline_error_rate`), peak window occupancy =
-max of `metrics/harness_inflight.csv` / `window` (`window_headroom`), and
+max of `metrics/harness_inflight.csv` after the warmup / `window`
+(`window_headroom`), and
 |head − tail| / tail of throughput over the last 60 s of warmup and the
 first 60 s of measurement (`convergence`). Also, for PLAN 5.5 step 4 (run
 length; reported, not a gate): `warmup_latency_drift` = |`p50_measure_first30_us`

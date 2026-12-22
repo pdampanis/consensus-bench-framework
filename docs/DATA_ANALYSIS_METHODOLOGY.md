@@ -324,7 +324,8 @@ at all SKIPs those gates, with the reason.)
    15 s, since single noisy samples occur in runs with no fault; Kafka
    under-replicated partitions). `node_up` is not a witness (D47): a
    `docker kill` never silences the host's node_exporter, and it dropped to 0
-   by itself in 6 of 243 rehearsal runs. Paxi and
+   by itself in 6 of 243 rehearsal runs. A missing witness series fails the
+   gate as broken retrieval. Paxi and
    HotStuff expose no server metrics (§2): their witness is the
    docker-events audit (P4.5), a die/kill of the container in the run. A
    "leader_kill" whose witness did not move is reclassified, not averaged
