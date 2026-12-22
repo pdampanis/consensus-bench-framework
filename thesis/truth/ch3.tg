@@ -344,6 +344,7 @@ says  = When the leader has stopped, the follower only logs the failed send and 
 cites = paxi6823d0b
 ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/transport.go | lines 108-113 | err := encoder.Encode(&m)
         supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/http.go | line 101 | reply := <-req.c
+review = Holds for a connection that is already open, as in E5: node 2 has answered node 1 before the kill. A first dial to a dead peer is different: socket.go:98-101 retries 100 times and then panics.
 
 [claim cft.paxos.impl.03#3]
 says  = An optional mode, not used here, lets a replica that receives a request try to become the leader.
