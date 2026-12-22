@@ -202,6 +202,11 @@ public final class CometBftDriver implements ConsensusDriver {
 
     @Override public void close() {
         log.debug("phase: driver close");
-        if (client != null) client.close();
+        // close() alone would wait for a request whose reply body stalls: it
+        // has no bound. The run is over, so what is left is dropped (CR-13).
+        if (client != null) {
+            client.shutdownNow();
+            client.close();
+        }
     }
 }
