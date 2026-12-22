@@ -33,13 +33,13 @@ serves = ch1.why RQ2
 [claim intro.context.01#1]
 says  = Computers crash, corrupt data and slow down, and networks can be more unpredictable than the computers themselves.
 cites = buchman2016masc
-ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | @page | computers are faulty - they crash, corrupt, slow down
-        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | @page | networks can be more unpredictable than the computers
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 12 | computers are faulty - they crash, corrupt, slow down
+        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 12 | networks can be more unpredictable than the computers
 
 [claim intro.context.01#2]
 says  = State machine replication is the foundational pattern for turning unreliable machines into one reliable service.
 cites = lamport1978time schneider1990implementing
-ev    = supports lamport1978time | corpus:time-clocks.pdf | @page | synchronization is specified in terms of a State Machine
+ev    = supports lamport1978time | corpus:time-clocks.pdf | PDF p. 5 | synchronization is specified in terms of a State Machine
         supports schneider1990implementing | web:https://www.cs.cornell.edu/fbs/publications/SMSurvey.pdf | PDF p. 1 (abstract) | The state machine approach is a general method for implementing fault-tolerant services in distributed systems
 review = "foundational" is the thesis's own word; Schneider's survey supports "general method".
 
@@ -51,8 +51,8 @@ serves = ch1.why RQ2
 [claim intro.context.smr#1]
 says  = In SMR every replica starts from the same state and executes the same sequence of deterministic commands, so non-faulty replicas pass through identical states.
 cites = ongaro2014raft howard2015raftrefloated
-ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | the state machines are deterministic, each computes the same state
-        supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | @page | respond deterministically to client operations
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 3 | the state machines are deterministic, each computes the same state
+        supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 2 | respond deterministically to client operations
 
 [block intro.context.02]
 hash   = 983704c36c6b
@@ -62,8 +62,8 @@ serves = ch1.why RQ1 RQ2
 [claim intro.context.02#1]
 says  = Fischer, Lynch and Paterson proved that in a fully asynchronous network no deterministic consensus protocol can guarantee termination if one process can crash.
 cites = fischer1985impossibility
-ev    = supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | @page | No consensus protocol is totally correct in spite of one fault
-        supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | @page | no completely asynchronous consensus protocol can tolerate even a single unannounced process death
+ev    = supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 4 | No consensus protocol is totally correct in spite of one fault
+        supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 2 | no completely asynchronous consensus protocol can tolerate even a single unannounced process death
 
 [block intro.context.psync]
 hash   = 9312381b02e1
@@ -84,8 +84,8 @@ serves = ch1.why RQ1 RQ2
 [claim intro.context.03#1]
 says  = Lamport's Paxos established the canonical two-phase quorum framework.
 cites = lamport1998parttime lamport2001simple
-ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | @page | the algorithm operates in the following two phases
-        supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | @page | protocol provides a new way of implementing
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 8 | the algorithm operates in the following two phases
+        supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 2 | protocol provides a new way of implementing
 
 [claim intro.context.03#2]
 says  = Paxos is used in Google's Chubby lock service.
@@ -106,16 +106,16 @@ serves = ch1.why RQ1
 [claim intro.context.raft#1]
 says  = Paxos for multi-command logs left leader election, compaction and membership open, and this under-specification led to divergent interpretations and implementations.
 cites = howard2015raftrefloated howard2020paxosraft
-ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | @page | under-specification has led to divergent interpretations and implementations
-        supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | @page | making it hard to reason about, implement correctly, and safely optimise
+ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 1 | under-specification has led to divergent interpretations and implementations
+        supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 1 | making it hard to reason about, implement correctly, and safely optimise
 review = Howard and Mortier 2020 support "hard to implement correctly", not the under-specification wording, which is Howard et al. 2015's.
 
 [claim intro.context.raft#2]
 says  = Raft was designed for understandability and decomposes consensus into leader election, log replication, safety and joint-consensus reconfiguration.
 cites = ongaro2014raft
-ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | In order to enhance understandability
-        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | leader election, log replication, and safety
-        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | joint consensus
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | In order to enhance understandability
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | leader election, log replication, and safety
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | joint consensus
 
 [claim intro.context.raft#3]
 says  = Kafka replaced its ZooKeeper (Zab) dependency with KRaft, an embedded Raft-based metadata quorum.
@@ -137,9 +137,9 @@ serves = ch1.why RQ1 E4
 [claim intro.context.epaxos#1]
 says  = EPaxos is leaderless: any replica leads its own clients' commands and commits a non-interfering command in one round trip; interfering commands get dependencies in a graph so that all replicas execute them in the same order.
 cites = moraru2013epaxos
-ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | Egalitarian Paxos (EPaxos) has no designated leader
-        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | commit commands after one round trip
-        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | dependency graph
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | Egalitarian Paxos (EPaxos) has no designated leader
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 4 | commit commands after one round trip
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | dependency graph
 
 [block intro.context.04]
 hash   = 5b0422439158
@@ -166,7 +166,7 @@ ev    = supports castro1999pbft | note | open copy | no synchrony for safety, sy
 [claim intro.context.04#4]
 says  = PBFT's authenticator complexity is O(n^2) per decision with a correct leader and O(n^3) for a view change.
 cites = yin2019hotstuff
-ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | @page | a new proposal has a communication footprint of O(n 3 ) authenticators in PBFT
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | a new proposal has a communication footprint of O(n 3 ) authenticators in PBFT
 
 [block intro.context.bftmodern]
 hash   = 1ee08d5bc2f3
@@ -176,23 +176,23 @@ serves = ch1.why RQ1 E1 E3 E5
 [claim intro.context.bftmodern#1]
 says  = Tendermint combined PBFT-style voting with rotating proposers, gossip, accountability and an application interface (ABCI, originally TMSP) that separates ordering from execution.
 cites = buchman2016masc buchman2018gossip cason2021tendermint
-ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | @page | Proposers are ordered via a simple, deterministic round robin
-        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | @page | Tendermint Socket Protocol
-        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | @page | accountability guarantees
-        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | @page | relying on a peer-to-peer gossip protocol among nodes
-        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | @page | Application BlockChain Interface
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 33 | Proposers are ordered via a simple, deterministic round robin
+        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 51 | Tendermint Socket Protocol
+        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 2 | accountability guarantees
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 1 | relying on a peer-to-peer gossip protocol among nodes
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 2 | Application BlockChain Interface
 
 [claim intro.context.bftmodern#2]
 says  = HotStuff removed PBFT's view-change bottleneck: a new leader continues from the highest QC it knows, and threshold-signed QCs in a star topology give linear authenticator complexity.
 cites = yin2019hotstuff
-ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | @page | simply pick the highest QC it knows of
-        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | @page | with communication complexity that is linear in the number of
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | simply pick the highest QC it knows of
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | with communication complexity that is linear in the number of
 
 [claim intro.context.bftmodern#3]
 says  = Fast-HotStuff and HotStuff-2 later reduced the pipeline to two phases.
 cites = jalalzai2023fasthotstuff malkhi2023hotstuff2
-ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | @page | we propose a new two-round
-        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | @page | a two-phase commit regime
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | we propose a new two-round
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | a two-phase commit regime
 
 # ================================================================ §1.2
 
@@ -215,7 +215,7 @@ ev    = supports etcd34performance | note | Performance page | The typical fdata
 [claim intro.confounds.durability#2]
 says  = Paxi keeps its state in memory.
 cites = ailijiang2019dissecting
-ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | @page | comes with an in-memory multi-version key-value datastore
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 7 | comes with an in-memory multi-version key-value datastore
 
 [claim intro.confounds.durability#3]
 says  = CometBFT's built-in kvstore application keeps its state in memory.
@@ -230,21 +230,21 @@ serves = ch1.gap RQ3 RQ4 RQ5 E4
 [claim intro.confounds.hidden#1]
 says  = Under highly skewed workloads the dependency chains of the original EPaxos can grow without bound and delay execution well beyond commit.
 cites = tollman2021epaxosrevisited
-ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | @page | When EPaxos runs on highly skewed workloads, dependency
-        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | @page | chains can grow without bound
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 2 | When EPaxos runs on highly skewed workloads, dependency
+        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 2 | chains can grow without bound
 
 [claim intro.confounds.hidden#2]
 says  = With a fixed resource budget, Multi-Paxos achieved almost twice the throughput of EPaxos.
 cites = matte2021wasteful
-ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | @page | almost twice the throughput
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 2 | almost twice the throughput
 
 [claim intro.confounds.hidden#3]
 says  = Berger et al. ran unmodified BFT implementations in the Phantom simulator with up to 256 replicas; at scale the network dominates, and the simulation neglects signature CPU time.
 cites = berger2023simulation
-ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | @page | an existing, unmodified BFT protocol implementation
-        supports berger2023simulation | corpus:2309.17245v1.pdf | @page | realistic wide-area network scenarios with up to n = 256
-        supports berger2023simulation | corpus:2309.17245v1.pdf | @page | the network eventually becomes the dominating factor limiting
-        supports berger2023simulation | corpus:2309.17245v1.pdf | @page | it neglects the impact of processing time due to CPU-intensive tasks
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | an existing, unmodified BFT protocol implementation
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | realistic wide-area network scenarios with up to n = 256
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 1 | the network eventually becomes the dominating factor limiting
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | it neglects the impact of processing time due to CPU-intensive tasks
 review = The quotes are from the arXiv preprint in corpus/; the cited version is the refereed PRDC 2023 paper. "The simulation does not model disk writes" is an absence claim: the paper does not mention disk or storage.
 
 [block intro.confounds.category]
@@ -369,38 +369,38 @@ serves = ch1.plan RQ1 RQ2 RQ3 RQ4 RQ5 E1 E2 E3 E4 E5
 [claim intro.rq.tab.rqmap#1]
 says  = RQ1 anchors: the primary sources of Paxos, Raft, EPaxos, PBFT and HotStuff.
 cites = lamport1998parttime ongaro2014raft moraru2013epaxos castro1999pbft yin2019hotstuff
-ev    = supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | @page | The Paxon parliament
-        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | In Search of an Understandable Consensus Algorithm
-        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | Egalitarian Paxos
+ev    = supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 2 | The Paxon parliament
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | In Search of an Understandable Consensus Algorithm
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | Egalitarian Paxos
         supports castro1999pbft | note | open copy | three phases pre-prepare, prepare, commit
-        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | @page | HotStuff: BFT Consensus with Linearity and Responsiveness
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | HotStuff: BFT Consensus with Linearity and Responsiveness
 
 [claim intro.rq.tab.rqmap#2]
 says  = RQ2 anchors: Schneider's state machine approach and Howard and Mortier's comparison of Paxos and Raft.
 cites = schneider1990implementing howard2020paxosraft
 ev    = supports schneider1990implementing | web:https://www.cs.cornell.edu/fbs/publications/SMSurvey.pdf | PDF p. 1 | The state machine approach is a general method
-        supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | @page | differing only in their approach to leader election
+        supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 1 | differing only in their approach to leader election
 
 [claim intro.rq.tab.rqmap#3]
 says  = RQ3 anchors: Ailijiang et al. (Paxi vs etcd with persistence disabled) and the etcd performance page.
 cites = ailijiang2019dissecting etcd34performance
-ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | @page | disabled persistent logging
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | disabled persistent logging
         supports etcd34performance | note | Performance page | The typical fdatasync latency
 
 [claim intro.rq.tab.rqmap#4]
 says  = RQ4 anchors: EPaxos, EPaxos Revisited, Scalable but Wasteful, Raft and the Tendermint performance study.
 cites = moraru2013epaxos tollman2021epaxosrevisited matte2021wasteful ongaro2014raft cason2021tendermint
-ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | commit commands after one round trip
-        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | @page | execution latency
-        supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | @page | almost twice the throughput
-        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | @page | joint consensus
-        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | @page | Application BlockChain Interface
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 4 | commit commands after one round trip
+        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 8 | We measure execution latency, instead of commit latency
+        supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 2 | almost twice the throughput
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 11 | joint consensus
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 2 | Application BlockChain Interface
 
 [claim intro.rq.tab.rqmap#5]
 says  = RQ5 anchors: the Bedrock survey and the Phantom simulation study for large n.
 cites = amiri2024bedrock berger2023simulation
-ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | @page | The Bedrock of Byzantine Fault Tolerance
-        supports berger2023simulation | corpus:2309.17245v1.pdf | @page | realistic wide-area network scenarios with up to n = 256
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 2 | The Bedrock of Byzantine Fault Tolerance
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | realistic wide-area network scenarios with up to n = 256
 
 [claim intro.rq.tab.rqmap#6]
 says  = Table cells: etcd v3.4.30 and CometBFT v0.38.17; E4 Paxos vs EPaxos at one shared rate, 75% of the smaller r_max, conflict 0% and 50%, 20 runs per cell; Paxi's EPaxos executes without the dependency graph; E5 kill at 50%: etcd 30, CometBFT 30, Paxos 3 trials.
@@ -478,7 +478,7 @@ serves = ch1.plan RQ3 RQ4 E4 E5
 [claim intro.scope.prototype#1]
 says  = Tollman, Park and Ousterhout describe an execution delay in EPaxos that is separate from commit.
 cites = tollman2021epaxosrevisited
-ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | @page | In practice, this problem causes high execution latency for skewed workloads
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 5 | In practice, this problem causes high execution latency for skewed workloads
 
 [claim intro.scope.prototype#2]
 says  = Paxi at 6823d0b has no failure detector; its EPaxos executes in slot order per command leader with no dependency graph and no recovery phase, and by default it replies to the client after execution.
@@ -491,8 +491,8 @@ ev    = supports paxi6823d0b | note | source at 6823d0b | directory has no timer
 [claim intro.scope.prototype#3]
 says  = The published EPaxos protocol executes committed commands by their dependency graph and has a recovery phase.
 cites = moraru2013epaxos
-ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | after all the commands in its dependency graph have
-        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | @page | The EPaxos simplified recovery procedure
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | after all the commands in its dependency graph have
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 7 | The EPaxos simplified recovery procedure
 
 [block intro.scope.bft]
 hash   = d10402454a74
