@@ -341,7 +341,7 @@ public final class RemoteSshProvider implements ClusterProvider {
      * would serve acks=all silently degraded — refuse it). The bench
      * topic is KafkaDriver.connect()'s job, not the provider's.
      */
-    /** M5.2/P4.3 (F46): gate the cloud-init-downloaded agent jar per node
+    /** M5.2/P4.3 (F46): gate the agent jar (put there by hand, D19) per node
      *  (fail-closed BEFORE anything starts — a missing jar would otherwise
      *  surface as an opaque never-started broker), then printf the
      *  execution-verified rules. Shared by BOTH Kafka modes: one wiring is

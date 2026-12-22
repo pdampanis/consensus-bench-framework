@@ -288,7 +288,8 @@ ordered cell list without executing anything.
 ## 8. Canary first-contact checklist (P3.4 — before any full phase)
 
 1. `hcloud server-type list` → sync prices in `main.tf` (P3.5).
-2. `terraform apply` (2 VMs variant) — G2 must be signed off FIRST.
+2. `terraform apply` (2 VMs variant) — G2 must be signed off FIRST. Then at
+   once `scripts/install_deadman.sh deploy/inventory.env` (D25, D50).
 3. cloud-init done? `cloud-init status --wait`; images pre-pulled
    (`docker images`); chrony synced (`chronyc tracking`). A Kafka run also
    needs the JMX agent, put there by hand since D19

@@ -70,13 +70,19 @@ session costs ≈ €0.571 × the hours the VMs are up (≈ €6.9 for the defau
 12 h `expires_at`). `expires_at` (D25) has no default: whole epoch seconds,
 in the future, at most 72 h ahead; it labels every server for the dead-man
 switch. **The label alone deletes nothing: run `scripts/install_deadman.sh
-deploy/inventory.env` first, right after the apply.** It waits for SSH and
-jq by itself and must end with exit 0.
+deploy/inventory.env` first, right after the apply.** It waits up to 10 min
+for SSH and jq and must end with exit 0; else it names the VMs without the
+switch and the reason.
 
 A second apply never replaces a running server because of an edited
 `cloud-init.yaml` or a new SSH key (`ignore_changes` in main.tf). To roll out
 such a change, destroy and apply; to keep the other servers, add
-`-replace='hcloud_server.vm["node1"]'` (this deletes that server's disk).
+`-replace='hcloud_server.vm["node1"]'` (this deletes that server's disk). The
+new server has a new host key, no switch and no paxi image: on the loadgen run
+`ssh-keygen -R <its private IP>`, then run `install_deadman.sh`,
+`bootstrap_loadgen.sh`, `ship_images.sh`, `deploy_obs.sh` and `preflight.sh`
+again. Never apply with another SSH key on a running cluster: the servers keep
+the old key, but the inventory then names the new one.
 
 Every cell runs on this shape: CFT cells use nodes 1–3, CometBFT nodes 1–4,
 the scaling cells 5 or 7 (D21). The run lengths come from the plan (D22,

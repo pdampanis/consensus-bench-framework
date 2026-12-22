@@ -9,8 +9,10 @@
 # but cannot DELETE.
 # Run it FIRST after the apply: until then nothing stops the billing. It waits
 # for SSH and for jq (cloud-init installs it), not for the end of cloud-init:
-# a VM whose first boot failed needs the switch most. One VM with the switch
-# deletes the whole cluster, so a VM that is not ready does not stop the rest.
+# a VM whose first boot failed needs the switch most. A VM that is not ready
+# in time does not keep the switch from the rest: any one VM with the switch
+# deletes the nodes at `expires`, and one on the loadgen or obs also deletes
+# those two 24 h later (a node is gone by then).
 # Usage: [HCLOUD_TOKEN=...] scripts/install_deadman.sh <inventory.env>
 #   HCLOUD_TOKEN is required when the inventory says ENVIRONMENT=hetzner.
 set -euo pipefail
@@ -19,20 +21,20 @@ if [ "$ENVIRONMENT" = hetzner ] && [ -z "${HCLOUD_TOKEN:-}" ]; then
   echo "HCLOUD_TOKEN is not set: the dead-man switch needs it on Hetzner" >&2; exit 1
 fi
 
-ready() {  # up to 10 min
-  local i
-  for i in $(seq 1 120); do
-    on "$1" 'command -v jq curl >/dev/null' 2>/dev/null && return
+deadline=$((SECONDS + ${DEADMAN_WAIT:-600}))  # seconds, shared by all VMs
+ready() {  # one try at least; on failure $why is the last error
+  # Two commands: in bash `command -v jq curl` succeeds when one of them exists.
+  while ! why=$(on "$1" 'command -v jq >/dev/null && command -v curl >/dev/null || { echo "no jq or no curl yet" >&2; exit 1; }' 2>&1); do
+    [ "$SECONDS" -lt "$deadline" ] || return 1
     sleep 5
   done
-  return 1
 }
 
 missing=
 for var in $(compgen -A variable | grep '^PUBLIC_' | sort); do
   ip=${!var}
   echo "== ${var#PUBLIC_} ($ip)"
-  ready "$ip" || { echo "   no SSH or no jq after 10 min" >&2; missing+=" ${var#PUBLIC_}"; continue; }
+  ready "$ip" || { echo "   not ready: $(tail -n 1 <<<"$why")" >&2; missing+=" ${var#PUBLIC_}"; continue; }
   put scripts/deadman.sh "$ip:/usr/local/sbin/thesis-deadman"
   put infra/deadman/thesis-deadman.service "$ip:/etc/systemd/system/"
   put infra/deadman/thesis-deadman.timer "$ip:/etc/systemd/system/"

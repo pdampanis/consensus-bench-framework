@@ -50,7 +50,7 @@ What the 229 tests pin, so you know what a failure means (headline
 additions since 143: the sixth-review batch — ValidityCheckerTest ×19
 [the six §4 gates, per-system fault witnesses, the consulted-metrics ↔
 export_queries contract], KafkaJmxAgentTest ×3 [real broker serves the
-pinned JMX names; version pinned across pom/cloud-init], the F45
+pinned JMX names; version pinned in the pom; ×2 since D50], the F45
 deadline-polled HotStuff commit gate, the F47 pre-start fault-mark guard,
 the F48 baseline-Spec pin; earlier headline additions since 114: the
 4-node HotStuff formation — real client traffic

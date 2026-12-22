@@ -21,7 +21,7 @@
 #            --nodes [ADDR...]  (waits for every --nodes address to be
 #            reachable before starting; the SUT's OWN load generator —
 #            the documented measurement boundary for this system)
-# rust >= 1.85: the floating dep tree resolves zeroize_derive 1.5.0,
+# rust >= 1.85: the locked dependency tree has zeroize_derive 1.5.0,
 # whose manifest needs the edition2024 cargo feature (measured red on
 # 1.82: "feature `edition2024` is required").
 FROM rust:1.85-slim-bookworm AS build

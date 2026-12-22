@@ -166,23 +166,31 @@ check "install_deadman: an inactive timer fails the install" \
 check "install_deadman: a 401 from the API fails the install" \
   refuses '401' env DEADMAN_401=1 PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
 # Right after the apply a VM has no SSH yet, and jq only when cloud-init has
-# installed it. A VM that never gets there must not keep the switch from the others.
-W=$T/wbin; mkdir -p "$W"
+# installed it. The stub: DEAD hosts refuse the key; the first SLOW calls to a
+# host get no SSH; the next NOJQ calls find curl but no jq (nor anything else).
+W=$T/wbin; mkdir -p "$W" "$T/nojq"
 printf '#!/bin/sh\nexit 0\n' > "$W/sleep"
+ln -s "$(command -v curl)" "$(command -v bash)" "$T/nojq/"
 cat > "$W/ssh" <<STUB
 #!/usr/bin/env bash
-host=\${@: -2:1}; echo x >> "$T/calls.\$host"
-[ "\$host" = "\${DEAD_HOST:-}" ] && exit 255
-[ "\$(wc -l < "$T/calls.\$host")" -gt 3 ] || exit 255
+host=\${@: -2:1}; echo x >> "$T/calls.\$host"; n=\$(wc -l < "$T/calls.\$host")
+case " \${DEAD:-} " in *" \$host "*) echo "\$host: Permission denied (publickey)." >&2; exit 255 ;; esac
+[ "\$n" -gt "\${SLOW:-0}" ] || exit 255
+[ "\$n" -gt \$((\${SLOW:-0} + \${NOJQ:-0})) ] || { PATH="$T/nojq" bash -c "\${!#}"; exit; }
 exec "$L/ssh" "\$@"
 STUB
 chmod +x "$W"/*
-check "install_deadman: waits for SSH and jq on a fresh VM" \
-  sh -c "PATH='$W:$L:$PATH' '$S/install_deadman.sh' '$T/inv.env' 2>&1 | grep -q 'live dry run: ok'"
 sed 's/^PUBLIC_LOADGEN/PUBLIC_OBS=192.0.2.21\n&/' "$T/inv.env" > "$T/inv2.env"
-check "install_deadman: a VM without SSH or jq fails the install and is named" \
-  sh -c "! env DEAD_HOST=root@192.0.2.20 PATH='$W:$L:$PATH' '$S/install_deadman.sh' '$T/inv2.env' > '$T/half.out' 2>&1 && grep -q 'NO dead-man switch on: LOADGEN' '$T/half.out'"
-check "install_deadman: the other VMs still get the switch" grep -q 'live dry run: ok' "$T/half.out"
+fresh() { rm -f "$T"/calls.*; env PATH="$W:$L:$PATH" "$@" "$S/install_deadman.sh" "$T/inv2.env" > "$T/fresh.out" 2>&1; }
+says() { grep -q "$1" "$T/fresh.out"; }
+fresh SLOW=3; check "install_deadman: waits for SSH on a fresh VM" test "$? $(grep -c 'live dry run: ok' "$T/fresh.out")" = "0 2"
+fresh NOJQ=3; check "install_deadman: waits for jq when curl is already there" test "$? $(grep -c 'live dry run: ok' "$T/fresh.out")" = "0 2"
+fresh DEAD=root@192.0.2.20 DEADMAN_WAIT=1; check "install_deadman: a VM that is never ready fails the install" test $? = 1
+check "install_deadman: that VM is named" says 'NO dead-man switch on: LOADGEN\.'
+check "install_deadman: the reason is ssh's own" says 'Permission denied (publickey)'
+check "install_deadman: the other VM still gets the switch" says 'live dry run: ok'
+fresh DEAD='root@192.0.2.20 root@192.0.2.21' DEADMAN_WAIT=1
+check "install_deadman: one time budget for all VMs (the second dead VM gets one try)" test "$(wc -l < "$T/calls.root@192.0.2.21")" = 1
 # A second apply (a new expires_at) must not replace the servers: any edit of
 # cloud-init.yaml or a new SSH key would, with the uncollected results on them.
 check "main.tf: user_data and ssh_keys never replace a server" \
