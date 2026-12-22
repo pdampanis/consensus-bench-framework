@@ -1,0 +1,403 @@
+# ch3.tg — the claim graph of Chapter 3.
+#
+# Built from content/en/ch3.tex at de8c95c, 22 Dec 2026. The text is NOT
+# changed here: this file records what the chapter says, what supports it,
+# and what is missing. Format: see the header of ch1.tg.
+# Check it: python3 tools/truth-check.py ch3
+#
+# "PDF p." is the page of the PDF file, not the printed page number.
+# web: copies are not machine-checked by the tool; each one below was
+# downloaded on 22 Dec 2026 and its quote was searched in the download.
+# Paxi is read at commit 6823d0b, etcd at tag v3.4.30, efficient/epaxos at
+# 791b115, Kafka at 3.9.1 and ZooKeeper at 3.8.4.
+
+# ================================================================ opening
+
+[block cft.intro.01]
+hash   = 6bb9912e8048
+gist   = Under crash faults, n = 2f+1 nodes tolerate f crashes, a write needs no signatures, and a stable leader commits it after one round trip to a majority.
+serves = ch3.job RQ2
+
+[claim cft.intro.01#1]
+says  = 2f+1 nodes tolerate f crashes with quorums of f+1, and a stable leader commits after one round trip to a majority.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | block background.lmin.terms | for Raft, Multi-Paxos and EPaxos on its fast path
+        supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 13 | minimum possible cost of any algorithm for reaching agreement in the presence of faults
+review = The bound itself is derived and cited in Chapter 2 (eq:cftquorum); it is not derived again here.
+
+[block cft.intro.02]
+hash   = 6af9a4fafe57
+gist   = Four protocol sections with one four-part template: history, algorithm, implementation or reason for absence, predictions; then a synthesis table.
+serves = ch3.job
+
+[block cft.intro.pred]
+hash   = 4b8e4f199640
+gist   = The predictions are qualitative (a direction and a mechanism, no number); their exact tests are registered before the campaign.
+serves = ch3.job ch6
+
+[claim cft.intro.pred#1]
+says  = The exact test of each prediction, with its thresholds, is registered in writing before the campaign starts.
+ev    = supports repo | repo:docs/PREDICTIONS.md | freeze record | must be after the commit above
+review = PREDICTIONS.md is still a draft: the freeze record is empty and several thresholds are "SET AT FREEZE". The statement becomes true only at the freeze.
+
+[block cft.intro.03]
+hash   = 7b6e7550d389
+gist   = Two things come from the literature only: Zab, ZooKeeper and KRaft, and wide-area behavior.
+serves = ch3.job
+
+[claim cft.intro.03#1]
+says  = Zab, ZooKeeper and KRaft are not measured, and all experiments run in one datacenter.
+ev    = supports repo | repo:docs/PREDICTIONS.md | section 2.2, By system | None — literature only (Chapter 3, block cft.zk.pred.01
+        supports repo | repo:infra/main.tf | variable location, one value for every node | default = "fsn1"
+
+# ================================================================ Paxos
+
+[block cft.paxos.lead]
+hash   = 21534b929e67
+gist   = Paxos is the reference point of the family; the section goes from one value to a log (Multi-Paxos) to Paxi and its prediction.
+serves = ch3.job
+
+[block cft.paxos.hist.01]
+hash   = 96eb5cc90822
+gist   = Paxos was hidden behind an allegory, was restated in plain terms in 2001, and still left the running system as a separate task.
+serves = ch3.job RQ1
+
+[claim cft.paxos.hist.01#1]
+says  = Lamport introduced Paxos as the parliament of the island of Paxos, whose part-time legislators come and go.
+cites = lamport1998parttime
+ev    = supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 2 | the parliament functioned despite the peripatetic propensity of its part-time legislators
+
+[claim cft.paxos.hist.01#2]
+says  = The paper was first submitted in 1990 and published in 1998.
+cites = lamportwritings
+ev    = supports lamportwritings | web:https://lamport.azurewebsites.net/pubs/pubs.html | entry on The Part-Time Parliament | This paper was first submitted in 1990
+
+[claim cft.paxos.hist.01#3]
+says  = The allegory hid the algorithm from many readers, and Lamport later restated it in plain terms.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 4 | the original presentation was Greek to many readers
+        supports lamportwritings | web:https://lamport.azurewebsites.net/pubs/pubs.html | entry on The Part-Time Parliament | distracted by the Greek parable that they didn't understand the algorithm
+
+[block cft.paxos.alg.roles]
+hash   = ea601d059ce3
+gist   = The Synod protocol chooses one value among competing proposals, with three roles that one process can combine.
+serves = ch3.job RQ2
+
+[claim cft.paxos.alg.roles#1]
+says  = One process can play more than one role, and in the implementation that Lamport describes each process plays all three.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 4 | a single process may act as more than one agent
+        supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | each process plays the role of proposer, acceptor, and learner
+
+[claim cft.paxos.alg.roles#2]
+says  = Howard and Mortier describe Paxos with a single kind of node.
+cites = howard2020paxosraft
+ev    = supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 4 | uses just one role, server, which incorporates all roles
+
+[block cft.paxos.alg.safety]
+hash   = ad3e5ae6f0f4
+gist   = Safety rests on two facts: any two majorities share an acceptor, and a new proposal keeps the value of the highest-numbered earlier one (P2c).
+serves = RQ2
+
+[claim cft.paxos.alg.safety#1]
+says  = Different proposals have different numbers, and any two majorities share at least one acceptor.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 5 | any two majorities have at least one acceptor in common
+        supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 5 | different proposals have different numbers
+
+[claim cft.paxos.alg.safety#2]
+says  = Invariant P2c: for some majority S, either no acceptor in S accepted a proposal below b, or v is the value of the highest-numbered such proposal.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 7 | v is the value of the highest-numbered proposal among all proposals numbered less than n accepted by the acceptors in S
+
+[block cft.paxos.alg.phases]
+hash   = 587e64587572
+gist   = Two phases keep the invariant: prepare and promise, then accept and accepted.
+serves = RQ2
+
+[claim cft.paxos.alg.phases#1]
+says  = Phase 1: an acceptor promises to accept no more proposals below b and reports the highest-numbered proposal it accepted.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 8 | responds to the request with a promise not to accept any more proposals numbered less than n
+
+[claim cft.paxos.alg.phases#2]
+says  = Phase 2: an acceptor accepts the proposal unless it has promised a higher number.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 9 | it accepts the proposal unless it has already responded to a prepare request having a number greater than n
+
+[block cft.paxos.alg.example]
+hash   = 1e435b7508da
+gist   = In the example, C must re-propose the chosen x=5, because every majority that can answer it contains a node that accepted x=5.
+serves = RQ2
+
+[block cft.paxos.alg.storage]
+hash   = 18de47e55675
+gist   = An acceptor saves its answer before it sends it, so Paxos as published belongs to the synchronous-flush class.
+serves = RQ3 RQ2
+
+[claim cft.paxos.alg.storage#1]
+says  = An acceptor records its response in stable storage before it sends it.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 11 | An acceptor records its intended response in stable storage before actually sending the response
+
+[block cft.paxos.alg.liveness]
+hash   = 3dc4577c6170
+gist   = Paxos is always safe but can fail to progress; it needs a distinguished proposer whose election uses randomness or real time.
+serves = RQ2
+
+[claim cft.paxos.alg.liveness#1]
+says  = Two proposers that keep issuing higher numbers can block each other for ever.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | two proposers each keep issuing a sequence of proposals with increasing numbers
+
+[claim cft.paxos.alg.liveness#2]
+says  = No deterministic asynchronous protocol that tolerates one crash can exclude every such execution.
+cites = fischer1985impossibility
+ev    = supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 2 | no completely asynchronous consensus protocol can tolerate even a single unannounced process death
+
+[claim cft.paxos.alg.liveness#3]
+says  = By FLP, a reliable election of a proposer must use randomness or real time, for example timeouts.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | must use either randomness or real time
+
+[block cft.paxos.alg.multi]
+hash   = 0c6c9065f6d7
+gist   = Multi-Paxos runs Phase 1 once for all later slots, so a stable leader commits each write in one round trip.
+serves = RQ1 RQ2
+
+[claim cft.paxos.alg.multi#1]
+says  = One elected leader runs Phase 1 once, with one proposal number, for all later instances.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 12 | a single server is elected to be the leader
+        supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 13 | Using the same proposal number for all instances
+
+[claim cft.paxos.alg.multi#2]
+says  = A new leader completes Phase 2 for reported proposals and fills each remaining gap with a no-op.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 12 | command that leaves the state unchanged
+
+[block cft.paxos.alg.optimal]
+hash   = 46938820a832
+gist   = Phase 2 is as cheap as agreement can be; Flexible Paxos can shrink its quorum at the price of a larger election quorum, and no system here uses it.
+serves = RQ1 RQ2
+
+[claim cft.paxos.alg.optimal#1]
+says  = Phase 2 has the minimum possible cost of any algorithm that reaches agreement with faults, so Paxos is "essentially optimal".
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 13 | minimum possible cost of any algorithm for reaching agreement in the presence of faults
+        supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 13 | essentially optimal
+
+[claim cft.paxos.alg.optimal#2]
+says  = Only a Phase 1 quorum and a Phase 2 quorum must intersect; a smaller Phase 2 quorum is paid for by a larger election quorum.
+cites = howard2016flexiblepaxos
+ev    = supports howard2016flexiblepaxos | web:https://drops.dagstuhl.de/storage/00lipics/lipics-vol070-opodis2016/LIPIcs.OPODIS.2016.25/LIPIcs.OPODIS.2016.25.pdf | PDF p. 4 | it is only necessary for phase 1 quorums (Q1) and phase 2 quorums (Q2) to intersect
+        supports howard2016flexiblepaxos | web:https://drops.dagstuhl.de/storage/00lipics/lipics-vol070-opodis2016/LIPIcs.OPODIS.2016.25/LIPIcs.OPODIS.2016.25.pdf | PDF p. 1 | much smaller phase 2 quorums, while increasing the leader election (phase 1) quorums
+
+[claim cft.paxos.alg.optimal#3]
+says  = None of the systems in this thesis uses Flexible Paxos: Paxi's Multi-Paxos uses majorities in both phases.
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/paxos.go | NewPaxos, lines 48-49 | func(q *paxi.Quorum) bool { return q.Majority() }
+
+[block cft.paxos.gaps.01]
+hash   = 35cb4b058913
+gist   = Building Multi-Paxos needs much that the papers leave out, as the Google team behind Chubby reported.
+serves = RQ1 RQ3
+
+[claim cft.paxos.gaps.01#1]
+says  = Chandra, Griesemer and Redstone built a fault-tolerant database on Paxos at Google, for the Chubby lock service, and found it non-trivial.
+cites = burrows2006chubby chandra2007paxoslive
+ev    = supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 1 | building such a database proved to be non-trivial
+        supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 2 | replace 3DB with our own solution based on the Paxos algorithm
+        supports burrows2006chubby | web:https://static.googleusercontent.com/media/research.google.com/en//archive/chubby-osdi06.pdf | PDF p. 3 | The replicas use a distributed consensus protocol to elect a master
+
+[claim cft.paxos.gaps.01#2]
+says  = They report "significant gaps between the description of the Paxos algorithm and the needs of a real-world system".
+cites = chandra2007paxoslive
+ev    = supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 14 | significant gaps between the description of the Paxos algorithm and the needs of a real-world system
+
+[claim cft.paxos.gaps.01#3]
+says  = Their solutions cover disk corruption, master leases, epoch numbers, group membership, snapshots and database transactions.
+cites = chandra2007paxoslive
+ev    = supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 6 | Handling disk corruption
+        supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 6 | Master leases
+        supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 7 | Epoch numbers
+        supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 9 | Database transactions
+review = The quotes are the section titles, because the claim is the list of topics itself.
+
+[claim cft.paxos.gaps.01#4]
+says  = Ongaro and Ousterhout: Lamport "sketched possible approaches to multi-Paxos, but many details are missing".
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 3 | sketched possible approaches to multi-Paxos, but many details are missing
+
+[block cft.paxos.gaps.02]
+hash   = d72ad31f5abd
+gist   = Four gaps matter in practice: leader election and failure detection, gaps in the log, log compaction, membership changes.
+serves = RQ1 RQ3
+
+[claim cft.paxos.gaps.02#1]
+says  = The papers leave the election open and state only that it needs randomness or real time.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | must use either randomness or real time
+
+[claim cft.paxos.gaps.02#2]
+says  = A failed leader can leave gaps in the log, which its successor fills with no-ops.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 13 | leaving a gap in the sequence of chosen commands
+
+[claim cft.paxos.gaps.02#3]
+says  = A growing log needs snapshots, and a slow replica must catch up from them.
+cites = chandra2007paxoslive
+ev    = supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 8 | the replica will be told to obtain a snapshot from another replica
+
+[claim cft.paxos.gaps.02#4]
+says  = Lamport proposes to keep the set of nodes in the state and to change it with ordinary commands.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 14 | The current set of servers can be made part of the state and can be changed with ordinary state-machine commands
+
+[claim cft.paxos.gaps.02#5]
+says  = The literature does not give the details of membership changes for Multi-Paxos or prove them correct; the Google team filled the gaps itself.
+cites = chandra2007paxoslive
+ev    = supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 7 | the literature does not spell this out, nor does it contain a proof of correctness
+        supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 7 | We had to fill in these gaps
+
+[block cft.paxos.impl.01]
+hash   = a2a090fb903c
+gist   = Paxi gives several protocols one code base, so a difference between two protocols in Paxi is not a difference of code base.
+serves = RQ3 E1 E4
+
+[claim cft.paxos.impl.01#1]
+says  = Paxi is a Go framework for the comparison of strongly consistent replication protocols; its protocols share the networking layer, the client and an in-memory key-value store.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 2 | We implemented Paxi in Go
+        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | comparing many different consensus and replication protocols
+        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 6 | Paxi provides implementations for these shared components
+        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 7 | The Paxi client library uses a RESTful API to interact with any system node
+        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 7 | comes with an in-memory multi-version key-value datastore
+
+[claim cft.paxos.impl.01#2]
+says  = The thesis uses the Multi-Paxos and the EPaxos of Paxi at commit 6823d0b, without changes.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | the pinned commit exists and holds paxos/ and epaxos/ | Replica for one Paxos instance
+        supports repo | repo:infra/paxi/Dockerfile | ARG PAXI_COMMIT | PAXI_COMMIT=6823d0b0fb1690a906391bcd5b4e0b01486ea2bd
+
+[block cft.paxos.impl.etcd]
+hash   = 1916548640ca
+gist   = The authors' own check: Paxi's Multi-Paxos saturates like etcd's Raft library without persistence, and has the lower latency below saturation.
+serves = RQ3 E1
+
+[claim cft.paxos.impl.etcd#1]
+says  = They compared with the sample program of the etcd project, which runs etcd's Raft library behind a simple HTTP key-value interface.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | exposes a simple REST API for a key-value store
+
+[claim cft.paxos.impl.etcd#2]
+says  = 9 replicas in one availability zone, with persistent logging and snapshots disabled.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | 9 replicas within the same availability zone
+        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | we disabled persistent logging and snapshots
+
+[claim cft.paxos.impl.etcd#3]
+says  = Both systems reached a similar maximum throughput, limited by the single leader; below saturation Paxi had the lower latency.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | due to the single leader bottleneck, but Paxi exhibits lower latency when the system is not saturated
+
+[claim cft.paxos.impl.etcd#4]
+says  = The authors attribute the difference to HTTP between the nodes instead of TCP sockets, and to message serialization.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | The latency difference is likely due to etcd's use of http for inter-node communication
+review = The source says "likely"; the chapter drops the hedge.
+
+[block cft.paxos.impl.02]
+hash   = a9bb90552bc1
+gist   = In Paxi a write commits in memory after one round trip to a majority, the client is answered after execution, and the first replica asked becomes the leader.
+serves = RQ3 RQ4 E1
+
+[claim cft.paxos.impl.02#1]
+says  = By default Paxi replies only after it has executed the command in slot order, not at commit.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/paxos.go | exec(), lines 343-367 | value := p.Execute(e.command)
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | line 12, the same flag in EPaxos | Reply to client when request is committed, instead of executed
+
+[claim cft.paxos.impl.02#2]
+says  = Paxi keeps its log and its key-value store in memory and never writes them to disk.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/db.go | NewDatabase, lines 69-76 | data: make(map[Key]Value)
+review = That nothing is written is an absence: a search of the tree at 6823d0b finds only the debug log files (log/log.go:117).
+
+[claim cft.paxos.impl.02#3]
+says  = The leader is elected lazily: the first replica that receives a request while it knows no leader runs Phase 1.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | handleRequest, lines 61-65 | r.Paxos.IsLeader() || r.Paxos.Ballot() == 0
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/RemoteSshProvider.java | line 310 | election is lazy — the first request forms the leader
+
+[block cft.paxos.impl.03]
+hash   = 3dab775512cb
+gist   = Paxi has no failure detector by default: when the leader stops, writes that enter through a follower stop and no new leader is elected.
+serves = RQ4 E5
+
+[claim cft.paxos.impl.03#1]
+says  = A follower forwards every request to the leader it knows, and no timer ever starts a new election.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | handleRequest, line 64 | go r.Forward(r.Paxos.Leader(), m)
+review = The missing timer is an absence: no timer in paxos/ at 6823d0b (read, 22 Dec 2026).
+
+[claim cft.paxos.impl.03#2]
+says  = When the leader has stopped, the follower only logs the failed send and the request waits for a reply that never comes.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/transport.go | lines 108-113 | err := encoder.Encode(&m)
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/http.go | line 101 | reply := <-req.c
+
+[claim cft.paxos.impl.03#3]
+says  = An optional mode, not used here, lets a replica that receives a request try to become the leader.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | line 12 | if true paxos replica try to become leader instead of forward requests to current leader
+
+[block cft.paxos.impl.04]
+hash   = fd4395bf29c4
+gist   = The harness makes node 1 the leader; E1 and E4 write to it directly, and E5 enters through node 2 and kills node 1, so the trial records the stall.
+serves = RQ4 E1 E4 E5
+
+[claim cft.paxos.impl.04#1]
+says  = At start the harness sends one probe write to node 1, which becomes the leader; in E1 and E4 every Multi-Paxos write goes to node 1.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/RemoteSshProvider.java | lines 309-311 | awaitPaxiProbeWrite(nodeIps.get(0))
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/PaxiDriver.java | endpointIndexFor | (endpoint 0, forwarding internal)
+
+[claim cft.paxos.impl.04#2]
+says  = In E5 the client enters through node 2, which forwards to the leader, and the harness kills node 1.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | driverEndpoints | the list starts at node 2: the entry survives the kill and forwards to
+
+[claim cft.paxos.impl.04#3]
+says  = E5 runs at 50 % of the maximum sustainable rate, with 3 trials for Paxos and 30 each for etcd and CometBFT.
+ev    = supports repo | repo:campaign/matrix.yaml | E5 | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3
+        supports repo | repo:campaign/matrix.yaml | E5 | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
+        supports repo | repo:campaign/matrix.yaml | E5 | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
+
+[block cft.paxos.pred.lead]
+hash   = bfbfdc333074
+gist   = Two facts drive the prediction: the leader does most of the work, and Paxi has no failure detector.
+serves = ch3.job RQ4
+
+[claim cft.paxos.pred.lead#1]
+says  = On five virtual machines the Multi-Paxos leader used all of its CPU and each follower about a quarter.
+cites = matte2021wasteful
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 4 | fully utilizes only the leader node, while each follower uses only about a quarter of its node's CPU
+        supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 3 | five AWS EC2 m5a.large instances with 2 vCPUs
+
+[block cft.paxos.pred.01]
+hash   = 093b6799480f
+gist   = H-CFT-1: the single leader limits throughput and has the highest CPU use, and a leader kill stops writes for the rest of the run.
+serves = RQ4 E1 E5
+
+[claim cft.paxos.pred.01#1]
+says  = The leader is expected to limit the throughput, as in the measurements of Ailijiang et al.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | around 8000 operations per second due to the single leader bottleneck
+        supports repo | repo:docs/PREDICTIONS.md | H-CFT-1, Statement | The leader is therefore expected to limit the throughput, as in the measurements of Ailijiang et al.
+
+[claim cft.paxos.pred.01#2]
+says  = At the maximum sustainable rate the leader is expected to have the highest CPU use of the three replicas.
+ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-1, Statement | the leader is expected to have the highest CPU use of the three replicas
+        supports repo | repo:campaign/matrix.yaml | E1, Paxos at r_max | exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 100, reps: 6
+
+[claim cft.paxos.pred.01#3]
+says  = After a leader kill, writes are expected to stop and not to resume for the rest of the run.
+ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-1, Statement | writes are expected to stop and not to resume for the rest of the run
+review = Follows from the source (no timer in paxos/). It tests the Paxi prototype, not Multi-Paxos; PREDICTIONS.md says so.
