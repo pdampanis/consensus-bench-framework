@@ -1,0 +1,285 @@
+# ch4.tg — the claim graph of Chapter 4 (the Byzantine path).
+#
+# Built from content/en/ch4.tex on branch w/graph-ch4, 22 Dec 2026. The text
+# is NOT changed here: this file records what the chapter says, what
+# supports it, and what is missing. Format: see the header of ch1.tg.
+# Check it: python3 tools/truth-check.py ch4
+#
+# "PDF p." is the page of the PDF file. "line" is a line of the file at the
+# commit or tag named in the copy (for repo: at the time of writing).
+# PBFT: the text layer of the copy drops f, + and superscripts, so its quotes
+# avoid the formulas.
+
+# ================================================================ opening
+
+[block bft.intro.01]
+hash   = 86a9e51a9e5e
+gist   = A Byzantine replica can behave arbitrarily, so a protocol needs n >= 3f + 1 replicas and quorums that always share a correct replica.
+serves = ch4.job RQ2
+
+[claim bft.intro.01#1]
+says  = To tolerate f Byzantine faults a protocol needs n >= 3f + 1; at n = 3f + 1 a quorum has 2f + 1 replicas and two quorums share at least f + 1.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 3 | minimum number of replicas that allow an asynchronous system to provide the safety and liveness properties when
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 3 | there must still be enough responses that those from non-faulty replicas outnumber those from faulty ones
+review = This block cites nothing; Chapter 2 derives and cites the bound (Equation eq:bftquorum). The overlap f + 1 is arithmetic: 2(2f + 1) - (3f + 1).
+
+[claim bft.intro.01#2]
+says  = The algorithm of PBFT is correct only while fewer than one third of the replicas are faulty, and its quorums share a correct replica.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | non-faulty replicas agree on the sequence numbers of requests that commit locally
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | it requires that the total voting power of faulty processes is smaller than one third of the total voting power
+
+[block bft.intro.02]
+hash   = 07f99b54612a
+gist   = Beyond the larger quorum, Byzantine protocols pay for authenticated votes and for a safe change of leader; the second cost separates them.
+serves = ch4.job RQ1 RQ2
+
+[claim bft.intro.02#1]
+says  = Replicas sign their votes or authenticate them with MACs.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 8 | authentication codes (MACs)
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 9 | uses digital signatures universally (where BFT-SMaRt only uses MACs for votes)
+
+[claim bft.intro.02#2]
+says  = Table tab:viewchange places the protocols on the axis of the view-change cost.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | line 1185 | Four representative positions on the view-change axis
+review = The table holds PBFT, Tendermint, HotStuff and HotStuff-2. Fast-HotStuff is only in its note.
+
+[block bft.intro.03]
+hash   = 302812f68a78
+gist   = The chapter goes from PBFT to Tendermint/CometBFT to the HotStuff family, then to published results at scale and a synthesis table.
+serves = ch4.job
+
+[claim bft.intro.03#1]
+says  = Yin et al. call PBFT the first practical protocol for partial synchrony.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | the first practical BFT replication solution in the partial synchrony model
+review = Uncited in this block; bft.pbft.hist.02 cites it.
+
+[block bft.intro.04]
+hash   = f8ab4728e454
+gist   = Only CometBFT v0.38.17 is measured, under crashes and not under attacks, so the results show the cost of Byzantine tolerance, not its strength.
+serves = ch4.job RQ4
+
+[claim bft.intro.04#1]
+says  = The experiments stop validators and inject no Byzantine behavior.
+ev    = supports repo | repo:campaign/matrix.yaml | line 43 | leader_kill
+        supports repo | repo:docs/PROJECT_STATE.md | line 475 | Measure etcd, Paxos, EPaxos and CometBFT
+
+# ================================================================ PBFT
+
+[block bft.pbft.intro]
+hash   = d1f31aef3036
+gist   = PBFT is the reference design; the section gives origin, phases, view change and why its numbers come from the literature.
+serves = ch4.job
+
+[block bft.pbft.hist.01]
+hash   = 44e244ce096f
+gist   = PBFT was the first design that did not need synchrony for safety, which earlier practical systems such as Rampart and SecureRing did.
+serves = RQ1 ch4.job
+
+[claim bft.pbft.hist.01#1]
+says  = Castro and Liskov presented PBFT at OSDI in 1999.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | Appears in the Proceedings of the Third Symposium on Operating Systems Design and Implementation
+
+[claim bft.pbft.hist.01#2]
+says  = Most earlier Byzantine replication was too slow to use in practice or assumed synchrony.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | too inefficient to be used in practice
+
+[claim bft.pbft.hist.01#3]
+says  = Rampart and SecureRing relied on synchrony for correctness, so an attacker could break safety by delaying correct replicas until they were excluded as faulty.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | rely on the synchrony assumption for correctness
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | attacker may compromise the safety of a service by delaying non-faulty nodes
+
+[claim bft.pbft.hist.01#4]
+says  = PBFT does not rely on synchrony for safety, only for liveness; otherwise it would solve consensus in an asynchronous system.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 2 | does not rely on synchrony to provide safety
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 2 | otherwise it could be used to implement consensus in an asynchronous system, which is not possible
+
+[block bft.pbft.hist.02]
+hash   = c093fb047822
+gist   = PBFT was shown practical: its file system BFS was only 3% slower than standard NFS in normal operation.
+serves = RQ1 ch4.job
+
+[claim bft.pbft.hist.02#1]
+says  = In the Andrew benchmark BFS was only 3% slower than the NFS daemon of Digital Unix in normal operation.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | only 3% slower than the standard NFS daemon in the Digital Unix kernel during normal-case operation
+review = PDF p. 12 gives the detail: the strict version is 3% slower, the version with the read-only lookup optimization 2% faster.
+
+[claim bft.pbft.hist.02#2]
+says  = Yin et al. call PBFT the first practical BFT replication solution in the partial synchrony model.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | the first practical BFT replication solution in the partial synchrony model
+
+[block bft.pbft.alg.01]
+hash   = a51ea65d676d
+gist   = In a view the primary orders a request through pre-prepare, prepare (2f matching prepares) and commit (2f + 1 commits), and the client waits for f + 1 replies.
+serves = RQ2 ch4.job
+
+[claim bft.pbft.alg.01#1]
+says  = In view v replica v mod n is the primary and the others are backups.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 3 | In a view one replica is the primary and the others are backups
+
+[claim bft.pbft.alg.01#2]
+says  = The primary multicasts a pre-prepare with view, sequence number and digest; the request travels with it.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | piggybacked to all the backups
+
+[claim bft.pbft.alg.01#3]
+says  = A replica has prepared a request when its log holds the request, the pre-prepare and 2f matching prepares from different backups.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | prepares from different backups that match the pre-prepare
+
+[claim bft.pbft.alg.01#4]
+says  = A replica has committed locally when it has prepared and accepted 2f + 1 matching commits, possibly including its own.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | possibly including its own
+
+[claim bft.pbft.alg.01#5]
+says  = A replica executes a request after all requests with lower sequence numbers; the client waits for f + 1 replies with the same result.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | executes the operation requested by
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | This ensures that the result is valid
+
+[block bft.pbft.alg.02]
+hash   = af56cd8d1df8
+gist   = A worked example: with an equivocating primary, only the value that two correct backups received can prepare.
+serves = RQ2 ch4.job
+
+[claim bft.pbft.alg.02#1]
+says  = With a faulty primary A, C and D prepare x=7 while B holds one prepare for x=5 and never prepares.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | prepares from different backups that match the pre-prepare
+review = Derived by the thesis from the definition of prepared at n = 4, f = 1. B's own prepare counts as one of the two that it needs.
+
+[block bft.pbft.alg.inv]
+hash   = 80e979c63a49
+gist   = Quorum intersection makes the first two phases order requests inside a view, and prepare plus commit keep that order across views.
+serves = RQ2 ch4.job
+
+[claim bft.pbft.alg.inv#1]
+says  = The pre-prepare and prepare phases order the requests inside one view even when the primary is faulty.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | guarantee that non-faulty replicas agree on a total order for the requests within a view
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | even when the primary, which proposes the ordering of requests, is faulty
+
+[claim bft.pbft.alg.inv#2]
+says  = The prepare and commit phases make the order hold across views, because a request committed locally has prepared at f + 1 or more correct replicas.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | are used to ensure that requests that commit are totally ordered across views
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | ensures that any request that commits locally at a non-faulty replica will commit at
+
+[block bft.pbft.alg.03]
+hash   = 86f34ac16908
+gist   = If the primary stops, timers at the backups start a view change that carries proofs of every prepared request into the next view.
+serves = RQ2 E5 ch4.job
+
+[claim bft.pbft.alg.03#1]
+says  = When its timer expires, a backup stops accepting normal messages and multicasts a VIEW-CHANGE message.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | It stops accepting messages (other than checkpoint, view-change, and new-view messages) and multicasts a VIEW-CHANGE
+
+[claim bft.pbft.alg.03#2]
+says  = The message carries the last stable checkpoint with its proof and a proof for every request prepared after it.
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | valid checkpoint messages proving the correctness of
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | These 2 1 messages are the proof of correctness for the checkpoint
+
+[claim bft.pbft.alg.03#3]
+says  = The new primary waits for 2f valid view-change messages from others and multicasts a NEW-VIEW with new pre-prepares between the checkpoint and the highest prepared request.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | view-change messages for view 1 from other replicas, it multicasts a NEW-VIEW
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | creates a new pre-prepare message for view 1 for each sequence number between min-s and max-s
+
+[block bft.pbft.alg.04]
+hash   = 9a9fce727d97
+gist   = The view change is the expensive part of PBFT: O(n^3), against O(n^2) per decision under a stable primary.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.pbft.alg.04#1]
+says  = Buchman et al. give the view change of PBFT a bit complexity of O(n^3).
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 2 | sub-protocol, having a bit complexity of O(n3 )
+        supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | we reach the cubic bit complexity of the view-change sub-protocol of PBFT
+review = Per view change, in bits.
+
+[claim bft.pbft.alg.04#2]
+says  = Yin et al. count O(n^3) authenticators for a PBFT view change, against O(n^2) per decision under a stable primary.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | leader replacement protocol
+review = Per view change and per decision, in authenticators (Table 1, PDF p. 3, read as an image). Malkhi and Nayak, and Table tab:viewchange after them, print O(n^2) for PBFT after an improvement by O(n). The block points to that table without saying so.
+
+[claim bft.pbft.alg.04#3]
+says  = Malkhi and Nayak state O(n^3) for PBFT before the improvement by O(n).
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | for handling a steadyleader replacement incurred
+review = Their text uses the improved bound O(n^2); the note to their Table 1 (PDF p. 2) gives O(n^3).
+
+[block bft.pbft.alg.05]
+hash   = f08040796cd5
+gist   = PBFT keeps the normal case cheap with MACs instead of signatures and with tentative execution (four delays instead of five).
+serves = RQ1 ch4.job
+
+[claim bft.pbft.alg.05#1]
+says  = The replicas use MACs in normal operation and public-key signatures only when there are faults.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | is used only when there are faults
+
+[claim bft.pbft.alg.05#2]
+says  = Tentative execution cuts an operation from five message delays to four; the client waits for 2f + 1 matching tentative replies.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 8 | message delays for an operation invocation from 5 to 4
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 8 | matching tentative replies
+
+[claim bft.pbft.alg.05#3]
+says  = PBFT executes a read-only operation in one round trip and a read-write operation in two.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | uses only one message round trip to execute read-only operations and two to execute read-write operations
+
+[block bft.pbft.absence.01]
+hash   = bfd58802d046
+gist   = PBFT is not measured: the repository has no implementation and no driver, so it serves as the baseline design.
+serves = RQ2 ch4.job
+
+[claim bft.pbft.absence.01#1]
+says  = The harness has no driver for PBFT.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/SystemUnderTest.java | lines 17-18 | EPAXOS ("paxi", 3, false), HOTSTUFF ("hs", 4, true);
+review = SystemUnderTest lists the systems of the harness and PBFT is not among them; the driver package has classes for etcd, Kafka, CometBFT, Paxi and the HotStuff log analyzer only.
+
+[block bft.pbft.absence.02]
+hash   = 760551d9ae46
+gist   = Alqahtani and Demirbas measured PBFT with four other protocols in one framework; PBFT and Tendermint suffered most, HotStuff scaled better.
+serves = RQ5 RQ3
+
+[claim bft.pbft.absence.02#1]
+says  = They implemented Paxos, PBFT, Tendermint, HotStuff and Streamlet in PaxiBFT and ran them on AWS under identical conditions, in a LAN and in a WAN over four regions.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | implemented, benchmarked, and evaluated them on AWS under identical conditions
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | 4 AWS regions
+
+[claim bft.pbft.absence.02#2]
+says  = None of the protocols scaled well as validators were added.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 1 | these protocols do not scale well as the number of validators increases
+        contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | is close to Paxos in WAN deployment
+review = The authors' own sentence. Their WAN figure (Fig. 8, PDF p. 7, read as an image) shows the throughput of HotStuff rising from about 350 to about 900 tx/s between 4 and 20 nodes.
+
+[claim bft.pbft.absence.02#3]
+says  = PBFT and Tendermint suffered the most, because both use all-to-all communication.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | PBFT and Tendermint suffer the most due to all-to-all communication they employ
+        contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | tops them with waiting maximum network delay
+review = The conclusion names only all-to-all communication. The results section adds a second cause for Tendermint, the wait for the maximum delay (2 ms in the LAN, 50 ms in the WAN).
+
+[claim bft.pbft.absence.02#4]
+says  = HotStuff showed better throughput and scalability, comparable to Paxos.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | shows improved throughput and scalability, comparable to Paxos which only provides crash fault tolerance
+
+[block bft.pbft.pred.01]
+hash   = 9dd9c7349500
+gist   = No prediction is registered for PBFT, because it is not measured.
+serves = ch4.job
+
+[claim bft.pbft.pred.01#1]
+says  = PREDICTIONS.md holds no prediction for PBFT.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 12 | H-BFT-1
+review = The only H-BFT entries are H-BFT-1 to H-BFT-3, all for CometBFT.
