@@ -109,8 +109,8 @@ and that each thread waits for the reply to its write before it sends
 the next one. Against a system that commits one block per second, this
 client can never observe more than about six writes per second, whatever
 the protocol could sustain. A second system, measured with a client that
-keeps hundreds of writes in flight, would then look a hundred times
-faster for reasons that have nothing to do with consensus. The harness
+keeps hundreds of writes in flight, could then look many times faster
+for reasons that have nothing to do with consensus. The harness
 of this thesis avoids this trap by construction. One load generator
 drives every measured system with the same load model, and only the
 last step differs between systems: the transport to the system.
@@ -160,8 +160,8 @@ stall. Figure~\ref{fig:openloop} draws a small case. Both clients plan
 one write every 100~ms, and the system answers nothing between 0.3~s and
 0.9~s, as it might during a leader election. The open-loop client keeps
 to its schedule, so the six writes that fall due during the stall leave
-on time and wait for the end of the stall: they are charged 600, 500,
-400, 300, 200 and 100~ms. The closed-loop client sends one write at
+on time and wait for its end. They are charged 600, 500, 400, 300, 200
+and 100~ms. The closed-loop client sends one write at
 0.3~s and then waits for its reply. It records one slow sample of
 600~ms, and the five writes that it should have sent in the meantime
 never exist. The closed-loop record therefore holds one slow write out
@@ -221,7 +221,7 @@ charged from its intended send time, so the wait is not hidden. By
 Little's law~\cite{little1961proof}\unver, the number of writes in
 flight is about the rate times the latency. The pilot (Section~\ref{sec:pilot}) sizes the window of
 each system to twice that product, with the largest tail latency that
-the system showed up to its highest load, so that a healthy run should
+the system showed up to its highest load. A healthy run should therefore
 not fill it. A run in which the window was nearly full
 reports only the size of the window divided by the latency, which is a
 property of the client and not of the system. A validity check
@@ -348,7 +348,10 @@ reported as rejected.
 The harness issues only writes. A write completes only on commit, so
 every measured latency contains the whole commit path, and the read
 paths of Section~\ref{sec:correctness} are not a variable of the
-experiments. Every write carries a value of 1,024 bytes. It goes to one
+experiments. Every write carries a value of 1,024 bytes. A
+CometBFT transaction carries 16 more characters that make it unique,
+because CometBFT refuses a transaction that it has already seen. Each
+write goes to one
 of \(K = 1{,}000\) keys that are reused throughout the run, the number
 of keys of the Paxi benchmark~\cite{ailijiang2019dissecting}. One key is
 kept for conflicts, and the other 999 are drawn uniformly at random. The
@@ -439,8 +442,8 @@ runs in a container with host networking \\
 
 %%blk method.testbed.02
 The crash-fault systems use nodes 1 to 3, CometBFT uses nodes 1 to 4,
-and the scaling cells use nodes 1 to 5 or 1 to 7, so the crash-fault
-and the Byzantine systems run on the same type of machine. At
+and the scaling cells use nodes 1 to 5 or 1 to 7. The crash-fault
+and the Byzantine systems therefore run on the same type of machine. At
 \(f = 1\), the comparison thus sets three crash-fault nodes against four
 validators on identical hardware (Section~\ref{sec:quorums}).
 
@@ -560,14 +563,18 @@ below the first step of the ladder of each system, and every failed
 check of a canary run must have a named reason. The canary also shows
 whether chrony marks every clock as synchronized
 (Section~\ref{sec:testbed}). The calibration then compares the harness
-with two native benchmark tools on the same cluster: the benchmark tool
-of etcd v3.4.30 and the client benchmark of Paxi at commit 6823d0b. At
-one fixed rate, the harness and each tool measure the achieved
-throughput and the median latency. The values of the harness must lie
-within 15\% of those of the native tool, or the difference must be
-explained before the campaign.
-% AUTHOR CONFIRM AT G3 (review T5 M4): no script defines the G3
-% procedure; the two metrics at one rate are the review's proposal. The
+with two native benchmark tools: the benchmark tool of etcd v3.4.30 and
+the client benchmark of Paxi at commit 6823d0b. The harness and the tool
+run one after the other on the same machines, each on a fresh cluster.
+At one fixed rate, both measure the achieved throughput and the median
+latency. Both tools are closed-loop clients with a rate limit, so the
+medians are compared only when each side achieved at least 95\% of the
+rate. The values have 1,024 bytes for etcd and 10 bytes for Paxos,
+because the client of Paxi writes only values of that size. The
+results of the harness must lie within 15\% of those of the native tool,
+or the difference must be explained before the campaign.
+% AUTHOR CONFIRM AT G3 (review T5 M4): the procedure is scripts/g3.sh and
+% scripts/g3.py (two metrics at one rate, 225 ops/s by default). The
 % band of 15 % is IMPLEMENTATION_PLAN M6.1 ("<=15% or explained", which
 % wins on acceptance criteria) and the KafkaPerfTestParityTest javadoc
 % ("the symmetric 15% comparison runs as M6.1 calibration"). PLAN 5.4 and
@@ -655,8 +662,8 @@ load level, one conflict ratio and one variant. A \emph{run} is one
 measurement of a cell on a fresh cluster. Each cell of E1, E2 and E3 has
 six runs, each cell of E4 has 20, and E5 has a fixed number of trials
 per system, 245 runs in total. The experiment is part of the identity of
-a cell, so the runs of E4 are never pooled with those of E1, even when
-the rate of a system in E4 equals its rate in E1.
+a cell. The runs of E4 are therefore never pooled with those of E1, even
+when the rate of a system in E4 equals its rate in E1.
 
 %%blk method.exp.tab
 \begin{table}[tbp]
@@ -749,8 +756,8 @@ writes per second. Every steady run therefore measures at least 15,000
 writes, and its 99.9th percentile has at least 15 writes above it. At
 100 writes per second, for example, the measurement lasts 150~s instead
 of 120~s. A run with a node kill has a warmup of 60~s, the kill at
-120~s and its end at 240~s, so it measures 60~s before the kill and
-120~s after it.
+120~s and its end at 240~s. It therefore measures 60~s before the kill
+and 120~s after it.
 
 %%blk method.exp.fault
 In E5, the fault injector kills the container of the target node with
@@ -783,7 +790,7 @@ it. It includes the latency of that first commit, and it can be late by
 up to one interval between scheduled writes, \(1/r\). The
 \emph{longest gap} is the longest stretch of one-second intervals
 without a commit in the measured window. If the writes held by the dead
-node fill the window, the client cannot send new writes, and the first
+node fill the window, the client cannot send new writes. The first
 commit after the kill then measures the client's window and the bound of
 5~s, not the system. Such a failover time is \emph{censored}, and the
 analysis does not use it as a time (Section~\ref{sec:statistics}).
@@ -899,13 +906,15 @@ Client not the bottleneck & At least 99\% of the writes planned in the
 measured window committed within 5~s of their planned send time (in a
 fault run, the window ends 5~s before the kill); the backlog of writes
 that are due but not committed grows by at most 1\% of the planned writes
-(before the kill, in a fault run); the peak occupancy of the window stays below 95\%; the load generator stays below 70\% CPU, with
+(before the kill, in a fault run); the peak occupancy of the window stays below 95\% (before the
+kill, in a fault run); the load generator stays below 70\% CPU, with
 a steal time below 1\%; fewer than 1\% of the writes did not commit
 (before the kill, in a fault run) \\
 \addlinespace
 Stationary environment & The steal time of every consensus node stays
-below 1\%; no container died or restarted during a run without a fault;
-the hardware fingerprint of every node equals the record of the
+below 1\%; no container died or restarted during a run without a fault,
+and in a fault run the Docker audit shows that at least one did; the
+hardware fingerprint of every node equals the record of the
 deployment \\
 \addlinespace
 Convergence & The mean throughput of the last 60~s of the warmup and of
@@ -980,15 +989,16 @@ directional claim (Section~\ref{sec:claimrule}).
 
 %%blk method.stats.pool
 Percentiles are never averaged across runs. Suppose that one run has a
-99th percentile of 4~ms and another one of 20~ms: their average, 12~ms,
+99th percentile of 4~ms and another one of 20~ms. Their average, 12~ms,
 is the 99th percentile of neither run, and in general not that of the
 two runs together.
 The harness stores the full histogram of every run, and the analysis
 merges the histograms of a cell into one before it reads a percentile.
 The \(q\)-th percentile is the \(\lceil qN/100 \rceil\)-th smallest of
-the \(N\) pooled values. The pooled distribution is shown whole, as a
-percentile plot, and the share of timed-out writes stands beside every
-pooled percentile (Section~\ref{sec:outcomes}). A pooled percentile that
+the \(N\) pooled values. For the E1 cells at 75\%, a percentile plot also
+shows the pooled distribution from the median up to the 99.99th
+percentile. The share of timed-out writes stands beside every pooled
+percentile (Section~\ref{sec:outcomes}). A pooled percentile that
 lands on timed-out writes is printed as a lower bound.
 
 %%blk method.stats.delta
@@ -1004,22 +1014,22 @@ pairs,
 so \(\delta\) lies between \(-1\) and 1, and for a latency,
 \(\delta > 0\) means that the first cell has the higher latency.
 \(\delta = 1\) means that every run of the first cell lies above every
-run of the second. For example, if one cell has the per-run values 5, 6
-and 7~ms and the other 4, 4.5 and 6.5~ms, the first value is the higher
+run of the second. Suppose that one cell has the per-run values 5, 6
+and 7~ms and the other 4, 4.5 and 6.5~ms. The first value is the higher
 one in seven of the nine pairs and the lower one in two, so
 \(\delta = (7-2)/9 \approx 0.56\).
 
 %%blk method.stats.deltapairs
 The analysis computes \(\delta\) over the per-run 50th and 99th
-percentiles, p50 and p99, for every
-pair of cells that differ in one factor only. There are five kinds of
-such pairs:
+percentiles, p50 and p99, for six kinds of pairs of cells:
 \begin{itemize}[topsep=3pt,itemsep=0pt]
-  \item two systems at equal \(f\): in E1 at the same relative load,
-  at every load level, with CometBFT at \(n = 4\) against the
-  crash-fault systems at \(n = 3\) (\(f = 1\)), and in E3 etcd at
-  \(n = 5\) against CometBFT at \(n = 7\) (\(f = 2\));
+  \item two systems at equal \(f\) and the same relative load. In E1 this
+  is \(f = 1\) at every load level, with CometBFT at \(n = 4\) and the
+  others at \(n = 3\). In E3 it is \(f = 2\), with etcd at \(n = 5\)
+  against CometBFT at \(n = 7\);
   \item each variant of E2 against the E1 cell of etcd at 75\%;
+  \item the E2a variant of etcd, without the flush, against the E1 cell of
+  Paxos at 75\%, for the p50 only;
   \item each larger size of E3 against the smallest size of the same
   system;
   \item Paxos against EPaxos in E4;
@@ -1063,16 +1073,17 @@ with its median and its 95th percentile, both read as the
 never recovered, or whose failover time was censored, is placed after
 every measured time. A quantile that lands on such a trial is reported as unknown,
 never as a number. For the longest gap without a commit, each cell
-reports the median over its trials, with its confidence interval and
-the raw values. A gap that reaches the end of the window is a lower
+reports the median over its trials and the raw values. It also reports a
+95\% confidence interval when it has at least six valid trials, so Paxos, with
+three, has none. A gap that reaches the end of the window is a lower
 bound. For CometBFT, the stopped validator
 stalls every height for which it is the first proposer, so every gap of
 every trial is reported, not only the first or the longest. Its blocks
 are about one second apart, so a single second without a commit can
 occur without a fault, and the E1 runs of CometBFT give the reference. The
 harness does not record which validator proposes at the moment of the
-kill, so the dependence of the failover time on the place of the
-stopped validator in the rotation is described from the spread of the
+kill. How the failover time depends on the place of the stopped
+validator in the rotation is therefore described from the spread of the
 failover times, not tested. Each fault
 run also reports how many of its writes after the kill ended rejected
 or indeterminate.
@@ -1094,7 +1105,8 @@ never read as a cause.
 Three further quantities decide parts of the predictions. The first is
 the CPU use of each node, from the same node metrics, which shows
 whether the leader of Multi-Paxos is the busiest replica at
-\(r_{\max}\). The leader is node~1 by design, because the probe write
+\(r_{\max}\). Cliff's \(\delta\) compares its per-run values with those
+of the busier follower. The leader is node~1 by design, because the probe write
 at start-up makes it the leader (Section~\ref{sec:commit}). The harness
 does not observe the leader in each run. The second is the share of the
 latency gap between etcd and Paxos that the flush explains. It is the
@@ -1175,7 +1187,7 @@ differ \\
 A measured difference becomes a claim only under a fixed rule, written
 down before the campaign. A directional claim such as \enquote{A has a
 lower median latency than B} is made only when the 95\% confidence
-intervals of the two medians do not overlap, and Cliff's \(\delta\)
+intervals of the two medians do not overlap. Cliff's \(\delta\)
 (Equation~\eqref{eq:cliff}) is always given beside it. Otherwise the text states that there is no
 clear difference at six runs. With six runs, two intervals that do not
 overlap mean that every run of one cell lies below every run of the
@@ -1237,13 +1249,15 @@ Chapter~\ref{ch:results} against the raw data and to repeat the
 campaign. Four measures serve this purpose. First, the environment is
 code. The machines come from one Terraform configuration and one
 cloud-init file. The images of etcd and CometBFT are pinned by digest,
-and Paxi is built from a pinned source commit. The exact remote commands
-that start each cluster are fixed in reference files, and the tests of
-the harness compare the commands against these files. Second, every run writes a manifest with
-its parameters, the image references (a digest for etcd and CometBFT,
-the source commit for Paxi), the version of the harness, a hash
-of its configuration, its seed, block, position and key seed, and the
-hardware fingerprint of its nodes.
+and Paxi is built from a pinned source commit. For etcd and Paxos at \(n = 3\) and CometBFT at
+\(n = 4\) and 7, reference files fix the exact remote commands that
+start the cluster, and the tests of the harness compare the commands
+against these files. The same code starts EPaxos and the larger etcd
+clusters. Second, every run writes a manifest. It holds
+the parameters of the run, the image references (a digest for etcd and
+CometBFT, the source commit for Paxi), the version of the harness and a
+hash of its configuration. It also holds the seed, block, position and key
+seed of the run, and the hardware fingerprint of its nodes.
 
 %%blk method.repro.02
 Third, the archive is sealed before the machines are deleted. A
@@ -1420,8 +1434,8 @@ results.
   tolerate at most three crashes (etcd at \(n = 7\)) or two faulty
   validators (CometBFT at \(n = 7\)). An effect that grows with \(n\),
   such as the cost of the votes that every validator of CometBFT
-  receives from all the others, is measured only at its start, and
-  larger clusters come from the literature.
+  receives from all the others, is measured only at its start. The
+  behavior of larger clusters comes from the literature.
   \item \emph{One datacenter.} All machines sit in one location, on one
   machine type, in a local network. Wide-area behavior comes from the
   literature.

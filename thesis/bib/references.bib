@@ -634,7 +634,15 @@
                   gives "3rd Symposium on Networked Systems Design \&
                   Implementation (NSDI 06)", 2006. The abstract says
                   there is "a vast difference in behavior between open and
-                  closed models". Full paper not read. Εκτός corpus. Η
+                  closed models". VERIFIED-PDF 2026-12-22 from the USENIX
+                  open copy
+                  (www.usenix.org/legacy/event/nsdi06/tech/full_papers/schroeder/schroeder.pdf).
+                  Read: the summary of the principles (PDF p. 2: "for a
+                  fixed load, the mean response time for an open system
+                  model can exceed that for a closed system model by an
+                  order of magnitude or more") and the results of the
+                  static web and e-commerce cases (PDF pp. 6-7), not the
+                  rest. Εκτός corpus. Η
                   κριθείσα πηγή για τη διαφορά ανοιχτού/κλειστού βρόχου}
 }
 
@@ -1407,7 +1415,9 @@
                   3000 ms, TimeoutProposeDelta 500 ms, TimeoutPrevote and
                   TimeoutPrecommit 1000 ms, each delta 500 ms,
                   SkipTimeoutCommit false, CreateEmptyBlocks true; in
-                  DefaultRPCConfig: TimeoutBroadcastTxCommit 10 s.
+                  DefaultRPCConfig: TimeoutBroadcastTxCommit 10 s,
+                  and on 2026-12-22 MaxOpenConnections 900 and
+                  MaxSubscriptionClients 100.
                   WaitForTxs() returns !CreateEmptyBlocks ||
                   CreateEmptyBlocksInterval > 0, and consensus/state.go
                   (enterNewRound) enters propose at once when WaitForTxs
