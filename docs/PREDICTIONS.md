@@ -348,8 +348,12 @@ as in Matte, Charapko and Aghayev.
 
 - Published result against part (a): Ailijiang, Charapko and Demirbas,
   p. 1705, report "EPaxos performing the worst in Paxi LAN experiments"
-  (keys uniform over 1000 objects, 50 % reads; E4 has writes only). Chapter 3,
-  block `cft.epaxos.pred.lead`, says so.
+  (keys uniform over 1000 objects, much as in E4 at 0 %). One difference is
+  the cluster size: the LAN clusters that they describe have 9 nodes (fast
+  quorum 6, majority 5), E4 has 3 (both 2). Their 50 % reads are not
+  a reason to expect another result: the pinned Paxi gives an EPaxos read
+  its dependencies like a write.
+  Chapter 3, block `cft.epaxos.pred.lead`, says so.
 - Caveats: Paxi's EPaxos executes in slot order without the dependency graph
   (Chapter 1 §1.4). It always sends PreAccept to every replica, so at
   n = 3 it has no unconditional one-reply fast path, and it has no
