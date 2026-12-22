@@ -910,6 +910,17 @@ def recovered(fault_runs):
                   if r.get("failover_ms") is not None and not r.get("failover_censored"))
 
 
+def censored_n(fault_runs):
+    """The trials whose recovery time was set by the client's full window.
+    A null failover_ms is not one of them: on a complete run it means that
+    no write committed from the mark to the end of the run, drain included
+    (EventLog.failoverMillis; a run that lost that evidence is "failed",
+    F70), so the trial never recovered, and the flag only adds that the
+    client's window was full."""
+    return sum(1 for r in fault_runs
+               if r.get("failover_censored") and r.get("failover_ms") is not None)
+
+
 def summarize_cell(runs):
     """One results row per cell (D28)."""
     n = len(runs)
@@ -921,13 +932,7 @@ def summarize_cell(runs):
     # did not recover — or whose evidence was lost. Count them instead.
     fault_runs = [r for r in runs if r.get("scenario") != "baseline"]
     failovers = recovered(fault_runs)
-    # A null failover_ms on a complete run means that no write committed from
-    # the mark to the end of the run, drain included (EventLog.failoverMillis;
-    # a run that lost that evidence is "failed", F70): the trial never
-    # recovered. The flag then only adds that the client's window was full, so
-    # it does not turn the trial into a censored one.
-    censored = sum(1 for r in fault_runs
-                   if r.get("failover_censored") and r.get("failover_ms") is not None)
+    censored = censored_n(fault_runs)
     # The R < 6 warning and the CI coverage count the values, not the runs.
     # A fault cell has its own planned trial count (E5 Paxos: 3): no warning.
     k = min(len(tp), len(p50s))
@@ -1326,6 +1331,7 @@ LAT_KEY = {"p50": "p50", "p99": "p99", "p999": "p99_9"}
 # E2 variant -> (cell field, its value); the baseline is the E1 etcd cell
 VARIANT_KEY = {"nofsync": ("durability", "no-fsync"), "pinned": ("client_routing", "leader")}
 MINUS, LESS, GEQ = r"\ensuremath{-}", r"\ensuremath{<}", r"\ensuremath{\geq}"
+UNKNOWN = "unknown"     # a failover quantile on a trial with no recovery time (Chapter 5)
 MEAS_LINE = re.compile(r"\\(pendingmeasurement|declaremeasurement)\{([^}]+)\}")
 COLORS = {"etcd": "#257de0", "paxos": "#f47230", "epaxos": "#00b894",
           "tendermint": "#f2a600"}
@@ -1419,6 +1425,18 @@ def delta(cell_a, cell_b, metric, strict=False):
         raise Pending(f"a run has no all-outcomes {metric}: E4 never uses committed-only "
                       "values")
     return tex_num(cliffs_delta(xa, xb)), f"{src_a} vs {src_b} ({metric}, {source})"
+
+
+def failover_tex(v, runs, src):
+    """(value, source) of a failover quantile or interval end v. None: it
+    lands on a trial that never recovered or was censored, which stands
+    after every measured time. That is a result, so the text prints
+    "unknown", not [PENDING]; the source counts those trials."""
+    if v is not None:
+        return tex_num(v), src
+    never = sum(r.get("failover_ms") is None for r in runs)
+    return UNKNOWN, (f"{src}; lands on a trial without a recovery time ({never} never "
+                     f"recovered, {censored_n(runs)} censored of {len(runs)})")
 
 
 def gap_tex(runs, src):
@@ -1545,18 +1563,15 @@ def resolve(key, cells, comps, rates=None, facts=None):
         if ci is None:
             raise Pending(f"no 95 % interval at R={len(runs)}")
         v = ci[0 if m[2] == "lo" else 1]
-        if v is None:
-            raise Pending(f"the interval's {m[2]} end lands on a trial that never recovered (inf)")
-        return tex_num(v), f"{src}, order-statistic CI, coverage {100 * ci[2]:.1f} %"
+        src += f", order-statistic CI, coverage {100 * ci[2]:.1f} %"
+        return failover_tex(v, runs, src)
     if m := re.fullmatch(r"([a-z_]+)\.failover\.(p50|p95|gap)", key):
         if m[2] == "gap":      # E5's planned trial counts (Paxos: 3): no R >= 6 rule
             runs, src = one_cell(cells, {"E5"}, min_r=1, system=m[1], scenario="leader_kill")
             return gap_tex(runs, src)
         runs, src = one_cell(cells, {"E5"}, system=m[1], scenario="leader_kill")
         v = ecdf_quantile(recovered(runs), len(runs), 0.5 if m[2] == "p50" else 0.95)
-        if v is None:
-            raise Pending(f"the {m[2]} lands on a trial that never recovered (inf)")
-        return tex_num(v), src
+        return failover_tex(v, runs, src)
     if m := re.fullmatch(r"pilot\.(rmax|window)\.([a-z_]+)\.n(\d+)", key):
         e, src = pilot_entry(rates, cells, m[2], int(m[3]))
         return tex_int(e["r_max" if m[1] == "rmax" else "window"]), src
@@ -3165,7 +3180,11 @@ def selftest_resolve(root: Path, rates: Path):
     # never recovered.
     lo, src = got("etcd.failover.p50.lo")
     assert lo == "800" and "coverage 96.9 %" in src, (lo, src)
-    assert "never recovered" in pending("etcd.failover.p50.hi")
+    # An end that lands on it is a result, not a missing one: the word that
+    # Chapter 5 uses, "unknown", never [PENDING] and never a number.
+    hi, src = got("etcd.failover.p50.hi")
+    assert hi == "unknown" and "2 never recovered, 0 censored of 6" in src, (hi, src)
+    assert got("etcd.failover.p95")[0] == "unknown"
     # No-fsync etcd (1500 ..) against Paxos (1000 ..): slower, delta +1.
     assert got("e2.delta.p50.nofsync.paxos")[0] == "1.00"
     # H-CFT-1a and H-BFT-1.
@@ -3228,6 +3247,8 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
         "\\ensuremath{-}1.00", "0.00433"), filled
     assert (filled["etcd.failover.p50"], filled["etcd.failover.p50.lo"]) == (
         "1\\,000", "800"), filled                                    # 3rd and 1st of 6
+    assert (filled["etcd.failover.p50.hi"], filled["etcd.failover.p95"]) == (
+        "unknown", "unknown"), filled                                # the 6th never recovered
     # The gap carries its unit; R = 3 is enough for E5 Paxos (no R >= 6 rule).
     assert (filled["etcd.failover.gap"], filled["paxos.failover.gap"]) == (
         "3\\,s", "\\ensuremath{\\geq}11\\,s (3 of 3 censored)"), filled
@@ -3265,8 +3286,6 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     # EPaxos's R=5.
     for key, reason in (("epaxos.p50.c0", "R=5"), ("e4.delta.p50.c0", "R=5 < 6 in"),
                         ("tendermint.p50.n4", "ambiguous"),
-                        ("etcd.failover.p95", "never recovered"),
-                        ("etcd.failover.p50.hi", "never recovered"),
                         ("epaxos.tput.n3", "no cell"),
                         ("etcd.tpcpu.n7.rmax", "5 of 6 runs have no CPU"),
                         ("pilot.rmax.etcd.n5", "no included campaign run"),

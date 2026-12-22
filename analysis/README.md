@@ -277,8 +277,11 @@ share is pending when etcd's median is not above Paxos's, and `.lo` /
 `.hi` when the CI of that gap reaches 0 (the share is unbounded).
 Each key reads the cell of its own experiment (plan.tsv's `exp`). A key stays
 pending, with its reason in `meas.csv`, when no cell or several cells
-match, R < 6 (not for `failover.gap`: E5's planned trial counts, Paxos 3),
-or a percentile lands on an unrecovered trial (`inf`). `failover.gap`
+match, or R < 6 (not for `failover.gap`: E5's planned trial counts, Paxos 3).
+A `failover.p50` / `.p95` or an end of its interval that lands on a trial
+that never recovered or was censored (`inf` in `cells.csv`) is a result:
+it prints `unknown`, and its source in `meas.csv` counts those trials.
+`failover.gap`
 keys carry their unit: `3\,s`, or `\ensuremath{\geq}120\,s (3 of 3
 censored)` when the median is only a lower bound. It refuses `--include-env` (only
 hetzner runs are thesis data) and needs hdrhistogram.
