@@ -32,7 +32,7 @@ mvn21 clean verify
 **Expect** (counts as of 2026-12-22 — counts only grow):
 
 ```
-Tests run: 524, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 541, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 

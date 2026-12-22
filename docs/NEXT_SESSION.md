@@ -2,7 +2,7 @@
 
 > **Stale (September text).** For the current state, decisions and open
 > issues read `docs/PROJECT_STATE.md` §0 first. Updated 2026-12-22: the
-> test count after the Java review fixes (D47). Updated 2026-12-18: the
+> test count after the Java review fixes (D47-D49). Updated 2026-12-18: the
 > verified test count and the push state (§2), the golden read-through
 > (§6.1) and the canary (§6.4). §0 was corrected on 2026-12-22 (the
 > old text sent you to a clone that must not be used). The rest of this file
@@ -54,7 +54,7 @@ Measurements will come from Hetzner VMs. **Nothing has been billed yet.**
 
 | Claim | Command |
 |---|---|
-| `Tests run: 524, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS, 08:51, 52 classes (`6bf1a75`, D47, 2026-12-22; 465 on `1fe04c0`, D46, 2026-12-19; 448 on `a8931e5`, the merge of w/smoke, 2026-12-18; 431 on `dafd21b`, 2026-12-18; was 248 on 2026-09-03) | `cd harness && ~/tools/maven/mvn21.sh clean verify` |
+| `Tests run: 541, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS, 08:10, 53 classes (`ac24fcc`, D47-D49, 2026-12-22; 524 on `6bf1a75`, D47; 465 on `1fe04c0`, D46, 2026-12-19; 448 on `a8931e5`, the merge of w/smoke, 2026-12-18; 431 on `dafd21b`, 2026-12-18; was 248 on 2026-09-03) | `cd harness && ~/tools/maven/mvn21.sh clean verify` |
 | `analyse.py --selftest` OK | `python3 analysis/analyse.py --selftest` |
 | Thesis checks pass (EN/EL parity, citations, corpus↔bib) | `./scripts/check_alignment.sh` |
 | `main` pushed, tree clean | `git status --short && git log --oneline origin/main..main` (prints nothing) |
