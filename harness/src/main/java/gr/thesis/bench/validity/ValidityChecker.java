@@ -104,7 +104,7 @@ public final class ValidityChecker {
      *  meta-rule with a FALSE "broken retrieval" diagnosis (F40). */
     static final List<String> CONSULTED_METRICS = List.of(
             "loadgen_cpu", "loadgen_cpu_steal", "node_cpu_steal", "clock_offset",
-            "node_up", "etcd_leader_chg", "cmt_rounds", "cmt_missing_vals", "kafka_urp",
+            "etcd_leader_chg", "cmt_rounds", "cmt_missing_vals", "kafka_urp",
             "harness_inflight");
 
     /**
@@ -188,8 +188,8 @@ public final class ValidityChecker {
                     "witness moves from its last sample before the mark, in [mark, mark + "
                             + (FAULT_WINDOW_MS / 1000) + " s]",
                     "§4.3 / F41",
-                    "node_up cannot witness a `docker kill` — the host node_exporter"
-                            + " survives it. An unmoved witness on paxi/hotstuff is the"
+                    "node_up is no witness: no scenario stops a VM, and it reads 0"
+                            + " in runs without such a fault. An unmoved witness on paxi/hotstuff is the"
                             + " documented no-server-metrics limitation, not a targeting"
                             + " bug; on etcd/kafka/cometbft it IS a reclassify")),
             java.util.Map.entry("event_log", new GateSpec(
@@ -812,13 +812,13 @@ public final class ValidityChecker {
      *    DESIGN) → honest SKIP naming the future source (docker-events,
      *    P4.5) — an evaluated FAIL would misdiagnose the instrumentation
      *    gap as a fault-targeting bug.
-     * node_up (node_exporter liveness) is kept as a generic extra witness,
-     * but it only moves for VM-level faults — a `docker kill` of the SUT
-     * container never silences the host's node_exporter. It counts only for
-     * the run's own nodes, where the events audit names them.
+     * node_up (node_exporter liveness) is NOT a witness (CR-27): no scenario
+     * stops a VM, a `docker kill` never silences the host's node_exporter,
+     * and in 6 of 243 real runs it read 0 with every VM up.
      * Every witness is a CHANGE at the fault (CR-1, {@link #movesInWindow}):
-     * an exporter that was down, or partitions that were under-replicated,
-     * before the fault say nothing about it.
+     * partitions that were under-replicated before the fault say nothing
+     * about it. A witness series that is missing FAILs as broken retrieval,
+     * unless CometBFT's other one moved.
      * Baseline runs: N/A. A fault run with a present-but-unmoved witness is
      * the run analyse.py must reclassify, never average in.
      */
@@ -892,34 +892,30 @@ public final class ValidityChecker {
             return GateResult.fail("fault_ground_truth",
                     "cannot align fault mark: unreadable started_at (" + e.getMessage() + ")");
         }
-        boolean witnessMoved = movesInWindow(metricSamples(dir, witness), faultEpochSec, 1, true);
-        if (!witnessMoved && system.equals("tendermint")
-                && movesInWindow(metricSamples(dir, "cmt_missing_vals"), faultEpochSec,
-                        MISSING_VALIDATOR_MIN_SAMPLES, true)) {
-            witness = "cmt_missing_vals";
-            witnessMoved = true;
-        }
-        boolean nodeDropped = movesInWindow(ownNodes(dir, metricSamples(dir, "node_up")),
-                faultEpochSec, 1, false);
-        if (witnessMoved || nodeDropped) {
+        if (movesInWindow(metricSamples(dir, witness), faultEpochSec, 1)) {
             return GateResult.pass("fault_ground_truth",
-                    "corroborated (" + (witnessMoved ? witness + " moved" : "")
-                            + (witnessMoved && nodeDropped ? " + " : "")
-                            + (nodeDropped ? "node_up drop" : "") + " within 60 s after the mark)");
+                    "corroborated (" + witness + " moved within 60 s after the mark)");
         }
-        // If neither witness series is even present, that's the meta-rule
-        // empty-series FAIL; if present but unmoved, it's a real reclassify.
-        boolean anyPresent = !metricValues(dir, witness).isEmpty()
-                || !metricValues(dir, "node_up").isEmpty();
-        String named = system.equals("tendermint")
-                ? "cmt_rounds movement, no cmt_missing_vals rise for "
+        boolean comet = system.equals("tendermint");
+        if (comet && movesInWindow(metricSamples(dir, "cmt_missing_vals"), faultEpochSec,
+                MISSING_VALIDATOR_MIN_SAMPLES)) {
+            return GateResult.pass("fault_ground_truth",
+                    "corroborated (cmt_missing_vals moved within 60 s after the mark)");
+        }
+        // A series that is not there is the meta-rule's empty-series FAIL; if
+        // it is there but unmoved, it's a real reclassify.
+        for (String series : comet ? List.of(witness, "cmt_missing_vals") : List.of(witness)) {
+            if (metricValues(dir, series).isEmpty()) {
+                return GateResult.fail("fault_ground_truth", "metrics/ present but " + series
+                        + " series empty — broken retrieval (§4 meta-rule)");
+            }
+        }
+        String named = comet
+                ? "cmt_rounds movement and no cmt_missing_vals rise for "
                         + MISSING_VALIDATOR_MIN_SAMPLES + " samples"
                 : witness + " movement";
-        return GateResult.fail("fault_ground_truth", anyPresent
-                ? "no " + named + " and no node_up drop within 60 s after the mark — "
-                        + "reclassify (the fault may not have hit the leader)"
-                : "neither " + witness + " nor node_up present in metrics/ — broken retrieval"
-                        + " (§4 meta-rule)");
+        return GateResult.fail("fault_ground_truth", "no " + named + " within 60 s after the mark — "
+                + "reclassify (the fault may not have hit the leader)");
     }
 
     // ---- IO helpers ----
@@ -970,8 +966,8 @@ public final class ValidityChecker {
 
     /**
      * Did one series move after the fault: {@code minSamples} consecutive
-     * samples in [mark, mark + 60 s] above its reference ({@code rise}), or
-     * below it? A series moves WITHIN itself or not at all (M1). The
+     * samples in [mark, mark + 60 s] above its reference? A series moves
+     * WITHIN itself or not at all (M1). The
      * exporter writes series-major rows — every sample of node1, then every
      * sample of node2 — so comparing the first row to the last row compares
      * node1's earliest value to node3's latest. That is the exporter's
@@ -986,7 +982,7 @@ public final class ValidityChecker {
      * already there when the series starts is not a move.
      */
     private static boolean movesInWindow(List<Sample> samples, double faultEpochSec,
-                                         int minSamples, boolean rise) {
+                                         int minSamples) {
         Map<String, List<Sample>> bySeries = new LinkedHashMap<>();
         for (Sample s : samples) {
             bySeries.computeIfAbsent(s.series(), k -> new ArrayList<>()).add(s);
@@ -1000,27 +996,12 @@ public final class ValidityChecker {
                     reference = s.value();
                 } else if (inWindow(s.t(), faultEpochSec)) {
                     if (reference == null) reference = s.value();
-                    boolean moved = rise ? s.value() > reference : s.value() < reference;
-                    run = moved ? run + 1 : 0;
+                    run = s.value() > reference ? run + 1 : 0;
                     if (run >= minSamples) return true;
                 }
             }
         }
         return false;
-    }
-
-    /** The samples of the run's own nodes: events/ holds one file per node,
-     *  named by the address that is also the {@code instance} label. All the
-     *  samples when there is no events/ (nothing names the nodes). */
-    private static List<Sample> ownNodes(Path dir, List<Sample> samples) throws IOException {
-        Path events = dir.resolve("events");
-        if (!Files.isDirectory(events)) return samples;
-        try (var files = Files.list(events)) {
-            List<String> nodes = files.map(f -> f.getFileName().toString().replace(".txt", ""))
-                    .toList();
-            return samples.stream().filter(s -> java.util.Arrays.stream(s.series().split(" "))
-                    .anyMatch(label -> nodes.contains(label.replace("instance=", "")))).toList();
-        }
     }
 
     /** One CSV row with its series identity kept. {@link #metricValues}
