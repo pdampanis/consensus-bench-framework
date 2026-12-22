@@ -212,8 +212,9 @@ does not by itself exclude a run. Failover results are
 reported as full ECDFs with median and p95 annotated. Both are read off the
 ECDF over all n trials as its inverse: the ⌈q·n⌉-th smallest time. For an
 even n the median is therefore the lower of the two middle trials, not their
-mean. A trial that never recovered, or whose recovery was censored by the
-client's 5 s bound (`failover_censored`), counts as +∞. The two are counted
+mean. A trial that never recovered, or whose recovery was censored
+(`failover_censored`: the client's window was full at some time between the
+mark and the first commit, so the client could not send), counts as +∞. The two are counted
 apart: a trial with no `failover_ms` never committed again before the end of
 the run, so it never recovered, whatever its `failover_censored` flag says.
 A quantile that lands on either is reported as `inf` in the tables and as
@@ -465,8 +466,9 @@ mitigation; what is left stays in the thesis's validity section.
 - The client's 5 s bound. A write that does not complete within it ends
   indeterminate, and its latency enters the all-outcomes histogram as a lower
   bound; the timed-out share is printed beside every percentile. A recovery
-  longer than the bound is censored (`failover_censored`) and counts as +∞
-  in the failover ECDF, never as a time.
+  during which the hung writes filled the client's window is censored
+  (`failover_censored`) and counts as +∞ in the failover ECDF, never as a
+  time.
 - `r_max` is a pilot estimate (D22). The 100 % cells run at the edge of
   sustainable load, so their spread is larger; the 75 % cells are the
   comparison point (E1 and E2 share that load; E4 runs both Paxi systems at

@@ -1187,8 +1187,9 @@ def pooled_latency(runs):
 
 def recovered(fault_runs):
     """Sorted failover times of the trials that recovered. A censored trial
-    (failover_censored: no commit within the bound) is not a recovery time:
-    like a null one, it counts as +inf in the ECDF."""
+    (failover_censored: the client's window was full at some time between
+    the mark and the first commit, so it could not send) is not a recovery
+    time: like a null one, it counts as +inf in the ECDF."""
     return sorted(r["failover_ms"] for r in fault_runs
                   if r.get("failover_ms") is not None and not r.get("failover_censored"))
 
@@ -2887,8 +2888,8 @@ def selftest_stats(td: Path):
         every.append(d)
         e4_runs.append(d)
     # etcd leader_kill, 6 trials: one never recovered (failover_ms null, and
-    # its full window also set failover_censored), one censored at the 5 s
-    # bound (its failover_ms is the bound, not a recovery time); two
+    # its full window also set failover_censored), one censored (the
+    # client's window was full, so its 5000 ms are not a recovery time); two
     # zero-commit gaps (2 s and 1 s) after the kill in the measured window.
     # Run 3 also stalls for 3 s before the kill: not a gap of the fault.
     # E5 after the mark (4.5 s, so from second 4 on): outcomes.csv splits each
