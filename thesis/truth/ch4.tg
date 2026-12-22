@@ -632,7 +632,7 @@ cites = cason2021tendermint
 ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | artificial delay of 1s
 
 [block bft.tm.impl.fault]
-hash   = ebcebe216669
+hash   = b16b2f29ab91
 gist   = In E5 one validator is killed, rotating over the four; failed writes are reported, and two consensus metrics confirm the kill.
 serves = E5 RQ4
 
@@ -649,11 +649,10 @@ says  = A small share of the writes after the kill fails at the client and is re
 ev    = supports repo | repo:docs/PROJECT_STATE.md | line 489 | of post-kill writes sent to the stopped validator are reported, not avoided
 
 [claim bft.tm.impl.fault#4]
-says  = Within 60 s after the kill the round must rise above zero, or the missing validators stay above zero for at least three consecutive samples.
-ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 755 | tendermint: cmt_rounds rises above zero
+says  = Within 60 s after the kill the round must rise above its last value before the kill, or the missing validators must do so in at least three consecutive samples.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 755 | tendermint: cmt_rounds rises
         supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 98 | static final int MISSING_VALIDATOR_MIN_SAMPLES = 3
         supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1863 | cs.metrics.MissingValidators.Set(float64(missingValidators))
-review = "Must" is a little too strong: a drop of node_up (the VM's exporter) also passes the gate, but a container kill never causes one.
 
 [block bft.tm.impl.05]
 hash   = 63023771cd39

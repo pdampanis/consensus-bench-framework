@@ -485,8 +485,8 @@ at the client.
 These writes are reported, not avoided. To confirm that a kill took
 effect, the harness reads two consensus metrics of CometBFT. Within
 60~s after the kill, the round of the current height must rise above
-zero, or the number of missing validators must stay above zero for at
-least three consecutive samples (Chapter~\ref{ch:method}).
+its last value before the kill, or the number of missing validators must
+do so in at least three consecutive samples (Chapter~\ref{ch:method}).
 
 %%blk bft.tm.impl.05
 Cason et al.\ measured Tendermint 0.33.8 with up to 128 validators

@@ -853,13 +853,13 @@ ev    = supports repo | repo:scripts/gen_plan.py | line 231 | random.Random(f"{s
         supports repo | repo:scripts/gen_plan.py | line 367 | Same seed -> same bytes
 
 [block method.order.03]
-hash   = 65c7c3de57fb
+hash   = c78c9b04d026
 gist   = The runner survives interruptions without moving runs between blocks: resume, at most two attempts, a lock, a breaker and a heartbeat.
 serves = RQ4 ch5
 
 [claim method.order.03#1]
-says  = A complete run is skipped on resume; another one is retried once at the end of its block; at most two attempts in all; failed attempts are kept apart.
-ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 284 | A row whose manifest is already complete is skipped (resume)
+says  = A complete run that has its verdict is skipped on resume; another one is retried once at the end of its block; at most two attempts in all; failed attempts are kept apart.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 284 | whose manifest is complete and that has its verdict is skipped (resume)
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 287 | is tried once more at the end of its block
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 297 | a row gets at most {@link #MAX_ATTEMPTS_PER_ROW} attempts in all, across every resume
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 292 | attempt's directory is moved out of the tree first
@@ -870,8 +870,9 @@ ev    = supports repo | repo:scripts/verify.sh | line 9 | listed in accepted-mis
         supports repo | repo:analysis/analyse.py | line 294 | (stand-in run, reason) for each plan.tsv run_id
 
 [claim method.order.03#3]
-says  = One runner per results directory, by a lock.
-ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/Main.java | line 220 | is in use: another campaign-run holds
+says  = One runner per results directory and one harness process per cluster, each by a lock.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/Main.java | line 220 | is in use: another campaign-run
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/Main.java | lockCluster | one harness process per cluster
 
 [claim method.order.03#4]
 says  = The runner stops after three errors in a row, or above 25 % of at least eight attempts; a run with status failed is not an error.
@@ -924,7 +925,7 @@ ev    = supports repo | repo:scripts/verify.sh | line 8 | manifest.json, latency
 review = verify.sh checks that the metrics directory exists, not that it holds series; an empty series fails its check in validity.json.
 
 [block method.validity.tab]
-hash   = 936b4d559b5d
+hash   = b9797665d690
 gist   = Table: the validity checks and the threshold of each.
 serves = RQ4 ch5
 
@@ -936,8 +937,9 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/Vali
         supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 304 | A fault run is judged before the fault only (R8)
 
 [claim method.validity.tab#2]
-says  = The peak occupancy of the window stays below 95 %; in a fault run only the time before the kill counts.
-ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 87 | WINDOW_OCCUPANCY_MAX = 0.95
+says  = The peak occupancy of the window stays below 95 % after the warmup; in a fault run only the time before the kill counts.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | window_headroom | peak occupancy after the warmup (fault run: before the mark)
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 87 | WINDOW_OCCUPANCY_MAX = 0.95
         supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 450 | after the kill, hung ops pin the window by design
 
 [claim method.validity.tab#3]
@@ -947,9 +949,9 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/Vali
         supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 83 | BASELINE_ERROR_RATE_MAX = 0.01
 
 [claim method.validity.tab#4]
-says  = Node steal below 1 %; no container died or restarted in a run without a fault, and at least one did in a fault run; fingerprints equal the record.
-ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 175 | baseline: zero die/restart events; fault run: at least one
-        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 658 | a fault run with NO container event
+says  = Node steal below 1 %; no container died or restarted in a run without a fault, and exactly one died and nothing else happened in a run with one kill; an audit without a file per node fails; fingerprints equal the record.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 175 | die/restart/oom events: baseline none; leader_kill one death and
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | gateContainerRestarts | a node that could not be read is not a quiet one
         supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 197 | every node's hw_fingerprint equals the apply-time record
 
 [claim method.validity.tab#5]
@@ -964,11 +966,10 @@ says  = Every clock offset stays below 5 ms.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 92 | CLOCK_OFFSET_MAX_S = 0.005
 
 [claim method.validity.tab#7]
-says  = Fault witness in the 60 s after the kill: the etcd leader-change counter, a CometBFT round above zero or a missing validator in three consecutive samples.
+says  = Fault witness in the 60 s after the kill: the etcd leader-change counter, or in CometBFT a rise of the round, or of the missing validators in three consecutive samples, above the last value before the kill.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 93 | the witness must move in [mark, mark + 60 s]
         supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 98 | MISSING_VALIDATOR_MIN_SAMPLES = 3
         supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 933 | The reference is the series' last sample BEFORE the mark
-review = The code also accepts a drop of node_up, which a docker kill cannot cause (the same comment in the code); the table does not need it.
 
 [claim method.validity.tab#8]
 says  = Paxi exports no server metrics; its witness is the container event of the Docker audit, and without the audit the check is skipped.
@@ -1306,7 +1307,7 @@ gist   = The section names the threats known before the campaign, by the kind of
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = 6a6c90bec74b
+hash   = 54f60c33529d
 gist   = Internal threats: laptop runs, shared hosts, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
 serves = RQ4 E1 E3 E5
 

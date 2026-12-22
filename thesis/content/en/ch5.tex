@@ -841,17 +841,18 @@ always give the same plan.
 %%blk method.order.03
 The campaign runner executes the plan row by row, and it is built so
 that an interruption costs no data and moves no run out of its block.
-A run whose
-manifest already says \enquote{complete} is skipped when the same
-command is started again, so a campaign that stops resumes where it
+A run whose manifest already says \enquote{complete}, and that has its
+validity verdict, is skipped when the same command is started again, so a campaign that stops resumes where it
 stopped. A run that does not complete is retried once at the end of its
 block, and the directory of the failed attempt is kept apart as
-evidence. Each row gets at most two attempts in all, counted across
+evidence. A run that was cut before its verdict was written is run again
+in the same way. Each row gets at most two attempts in all, counted across
 every restart, so repeated interruptions cannot retry a run until it
 passes. A row that has used both attempts stays missing: the archive
 is not accepted until the author records it with a reason, and the
 analysis lists it among the exclusions. Only one runner can work on one
-results directory at a time, because each runner locks it. A systemic
+results directory at a time, because each runner locks it. A second lock allows only one harness
+process per cluster. A systemic
 fault, such as a broken SSH key or a full disk, would stop every run with
 an error. The runner therefore stops after three runs in a row that end
 with an error, that is, runs that the harness could not carry out. It
@@ -921,14 +922,17 @@ Client not the bottleneck & At least 99\% of the writes planned in the
 measured window committed within 5~s of their planned send time (in a
 fault run, the window ends 5~s before the kill); the backlog of writes
 that are due but not committed grows by at most 1\% of the planned writes
-(before the kill, in a fault run); the peak occupancy of the window stays below 95\% (before the
+(before the kill, in a fault run); the peak
+occupancy of the window after the warmup stays below 95\% (before the
 kill, in a fault run); the load generator stays below 70\% CPU, with
 a steal time below 1\%; fewer than 1\% of the writes did not commit
 (before the kill, in a fault run) \\
 \addlinespace
 Stationary environment & The steal time of every consensus node stays
 below 1\%; no container died or restarted during a run without a fault,
-and in a fault run the Docker audit shows that at least one did; the
+and in a run with a kill the Docker audit shows that exactly one died and
+that nothing else happened to a container; an audit that lacks a node
+fails; the
 hardware fingerprint of every node equals the record of the
 deployment \\
 \addlinespace
@@ -943,8 +947,9 @@ becomes part of the check only after the canary \\
 Fault ground truth & In a fault run, an independent witness confirms the
 kill. A node metric counts only if it moves in the 60~s after the kill:
 the leader-change counter of etcd rises above its last value before the
-kill; CometBFT reports a round above zero, or a missing validator in at
-least three consecutive samples (15~s). Paxi exports no server metrics,
+kill; in CometBFT, the round rises above its last value before the kill,
+or the number of missing validators does so in at least three
+consecutive samples (15~s). Paxi exports no server metrics,
 so its witness is the \enquote{die} event of a container in the Docker
 audit of the run. Without that audit, the check is skipped, and the
 analysis counts the skipped checks of every run \\
@@ -1391,8 +1396,8 @@ results.
   the kill ends rejected or indeterminate at the client, because those
   writes were sent to the stopped validator.
   \item \emph{Selection by the rules.} The status rule and the validity
-  checks decide which runs count. A run that is not complete is retried
-  once at the end of its block, and a run that fails a check is
+  checks decide which runs count. A run that is not complete, or
+  that has no verdict, is retried once at the end of its block, and a run that fails a check is
   excluded and not repeated. A cell of E1 to E3 has exactly six planned
   runs, so one excluded run is enough to leave it without a 95\%
   interval and without a directional claim. At 100\% of \(r_{\max}\), a
