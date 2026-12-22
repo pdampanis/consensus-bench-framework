@@ -282,9 +282,9 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             # gate for that reason alone. The checks below still apply to it.
             why = recovery_doubt(d, run, planned.get("target"))
             if why:
-                yield run, f"{reason}; not a trial without recovery (PREDICTIONS.md 1.1): {why}"
+                yield run, f"{reason}; {NOT_COUNTED} (PREDICTIONS.md 1.1): {why}"
                 continue
-            run["failover_only"] = (f"failed only {FAULT_GATE}; no commit from the kill on, and the "
+            run["failover_only"] = (f"failed only {FAULT_GATE}; no commit after the second of the kill, and the "
                                     "target container died: a trial that never recovered "
                                     "(PREDICTIONS.md 1.1), in the failover values only")
         # 3.1: only what the plan scheduled and the seal covers is thesis
@@ -353,6 +353,9 @@ def failed_gates(verdict):
     return [str(g.get("gate")) for g in verdict.get("gates", []) if g.get("state") == "FAIL"]
 
 
+NOT_COUNTED = "not counted as never recovered"
+
+
 def recovery_doubt(run_dir: Path, run, target):
     """PREDICTIONS.md 1.1: a fault run whose only failed gate is
     fault_ground_truth is a trial that never recovered when no write commits
@@ -391,7 +394,8 @@ def recovery_doubt(run_dir: Path, run, target):
 def excluded_trial(run, reason):
     """(entry of cells.csv's excluded_fault_runs, whether the run shows no
     recovery) for an excluded fault run with a fault mark: its failed gates,
-    its failover_ms and what its docker events show."""
+    its failover_ms, why 1.1 does not count it, and what its docker events
+    show."""
     d = Path(run["dir"])
     try:
         gates = failed_gates(read_validity(d) or {})
@@ -402,12 +406,14 @@ def excluded_trial(run, reason):
     except (ValueError, KeyError, TypeError):         # an excluded run's file can be broken
         late = None
     first = run["failover_ms"]
+    why = reason.split(f"{NOT_COUNTED} (PREDICTIONS.md 1.1): ")[1:]
     ends = [f"{name} {action}" for _, name, action in run["docker_events"]
             if action in ("kill", "die")]
     entry = (f"{run['run_id']} (" + (f"failed gates: {', '.join(gates)}" if gates else reason) + "; "
              + ("no failover_ms" if first is None else f"failover_ms {first}")
              + {True: "", False: "" if first is None else ", no commit later than 5 s after the mark",
                 None: ", a commit later than 5 s after the mark is not shown"}[late]
+             + (f"; {NOT_COUNTED}: {why[0]}" if why else "")
              + "; docker events: " + (", ".join(ends) or "no kill, no die") + ")")
     return entry, first is None or late is not True
 
@@ -423,7 +429,7 @@ def no_recovery_shown(entries):
     """The warning that names a cell's excluded fault runs with no recovery
     after the kill, of excluded_trial's entries; "" for none."""
     silent = [entry for entry, unrecovered in entries if unrecovered]
-    return "excluded, but without a recovery: " + ", ".join(silent) if silent else ""
+    return "excluded, no recovery shown: " + ", ".join(silent) if silent else ""
 
 
 def unrun_planned(root: Path, plan, runs):
@@ -3216,8 +3222,9 @@ def selftest_fault_second(td: Path):
     root, out = td / "lag", td / "out-lag"
     tps = {"late-return": [0 if t in (21, 22) else 5 for t in range(30)],
            # 172449Z etcd: the injection itself was late, and an 8 s stall
-           # ended before the kill: not a gap of the fault.
-           "late-kill": [0 if t in (*range(12, 20), 25) else 5 for t in range(30)]}
+           # ended before the kill: not a gap of the fault. Nor is the stall in
+           # 22, between the planned fault time (20) and the kill event (24).
+           "late-kill": [0 if t in (*range(12, 20), 22, 25) else 5 for t in range(30)]}
     tps["no-event"] = tps["no-event-no-plan"] = tps["late-return"]
     kill = {"late-return": 20, "late-kill": 24}       # the event, whole seconds after the start
     for name, series in tps.items():
@@ -3231,7 +3238,7 @@ def selftest_fault_second(td: Path):
     runs = {r["run_id"]: r for r in csv.DictReader((out / "runs.csv").open())}
     assert {n: (r["zero_gaps_s"], r["zero_gaps_premark_s"], r["zero_gap_longest_s"])
             for n, r in runs.items()} == {
-        "late-return": ("21:2", "", "2"), "late-kill": ("25:1", "12:8", "1"),
+        "late-return": ("21:2", "", "2"), "late-kill": ("25:1", "12:8|22:1", "1"),
         # Without the event: from the planned fault time, else from the mark.
         "no-event": ("21:2", "", "2"), "no-event-no-plan": ("", "21:2", "0")}, runs
     # The lag: the mark minus the docker event (start 0.123 s into its second).
@@ -3321,9 +3328,13 @@ def selftest_gate_trials(td: Path):
                                    "docker events: thesis-etcd1 kill, thesis-etcd1 die)"), listed
     assert "no commit later than 5 s after the mark" in listed["in-flight"], listed
     assert "docker events: thesis-etcd1 kill)" in listed["no-die"], listed
+    # Why 1.1 does not count it as a trial that never recovered.
+    assert "not counted as never recovered: a write commits after the kill;" in listed["late-mark"], listed
+    assert "not counted as never recovered: no die event of the target node;" in listed["other-died"], listed
+    assert "not counted as never recovered: no outcomes.csv to confirm it;" in listed["no-outcomes"], listed
     assert tm["excluded_fault_runs"].startswith("tm-other (failed gates: fault_ground_truth;"), tm
     # A warning for each that shows no recovery; "recovered" did recover.
-    shown = etcd["warning"].split("excluded, but without a recovery: ")[1]
+    shown = etcd["warning"].split("excluded, no recovery shown: ")[1]
     assert {n for n in listed if f"{n} (" in shown} == set(listed) - {"recovered"}, etcd
     why = {Path(r["dir"]).name: r["reason"] for r in csv.DictReader((out / "excluded.csv").open())}
     assert {n: r.rsplit("1.1): ", 1)[-1] for n, r in why.items() if n != "two-gates"} == {
