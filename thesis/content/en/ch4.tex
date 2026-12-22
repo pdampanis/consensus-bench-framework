@@ -84,7 +84,8 @@ Section~\ref{sec:quorums} showed the price of this freedom. To tolerate
 \(n = 3f + 1\) every quorum has \(2f + 1\) of them
 (Equation~\eqref{eq:bftquorum}). Two quorums then share at least
 \(f + 1\) replicas, so they always share a correct replica, which never
-votes for two different values in the same position.
+votes for two different values at the same position in the same view or
+round.
 
 %%blk bft.intro.02
 The larger quorum is only one part of the cost. A faulty replica must
@@ -307,8 +308,8 @@ description.
 Tendermint grew out of blockchains, not out of replicated databases.
 Cason et al.\ describe it as the replication engine at the core of
 Cosmos, a network of proof-of-stake blockchains~\cite{cason2021tendermint}.
-Buchman et al.\ report a deployment in the Cosmos Hub that has run
-without a break since 2019. They also note that the protocol had no
+Buchman et al.\ report a deployment in the Cosmos Hub that had run
+without a break from 2019 to the time of their paper. They also note that the protocol had no
 definitive description in the literature~\cite{buchman2022revisiting}.
 CometBFT is a fork of Tendermint Core and implements the Tendermint
 consensus algorithm~\cite{cometbft0381spec}\grey. Its locking rules
@@ -468,8 +469,8 @@ The client of the harness submits each write with the RPC call
 validators in turn. It counts a write as complete only when the reply
 shows the transaction in a committed block and both result codes are
 zero (Chapter~\ref{ch:method}). The latency of a write therefore
-includes the wait for the next block, and with it
-\texttt{timeout\_commit}. Cason et al.\ note that the block latencies of
+includes the wait for the next block, and with it a part or all of
+\texttt{timeout\_commit}, depending on when the write arrives. Cason et al.\ note that the block latencies of
 their own evaluation include this artificial delay of
 1~s~\cite{cason2021tendermint}.
 
@@ -764,7 +765,11 @@ validators, spread evenly over 16 AWS regions~\cite{cason2021tendermint}.
 At every size, the same 1536 clients sent transactions of 1~KB from one
 further AWS server, each client in a closed loop. From 16 to 128
 validators, the throughput fell by 18\% and the mean block latency rose
-from 2.14~s to 2.53~s. At 128 validators, 1~s of each block was
+from 2.14~s to 2.53~s. Because the clients submit the same number of
+transactions at every size, the authors link the lower throughput
+directly to the longer blocks~\cite[p.~29]{cason2021tendermint}. They
+chose this load at 128 validators, where it saturates the system. The
+18\% is therefore not a measured fall of the maximum rate. At 128 validators, 1~s of each block was
 \texttt{timeout\_commit}, and the remaining 1.5~s or so covered the
 three communication steps~\cite[p.~29]{cason2021tendermint}. The
 authors relate the longer blocks to the quadratic message complexity of
@@ -808,8 +813,9 @@ so~\cite[p.~398]{amiri2024bedrock}.
 
 Alqahtani and Demirbas measured 4 to 20 nodes in their framework
 PaxiBFT, in a local-area network and in a wide-area network over four
-AWS regions~\cite{alqahtani2021bottlenecks}. In the local network they
-found the same order. From 4 to 16 nodes, the throughput of HotStuff fell
+AWS regions~\cite{alqahtani2021bottlenecks}. In the local network,
+HotStuff was ahead of PBFT at every size, as in Bedrock inside one
+datacenter. From 4 to 16 nodes, the throughput of HotStuff fell
 from about 4600 to about 2400 transactions per second. PBFT fell from
 about 1750 to about 500, and Tendermint from about 800 to about 150. Both
 use all-to-all communication, and Tendermint also waits for the maximum
@@ -842,32 +848,33 @@ Kauri reached almost 20 times the throughput of HotStuff with
 secp256k1 signatures, 4917 against 246 operations per
 second~\cite{berger2023simulation}. The authors conclude that the
 simulation approximates real deployments reasonably at large scale,
-because from about 32 replicas on the network often dictates most of
-the performance~\cite{berger2023simulation}. They also state the limit of
+because the network mostly dictates the performance, often from about 32
+replicas on~\cite{berger2023simulation}. They also state the limit of
 the method: in the simulation, creating or verifying a signature takes
 no time~\cite{berger2022dicg}.
 
 %%blk bft.scale.rq5
-For RQ5, the studies agree on the direction inside one datacenter or
-local network. Throughput falls as the quorum grows. It falls faster for PBFT and
-Tendermint, in which every replica sends to every other replica, than for
-HotStuff and Kauri, which route the votes through a leader or a
-tree~\cite{amiri2024bedrock,alqahtani2021bottlenecks}. Over wide-area
-links, the measurements do not agree. HotStuff had a very low throughput
-at every size in Bedrock~\cite{amiri2024bedrock}, but in PaxiBFT its
-throughput rose from 4 to 16 nodes~\cite{alqahtani2021bottlenecks}. The
-result therefore depends on the network as well as on the size. Berger
-et al.\ found that from about 32 replicas on, the network often
-dictates most of the performance, so that the simulation comes close to
-the real measurements~\cite{berger2023simulation}. In the large
-wide-area study of Cason et al., the throughput of Tendermint fell by
-18\% from 16 to 128 validators, and the authors call this degradation
-graceful~\cite[p.~29]{cason2021tendermint}. A crash of 42 of its 128
-validators cost extra rounds and 63\% of the throughput, and the
-authors observed no violation of safety or
-liveness~\cite[pp.~23, 30--31]{cason2021tendermint}. H-BFT-2
-expects a fall from four to seven validators in one datacenter, which
-agrees with the direction found there.
+For RQ5, the two studies of several protocols agree inside one
+datacenter or local network. Throughput falls as the quorum grows. It
+falls faster for PBFT and Tendermint, in which every replica sends to
+every other replica, than for HotStuff and Kauri, which route the votes
+through a leader or a
+tree~\cite{amiri2024bedrock,alqahtani2021bottlenecks}. H-BFT-2 expects a
+fall from four to seven validators in one datacenter, and this direction
+agrees with it. The size of the fall may differ. In PaxiBFT, Tendermint
+lost more than half of its throughput from 4 to 8 nodes in the local
+network, from about 800 to about 330 transactions per
+second~\cite{alqahtani2021bottlenecks}. That implementation waits 2~ms
+before it commits a block. CometBFT waits 1~s after each commit here
+(\texttt{timeout\_commit}).
+
+Over wide-area links, the studies do not agree. HotStuff had a very low
+throughput at every size in Bedrock~\cite{amiri2024bedrock}, but in
+PaxiBFT its throughput rose from 4 to 16
+nodes~\cite{alqahtani2021bottlenecks}. In the study of Cason et al., the
+throughput of Tendermint fell by 18\% from 16 to 128 validators, and the
+authors call this degradation graceful~\cite[p.~29]{cason2021tendermint}.
+The result therefore depends on the network as well as on the size.
 
 %%blk bft.scale.limits
 The studies have three limits here. First, their numbers do not
@@ -885,8 +892,8 @@ do not evaluate Tendermint. The step from \(n = 4\) to
 sizes.
 
 %%blk bft.scale.use
-Third, the simulations leave out the CPU time of signatures, and like
-other simulations they do not model the flush of a disk
+Third, the simulations leave out the CPU time of signatures, and
+simulations often idealize the storage as well
 (Table~\ref{tab:livesim}). In the HotStuff validation with empty
 payloads, the gap from the real measurements grew with the size. This thesis
 therefore takes from the literature only the direction and the shape
@@ -1013,7 +1020,7 @@ Literature only (Section~\ref{sec:hotstuff}) \\
 \end{tabularx}
 
 \vspace{4pt}
-\begin{minipage}{0.94\linewidth}\setstretch{1.08}\small
+\begin{minipage}{\linewidth}\setstretch{1.0}\footnotesize
 \textbf{Notes.} \textsuperscript{a}~Not counted in the sources of
 Chapter~\ref{ch:cft}. Each decision costs a constant number of messages
 between the leader (in EPaxos, the command leader) and each other
@@ -1025,8 +1032,10 @@ authenticators (Fast-HotStuff) and words (HotStuff-2), not messages.
 \(\lfloor 3n/4 \rfloor\), the same size for every odd~\(n\). The group
 rows follow Equations~\eqref{eq:cftquorum} and~\eqref{eq:bftquorum}.
 \enquote{Responsive} follows Table~\ref{tab:viewchange}, and for
-Fast-HotStuff its paper~\cite{jalalzai2023fasthotstuff}.
-Table~\ref{tab:cft} adds the durability classes and the details of
+Fast-HotStuff its paper~\cite{jalalzai2023fasthotstuff}. The
+\(O(n^3)\) of PBFT is from Yin et al.~\cite{yin2019hotstuff}.
+Table~\ref{tab:viewchange} prints \(O(n^2)\), the bound after an
+improvement. Table~\ref{tab:cft} adds the durability classes and the details of
 Paxi.
 \end{minipage}
 \end{table}
