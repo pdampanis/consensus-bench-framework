@@ -1189,7 +1189,7 @@ says  = In E5 the killed node is the leader in etcd, but one of four equal valid
 ev    = supports repo | repo:docs/PREDICTIONS.md | line 435 | one CometBFT validator of four killed, rotating over the four
 
 [block method.levels.tab]
-hash   = 5ff1c9b098ef
+hash   = c8ac6673147c
 gist   = Table: the four levels of comparability, from one setting of one system to a comparison with a published measurement.
 serves = RQ3 E1 E2 E3 E4
 
@@ -1306,7 +1306,7 @@ gist   = The section names the threats known before the campaign, by the kind of
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = fc07cb498c1b
+hash   = 6a6c90bec74b
 gist   = Internal threats: laptop runs, shared hosts, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
 serves = RQ4 E1 E3 E5
 

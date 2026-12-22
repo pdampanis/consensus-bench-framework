@@ -1194,8 +1194,8 @@ routing \\
 \addlinespace
 3 & Two systems of different durability classes, code bases or fault
 models &
-etcd, Paxi and CometBFT in E1; etcd and CometBFT in E3; their
-\(r_{\max}\) at equal \(f\); the etcd variants of E2 against Paxos in
+etcd, Paxi and CometBFT in E1; etcd and CometBFT in E3; \(r_{\max}\) of
+etcd, Paxi and CometBFT at equal \(f\); the etcd variants of E2 against Paxos in
 E1; etcd, Paxos and CometBFT in E5 &
 The systems as wholes, named with their durability classes; durable
 against in-memory read next to E2, crash-fault against Byzantine at
@@ -1360,9 +1360,9 @@ results.
   measured time.
   \item \emph{The load levels.} \(r_{\max}\) is an estimate from the
   pilot, measured once for each system and size, with the resolution of
-  one step of the ladder, a factor of 1.25. The true limit can lie up to
-  25\% above \(r_{\max}\), and a difference in capacity smaller than
-  one step cannot be shown. A difference of exactly one step can also
+  one step of the ladder, a factor of 1.25. If the rate made the next steps fail, the true limit can lie up to 25\%
+  above \(r_{\max}\). If a short disturbance did, it can lie higher. A
+  difference in capacity smaller than one step cannot be shown. A difference of exactly one step can also
   arise by chance, because each step runs once. The pilot judges a step
   without the
   validity checks, so a step that the load generator limits could
