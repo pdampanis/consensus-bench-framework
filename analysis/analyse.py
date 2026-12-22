@@ -2779,6 +2779,8 @@ def selftest_stats(td: Path):
     # commit in second 44): 35-43 = 9 s, exact. The zeros after that commit
     # are no gap (the load has stopped).
     assert zero_gaps({34: 5, 44: 15, 48: 1}, 34, 40) == ([(35, 9)], False)
+    # The first second of the drain tail is second `hi` itself.
+    assert zero_gaps({34: 5, 40: 3, 44: 5}, 34, 40) == ([(35, 5)], False)
     assert zero_gaps({0: 5, 3: 5, 7: 5}, 0, 8) == ([(1, 2), (4, 3)], False)
     assert zero_gaps({60: 5, 61: 5}, 60, 62) == ([], False)
     # A gap belongs to the fault when it reaches the second of the kill: with
