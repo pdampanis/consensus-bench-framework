@@ -1002,3 +1002,260 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/HotStu
 hash   = 2bd1f5cbde02
 gist   = No prediction is registered for the HotStuff family, because none of it is measured.
 serves = ch4.job
+
+# ================================================= evaluations at large scale
+
+[block bft.scale.01]
+hash   = b6415412e479
+gist   = For sizes above seven the thesis relies on published results, read with their conditions, in three kinds.
+serves = RQ5 ch4.job
+
+[claim bft.scale.01#1]
+says  = The experiments stop at seven replicas; CometBFT runs with four and seven validators.
+ev    = supports repo | repo:campaign/matrix.yaml | line 31 | exp: E3, system: etcd, size: 7
+        supports repo | repo:campaign/matrix.yaml | line 32 | exp: E3, system: tendermint, size: 7
+
+[block bft.scale.wan]
+hash   = 7cc52c68834b
+gist   = Tendermint 0.33.8 lost 18% of its throughput from 16 to 128 validators over 16 regions, with block latency up from 2.14 s to 2.53 s.
+serves = RQ5 E3
+
+[claim bft.scale.wan#1]
+says  = Cason et al. deployed Tendermint 0.33.8 with 16, 32, 64 and 128 validators spread evenly over 16 AWS regions.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | validator nodes evenly spread among 16 AWS regions
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | From N = 16 to N = 32, 64, and 128, throughput drops, respectively, by 3%, 11%, and 18%
+
+[claim bft.scale.wan#2]
+says  = The same 1536 clients sent 1 KB transactions from one further AWS server, in a closed loop.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | We colocate all clients in a single AWS server
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | Clients submitted 1KB transactions to the validators evenly, in closed-loop
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | with 1536 clients, 12 per validator, provides the best balance
+
+[claim bft.scale.wan#3]
+says  = From 16 to 128 validators throughput fell by 18% and the mean block latency rose from 2.14 s to 2.53 s.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | latency with N = 16 was 2.14s, it increased to 2.20s (+3%), 2.38s (+11%), and 2.53s (+18%) with N = 32, 64, and 128
+
+[claim bft.scale.wan#4]
+says  = At 128 validators 1 s of each block was timeout_commit and about 1.5 s covered the three steps.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | It is worth noting that block latencies include an artificial delay of 1s
+
+[claim bft.scale.wan#5]
+says  = The authors relate the longer blocks to the quadratic message complexity.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | somewhat expected, as the message complexity of consensus is quadratic on the number of participants
+
+[claim bft.scale.wan#6]
+says  = The mean transaction latency rose by 27%, and the authors attribute the rest of the rise to slower spread through the mempool.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | increased by, respectively, 4%, 13%, and 27%
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | We attribute this to increased delays to propagate transactions to all validators via the mempool protocol with increasing network sizes
+
+[block bft.scale.crash]
+hash   = 29fe021b2855
+gist   = With 42 of 128 validators crashed, timeouts dominated the affected blocks and throughput fell by 63%, the mechanism behind H-BFT-3.
+serves = E5 RQ4 RQ5
+
+[claim bft.scale.crash#1]
+says  = The study crashed 42 of 128 validators, the largest number that still lets the system progress.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | we killed 42 validators. This is the maximum number of crashed validators that would still allow the system to progress
+
+[claim bft.scale.crash#2]
+says  = About 64% of the blocks had a latency of about 2.65 s, similar to the fault-free run.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | accounting for about 64% of blocks, contains latencies similar to the ones observed in the fault-free scenario, around 2.65s
+
+[claim bft.scale.crash#3]
+says  = A block with a crashed first proposer needed two to six rounds and 8.4 s to 39 s; the timeouts dominate.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | with latencies around 8.4s
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | 4% required 5 and 6 rounds, latencies around 30s and 39s
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | essentially dominated by timeouts
+
+[claim bft.scale.crash#4]
+says  = Throughput fell by 63%.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 9 (printed p. 31) | 164 tps, 63% lower than in the fault-free experiments (438 tps)
+
+[claim bft.scale.crash#5]
+says  = The authors observed no violation of safety or liveness.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | we did not observe any violations of safety or liveness
+
+[claim bft.scale.crash#6]
+says  = H-BFT-3 expects the same mechanism at four validators, where every fourth height has a stopped first proposer.
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 442-443 | the stopped validator is the first proposer again every four heights
+
+[block bft.scale.platform]
+hash   = 696c040c5f69
+gist   = On common platforms HotStuff loses less throughput than PBFT as n grows, at higher latency; Bedrock and PaxiBFT agree on the order.
+serves = RQ5 RQ3
+
+[claim bft.scale.platform#1]
+says  = Amiri et al. ran each replica on its own VM in one datacenter of EC2, 4 to 100 replicas, closed-loop clients, batches of 400 and payloads of 128 bytes.
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | runs on a separate VM) from 4 to 100 in a failure-free situation
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | Clients execute in a closed loop
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | client request/reply payload sizes of 128/128 byte
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | in contrast to the single datacenter setting
+
+[claim bft.scale.platform#2]
+says  = From 4 to 100 replicas PBFT lost 65% of its throughput, HotStuff 45% and Kauri 31%; the authors name quadratic against linear message complexity and the tree.
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | PBFT and FaB (65% and 63% reduction, respectively) due to their quadratic message complexity
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | (39%, 55% and 45% respectively) compared to PBFT and FaB due to their linear message complexity
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | less affected (31% and 32% reduction, respectively)
+        contradicts amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
+review = The contradiction is about scope: the numbers hold for one datacenter. On p. 398, which the chapter cites, the same study reports four AWS regions, where HotStuff has very low throughput at every size and stays near zero while PBFT falls from about 74 to 12 ktrans/s (Figure 26, read as an image), because each view waits for one round trip (about 190 ms between batches). The chapter does not say so.
+
+[claim bft.scale.platform#3]
+says  = At 64 replicas HotStuff had 48% more throughput than PBFT and PBFT 32% lower latency, partly because of the extra round.
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | HotStuff shows better throughput (e.g., 48% higher when n = 64), the latency of PBFT is lower
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 12 (printed p. 381) | One reason behind the high latency of HotStuff is its extra communication round
+
+[claim bft.scale.platform#4]
+says  = Alqahtani and Demirbas measured 4 to 20 nodes in a LAN and in a WAN over four AWS regions and found the same order.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | network sizes of 4 to 20 nodes
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | HotStuff resolves that problem and shows improved throughput and scalability
+        contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | is around 1750 tx/s in LAN and 870 tx/s in WAN
+review = In the WAN of this study PBFT is above HotStuff at 4 and 8 nodes (about 870 against 350 tx/s at 4) and below it from 12 (Fig. 8, read as an image), so "the same order" holds in the LAN and for the larger WAN sizes only.
+
+[block bft.scale.sim]
+hash   = 71f51f5974a4
+gist   = Berger et al. run unmodified implementations in a simulator; it matched two published measurements, best for the bandwidth-bound setup.
+serves = RQ5 RQ3
+
+[claim bft.scale.sim#1]
+says  = Their toolchain runs unmodified BFT implementations as normal Linux processes on the Phantom simulator on one machine.
+cites = berger2022dicg berger2023simulation
+ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 3 | real, unmodified applications execute as normal processes on Linux
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 6 | runs on a single machine
+
+[claim bft.scale.sim#2]
+says  = In the HotStuff reproduction with 10 ms and empty payloads the simulation gave 20k against 19.2k at n = 4 and 19.2k against 15.1k at n = 128.
+cites = berger2022dicg
+ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 5 | 20k tx/s in the simulation vs. 19.2k tx/s
+        supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 5 | 84 ms vs. 106 ms and 19k.2 tx/s vs. 15.1k tx/s for
+
+[claim bft.scale.sim#3]
+says  = With 400 replicas, 100 ms and 25 Mbit/s the simulation gave 4518 against 4584 op/s for Kauri and 230 against 252.67 for HotStuff-BLS.
+cites = berger2023simulation
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 7 | 4518 op/s (real: 4584 op/s)
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 7 | 230 op/s (real: 252.67 op/s)
+
+[block bft.scale.simres]
+hash   = dadf7ec27584
+gist   = In simulation at 256 replicas Kauri reached almost 20 times the throughput of HotStuff; the method is fair at scale but ignores signature cost.
+serves = RQ5 RQ3
+
+[claim bft.scale.simres#1]
+says  = They simulated 64, 128 and 256 replicas over 21 AWS regions with 25 Mbit/s per replica.
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 8 | using 21 regions from the AWS cloud
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 8 | We use a 25 Mbit/s bandwidth rate
+
+[claim bft.scale.simres#2]
+says  = At 256 replicas Kauri reached almost 20 times HotStuff-secp256k1, 4917 against 246 op/s.
+cites = berger2023simulation
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 8 | our heterogeneous setup (4917 op/s vs. 246 op/s)
+review = The curves are Kauri-1k and HotStuff-secp256k1-1k (block size 1000, payload 500 bytes).
+
+[claim bft.scale.simres#3]
+says  = From about 32 replicas on the network often dictates most of the performance, so the simulation approximates real deployments reasonably.
+cites = berger2023simulation
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | the overall system performance is mostly dictated by the underlying network
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 1 | a reasonable approximation at a larger system scale
+
+[claim bft.scale.simres#4]
+says  = In the simulation creating or verifying a signature takes no time.
+cites = berger2022dicg
+ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 6 | all computations, such as creating or verifying signatures, take no time
+
+[block bft.scale.rq5]
+hash   = dfe8aad4e931
+gist   = For RQ5 the studies agree that throughput falls with n, faster for all-to-all protocols than for leader or tree protocols.
+serves = RQ5 E3
+
+[claim bft.scale.rq5#1]
+says  = Throughput falls as the quorum grows, in all these studies.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput degrades gracefully as we double the number of validators
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | Increasing the number of replicas also has a large impact on PBFT and FaB
+        contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | is close to Paxos in WAN deployment
+review = Not in the WAN of Alqahtani and Demirbas: in their Fig. 8 (PDF p. 7, read as an image) HotStuff rises from about 350 tx/s at 4 nodes to about 900 at 16 and 20, and Tendermint is flat to rising up to 12 nodes.
+
+[claim bft.scale.rq5#2]
+says  = It falls faster for all-to-all protocols (PBFT, Tendermint) than for leader or tree protocols (HotStuff, Kauri).
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | (39%, 55% and 45% respectively) compared to PBFT and FaB due to their linear message complexity
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | PBFT and Tendermint suffer the most due to all-to-all communication they employ
+        contradicts amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
+review = Supported for the relative fall in one datacenter. Over four regions the same platform gives HotStuff far less throughput than PBFT at every size, so the slower fall does not make it the faster protocol there.
+
+[claim bft.scale.rq5#3]
+says  = From about 32 replicas on the network often dictates most of the performance.
+cites = berger2023simulation
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | the overall system performance is mostly dictated by the underlying network
+
+[claim bft.scale.rq5#4]
+says  = Tendermint lost 18% from 16 to 128 validators, which the authors call graceful.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput degrades gracefully as we double the number of validators
+
+[claim bft.scale.rq5#5]
+says  = A crash of 42 of 128 validators cost extra rounds and 63% of the throughput, with no violation observed.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 9 (printed p. 31) | 164 tps, 63% lower than in the fault-free experiments (438 tps)
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | we did not observe any violations of safety or liveness
+
+[claim bft.scale.rq5#6]
+says  = H-BFT-2 is the expected start of the same curve.
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 399-400 | the fall is expected to be small
+        contradicts repo | repo:thesis/content/en/ch4.tex | lines 858-859 | therefore cannot be placed on a curve of Tendermint at large sizes
+review = The next block (bft.scale.limits) says that the step from 4 to 7 cannot be placed on such a curve.
+
+[block bft.scale.limits]
+hash   = 426f4829a7bd
+gist   = The numbers do not transfer (platform, load model, version), and no study covers Tendermint at both small and large sizes.
+serves = RQ5 RQ3
+
+[claim bft.scale.limits#1]
+says  = The studies ran on AWS or a simulated network, mostly over wide-area links.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | validator nodes evenly spread among 16 AWS regions
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 8 | using 21 regions from the AWS cloud
+        contradicts amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | in contrast to the single datacenter setting
+review = The Bedrock numbers that the chapter prints come from one datacenter and PaxiBFT was run in a LAN and a WAN, so "partly" fits better than "mostly".
+
+[claim bft.scale.limits#2]
+says  = Cason et al. and Amiri et al. used closed-loop clients.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | in closed-loop
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | Clients execute in a closed loop
+
+[claim bft.scale.limits#3]
+says  = Bedrock and PaxiBFT run new implementations of the protocols.
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | it was unfair to experimentally compare such original implementations with their implementations in bedrock
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | implemented, benchmarked, and evaluated them on AWS
+
+[claim bft.scale.limits#4]
+says  = Amiri et al. do not evaluate Tendermint; Alqahtani and Demirbas stop at 20 nodes; Cason et al. start at 16.
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | PBFT, Zyzzyva, SBFT, FaB, PoE, (Chained-) HotStuff, Kauri, Themis
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | network sizes of 4 to 20 nodes
+
+[claim bft.scale.limits#5]
+says  = No study measures Tendermint both at the sizes of this thesis and at large sizes under the same conditions.
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | network sizes of 4 to 20 nodes
+review = A negative claim about the studies of this section only; no search of the literature was made here.
+
+[block bft.scale.use]
+hash   = 414053942f04
+gist   = The simulations omit signature and disk cost, so the thesis takes only direction and shape from the literature.
+serves = RQ5 RQ3
+
+[claim bft.scale.use#1]
+says  = The simulations leave out the CPU time of signatures and do not model the flush of a disk.
+ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 6 | all computations, such as creating or verifying signatures, take no time
+        supports repo | repo:thesis/content/en/ch2.tex | line 1493 | Abstracted or idealized, no real disk flush
+review = The disk half rests on Table tab:livesim of Chapter 2, not on Berger et al.
+
+[claim bft.scale.use#2]
+says  = With empty payloads the gap from the real measurements grew with the size.
+ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 5 | 84 ms vs. 106 ms and 19k.2 tx/s vs. 15.1k tx/s for
