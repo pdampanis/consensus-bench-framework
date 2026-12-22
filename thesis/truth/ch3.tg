@@ -330,7 +330,7 @@ ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b
         supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/RemoteSshProvider.java | line 310 | election is lazy — the first request forms the leader
 
 [block cft.paxos.impl.03]
-hash   = bd019abc39fc
+hash   = d1fb7f409bb3
 gist   = Paxi has no failure detector by default: when the leader stops, writes that enter through a follower stop and no new leader is elected.
 serves = RQ4 E5
 
@@ -1077,7 +1077,7 @@ serves = RQ4 E4
 says  = At 0 % key conflict, EPaxos has a median and a p99 latency at least as low as those of Multi-Paxos.
 ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-5, Statement | EPaxos is expected to have a median and a p99 latency at least as low as those of Multi-Paxos
         contradicts ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 10 | EPaxos performing the worst in Paxi LAN experiments
-review = Fig. 9 of the Paxi paper (page image) has EPaxos with a lower maximum throughput than Paxos and a higher latency near it: 9 replicas, 1000 uniform keys, 50 % reads. The prediction is for n = 3 with writes only, so it is not refuted; cft.epaxos.pred.lead discloses this result and names the cluster size, not the reads, as the difference.
+review = Fig. 9 of the Paxi paper (page image) has EPaxos with a lower maximum throughput than Paxos and a higher latency from low load on (1000 uniform keys, 50 % reads; the caption does not state the cluster size). The prediction is for n = 3 with writes only, so it is not refuted; cft.epaxos.pred.lead discloses this result and names the cluster size, not the reads, as the difference.
 
 [claim cft.epaxos.pred.01#2]
 says  = At 0 % the harness draws every key uniformly from a fixed set; at 50 %, half of the writes go to one shared key.

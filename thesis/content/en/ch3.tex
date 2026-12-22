@@ -342,10 +342,10 @@ follower only logs the failed send, while the request waits for a reply
 that never comes. Writes that enter through a follower therefore stop,
 and no new leader is elected. Paxi has an optional mode in which a
 replica that receives a request tries to become the leader instead of
-forwarding it~\cite{paxi6823d0b}\grey. Apart from the
-no-flush variant of Experiment~E2, this thesis keeps the defaults of
-every system on the consensus path (Chapter~\ref{ch:method}). It does
-not modify Paxi either, so it does not use this mode.
+forwarding it~\cite{paxi6823d0b}\grey.
+This thesis does not use that mode. Apart from the no-flush variant of
+Experiment~E2, it keeps the defaults of every system on the consensus
+path (Chapter~\ref{ch:method}), and it does not modify Paxi.
 
 %%blk cft.paxos.impl.04
 The harness follows from these properties. When it starts a Paxi
