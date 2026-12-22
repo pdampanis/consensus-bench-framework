@@ -792,4 +792,40 @@ class MatrixRunnerTest {
         assertTrue(grades.stream().anyMatch(l -> l.contains("no-fsync|round_robin")),
                 grades.toString());
     }
+
+    /** The grade lines of a plan of which only {@code ran} left a run. */
+    private static List<String> gradesOf(Path out, List<Plan.Row> rows, Set<String> ran)
+            throws Exception {
+        runPlan(rows, out, spec -> {
+            if (ran.contains(spec.runId())) {
+                writeComplete(spec);
+            }
+        });
+        List<String> lines = Files.readAllLines(out.resolve("grades.csv"));
+        return lines.subList(1, lines.size());
+    }
+
+    @Test
+    void aCellThatLostPlannedRunsIsImprecise(@TempDir Path out) throws Exception {
+        // CR-6: 30 trials planned, 6 on disk. Compared with the fixed 6 the
+        // cell had no reason against an A, and the 24 lost runs showed nowhere.
+        String[] rows = new String[30];
+        Set<String> ran = new java.util.HashSet<>();
+        for (int i = 0; i < 30; i++) {
+            rows[i] = planRow("etcd-t" + (i + 1), 1, i + 1, "fsync");
+            if (i < 6) ran.add("etcd-t" + (i + 1));
+        }
+        List<String> grades = gradesOf(out, plan(out, rows), ran);
+        assertEquals(1, grades.size(), grades.toString());
+        assertTrue(grades.get(0).contains("imprecision: 6 of 30 repetitions available"),
+                grades.get(0));
+    }
+
+    @Test
+    void aCellPlannedWithOneRunStillNeedsSix(@TempDir Path out) throws Exception {
+        List<String> grades = gradesOf(out, plan(out, planRow("a-b1", 1, 1, "fsync")),
+                Set.of("a-b1"));
+        assertTrue(grades.get(0).contains("imprecision: 1 of 6 repetitions available"),
+                grades.get(0));
+    }
 }

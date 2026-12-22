@@ -821,7 +821,8 @@ public final class MatrixRunner {
                     voidRuns++;
                 }
             }
-            var grade = gr.thesis.bench.validity.ConfidenceGrade.of(reports, voidRuns);
+            var grade = gr.thesis.bench.validity.ConfidenceGrade.of(reports, voidRuns,
+                    e.getValue().size());
             csv.append(e.getKey()).append(',').append(grade.level()).append(',')
                .append(reports.size()).append(',').append(voidRuns).append(",\"")
                .append(String.join("; ", grade.reasons()).replace('"', '\'')).append("\"\n");

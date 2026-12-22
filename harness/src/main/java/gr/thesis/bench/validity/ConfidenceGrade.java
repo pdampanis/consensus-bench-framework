@@ -68,9 +68,13 @@ public final class ConfidenceGrade {
      * @param voidRuns runs whose manifest says {@code status != complete} —
      *                 counted separately because a VOID run is not a failing
      *                 measurement, it is an absent one
+     * @param planned the cell's planned runs. The cell needs all of them
+     *                (CR-6: 6 good runs of 30 planned are not a full cell),
+     *                and never fewer than {@link #EXPECTED_REPETITIONS}
      */
-    public static Grade of(List<ValidityChecker.Report> reports, int voidRuns) {
+    public static Grade of(List<ValidityChecker.Report> reports, int voidRuns, int planned) {
         List<String> reasons = new ArrayList<>();
+        int required = Math.max(EXPECTED_REPETITIONS, planned);
 
         if (reports.isEmpty()) {
             reasons.add("no valid run in this cell — nothing to estimate from"
@@ -91,16 +95,16 @@ public final class ConfidenceGrade {
             reasons.add("risk of bias: " + voidRuns
                     + " run(s) were VOID (could not evidence their own claim)");
         }
-        if (reports.size() < EXPECTED_REPETITIONS) {
+        if (reports.size() < required) {
             // GRADE: imprecision. With fewer repetitions the interval widens
             // and, at n=6, methodology §3 already says the CIs carry the
             // argument — so losing runs costs the claim directly.
-            reasons.add("imprecision: " + reports.size() + " of " + EXPECTED_REPETITIONS
+            reasons.add("imprecision: " + reports.size() + " of " + required
                     + " repetitions available");
         }
         // A VOID run downgrades too: before, a full cell dropped its reason
         // here and graded A (the old test passed only via imprecision).
-        if (failing > 0 || voidRuns > 0 || reports.size() < EXPECTED_REPETITIONS) {
+        if (failing > 0 || voidRuns > 0 || reports.size() < required) {
             return new Grade(Level.C, reasons);
         }
 
