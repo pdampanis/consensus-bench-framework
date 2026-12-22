@@ -175,7 +175,7 @@ public final class ValidityChecker {
                             + " rerun before reading anything into the numbers")),
             java.util.Map.entry("container_restarts", new GateSpec(
                     "die/restart/oom events: baseline none; leader_kill one death and"
-                            + " double_kill two, nothing else; other fault runs at least one;"
+                            + " double_kill two, nothing else; other fault runs none;"
                             + " one events/ file per cluster node",
                     "§4.4 / P4.5",
                     "a fault scenario's OWN kill is an expected restart — the audit must"
@@ -636,7 +636,8 @@ public final class ValidityChecker {
      * kill witness for the systems that have no server metrics (F41).
      * A kill run holds exactly its own kills (CR-2): one container dead for
      * leader_kill, two for double_kill. Anything more is a failure that the
-     * experiment did not cause.
+     * experiment did not cause. The other faults (netem, iptables, stress-ng)
+     * kill nothing, so there any death is one (CR-15).
      */
     private static GateResult gateContainerRestarts(Path dir, JsonNode m) throws IOException {
         Path events = dir.resolve("events");
@@ -685,18 +686,27 @@ public final class ValidityChecker {
                                     + disruptive.size() + " container event(s) say otherwise: "
                                     + disruptive.get(0));
         }
-        if (disruptive.isEmpty()) {
-            return GateResult.fail("container_restarts",
-                    "a fault run with NO container event — the audit corroborates no"
-                            + " kill, so what was measured may be an undisturbed cluster");
-        }
         int kills = switch (scenario) {
             case "leader_kill" -> 1;
             case "double_kill" -> 2;
-            default -> 0;   // the other faults kill nothing: no count to hold them to
+            case "packet_loss", "network_partition", "slow_node" -> 0;   // CR-15
+            default -> -1;
         };
+        if (kills < 0) {
+            return GateResult.fail("container_restarts",
+                    "unknown scenario '" + scenario + "' — no count of deaths to hold it to");
+        }
+        if (kills == 0 && disruptive.isEmpty()) {
+            return GateResult.pass("container_restarts",
+                    "no container died during the run, as " + scenario + " expects");
+        }
+        if (disruptive.isEmpty()) {
+            return GateResult.fail("container_restarts",
+                    "a kill run with NO container event — the audit corroborates no"
+                            + " kill, so what was measured may be an undisturbed cluster");
+        }
         String found = String.join("; ", disruptive);
-        if (kills > 0 && (disruptive.size() != kills || dead.stream().distinct().count() != kills)) {
+        if (disruptive.size() != kills || dead.stream().distinct().count() != kills) {
             return GateResult.fail("container_restarts",
                     scenario + " kills " + kills + " container(s) and nothing else may die, restart"
                             + " or run out of memory, but the audit shows: " + found);
@@ -855,6 +865,14 @@ public final class ValidityChecker {
             // is their ONLY possible witness — and for a kill it is a better
             // one than any gauge, because it observes the process dying
             // rather than inferring it.
+            String scenario = m.path("scenario").asText("");
+            if (List.of("packet_loss", "network_partition", "slow_node").contains(scenario)) {
+                // CR-15: these kill nothing, so the audit cannot show them.
+                return GateResult.skip("fault_ground_truth",
+                        system + " exposes no server-side metrics, and the docker-events audit"
+                                + " cannot show a " + scenario + " — the run holds no evidence"
+                                + " that the fault was applied");
+            }
             Path events = dir.resolve("events");
             if (!Files.isDirectory(events)) {
                 return GateResult.skip("fault_ground_truth",
