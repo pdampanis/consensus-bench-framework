@@ -196,7 +196,8 @@ case "${!#}" in
   *heartbeat.json*) n=$(cat "$WD/n")
     if [ -f "$WD/hb.$n" ]; then cat "$WD/hb.$n"; echo $((n + 1)) > "$WD/n"
     else touch "$WD/done"; cat "$WD/hb.$((n - 1))"; fi ;;
-  df*) echo 999999999 ;;
+  df*) ip=${@: -2:1}; f=$WD/gib.${ip#root@}.$(( $(cat "$WD/n") - 1 ))   # this poll's free GiB, "-" = no answer
+    if [ -f "$f" ]; then g=$(cat "$f"); [ "$g" = - ] && exit 255; echo $((g * 1048576)); else echo 999999999; fi ;;
 esac
 STUB
 chmod +x "$W/scripts/collect.sh" "$W/bin/ssh"
@@ -279,6 +280,32 @@ n=$(aborts 02:'"x"' 03:null 04:'"x"' 04:'"x"')
 check "watchdog: abort, running, abort -> 2 BLOCK ABORTED (got $n)" test "$n" = 2
 n=$(aborts 02:'"x"' 02:'"x"' 04:'"x"' 04:'"x"')
 check "watchdog: a relaunch that aborts between two polls -> 2 BLOCK ABORTED (got $n)" test "$n" = 2
+
+# CR-30: one DISK CHECK FAILED per VM and condition, floor 20 GiB.
+printf 'PUBLIC_NODE1=192.0.2.11\nPUBLIC_NODE2=192.0.2.12\n' >> "$W/inv.env"
+disks() {  # disks <node1 GiB>:<node2 GiB>...: one poll each; prints the alerts in order
+  local i=0 h
+  rm -f "$W"/hb.* "$W"/gib.*
+  for h in "$@"; do
+    i=$((i + 1))
+    printf '{"t": "2099-01-01T00:00:00Z", "system": "etcd", "cluster_size": 3, "block": 1, "cells_total": 9, "cells_done": 2, "failed": 0, "abort_reason": null}\n' > "$W/hb.$i"
+    echo "${h%:*}" > "$W/gib.192.0.2.11.$i"; echo "${h#*:}" > "$W/gib.192.0.2.12.$i"
+  done
+  watch_all >/dev/null
+  sed -n 's/.* DISK CHECK FAILED — \(LOW\|UNREACHABLE\)[A-Z ]*NODE\([0-9]\).*/\1\2/p' "$W/out" | tr '\n' ' '
+}
+n=$(disks 5:50 5:50 5:5 5:5)
+check "watchdog: a second VM runs low while the first stays low -> 1 alert each (got: $n)" test "$n" = "LOW1 LOW2 "
+n=$(disks 5:5 50:5 5:5)
+check "watchdog: a VM recovers and falls again while another stays low -> a new alert (got: $n)" \
+  test "$n" = "LOW1 LOW2 LOW1 "
+n=$(disks -:50 -:50 5:50 5:50)
+check "watchdog: a VM that did not answer turns out to be low -> its own alert (got: $n)" test "$n" = "UNREACHABLE1 LOW1 "
+n=$(disks 5:50 -:50 5:50)
+check "watchdog: no answer is no recovery: low, no answer, low -> 1 low alert (got: $n)" test "$n" = "LOW1 UNREACHABLE1 "
+printf '#!/bin/sh\nexit 1\n' > "$W/scripts/disk_guard.sh"
+disks 50:50 50:50 50:50 >/dev/null; n=$(grep -c 'DISK CHECK FAILED' "$W/out")
+check "watchdog: a disk check that fails and names no VM -> 1 alert (got $n)" test "$n" = 1
 
 # --- bootstrap_loadgen.sh: every node's first boot before node_facts (B2 S5)
 # Log-only stub ssh: one line "root@<ip> <command>" per call; it answers java

@@ -7,7 +7,7 @@
 #     its "t" is older than STALE (the runner is wedged or dead);
 #   - "abort_reason" is set (the circuit breaker stopped the block; the
 #     cluster is STILL BILLING);
-#   - disk_guard.sh fails.
+#   - disk_guard.sh finds a VM low on disk or without an answer, or fails.
 # When the heartbeat names a new block (the plan's block number, else system
 # and cluster_size), or cells_done reaches cells_total, and COLLECT_DEST is
 # set, it runs collect.sh into COLLECT_DEST. It never deletes anything: the
@@ -94,10 +94,22 @@ while :; do
     fi
   fi
 
-  if disk=$(scripts/disk_guard.sh "$INV" "${MIN_FREE_GIB:-20}" 2>&1); then
+  # One alert per VM and condition (CR-30). Only "ok" clears a low disk: a VM
+  # that does not answer has not recovered.
+  disk=$(scripts/disk_guard.sh "$INV" "${MIN_FREE_GIB:-20}" 2>&1); disk_rc=$? named=0
+  while read -r state vm rest; do
+    case $state in
+      ok) rearm "disk-low-$vm"; rearm "disk-unreachable-$vm" ;;
+      UNREACHABLE) named=1; alert "disk-unreachable-$vm" urgent "DISK CHECK FAILED" "$state $vm $rest" ;;
+      LOW) named=1; vm=${rest%% *}   # "LOW DISK <vm> ..."
+        rearm "disk-unreachable-$vm"; alert "disk-low-$vm" urgent "DISK CHECK FAILED" "$state DISK $rest" ;;
+    esac
+  done <<<"$disk"
+  # A check that failed without naming a VM did not run to its end.
+  if [ "$disk_rc" = 0 ] || [ "$named" = 1 ]; then
     rearm disk
   else
-    alert disk urgent "DISK CHECK FAILED" "$(grep -E 'LOW DISK|UNREACHABLE' <<<"$disk" | head -3 | tr '\n' ';')"
+    alert disk urgent "DISK CHECK FAILED" "disk_guard.sh exit $disk_rc: ${disk:0:300}"
   fi
   sleep "$INTERVAL"
 done
