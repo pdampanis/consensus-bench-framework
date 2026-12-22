@@ -112,7 +112,7 @@ commands eventually commit) only once the network has stabilized after
 the GST. In the store above, a long network partition can therefore stop
 every commit, but it can never make \(A\) and \(B\) commit different
 commands at the same position of the log. Chapter~\ref{ch:background}
-defines these models, and Experiment~E5 (Chapter~\ref{ch:results})
+defines these models, and Experiment~E5 (Table~\ref{tab:rqmap})
 measures how long commits take to resume after a node is killed.
 
 %%blk intro.context.03
@@ -195,8 +195,8 @@ optimistic responsiveness: after the GST, a correct leader proceeds at
 the actual speed of the network. Chaining the phases of successive
 proposals keeps the throughput high.
 Fast-HotStuff~\cite{jalalzai2023fasthotstuff} and
-HotStuff-2~\cite{malkhi2023hotstuff2}\prep\ later reduced the pipeline to
-two phases. Chapter~\ref{ch:bft} follows this family, and Experiments
+HotStuff-2~\cite{malkhi2023hotstuff2}\prep\ later reduced the three phases
+to two. Chapter~\ref{ch:bft} follows this family, and Experiments
 E1, E3 and E5 measure CometBFT next to the crash-fault systems.
 
 %%blk intro.confounds.head
@@ -205,7 +205,8 @@ E1, E3 and E5 measure CometBFT next to the crash-fault systems.
 
 %%blk intro.confounds.01
 Asymptotic message complexity and round-trip counts describe a protocol,
-and it is tempting to assume that these advantages carry over to the latency and throughput of a
+and it is tempting to assume that an advantage in these counts carries
+over to the latency and throughput of a
 production system. In real deployments, however, performance also depends
 on storage engineering, client routing, workload interference and
 benchmarking methodology. Four confounds make published measurements
@@ -661,6 +662,7 @@ split every such comparison across chapters.
 In summary, a measured difference between two consensus systems can come
 from the protocol, but also from storage, execution, fault model or
 measurement method. The thesis therefore asks five questions, measures
-four implementations under one load model, and keeps the four confounds
-visible in every comparison. Chapter~\ref{ch:background} now gives the
+four implementations under one load model, and states for each kind
+of comparison what a difference may be attributed to
+(Section~\ref{sec:comparability}). Chapter~\ref{ch:background} now gives the
 vocabulary and the bounds that the later chapters use.
