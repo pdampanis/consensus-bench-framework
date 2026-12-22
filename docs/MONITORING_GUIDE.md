@@ -327,8 +327,9 @@ client story (Layer 1) against the ground truth (Layer 3):
 # And the protocol counter should move:
 #   etcd:    etcd_server_leader_changes_seen_total  ticks up
 #   CometBFT: cometbft_consensus_rounds             jumps (often missed by a 5 s scrape)
-#             cometbft_consensus_missing_validators  > 0 and STAYS > 0 (gate 3 wants
+#             cometbft_consensus_missing_validators  rises and STAYS up (gate 3 wants
 #                                                    3 consecutive samples after the mark)
+#   Gate 3 compares each one with its last sample BEFORE the mark, not with 0 (D47).
 ```
 **You should see** the leader-change counter increment within the window.
 If a run labelled `leader_kill` shows **no** leader change, the fault hit a
