@@ -107,11 +107,14 @@ Outputs in `--out` (statistics per D28):
   `cpu_busiest_*` when every run has per-node CPU, and `cpu_leader_*` /
   `cpu_follower_max_*` when every run also names its leader;
   `block_interval_*_ms` when every run has a block interval; failover
-  counts (`failover_reported_n`, `failover_censored_n`,
-  `failover_unreported_n`), median and p95 (the ⌈q·n⌉-th smallest over
+  counts (`failover_reported_n`: recovered; `failover_censored_n`: a
+  recovery time that the client's full window set; `failover_unreported_n`:
+  never recovered, i.e. `failover_ms` is null because no write committed
+  from the mark to the end of the run, whatever `failover_censored` says),
+  median and p95 (the ⌈q·n⌉-th smallest over
   all trials, so the median of an even n is the lower middle one; `inf`
   when that trial never recovered). A censored failover
-  (`failover_censored`: no commit within the bound) is never shown as a
+  (`failover_censored` with a time) is never shown as a
   recovery time. The longest zero-commit gap over trials:
   `zero_gap_median_s` (the ⌈n/2⌉-th smallest), `zero_gap_ci_lo_s` /
   `_hi_s` (the order-statistic 95 % CI, blank when R gives none),

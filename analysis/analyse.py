@@ -852,7 +852,13 @@ def summarize_cell(runs):
     # did not recover — or whose evidence was lost. Count them instead.
     fault_runs = [r for r in runs if r.get("scenario") != "baseline"]
     failovers = recovered(fault_runs)
-    censored = sum(1 for r in fault_runs if r.get("failover_censored"))
+    # A null failover_ms on a complete run means that no write committed from
+    # the mark to the end of the run, drain included (EventLog.failoverMillis;
+    # a run that lost that evidence is "failed", F70): the trial never
+    # recovered. The flag then only adds that the client's window was full, so
+    # it does not turn the trial into a censored one.
+    censored = sum(1 for r in fault_runs
+                   if r.get("failover_censored") and r.get("failover_ms") is not None)
     # The R < 6 warning and the CI coverage count the values, not the runs.
     # A fault cell has its own planned trial count (E5 Paxos: 3): no warning.
     k = min(len(tp), len(p50s))
@@ -2345,8 +2351,9 @@ def selftest_stats(td: Path):
                lat_values=[1200 + 10 * i] * 100, extra={**px_load, "conflict_ratio": 0.1})
         every.append(d)
         e4_runs.append(d)
-    # etcd leader_kill, 6 trials: one never recovered, one censored at the
-    # 5 s bound (its failover_ms is the bound, not a recovery time); two
+    # etcd leader_kill, 6 trials: one never recovered (failover_ms null, and
+    # its full window also set failover_censored), one censored at the 5 s
+    # bound (its failover_ms is the bound, not a recovery time); two
     # zero-commit gaps (2 s and 1 s) in the measured window.
     # E5 after the mark (2.5 s, so from second 2 on): outcomes.csv splits each
     # second by class. Before it one write is REJECTED (pre-mark, not
@@ -2358,7 +2365,7 @@ def selftest_stats(td: Path):
         d = root / f"etcd/leader_kill/size3/k{i}"
         tps = [5, 5, 0, 0, 5, 0, 0 if i == 4 else 5]
         mk_run(d, scenario="leader_kill", tps=tps, failover=fo,
-               extra={"failover_censored": fo == 5000, "fault_injected_at_ms": 2500})
+               extra={"failover_censored": fo in (5000, None), "fault_injected_at_ms": 2500})
         if i < 5:
             rows = [(c, {1: 1, 3: 1, 5: i}.get(t, 0), 4 if t == 2 else 0)
                     for t, c in enumerate(tps)] + [(0, 0, 1)]
@@ -2458,6 +2465,8 @@ def selftest_stats(td: Path):
 
     # Failover: ECDF over all trials; the unrecovered and the censored ones
     # count at +inf, and a censored value is never shown as a recovery time.
+    # A null failover_ms is a trial that never recovered, whatever the
+    # censored flag says: it refutes H-CFT-3 / H-BFT-3, a censored one does not.
     assert (kill["failover_reported_n"], kill["failover_censored_n"],
             kill["failover_unreported_n"]) == ("4", "1", "1"), kill
     assert kill["failover_ms_all"] == "800|900|1000|1100", kill
@@ -2786,6 +2795,10 @@ def selftest_outputs(td: Path):
             cells["etcd", "3", "100"].get("cpu_leader_median")) == ("50.0", ""), cells
     # Node 1 is the lowest private IP (infra/main.tf); a container name in
     # events/ that contradicts that order leaves the leader unknown.
+    kills = {c["system"]: c for c in csv.DictReader((td / "out" / "cells.csv").open())
+             if c["scenario"] == "leader_kill"}
+    assert [(k["failover_reported_n"], k["failover_censored_n"], k["failover_unreported_n"])
+            for k in (kills["etcd"], kills["paxos"])] == [("4", "0", "2"), ("0", "0", "3")], kills
     ev = td / "order-check" / "events"
     ev.mkdir(parents=True)
     for host in ("10.0.0.9", "10.0.0.11", "10.0.0.12"):
