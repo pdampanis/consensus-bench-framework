@@ -226,7 +226,7 @@ watch_all() {  # run the watchdog over every $W/hb.<n>; prints the heartbeats it
   local wpid=$!
   for _ in $(seq 1 600); do [ -e "$W/done" ] && break; sleep 0.1; done
   kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
-  tr '\n' ' ' < "$W/collects" 2>/dev/null
+  [ ! -e "$W/collects" ] || tr '\n' ' ' < "$W/collects"
 }
 collected=$(watch_all)
 check "watchdog: plan blocks 1-2 -> 2 collections, at heartbeats 42 and 84 (got: ${collected:-none})" \
@@ -245,6 +245,20 @@ collected=$(watch_all)
 check "watchdog: a plan that stops before its first row ends no block (got: ${collected:-none})" \
   test "$collected" = "2 4 "
 check "watchdog: and raises BLOCK ABORTED" grep -q 'BLOCK ABORTED.*unreadable' "$W/out"
+
+# Review CR-B S1: the breaker stops block 3; the relaunch skips blocks 1-2, so
+# the heartbeat names block 2 again while block 3 is retried. Block 3 has not
+# ended there: it is collected once, at its real end (heartbeat 5).
+rm -f "$W"/hb.*
+i=0
+for h in '2 2 null' '3 3 "3 cells in a row failed"' '2 2 null' '3 4 null' '4 5 null'; do
+  i=$((i + 1)); read -r b d a <<<"$h"
+  printf '{"t": "2099-01-01T00:00:00Z", "system": "etcd", "cluster_size": 3, "block": %s, "cells_total": 7, "cells_done": %s, "failed": 0, "abort_reason": %s}\n' \
+    "$b" "$d" "$a" > "$W/hb.$i"
+done
+collected=$(watch_all)
+check "watchdog: a relaunch that skips finished blocks ends no block (got: ${collected:-none})" \
+  test "$collected" = "2 5 "
 
 # CR-26: one BLOCK ABORTED per abort. The runner writes no heartbeat after an
 # abort, so polls of one abort all read one "t"; a relaunch's abort has its own.

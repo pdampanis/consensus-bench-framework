@@ -83,7 +83,11 @@ while :; do
     if [[ $blk =~ ^[0-9]+$ ]]; then block="b$blk"; else block="$sys-n$size"; fi
     # cells_done 0: no row is done yet, so this heartbeat ends no block. A
     # relaunch that stops at once names the plan's first row, not where it was.
-    if [ "$done_n" != 0 ]; then
+    # A relaunch skips the finished blocks first, so it can name a block BEFORE
+    # the last one: blocks run in order, so that ends nothing either.
+    back=0
+    [[ $last_block =~ ^b[0-9]+$ && $blk =~ ^[0-9]+$ ]] && [ "$blk" -lt "${last_block#b}" ] && back=1
+    if [ "$done_n" != 0 ] && [ "$back" = 0 ]; then
       [ -n "$last_block" ] && [ "$block" != "$last_block" ] && collect "$last_block"
       [ "$done_n" = "$total" ] && collect "$block"
       last_block=$block

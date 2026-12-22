@@ -335,7 +335,8 @@ launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-
 # line above the new marker; B-R7 L2). rc 0 = done:
 #   on "$PUBLIC_LOADGEN" "awk '/^== launch /{d=0} /plan done/{d=1} END{exit !d}' /root/<out>.log"
 # Loadgen JVM killed or rebooted mid-plan: run the same launch again. Rows with a
-# complete manifest and a validity.json are skipped (resume); the killed row's partial directory
+# complete manifest and a validity.json are skipped (resume; a STEP row is never
+# rerun: see "NOT SAFE for a step" below); the killed row's partial directory
 # moves to /root/failed-attempts/<out>/ and the row runs again, at most 2 attempts in all
 # (a row that already had 2 is skipped: "retry budget spent"). Rehearsed in PLAN 4.1.
 # The plan stops with "journal.jsonl in <out> is unreadable" (a write cut inside a
@@ -517,7 +518,8 @@ followed by the row's last journal line. `skipped: retry budget spent
 one retry, counted across relaunches) and the runner never runs it again,
 by design. The `plan done` line counts such a row under "skipped (resume)",
 so it does not read as a failure there; `analyse.py` lists it in
-`excluded.csv` ("no run directory" or "no manifest.json"). Never rerun it
+`excluded.csv` ("no run directory", "no manifest.json", or "no
+validity.json" for a row cut while it collected its evidence). Never rerun it
 into a new `--out` to fill the gap: a new tree starts the budget from 0,
 which escapes the rule. Accept it as missing with its cause, for example
 `<run_id> retry budget spent (journal.jsonl): 2 attempts, never rerun by design`,
