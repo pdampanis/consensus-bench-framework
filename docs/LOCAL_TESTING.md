@@ -83,7 +83,7 @@ shuffle; the F31 pkill self-match fix and the F32 fail-closed CLI keys):
 - `KeyEncodingTest` (4) — per-driver key encodings: etcd path-style;
   Paxi numeric-only URL path (its API Atoi-parses the key); Kafka UTF-8
   int record key; CometBFT `k<id>=` kvstore prefix (the tx's ONLY '=').
-- `CsvResultsWriterTest` (13) — results contract: every run-window second
+- `CsvResultsWriterTest` (43) — results contract: every run-window second
   written zeros included, drain-buffer filtering, `error_rate` in the
   manifest, majority-error run may not claim `complete`, **conflict runs
   path-separated** (`.../size3/c10/...`) with `conflict_ratio` in the
@@ -161,6 +161,12 @@ shuffle; the F31 pkill self-match fix and the F32 fail-closed CLI keys):
   — read its header checklist at G2); NodeHandle carries REAL private IPs
   (F20) and host-networked endpoints; unsupported systems and oversized
   clusters fail closed; the health gate fails closed NAMING the node.
+- `RemoteSshProviderTest` also: `stop()` tries every removal, throws once,
+  and a second `stop()` retries only what is left (CR-24).
+- `ValidityJsonTest` (1): `validity.json` parses and keeps the gate text
+  whatever a gate quotes (CR-25).
+- `MatrixRunnerHeartbeatTest` (8): every abort path writes the heartbeat, and
+  `cells_done` leaves out rows whose retry is pending (CR-22, CR-23).
 - `RemoteSshProviderTest` also (P3.3d-paxi, +3) — the Paxos remote start
   sequence matched VERBATIM against `goldens/paxos-size3-start-stop.txt`
   (config.json with real private IPs via single-quoted printf, bind-mount,

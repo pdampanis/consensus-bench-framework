@@ -84,6 +84,7 @@ reach each other (network/alias problem), not a slow etcd.
 java -jar target/consensus-bench-*.jar remote-run --system etcd --scenario baseline \
   --size 3 --rate 300 --inventory ../deploy/inventory.env --run r001 -v
 ```
+A second run needs a new `--run`: a directory with a complete run is refused.
 1. Log shows: pre-clean per node → 3 docker runs → 3 health gates → connect.
 2. `manifest.json`: `environment=hetzner` (the inventory's `ENVIRONMENT` key;
    `compose` on the fake cloud), image digest present,

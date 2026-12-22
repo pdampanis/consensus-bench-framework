@@ -295,7 +295,8 @@ java -jar bench.jar remote-run \
 ```
 
 240 s = 60 warmup + 180 measured. The campaign default is 480; this is
-shorter on purpose — it is a first look, not data.
+shorter on purpose — it is a first look, not data. To repeat a complete run,
+use a new `--run`: `remote-run` refuses a directory that holds one.
 
 **Watch for, in order** — this is the whole orchestration, visible:
 

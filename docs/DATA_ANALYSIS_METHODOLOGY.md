@@ -301,7 +301,9 @@ at all SKIPs those gates, with the reason.)
    completion rate in the gate's detail: a stall that began before the kill
    is part of that failover time.
    Also: the in-flight window not pinned at its
-   ceiling; and for a `baseline` run, fewer than 1 % of the operations
+   ceiling, judged from the warmup's end (D47: a baseline to the end of the
+   exported series, because a sample is up to 5 s old and a stall in the last
+   seconds shows only after the end; a fault run to the mark); and for a `baseline` run, fewer than 1 % of the operations
    failed (`baseline_error_rate`, F52; PROVISIONAL until the pilot). A
    baseline run with no `error_rate` in its manifest fails the gate (an
    unmeasured error rate is not zero). A fault run is judged on the part
@@ -317,18 +319,20 @@ at all SKIPs those gates, with the reason.)
    audit) is implemented.
 3. **Fault ground truth**: for injected faults, Prometheus corroborates —
    per-system witnesses (etcd leader-change counter; CometBFT round
-   numbers, or a missing validator: `missing_validators` > 0 in one series
-   for at least 3 consecutive samples, 15 s, since single noisy samples
-   occur in runs with no fault; Kafka under-replicated partitions > 0),
-   plus node_up as a
-   generic extra (it only moves for VM-level faults — a `docker kill` of
-   the SUT container never silences the host's node_exporter). Paxi and
+   numbers, or a missing validator: `missing_validators` above its last
+   sample before the mark, in one series for at least 3 consecutive samples,
+   15 s, since single noisy samples occur in runs with no fault; Kafka
+   under-replicated partitions). `node_up` is not a witness (D47): a
+   `docker kill` never silences the host's node_exporter, and it dropped to 0
+   by itself in 6 of 243 rehearsal runs. Paxi and
    HotStuff expose no server metrics (§2): their witness is the
    docker-events audit (P4.5), a die/kill of the container in the run. A
    "leader_kill" whose witness did not move is reclassified, not averaged
    in. The witness must move in [mark, mark + 60 s] (F-S8): a move before
-   the mark is not evidence of the fault. A counter is compared with its
-   last sample before the mark.
+   the mark is not evidence of the fault. Every witness is compared, within
+   one series, with its last sample before the mark (without one, with its
+   first sample after it), so a value that was already there is no evidence
+   (D47).
    Mark semantics (F47): the manifest's `fault_injected_at_ms` is
    stamped when the injection COMPLETED — for multi-command faults
    (partition = four iptables rules) the fault may bite mid-apply, so
@@ -336,7 +340,10 @@ at all SKIPs those gates, with the reason.)
    mark would let a pre-fault commit fake a ~0 failover.
 4. **Environment stationarity**: CPU-steal below 1% on consensus nodes
    (dedicated vCPUs should show ~0; a violation means a platform problem);
-   no unexpected container restarts (`docker events` audit).
+   no unexpected container restarts (`docker events` audit). A kill run
+   holds exactly its own deaths (`leader_kill` 1, `double_kill` 2, in
+   different containers), and the audit needs one file per node: a node that
+   could not be read is not a quiet one (D47).
 5. **Convergence**: warmup-tail vs measurement-head throughput agreement
    within the pilot-derived threshold. For a fault run the head is
    [warmup, mark) (R8, F-S7), as for rate and error rate in item 1: what

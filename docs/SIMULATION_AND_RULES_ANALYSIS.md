@@ -529,8 +529,8 @@ changes (the `config_hash` test's proven pattern, one level up).
 needs no VMs.
 
 **S1.3 — `campaign-run` exposes the named simulation.**
-*Deliverable*: `--simulation <name>` selects it; existing flags override
-individual fields, still fail-closed via `requireKnownKeys` (F32).
+*Deliverable*: `--simulation <name>` selects it; flags that the
+simulation fixes are refused (D47), still fail-closed via `requireKnownKeys` (F32).
 *Note*: this is the natural moment to spend **picocli 4.7.6**, which is
 already in the pom and shaded into the jar for nothing (M1.3). It is not
 required — but if M1.3 is ever going to happen, doing it while touching the

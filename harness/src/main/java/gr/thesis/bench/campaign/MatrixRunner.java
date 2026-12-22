@@ -283,7 +283,7 @@ public final class MatrixRunner {
 
     /**
      * campaign-run --plan (1.7): the rows of plan.tsv, in their order. A row
-     * whose manifest is already complete is skipped (resume). A row that is
+     * whose manifest is complete and that has its verdict is skipped (resume). A row that is
      * not complete after its attempt (it threw, or its manifest is not
      * complete) is tried once more at the end of its block: a transient
      * fault does not leave a hole in the design, and the retry stays in the
