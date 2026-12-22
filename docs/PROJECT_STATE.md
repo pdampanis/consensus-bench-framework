@@ -797,7 +797,7 @@ Only now, with real numbers in hand.
 | # | Step |
 |---|---|
 | **4.1** | Per-system remote smokes, one short cell each |
-| **4.2** | **G3** — harness vs `kafka-producer-perf-test`, `etcd benchmark`, Paxi's benchmarker. A ratio table with an explanation for every value outside 0.8–1.25× |
+| **4.2** | **G3** — harness vs `kafka-producer-perf-test`, `etcd benchmark`, Paxi's benchmarker. A ratio table with an explanation for every value outside 15 % (band confirmed by the author, 22 Dec); 0.8–1.25× is printed beside it |
 | **4.3** | **M6.2 pilot** — n=2 baseline per system; fix **every** `PROVISIONAL` threshold numerically from pilot variance |
 | **4.4** | Decide **D-11** (`ccx23` vs `ccx33`) on the pilot's evidence, not on taste |
 | **4.5** | Re-check **N1** — does `error_rate > 0.5 ⇒ failed` delete the preregistered paxi wedge? |
