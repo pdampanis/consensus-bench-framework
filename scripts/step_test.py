@@ -46,8 +46,10 @@ readers, and writes rates.json in the shape gen_plan.py reads:
 {system: {size: {r_max, window, p99_us, p99_step, run_id, next_rate, dips}}}.
 - A step qualifies (D22) when its manifest says status complete, errors 0
   and omitted_by_schedule 0 (every scheduled op committed), and the mean
-  committed ops/s over [warmup, duration) is >= 95 % of rate_ops_s; errors
-  are counted on the status window [warmup, end) (see judge). Several
+  committed ops/s over [warmup, duration) is >= 95 % of rate_ops_s, and it
+  passes the campaign's rate_adherence gate (D46, CR-32: see
+  rate_adherence); errors are counted on the status window [warmup, end)
+  (see judge). Several
   trees (an extension ladder in its own --out) form one ladder; a rate with
   several runs qualifies only if all of them do.
 - r_max = the highest qualifying step (D22). A step below it that did not
@@ -62,7 +64,8 @@ readers, and writes rates.json in the shape gen_plan.py reads:
   matrix with no ladder or no qualifying step; a ladder whose top step
   qualified (never saturated: r_max would be only a lower bound, and the
   100 % cells would not run at saturation); a ladder whose step above r_max
-  has no run (saturation not shown); runs of another environment than
+  has no run (saturation not shown); a step that lacks only due_committed
+  (a harness before D46: not judged); runs of another environment than
   --environment (default hetzner); a tree whose plan.tsv has no STEP rows;
   a run_id with two run dirs; a skipped.tsv line that disagrees with this
   script's judgement or with its ladder (see read_ledger). The never-
@@ -105,6 +108,14 @@ import analyse  # noqa: E402  (its run-dir readers: plan.tsv, throughput.csv, la
 
 STEP_EXP = "STEP"
 QUALIFY_SHARE = 0.95          # D22: achieved >= 95 % of offered
+# D46, the campaign's rate_adherence gate: ValidityChecker's RATE_ADHERENCE_MIN,
+# BACKLOG_GROWTH_MAX, BACKLOG_TROUGH_SECS and ON_SCHEDULE_SECS.
+ON_SCHEDULE_MIN = 0.99
+BACKLOG_GROWTH_MAX = 0.01
+BACKLOG_TROUGH_SECS = 10
+ON_SCHEDULE_SECS = 5
+NOT_COUNTED = ("outcomes.csv has no due_committed column — an uncounted op is not an op on"
+               " schedule (§4 meta-rule)")
 DEFAULT_START = {"etcd": 1000, "paxos": 500, "epaxos": 500, "tendermint": 100}
 DEFAULT_FACTOR = 1.25
 DEFAULT_STEPS = 14
@@ -241,12 +252,62 @@ def warmup_errors(run_dir, warmup):
                    if int(r["t_off"]) < warmup)
 
 
+def rate_adherence(run_dir, m):
+    """ValidityChecker's rate_adherence gate (D46) for a step, a baseline run
+    with a rate: None when it passes, else why not, in the gate's words.
+    (1) >= 99 % of the ops due in [warmup, duration) committed within 5 s of
+    their planned send time (outcomes.csv, due_committed); (2) the backlog
+    (ops due minus ops committed) grew by <= 1 % of the planned ops, from the
+    lowest backlog of the last 10 s of warmup to that of the last 10 s."""
+    if m.get("system") == "hotstuff":
+        return ("SKIP: hotstuff has no throughput.csv — rate adherence is judged from its"
+                " SUMMARY (input rate vs end-to-end TPS) at analysis time")
+    if m.get("scenario") != "baseline":
+        return f"FAIL: a step is a baseline run, this one is {m.get('scenario')}"
+    if m.get("duration_secs") is None:
+        return "FAIL: the manifest has no duration_secs"
+    rate, warmup, end = m["rate_ops_s"], m.get("warmup_secs") or 0, m["duration_secs"]
+    first, f = max(0, warmup - BACKLOG_TROUGH_SECS), run_dir / "throughput.csv"
+    rows = [line.split(",") for line in f.read_text().split()] if f.exists() else []
+    committed = {int(t): float(n) for t, n in rows if first <= int(t) < end}
+    window = [n for t, n in committed.items() if t >= warmup]
+    if not window:
+        return "FAIL: throughput.csv has no measurement-window rows"
+    due, f = None, run_dir / "outcomes.csv"
+    if f.exists():
+        with f.open(newline="") as fh:
+            outcomes = csv.DictReader(fh)
+            if "due_committed" in (outcomes.fieldnames or ()):
+                due = sum(int(r["due_committed"]) for r in outcomes if warmup <= int(r["t_off"]) < end)
+    if due is None:
+        return f"FAIL: {NOT_COUNTED}"
+    if len(committed) != end - first:
+        return (f"FAIL: throughput.csv has {len(committed)} of the {end - first} seconds"
+                f" [{first}, {end}) — a missing second is not a quiet one (§4 meta-rule)")
+    backlog, total = {}, 0
+    for t in range(first, end):
+        total += rate - committed[t]
+        backlog[t] = total
+    before = min((backlog[t] for t in range(first, warmup)), default=0)
+    growth = min(backlog[t] for t in range(max(warmup, end - BACKLOG_TROUGH_SECS), end)) - before
+    planned, mean = rate * (end - warmup), statistics.fmean(window)
+    if due / planned >= ON_SCHEDULE_MIN and growth / planned <= BACKLOG_GROWTH_MAX:
+        return None
+    return (f"FAIL: the run did not hold its rate: {due} of the {planned} ops due in"
+            f" [{warmup}, {end}) s ({100 * due / planned:.2f}%) committed within {ON_SCHEDULE_SECS} s"
+            f" of their planned send time; the backlog grew by {growth:.0f} ops in"
+            f" [{warmup}, {end}) s ({100 * growth / planned:.2f}% of the planned ops); completed"
+            f" there: {100 * mean / rate:.1f}% of target ({mean:.1f}/{rate} ops/s) — client-bound?")
+
+
 def judge(run_dir, m):
     """One step against D22: status complete, 0 errors in the status window
     [warmup, end) (the manifest's errors less those that completed in a
     warmup second per outcomes.csv; without outcomes.csv the whole-run
     count, which is stricter), 0 unsent, achieved >= 95 % of offered over
-    the measured window [warmup, duration), a missing second counting as 0.
+    the measured window [warmup, duration), a missing second counting as 0,
+    and the campaign's rate_adherence gate passed (CR-32), so r_max is a rate
+    that passes it. "uncounted": only the due_committed count is missing.
     The runner's StepLadder.notQualifying is the same rule (shared cases:
     harness/src/test/resources/step-qualification)."""
     rate = m.get("rate_ops_s")
@@ -272,9 +333,13 @@ def judge(run_dir, m):
         why.append("no throughput in [warmup, duration)")
     elif achieved < QUALIFY_SHARE * rate:
         why.append(f"achieved {100 * achieved / rate:.1f} % < {100 * QUALIFY_SHARE:.0f} %")
+    held = rate_adherence(run_dir, m) if rate else None
+    if held:
+        why.append(f"rate_adherence {held}")
     return dict(run_id=m.get("run_id"), rate=rate, achieved=achieved, errors=errors,
                 unsent=unsent, status=m.get("status"), window=m.get("window"),
-                p99_us=analyse.read_latency(run_dir).get("p99"), ok=not why, why=why)
+                p99_us=analyse.read_latency(run_dir).get("p99"), ok=not why, why=why,
+                uncounted=why == [f"rate_adherence FAIL: {NOT_COUNTED}"])
 
 
 def load_steps(roots, environment):
@@ -461,10 +526,18 @@ def evaluate(roots, matrix, environment="hetzner"):
             skip = skips.get((system, size), {}).get(rate)
             report += [report_line(name, rate, v) for v in lad[rate]] or \
                 [f"  {name} {rate:>7} ops/s  {skip}" if skip else report_line(name, rate, None)]
+        # Neither qualified nor saturated: it can set neither r_max nor the step above.
+        uncounted = sorted(r for r in lad if any(v["uncounted"] for v in lad[r]))
+        if uncounted:
+            problems.append(f"{name}: the steps {uncounted} ops/s have no due_committed in"
+                            f" outcomes.csv (a harness before D46), so rate_adherence cannot"
+                            f" judge them: run the step test again with this harness")
+            continue
         ok = [r for r in lad if lad[r] and all(v["ok"] for v in lad[r])]
         if not ok:
             problems.append(f"{name}: no step qualifies (D22: status complete, 0 errors,"
-                            f" 0 unsent, achieved >= {100 * QUALIFY_SHARE:.0f} % of offered);"
+                            f" 0 unsent, achieved >= {100 * QUALIFY_SHARE:.0f} % of offered,"
+                            f" rate_adherence passed);"
                             f" start the ladder lower")
             continue
         top = max(ok)
@@ -824,7 +897,9 @@ def tree(td, rows, outcome, env="hetzner", name="results"):
     """The results tree of a step plan, as campaign-run leaves it: plan.tsv
     and <system>/baseline/size<N>/<run_id>/ (analyse.mk_run writes the run
     files). outcome(row) -> None (no run) or a dict: share (achieved /
-    offered, default 1), errors, unsent, status, p99_us (default 30 ms)."""
+    offered, default 1), tps (committed per second, in place of share), errors,
+    unsent, status, p99_us (default 30 ms), due (False: the outcomes.csv of a
+    harness before D46, without due_committed)."""
     root = Path(td) / name
     root.mkdir(parents=True)
     (root / "plan.tsv").write_text(gen_plan.to_tsv(rows))
@@ -834,13 +909,19 @@ def tree(td, rows, outcome, env="hetzner", name="results"):
             continue
         d = root / r["system"] / "baseline" / f"size{r['size']}" / r["run_id"]
         errors = o.get("errors", 0)
+        tps = o.get("tps") or [r["rate_ops_s"] * o.get("share", 1.0)] * r["duration"]
         analyse.mk_run(d, system=r["system"], env=env, status=o.get("status", "complete"),
-                       tps=[r["rate_ops_s"] * o.get("share", 1.0)] * r["duration"],
+                       tps=tps,
                        p50=o.get("p99_us", 30000) // 3, warmup=r["warmup"],   # p99 = 3 x p50
                        extra={"cluster_size": r["size"], "rate_ops_s": r["rate_ops_s"],
                               "window": r["window"], "errors": errors, "rejected": 0,
                               "indeterminate": errors,
                               "omitted_by_schedule": o.get("unsent", 0)})
+        due = o.get("due", True)
+        ops = round(r["rate_ops_s"] * o.get("share", 1.0))
+        (d / "outcomes.csv").write_text(
+            "t_off,committed,rejected,indeterminate" + ",due_committed" * due + "\n"
+            + "".join(f"{t},{round(n)},0,0" + f",{ops}" * due + "\n" for t, n in enumerate(tps)))
     return root
 
 
@@ -1007,13 +1088,47 @@ def case_rates_errors_and_unsent():
 
 
 def case_rates_95_boundary():
-    # achieved >= 95 % of offered qualifies; 94.9 % does not.
+    # achieved >= 95 % of offered qualifies; 94.9 % does not. The missing ops
+    # are all in the last second: spread evenly they would be a growing
+    # backlog, which rate_adherence rejects from 1 % on (CR-32).
     with tempfile.TemporaryDirectory() as td:
         rows = short_plan(starts={"etcd": 1000}, steps=2)        # 1000, 1250
-        root = tree(td, rows, lambda r: {"share": 0.95} if r["rate_ops_s"] == 1000
-                    else {"share": 0.949})
+        root = tree(td, rows, lambda r: {"tps": [1000] * 5 + [800]} if r["rate_ops_s"] == 1000
+                    else {"tps": [1250] * 5 + [995]})     # mean 1186.25 = 94.9 %
         rates, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
         assert not problems and rates["etcd"]["3"]["r_max"] == 1000, (problems, rates)
+
+
+def case_rates_the_lag_the_gate_rejects():
+    # CR-32: a step 1.5 % too slow has no error and achieves 98.5 %, but no
+    # campaign run at that rate passes rate_adherence: it is not r_max.
+    rows = build_plan([("etcd", 3)], {"etcd": 1000}, 1.25, 3, "hetzner")
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, rows, lambda r: {} if r["rate_ops_s"] < 1562 else
+                    {"tps": [1562 * 0.985] * r["duration"]})
+        rates, report, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert not problems and rates["etcd"]["3"]["r_max"] == 1250, (problems, rates)
+        assert any(" 1562 ops/s" in x and "rate_adherence" in x and "backlog" in x for x in report), report
+
+
+def case_rates_refuses_a_tree_without_due_committed():
+    # CR-32: a tree of a harness before D46 is refused for what it lacks. A
+    # lower ladder would not help, so the refusal does not advise one.
+    with tempfile.TemporaryDirectory() as td:
+        root = tree(td, short_plan(), lambda r: {**saturates_at(1953)(r), "due": False})
+        rates, _, _, problems = evaluate([root], one_cell(("etcd", 3)))
+        assert rates == {} and len(problems) == 1, (rates, problems)
+        assert "no due_committed" in problems[0] and "run the step test again" in problems[0], problems
+        assert "start the ladder lower" not in problems[0], problems
+        with quiet():
+            assert main(["rates", str(root), "--out", td + "/rates.json"]) == 2
+            assert main(["readout", str(root)]) == 0
+        assert not Path(td, "rates.json").exists()
+        # As an extension above a judged ladder it does not show saturation.
+        new = tree(td, short_plan(steps=3), lambda r: {}, name="new")
+        ext = tree(td, short_plan(starts={"etcd": 1953}, steps=2), lambda r: {"due": False}, name="ext")
+        rates, _, _, problems = evaluate([new, ext], one_cell(("etcd", 3)))
+        assert rates == {} and "[1953, 2441]" in problems[0], (rates, problems)
 
 
 def case_rates_failed_run():
@@ -1360,8 +1475,9 @@ def case_shared_qualification():
     for c in rows:
         d = cases / c["case"]
         v = judge(d, json.loads((d / "manifest.json").read_text()))
-        if v["ok"] != (c["qualifies"] == "yes"):
-            wrong.append(f"{c['case']}: expected {c['qualifies']} ({c['why']}), got {v['why']}")
+        # reason: what the verdict says, so a case cannot fail for another one
+        if v["ok"] != (c["qualifies"] == "yes") or not v["ok"] and c["reason"] not in ", ".join(v["why"]):
+            wrong.append(f"{c['case']}: expected {c['qualifies']} ({c['why']}; {c['reason']}), got {v['why']}")
     assert not wrong, wrong
 
 
@@ -1370,6 +1486,7 @@ RATES_CASES = [case_shared_qualification, case_rates_early_stop, case_rates_ledg
                case_rates_hints_keep_the_original_rungs,
                case_pilot_baselines, case_readout, case_canary,
                case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
+               case_rates_the_lag_the_gate_rejects, case_rates_refuses_a_tree_without_due_committed,
                case_rates_failed_run, case_rates_dip, case_rates_no_qualifying_step,
                case_rates_never_saturated, case_rates_step_above_missing,
                case_rates_missing_pair, case_rates_environment, case_rates_two_trees,
