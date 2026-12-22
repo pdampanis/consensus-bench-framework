@@ -187,6 +187,9 @@ public final class Plan {
             throw new IllegalArgumentException("rate_pct must be in (0, 100], got " + ratePct);
         }
         long rate = Long.parseLong(v.apply("rate_ops_s"));
+        if (rate <= 0) {   // the engine would run it as saturation (CR-31)
+            throw new IllegalArgumentException("rate_ops_s must be above 0, got " + rate);
+        }
         double conflict = Double.parseDouble(v.apply("conflict"));
         // The rep's cell. Its fields are a subset of analyse.py's CELL_KEY,
         // so two replicates of one analysis cell are always in one cell here
