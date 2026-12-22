@@ -837,6 +837,16 @@ simpler EPaxos of Paxi among the threats to validity.
 %%blk cft.epaxos.pred.head
 \subsection{Predictions}
 
+%%blk cft.epaxos.pred.lead
+One published result points the other way for the first part of the
+prediction. In the local-network experiments of Ailijiang et al.\ with
+Paxi, EPaxos performed worst~\cite[p.~1705]{ailijiang2019dissecting}.
+Half of their operations were reads~\cite[p.~1704]{ailijiang2019dissecting},
+whereas this thesis measures writes only. The prediction follows from the
+protocol: at 0\% conflict most commands commit in one round trip, and no
+single leader handles every write. Experiment~E4 tests whether this holds
+for the implementation.
+
 %%blk cft.epaxos.pred.01
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-CFT-5 (RQ4, E4): conflict crossover.] The test runs on the

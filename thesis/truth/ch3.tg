@@ -1025,6 +1025,17 @@ ev    = supports repo | repo:scripts/gen_plan.py | lines 131-133 | epaxos has no
 says  = The CPU use of every node is recorded in every run, and CPU-normalized throughput is a supporting metric.
 ev    = supports repo | repo:docs/DATA_ANALYSIS_METHODOLOGY.md | CPU-normalized throughput | aggregate CPU % of the cluster's consensus nodes over the measured window
 
+[block cft.epaxos.pred.lead]
+hash   = ebabc2d59ccd
+gist   = One published Paxi result contradicts the 0% part of H-CFT-5; the thesis keeps the prediction, because it follows from the protocol, and E4 tests it.
+serves = RQ4 E4
+
+[claim cft.epaxos.pred.lead#1]
+says  = In the LAN experiments of Ailijiang et al. with Paxi, EPaxos performed worst; half of the operations were reads.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 10 (printed p. 1705) | EPaxos performing the worst in Paxi LAN experiments
+        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 (printed p. 1704) | 1000 objects with 50% read operations
+
 [block cft.epaxos.pred.01]
 hash   = f74fd50d2cd7
 gist   = H-CFT-5: EPaxos is at least as fast as Multi-Paxos at 0 % conflict and falls behind at 50 %, because conflicts cause slow paths and slot-order waits.
@@ -1034,7 +1045,7 @@ serves = RQ4 E4
 says  = At 0 % key conflict, EPaxos has a median and a p99 latency at least as low as those of Multi-Paxos.
 ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-5, Statement | EPaxos is expected to have a median and a p99 latency at least as low as those of Multi-Paxos
         contradicts ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 10 | EPaxos performing the worst in Paxi LAN experiments
-review = Fig. 9 of the Paxi paper (page image) has EPaxos with a lower maximum throughput than Paxos and a higher latency near it: 9 replicas, 1000 uniform keys, 50 % reads. The prediction is for n = 3 with writes only, so it is not refuted, but the chapter does not disclose this result.
+review = Fig. 9 of the Paxi paper (page image) has EPaxos with a lower maximum throughput than Paxos and a higher latency near it: 9 replicas, 1000 uniform keys, 50 % reads. The prediction is for n = 3 with writes only, so it is not refuted; cft.epaxos.pred.lead discloses this result.
 
 [claim cft.epaxos.pred.01#2]
 says  = At 0 % the harness draws every key uniformly from a fixed set; at 50 %, half of the writes go to one shared key.

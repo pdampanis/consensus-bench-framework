@@ -346,6 +346,10 @@ supported.
 in E1 (`epaxos.tpcpu.n3.rmax` against `paxos.tpcpu.n3.rmax`), direction only,
 as in Matte, Charapko and Aghayev.
 
+- Published result against part (a): Ailijiang, Charapko and Demirbas,
+  p. 1705, report "EPaxos performing the worst in Paxi LAN experiments"
+  (keys uniform over 1000 objects, 50 % reads; E4 has writes only). Chapter 3,
+  block `cft.epaxos.pred.lead`, says so.
 - Caveats: Paxi's EPaxos executes in slot order without the dependency graph
   (Chapter 1 §1.4). It always sends PreAccept to every replica, so at
   n = 3 it has no unconditional one-reply fast path, and it has no
