@@ -1407,8 +1407,9 @@ review = "n = 256" is on PDF p. 2.
 
 [claim background.sim.tab.livesim#2]
 says  = Simulation: storage and kernel abstracted or idealized, no real disk flush.
-ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 5 | execute as normal processes on Linux
-review = No source is cited. Phantom runs the real programs, so this is true of Raft Refloated but not shown for Phantom.
+ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 2 | persistent storage that cannot be corrupted
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 5 | execute as normal processes on Linux
+review = No source is cited. Raft Refloated idealizes the storage in its assumptions; Phantom runs the real programs, so for Phantom the row is not shown.
 
 [claim background.sim.tab.livesim#3]
 says  = Live faults are an abrupt SIGKILL.
