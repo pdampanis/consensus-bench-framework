@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import gr.thesis.bench.core.Scenario;
 import gr.thesis.bench.core.SystemUnderTest;
-import gr.thesis.bench.topology.ClusterProvider.NodeHandle;
 import gr.thesis.bench.validity.ValidityChecker;
 
 import org.junit.jupiter.api.Test;
@@ -14,7 +13,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -34,9 +32,8 @@ class HotStuffValidityTest {
         var spec = new RemoteRunner.Spec(SystemUnderTest.HOTSTUFF, Scenario.BASELINE, 4,
                 350, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r001",
                 Path.of("deploy/inventory.env"), "root");
-        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", "client log", List.of("node log"),
-                List.of(new NodeHandle(0, "thesis-hs1", "10.0.0.11", "10.0.0.11")),
-                Instant.EPOCH, Instant.EPOCH.plusSeconds(6), "compose");
+        RemoteRunner.writeHotStuffResults(spec, "SUMMARY", 0, Instant.EPOCH,
+                Instant.EPOCH.plusSeconds(6), "compose");
         return spec.identity().dir(out);
     }
 

@@ -150,7 +150,7 @@ stays directional, never a bare ratio.
 preregisters faults before implementing them).
 **Watch:** `cb-paxi-hs` + the run's `logs/` — its logs ARE its metrics.
 `summary.txt` must parse (it is validated at generation); `rate too high`
-in client.log = client-side ceiling, lower the rate, the cell is not
+in client.log (counted in the manifest as `client_rate_misses`) = client-side ceiling, lower the rate, the cell is not
 system evidence.
 **False positives:** a node at zero CPU while others commit = never
 joined (committee mismatch); analyzer failing on a missing config line
