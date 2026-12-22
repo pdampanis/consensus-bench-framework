@@ -793,8 +793,8 @@ public final class RemoteRunner {
                 + " --nodes " + String.join(" ", endpoints);
     }
 
-    private static void runHotStuff(Spec spec, Inventory inv, SshExecutor ssh,
-                                    RemoteSshProvider provider) throws Exception {
+    static void runHotStuff(Spec spec, Inventory inv, SshExecutor ssh,   // package-private: tested
+                            RemoteSshProvider provider) throws Exception {
         if (spec.scenario() != Scenario.BASELINE) {
             throw new UnsupportedOperationException(
                     "HOTSTUFF remote-run serves BASELINE only for now — fault scenarios are"
@@ -831,47 +831,46 @@ public final class RemoteRunner {
             // would undercount exactly the last batches.
             ssh.exec(loadgen, SSH_PORT, "docker stop " + HS_CLIENT_CONTAINER);
         }
+        // CR-17: each log goes to disk as soon as it is read. summarize() refuses
+        // a panicked or silent cluster, and provider.close() then removes the
+        // containers: these files are the only record of why.
+        Path logs = Files.createDirectories(spec.identity().dir(spec.out()).resolve("logs"));
         String clientLog = RemoteLogs.dockerLogs(ssh, loadgen, HS_CLIENT_CONTAINER);
+        Files.writeString(logs.resolve("client.log"), clientLog);
         ssh.execOrThrow(loadgen, SSH_PORT, "docker rm -f " + HS_CLIENT_CONTAINER);
         // Node logs ordered node0-first: node0 is the client's target, the
         // only node that assembles its sample batches (the analyzer's zip
         // pairing contract).
         List<String> nodeLogs = new java.util.ArrayList<>(nodes.size());
         for (NodeHandle n : nodes) {
-            nodeLogs.add(RemoteLogs.dockerLogs(ssh, n.host(), n.containerName()));
+            String nodeLog = RemoteLogs.dockerLogs(ssh, n.host(), n.containerName());
+            Files.writeString(logs.resolve(n.containerName() + ".log"), nodeLog);
+            nodeLogs.add(nodeLog);
         }
         Instant ended = Instant.now();
 
         // Discard warmup like every other system (NEXT-4b): the analyzer
         // applies logs.py's formulas to the post-warmup window. The raw logs
-        // are saved below, so the full-run number stays recomputable.
+        // are saved above, so the full-run number stays recomputable.
         String summary = HotStuffLogAnalyzer.summarize(
                 List.of(clientLog), nodeLogs, 0, spec.warmupSecs());
-        writeHotStuffResults(spec, summary, clientLog, nodeLogs, nodes, started, ended,
-                inv.environment());
+        writeHotStuffResults(spec, summary, started, ended, inv.environment());
     }
 
     /**
      * HotStuff's honest output contract: the SUMMARY + the raw logs that
-     * produced it (its logs ARE its metrics — no per-second series, no
+     * produced it, which runHotStuff has already written (its logs ARE its metrics — no per-second series, no
      * histogram; every figure that uses these numbers carries that caveat,
      * methodology §2). The manifest mirrors CsvResultsWriter's fields where
      * they exist and stays silent where HotStuff cannot honestly fill them.
      * Package-private: the environment label is pinned by test.
      */
-    static void writeHotStuffResults(Spec spec, String summary, String clientLog,
-                                     List<String> nodeLogs, List<NodeHandle> nodes,
-                                     Instant started, Instant ended, String environment)
-            throws Exception {
+    static void writeHotStuffResults(Spec spec, String summary, Instant started, Instant ended,
+                                     String environment) throws Exception {
         var id = spec.identity();
         Path dir = id.dir(spec.out());
-        Files.createDirectories(dir.resolve("logs"));
+        Files.createDirectories(dir);
         Files.writeString(dir.resolve("summary.txt"), summary);
-        Files.writeString(dir.resolve("logs").resolve("client.log"), clientLog);
-        for (int i = 0; i < nodeLogs.size(); i++) {
-            Files.writeString(dir.resolve("logs").resolve(nodes.get(i).containerName() + ".log"),
-                    nodeLogs.get(i));
-        }
         String manifest = """
                 {
                   "system": "hotstuff",
