@@ -758,7 +758,9 @@ def flush_share(a, b, c):
     and cell c (Paxos) that cell b (etcd without the flush) closes:
     (med a - med b) / (med a - med c), on the per-run values. Its interval
     takes the extremes of the share when each median moves within its own
-    order-statistic CI; the three CIs hold at once with probability at
+    order-statistic CI: a's median is in both gaps, with one value at a
+    time, and the share is monotone in each median, so the extremes are at
+    the 8 corners of the three CIs. The three CIs hold at once with probability at
     least 1 - sum(1 - coverage) (Bonferroni: 90.625 % at R = 6, so it is
     not a 95 % interval; 0, never negative, when the runs are too few for
     the bound to say anything). Returns (share, lo, hi, joint coverage); lo and
@@ -771,10 +773,9 @@ def flush_share(a, b, c):
     share = 100 * (meds[0] - meds[1]) / (meds[0] - meds[2])
     (la, ha), (lb, hb), (lc, hc) = cis
     cov = max(0.0, 1 - sum(1 - exact_coverage(len(x)) for x in (a, b, c)))
-    nums, dens = (la - hb, ha - lb), (la - hc, ha - lc)
-    if min(dens) <= 0:
+    if la - hc <= 0:
         return share, None, None, cov
-    corners = [100 * n / d for n in nums for d in dens]
+    corners = [100 * (x - y) / (x - z) for x in (la, ha) for y in (lb, hb) for z in (lc, hc)]
     return share, min(corners), max(corners), cov
 
 
@@ -2308,11 +2309,18 @@ def selftest_stats(td: Path):
     # the share over the three order-statistic CIs ([min, max] at R = 6),
     # their joint coverage >= 1 - 3 x 2/64 (Bonferroni).
     # a = 20..25, b = 15..20, c = 0..5: share (22.5 - 17.5) / (22.5 - 2.5) =
-    # 25 %; gap closed in [20 - 20, 25 - 15] = [0, 10], whole gap in
-    # [20 - 5, 25 - 0] = [15, 25]: interval [0 / 15, 10 / 15] = [0, 66.7] %.
+    # 25 %. etcd's median a is in both gaps, so one value of it counts in
+    # both: lowest at a = 20, b = 20: 0 / 15..20 = 0 %; highest at a = 25,
+    # b = 15, c = 5: 10 / 20 = 50 % (not 10 / 15, which needs a = 25 above
+    # and a = 20 below).
     six = [0, 1, 2, 3, 4, 5]
     share, lo, hi, cov = flush_share([20 + x for x in six], [15 + x for x in six], six)
-    assert (share, lo, round(hi, 3), cov) == (25.0, 0.0, 66.667, 0.90625), (share, lo, hi, cov)
+    assert (share, lo, hi, cov) == (25.0, 0.0, 50.0, 0.90625), (share, lo, hi, cov)
+    # The bounds are the extremes over every (a, b, c) of the three CIs.
+    a, b, c = [40, 41, 42, 44, 46, 50], [18, 19, 20, 21, 22, 23], [9, 10, 11, 12, 13, 14]
+    grid = [100 * (x - y) / (x - z) for x in range(40, 51) for y in range(18, 24)
+            for z in range(9, 15)]
+    assert flush_share(a, b, c)[1:3] == (min(grid), max(grid)), (flush_share(a, b, c), min(grid))
     # The CI of the gap a - c reaches 0: the share is unbounded (no interval).
     assert flush_share([10, 20, 30], [5, 5, 5], [1, 15, 25])[1:3] == (None, None)
     # ... also when it ends exactly at 0 (a's lowest = c's highest): never a
@@ -3143,13 +3151,12 @@ def selftest_resolve(root: Path, rates: Path):
     assert "no included campaign run" in pending("pilot.verdict.etcd.n3n5")
     assert "no --rates" in pending("pilot.rmax.etcd.n3", pilot=None)
     # H-CFT-2b: per-run p50 etcd E1 2000 .. 2050, no-fsync 1500 .. 1550,
-    # Paxos E1 1000 .. 1050: share 50 %, interval [450 / 1050, 550 / 950].
-    # With hdrhistogram the runs' all-outcomes p50 exist (the source is
-    # "all"; HDR reads 2050 as 2051: [42.8, 58.0]), without it only the
-    # committed ones ("success").
+    # Paxos E1 1000 .. 1050: share 50 %, interval [450 / 1000, 550 / 1000]
+    # (etcd 2000, no-fsync 1550, Paxos 1000; etcd 2050, 1500, 1050). With
+    # hdrhistogram the runs' all-outcomes p50 exist (the source is "all"; HDR
+    # reads 2050 as 2051), without it only the committed ones ("success").
     share = [got(k) for k in ("e2.flushshare.p50", "e2.flushshare.p50.lo", "e2.flushshare.p50.hi")]
-    assert [v for v, _ in share] == (["50.0", "42.9", "57.9"] if HdrHistogram is None
-                                     else ["50.0", "42.8", "58.0"]), share
+    assert [v for v, _ in share] == ["50.0", "45.0", "55.0"], share
     assert ("success" if HdrHistogram is None else "all") in share[0][1], share
     a, b = {"p50_all": 5, "latency_us": {"p50": 1}}, {"latency_us": {"p50": 2}}
     assert cell_samples([[a], [a]], "p50") == ([[5], [5]], "all")
@@ -3212,11 +3219,11 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     # H-CFT-2b: per-run p50 (all outcomes) etcd E1 2000..2050, no-fsync
     # 1500..1550, Paxos E1 1000..1050 (HDR keeps values < 2048 exact; 2050
     # reads 2051): share (2025 - 1525) / (2025 - 1025) = 50 %; interval
-    # [(2000 - 1550) / (2051 - 1000), (2051 - 1500) / (2000 - 1050)] =
-    # [42.8, 58.0] %; no-fsync etcd against Paxos: delta +1.
+    # [(2000 - 1550) / (2000 - 1000), (2051 - 1500) / (2051 - 1050)] =
+    # [45.0, 55.0] %; no-fsync etcd against Paxos: delta +1.
     assert (filled["e2.flushshare.p50"], filled["e2.flushshare.p50.lo"],
             filled["e2.flushshare.p50.hi"], filled["e2.delta.p50.nofsync.paxos"]) == (
-        "50.0", "42.8", "58.0", "1.00"), filled
+        "50.0", "45.0", "55.0", "1.00"), filled
     assert (filled["e4.delta.p50.c50"], filled["e4.pholm.p50.c50"]) == (
         "\\ensuremath{-}1.00", "0.00433"), filled
     assert (filled["etcd.failover.p50"], filled["etcd.failover.p50.lo"]) == (

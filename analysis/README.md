@@ -269,8 +269,9 @@ no value is NA; `e2.flushshare.<m>` (H-CFT-2b) the share, in %, of the gap betwe
 and Paxos (E1, 75 %) that E2's no-fsync etcd closes, (etcd - no-fsync) /
 (etcd - Paxos) on the medians of the per-run values (all outcomes when
 every run of the three cells has them, else committed), and `.lo` /
-`.hi` its interval: the extremes of the share over the order-statistic
-CIs of the three medians, which hold together with probability at least
+`.hi` its interval: the extremes of the share when each of the three
+medians moves within its order-statistic CI (etcd's median takes one value
+at a time in both gaps); the three CIs hold together with probability at least
 1 - 3 x 2/64 = 90.6 % at R = 6 (Bonferroni; not a 95 % interval). The
 share is pending when etcd's median is not above Paxos's, and `.lo` /
 `.hi` when the CI of that gap reaches 0 (the share is unbounded).
