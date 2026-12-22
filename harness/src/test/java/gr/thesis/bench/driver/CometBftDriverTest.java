@@ -16,10 +16,13 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -28,6 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static gr.thesis.bench.driver.WriteOutcome.INDETERMINATE;
 import static gr.thesis.bench.driver.WriteOutcome.REJECTED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -257,6 +261,28 @@ class CometBftDriverTest {
                     "a received write may commit, so never REJECTED: " + e.getCause());
         } finally {
             node.close();
+        }
+    }
+
+    @Test
+    void connectGivesUpOnANodeThatAcceptsAndNeverAnswers() throws Exception {
+        // CR-13: the kernel accepts the connection (backlog), nobody answers.
+        // connectTimeout covers only the TCP connect. The get() bounds the
+        // test; closing the socket then resets the connection, so a connect()
+        // without a timeout of its own ends too and close() cannot hang.
+        var node = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        try (var driver = new CometBftDriver(List.of("http://127.0.0.1:" + node.getLocalPort()));
+             node) {
+            var connect = CompletableFuture.runAsync(() -> {
+                try {
+                    driver.connect();
+                } catch (Exception e) {
+                    throw new CompletionException(e);
+                }
+            });
+            var e = assertThrows(ExecutionException.class,
+                    () -> connect.get(ConsensusDriver.OP_BACKSTOP.toSeconds() + 5, TimeUnit.SECONDS));
+            assertInstanceOf(HttpTimeoutException.class, e.getCause());
         }
     }
 
