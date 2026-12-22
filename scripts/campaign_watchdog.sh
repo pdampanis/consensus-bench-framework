@@ -75,13 +75,19 @@ while :; do
     else
       rearm stale
     fi
-    [ -n "$abort" ] && alert "abort-$sys-$size" urgent "BLOCK ABORTED" "$sys n=$size after $done_n/$total cells: $abort — the cluster is STILL BILLING"
+    # Keyed on "t": the abort is the runner's last heartbeat, so one abort keeps
+    # its t over every poll, and a relaunch that aborts again has a new one.
+    [ -n "$abort" ] && alert "abort-$t" urgent "BLOCK ABORTED" "$sys n=$size after $done_n/$total cells: $abort — the cluster is STILL BILLING"
     # A plan heartbeat names each ROW's system and size; its block number is
     # the block. Without a plan (block null) the system and size are.
     if [[ $blk =~ ^[0-9]+$ ]]; then block="b$blk"; else block="$sys-n$size"; fi
-    [ -n "$last_block" ] && [ "$block" != "$last_block" ] && collect "$last_block"
-    [ "$done_n" = "$total" ] && collect "$block"
-    last_block=$block
+    # cells_done 0: no row is done yet, so this heartbeat ends no block. A
+    # relaunch that stops at once names the plan's first row, not where it was.
+    if [ "$done_n" != 0 ]; then
+      [ -n "$last_block" ] && [ "$block" != "$last_block" ] && collect "$last_block"
+      [ "$done_n" = "$total" ] && collect "$block"
+      last_block=$block
+    fi
   fi
 
   if disk=$(scripts/disk_guard.sh "$INV" "${MIN_FREE_GIB:-20}" 2>&1); then

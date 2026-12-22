@@ -324,6 +324,8 @@ public final class MatrixRunner {
         } catch (IOException e) {   // the journal is the budget's record: no guessing past it
             t.abortReason = "journal.jsonl in " + out + " is unreadable: " + e;
             log.error("ABORTED: {}", t.abortReason);
+            RemoteRunner.Spec first = rows.get(0).toSpec(out, inventory, sshUser);
+            writeHeartbeat(out, first, first.plan().block(), rows.size(), t, cellName(first), null);
         }
         for (int i = 0; i < rows.size() && t.abortReason == null; i++) {
             RemoteRunner.Spec spec = rows.get(i).toSpec(out, inventory, sshUser);
@@ -333,7 +335,6 @@ public final class MatrixRunner {
                         cellName(spec));
                 continue;
             }
-            t.done++;
             if (StepLadder.isStep(rows.get(i))) {   // the pilot's step test: see StepLadder
                 String skip;
                 try {
@@ -342,11 +343,13 @@ public final class MatrixRunner {
                 } catch (IOException e) {   // the ledger is the record: no guessing past it
                     t.abortReason = "the step ladder state in " + out + " is unreadable: " + e;
                     log.error("ABORTED: {}", t.abortReason);
+                    writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
                     break;
                 }
+                t.done++;
                 if (skip == null) {
                     try {
-                        attempt(spec, runner, t, out, planTags(spec, false), block, rows.size());
+                        attempt(spec, runner, t, out, planTags(spec, false), block, rows.size(), false);
                     } finally {
                         steps.attempted(spec);
                     }
@@ -357,11 +360,13 @@ public final class MatrixRunner {
                     writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
                 }
             } else if (alreadyComplete(spec)) {
+                t.done++;
                 t.skipped++;
                 journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(),
                         "already complete (resume)");
                 writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
             } else if (earlier.getOrDefault(spec.runId(), 0) >= MAX_ATTEMPTS_PER_ROW) {
+                t.done++;
                 t.skipped++;
                 journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(),
                         "retry budget spent (resume): " + earlier.get(spec.runId()) + " attempts");
@@ -371,13 +376,15 @@ public final class MatrixRunner {
                 if (!journalStarted(out, spec, true, block, rows.size(), t)) {
                     break;
                 }
+                t.done++;
                 t.retries++;
-                attempt(spec, runner, t, out, planTags(spec, true), block, rows.size());
+                attempt(spec, runner, t, out, planTags(spec, true), block, rows.size(), false);
             } else {
                 if (!journalStarted(out, spec, false, block, rows.size(), t)) {
                     break;
                 }
-                if (!attempt(spec, runner, t, out, planTags(spec, false), block, rows.size())) {
+                t.done++;
+                if (!attempt(spec, runner, t, out, planTags(spec, false), block, rows.size(), true)) {
                     retries.add(spec);
                 }
             }
@@ -392,7 +399,8 @@ public final class MatrixRunner {
                         break;
                     }
                     t.retries++;
-                    attempt(r, runner, t, out, planTags(r, true), block, rows.size());
+                    t.retriesPending--;   // this attempt is the row's last
+                    attempt(r, runner, t, out, planTags(r, true), block, rows.size(), false);
                 }
                 retries.clear();
             }
@@ -510,16 +518,20 @@ public final class MatrixRunner {
 
     /** The counters the breaker and the heartbeat read, in either mode. */
     private static final class Tally {
-        int done, ran, skipped, failed, consecutiveFailures, retries;
+        int done, ran, skipped, failed, consecutiveFailures, retries, retriesPending;
         String abortReason;
     }
 
     /**
      * Run one cell and record it: journal, failure log, breaker, heartbeat.
+     * @param retryIfIncomplete the caller tries the cell again later if this
+     *        attempt does not complete it, so the heartbeat must not count it
+     *        as done yet (CR-23)
      * @return whether the cell's manifest is complete afterwards
      */
     private static boolean attempt(RemoteRunner.Spec spec, CellRunner runner, Tally t, Path out,
-                                   String tags, Integer block, int total) {
+                                   String tags, Integer block, int total,
+                                   boolean retryIfIncomplete) {
         String cell = cellName(spec);
         Instant start = Instant.now();
         String error = null;
@@ -539,6 +551,9 @@ public final class MatrixRunner {
                     cell, t.consecutiveFailures, error);
             appendFailure(out, cell, e);
             journal(out, cell, tags, "failed", start, error);
+        }
+        if (retryIfIncomplete && !complete) {
+            t.retriesPending++;
         }
         t.abortReason = breakerReason(t.consecutiveFailures, t.failed, t.ran + t.failed);
         writeHeartbeat(out, spec, block, total, t, cell, error);
@@ -705,7 +720,7 @@ public final class MatrixRunner {
                 writeHeartbeat(b.out(), spec, null, specs.size(), t, cell, null);
                 continue;
             }
-            attempt(spec, runner, t, b.out(), "", null, specs.size());
+            attempt(spec, runner, t, b.out(), "", null, specs.size(), false);
             if (t.abortReason != null) {
                 break;
             }
@@ -735,7 +750,9 @@ public final class MatrixRunner {
      * {@code <out>/heartbeat.json}, overwritten after every cell: the
      * campaign's pulse, which the watchdog reads to tell "still working"
      * from "wedged" (a stale heartbeat is itself the alert) and to see that
-     * the breaker tripped. Written to a temp file and moved into place, so
+     * the breaker tripped. cells_done leaves out a row whose retry is still
+     * pending (CR-23): the watchdog collects the last block, once, when it
+     * reaches cells_total. Written to a temp file and moved into place, so
      * a reader never sees half a file. Best-effort like the journal: a
      * heartbeat that cannot be written must not stop a block that is fine.
      */
@@ -749,7 +766,7 @@ public final class MatrixRunner {
                     + "  \"cluster_size\": " + spec.clusterSize() + ",\n"
                     + "  \"block\": " + block + ",\n"
                     + "  \"cells_total\": " + total + ",\n"
-                    + "  \"cells_done\": " + t.done + ",\n"
+                    + "  \"cells_done\": " + (t.done - t.retriesPending) + ",\n"
                     + "  \"ran\": " + t.ran + ",\n"
                     + "  \"skipped\": " + t.skipped + ",\n"
                     + "  \"failed\": " + t.failed + ",\n"
