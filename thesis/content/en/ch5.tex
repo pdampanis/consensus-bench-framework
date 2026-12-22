@@ -813,8 +813,9 @@ The window includes the 60~s before the kill, but a gap that ends before
 the second of the kill is listed apart and does not count. A gap that
 reaches that second counts with its whole length. The second of the kill
 comes from the Docker audit, because the kill command can return seconds
-after the kill. The failover time starts at that return, so it is short by
-this delay, which each run reports. If the writes held by the dead
+after the kill. The failover time starts at that return, so it does not
+include this delay, and a commit during the delay does not end it. Each
+run reports the delay, to within one second. If the writes held by the dead
 node fill the window of in-flight writes, the client cannot send new
 writes. The first
 commit after the kill then measures the client's window and the bound of
@@ -984,8 +985,8 @@ One kind of excluded run still counts in the test of a prediction. If
 etcd or CometBFT never recovers from a kill, the metric that confirms the
 kill may never move, and the run fails that check. Without a rule, the
 clearest evidence against a recovery would be lost. Such a trial counts as
-never recovered when it failed no other check, no write committed after
-the kill, and the Docker audit shows that the stopped node died. It enters
+never recovered when it failed no other check, no write committed in a
+later second than the kill, and the Docker audit shows that the stopped node died. It enters
 the failover times and the gaps, and no other result, and the text names
 it.
 
@@ -1244,7 +1245,7 @@ differ \\
 
 %%blk method.claim.01
 A measured difference becomes a claim only under a fixed rule, written
-down before the campaign. A directional claim such as \enquote{A has a
+down before the pilot. A directional claim such as \enquote{A has a
 lower median latency than B} is made only when the 95\% confidence
 intervals of the two medians do not overlap. Cliff's \(\delta\)
 (Equation~\eqref{eq:cliff}) is always given beside it. Otherwise the text states that there is no
@@ -1288,8 +1289,7 @@ disagreement (level~4 of Table~\ref{tab:comparability}). This check
 gives context, and it does not decide the claim.
 % AUTHOR CONFIRM AT FREEZE (with the claim rule): the agreement with
 % published results is a context check reported beside each claim, not a
-% gate (review T4 M4; DATA_ANALYSIS_METHODOLOGY §6 lists it as a gate,
-% so §6 must follow the author's choice).
+% gate (review T4 M4; DATA_ANALYSIS_METHODOLOGY §6 says the same).
 
 %%blk method.claim.03
 The predictions of Chapters~\ref{ch:cft} and~\ref{ch:bft} were
@@ -1304,12 +1304,15 @@ each prediction against it.
 Each prediction, or each part of one, ends in one of four outcomes. It is
 \emph{supported} when its direction meets the claim rule and its
 registered thresholds hold. It is \emph{refuted} when the opposite
-direction meets the rule, or when a result that meets the rule violates a
-threshold. If neither direction meets the rule, there is \emph{no clear
+direction meets the rule, or when a result violates a threshold. A
+threshold on a difference between two cells needs a result that meets the
+rule. If neither direction meets the rule, there is \emph{no clear
 difference}. If too few runs are valid, or the metric has no value, the
-prediction is \emph{not testable}. There is one exception: a single trial
-of E5 that never recovers refutes the prediction of a recovery, however
-few trials are valid. Some predictions state a bound and
+prediction is \emph{not testable}. There is one exception: in E5, a single
+trial can refute a prediction, however few trials are valid. A trial of
+etcd or CometBFT that never recovers refutes the recovery. A trial of Paxos
+that commits a write more than 5~s after the kill command returned refutes
+the stall. Some predictions state a bound and
 not a direction, such as the recovery of etcd in E5. There, the
 registered threshold decides.
 % Outcomes: docs/PREDICTIONS.md 1.1.
@@ -1395,10 +1398,9 @@ results.
   one step of the ladder, a factor of 1.25. If the rate made the next steps fail, the true limit can lie up to 25\%
   above \(r_{\max}\). If a short disturbance did, it can lie higher. A
   difference in capacity smaller than one step cannot be shown. A difference of exactly one step can also
-  arise by chance, because each step runs once. The pilot judges a step
-  without the
-  validity checks, so a step that the load generator limits could
-  still set \(r_{\max}\). The cells at 100\% run at the edge of what
+  arise by chance, because each step runs once. Of the validity checks, the pilot applies
+  only the rate check to a step, so a step that the load generator limits
+  could still set \(r_{\max}\). The cells at 100\% run at the edge of what
   each system sustains and vary more from run to run, so the cells at
   75\% are the main comparison point.
   \item \emph{Two deployments.} \(r_{\max}\) and the windows are
@@ -1413,8 +1415,8 @@ results.
   deployments.
   \item \emph{The fault.} \texttt{docker kill} kills a process, not a
   machine. The mark is taken when the kill command returns, so a
-  failover time is shorter than the time from the death of the process to
-  the next commit. Each run reports this delay (Section~\ref{sec:experiments}). A write that committed just before
+  failover time does not include the time from the death of the process to
+  that return. Each run reports this delay (Section~\ref{sec:experiments}). A write that committed just before
   the kill can still be answered just after the mark, which gives a
   failover time near zero. For this reason, the longest gap without a
   commit is reported beside it. For CometBFT, the killed

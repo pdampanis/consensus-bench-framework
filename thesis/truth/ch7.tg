@@ -426,7 +426,7 @@ serves = ch7 RQ2 RQ3
 [claim decision.framework.matrix.order#1]
 says  = A measured row separates two systems only under the claim rule; no clear difference and not testable are possible outcomes.
 ev    = supports repo | repo:thesis/content/en/ch5.tex | method.claim.01 | A measured difference becomes a claim only under a fixed rule
-        supports repo | repo:thesis/content/en/ch6.tex | results.lead | six runs, or not testable
+        supports repo | repo:thesis/content/en/ch6.tex | results.lead | or not testable
 
 [block decision.framework.matrix.rows]
 hash   = b7efd498b010
@@ -641,7 +641,7 @@ ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (
         supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
 
 [block decision.framework.ex.c]
-hash   = e2f13eded93b
+hash   = 656cedc1c111
 gist   = Example C, a session store in one datacenter: all durability classes qualify; the Paxi prototypes answer whether one leader or many suits the workload (open), and etcd or ZooKeeper is the system that can run today.
 serves = ch7 RQ4 E1 E4 E5
 

@@ -674,12 +674,12 @@ ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, 
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | observe any violations of safety or liveness
 
 [block bft.tm.pred.01]
-hash   = 1f69c7892a66
+hash   = 8c54d801275f
 gist   = Three predictions: the block interval sets the latency (E1), a small loss from n = 4 to 7 (E3), and bounded gaps after a kill (E5).
 serves = E1 E3 E5 RQ4 RQ5
 
 [claim bft.tm.pred.01#1]
-says  = The predictions will be registered in writing before the campaign starts.
+says  = The predictions will be registered in writing before the pilot starts.
 ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | to be committed as frozen by the author before the pilot
 review = On 22 Dec 2026 PREDICTIONS.md is a draft with an empty freeze record. Change the tense at the freeze, here and in bft.summary.02.
 
@@ -1464,12 +1464,12 @@ says  = No measured system belongs to the HotStuff family.
 ev    = supports repo | repo:docs/PROJECT_STATE.md | line 475 | Measure etcd, Paxos, EPaxos and CometBFT
 
 [block bft.summary.02]
-hash   = ae8ecfcc1b18
+hash   = cbc4f28a8c79
 gist   = The chapter registers three predictions, H-BFT-1 to H-BFT-3, for latency, scaling and validator failure.
 serves = RQ4 RQ5 E1 E3 E5
 
 [claim bft.summary.02#1]
-says  = The predictions will be registered in writing before the campaign starts.
+says  = The predictions will be registered in writing before the pilot starts.
 ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | to be committed as frozen by the author before the pilot
 
 [claim bft.summary.02#2]

@@ -801,7 +801,7 @@ ev    = supports repo | repo:scripts/gen_plan.py | line 413 | Paxos leader_kill 
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | line 454 | the run records the F26 wedge (no commit after the kill), not the loss of the only entry
 
 [block method.exp.failover]
-hash   = dd1be7999559
+hash   = 053f02bb5200
 gist   = Failover time is mark to first commit; it is censored when the client's window was full, and the longest gap stands beside it.
 serves = RQ4 E5
 
@@ -826,7 +826,7 @@ ev    = supports repo | repo:analysis/analyse.py | line 920 | length)] of every 
 review = Recomputed: a stall can lose almost one second at each end; warmup end 60 s, kill 120 s.
 
 [claim method.exp.failover#5]
-says  = The failover time starts at the return of the kill command, so it is short by the delay after the kill event, which each run reports.
+says  = The failover time starts at the return of the kill command, so it leaves out the delay after the kill event, which each run reports.
 ev    = supports repo | repo:analysis/analyse.py | line 21 | every time from the mark is short by kill_to_mark_ms of runs.csv
 
 # ================================================================ 5.5 Run order
@@ -993,7 +993,7 @@ says  = Event record: no event lost before the failover was resolved.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 191 | fault run: events_dropped == 0, or a failover resolved before the buffer filled
 
 [block method.validity.03]
-hash   = b30378726601
+hash   = 35b6237b75b0
 gist   = Durability is a label and no run is removed by hand; an excluded kill trial that never recovered still counts against the prediction of a recovery.
 serves = RQ3 RQ4
 
@@ -1226,7 +1226,7 @@ says  = Level 2: Paxos and EPaxos are one framework, each with its own client ro
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/PaxiDriver.java | line 91 | PAXOS = one client entry (endpoint 0, forwarding internal); EPAXOS = round-robin (leaderless)
 
 [block method.claim.01]
-hash   = 0b0d106a7ee1
+hash   = fadb5024563c
 gist   = The claim rule: a direction only when the two 95 % intervals do not overlap; E4 also needs p < 0.05, and a capacity claim needs a whole step.
 serves = RQ3 RQ4 RQ5 E1 E4
 
@@ -1245,12 +1245,12 @@ says  = The capacity rule has no known error probability, because each ladder ru
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | line 19 | A step runs once: a step that fails above saturation is data, not an accident, so it is never retried
 
 [block method.claim.02]
-hash   = f6e8d7622615
+hash   = 28a7c47ac345
 gist   = A claim also needs a mechanism in the protocol and its caveat in the same sentence; agreement with published results is context, not a condition.
 serves = RQ3 RQ1
 
 [block method.claim.03]
-hash   = 5f99f03bbe73
+hash   = f94594dcd967
 gist   = The predictions were registered in a commit before the pilot, each with experiment, metric and refuting result; a test has four outcomes.
 serves = ch5 RQ4 RQ5
 
@@ -1266,12 +1266,13 @@ ev    = supports repo | repo:docs/PREDICTIONS.md | line 10 | what result would r
 [claim method.claim.03#3]
 says  = A prediction or a part of one ends as supported, refuted, no clear difference, or not testable.
 ev    = supports repo | repo:docs/PREDICTIONS.md | line 33 | Each prediction ends in exactly one of these outcomes
-        supports repo | repo:docs/PREDICTIONS.md | line 38 | The opposite direction meets the claim rule, or a threshold of the prediction is violated by a result that meets the claim rule
+        supports repo | repo:docs/PREDICTIONS.md | line 38 | The opposite direction meets the claim rule, or a threshold of the prediction is violated
         supports repo | repo:docs/PREDICTIONS.md | line 39 | Neither direction meets the claim rule
 
 [claim method.claim.03#4]
-says  = One E5 trial that never recovers refutes the prediction of a recovery, also below the minimum number of valid trials.
+says  = One E5 trial can refute, also below the minimum number of valid trials: one that never recovers (etcd, CometBFT), or a Paxos trial with a commit more than 5 s after the mark.
 ev    = supports repo | repo:docs/PREDICTIONS.md | One counterexample is enough | refutes its prediction also when the cell has fewer valid trials than
+        supports repo | repo:docs/PREDICTIONS.md | H-CFT-1 (b) | Refuted: any valid trial commits a write more than **5 s** after the
 
 # ================================================================ 5.8 Reproducibility
 
@@ -1332,7 +1333,7 @@ gist   = The section names the threats known before the campaign, by the kind of
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = ae47215dfcf8
+hash   = 231b83660907
 gist   = Internal threats: laptop runs, shared hosts, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
 serves = RQ4 E1 E3 E5
 
@@ -1355,7 +1356,7 @@ ev    = supports repo | repo:docs/DATA_ANALYSIS_METHODOLOGY.md | line 430 | Toge
 review = Measured with the real driver against four local fake RPC servers, not a real cluster; the text gives no number.
 
 [claim method.threats.internal#5]
-says  = r_max has the resolution of one step of 1.25, and a step is judged without the validity checks.
+says  = r_max has the resolution of one step of 1.25, and of the validity checks only the rate check judges a step.
 ev    = supports repo | repo:scripts/step_test.py | line 109 | DEFAULT_FACTOR = 1.25
         supports repo | repo:scripts/step_test.py | line 245 | One step against D22: status complete, 0 errors in the status window
 
