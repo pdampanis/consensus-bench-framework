@@ -451,7 +451,7 @@ review = No other cell of matrix.yaml sets durability.
 says  = Values in different columns are a level-3 comparison, Multi-Paxos against EPaxos is level 2, and the literature is level 4.
 ev    = supports repo | repo:thesis/content/en/ch5.tex | Table tab:comparability | Two protocols in one framework, with the same durability class
         supports repo | repo:thesis/content/en/ch5.tex | Table tab:comparability | Two systems of different durability classes, code bases or fault
-        supports repo | repo:thesis/content/en/ch5.tex | Table tab:comparability | A measurement of this thesis against a published one
+        supports repo | repo:thesis/content/en/ch5.tex | Table tab:comparability | A published measurement against one of this thesis, or against one
 
 [claim decision.framework.matrix.rows#4]
 says  = In E1 every Multi-Paxos write enters at the leader and the client spreads the etcd writes over all members, so about two of three take a forwarding hop at n = 3; E2b removes the hop.
@@ -705,4 +705,4 @@ serves = ch7 RQ4 RQ5
 [claim decision.summary.01#1]
 says  = Each measured value describes one implementation in one datacenter, and each published value gives a direction only.
 ev    = supports repo | repo:thesis/content/en/ch5.tex | method.threats.external | All machines sit in one location, on one
-        supports repo | repo:thesis/content/en/ch5.tex | Table tab:comparability | A measurement of this thesis against a published one
+        supports repo | repo:thesis/content/en/ch5.tex | Table tab:comparability | A published measurement against one of this thesis, or against one

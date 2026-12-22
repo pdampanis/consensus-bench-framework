@@ -96,7 +96,7 @@ ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etc
 
 [claim conclusions.limits.design#9]
 says  = The pilot measures r_max once for each system and size, and all runs of the campaign use one deployment.
-ev    = supports repo | repo:thesis/content/en/ch5.tex | method.pilot.01 | for each system and size, so its resolution is one step
+ev    = supports repo | repo:thesis/content/en/ch5.tex | method.pilot.01 | once for each system and size, so
         supports repo | repo:thesis/content/en/ch5.tex | method.threats.stat | All runs of the campaign use one
 review = The pilot has a deployment of its own.
 
