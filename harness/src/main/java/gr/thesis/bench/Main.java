@@ -286,6 +286,7 @@ public final class Main {
                         + " already holds a complete run. Nothing started. Give this run"
                         + " another --run or --out");
             }
+            gr.thesis.bench.campaign.MatrixRunner.setAsideEarlierAttempt(spec, spec.out());
             gr.thesis.bench.campaign.RemoteRunner.run(spec);
         }
     }
