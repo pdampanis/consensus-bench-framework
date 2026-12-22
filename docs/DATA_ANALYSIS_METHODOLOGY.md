@@ -232,8 +232,8 @@ mark). A gap that ends before that second is a stall from before the kill: it
 is listed in a column of its own and enters neither the longest gap nor the
 count. A gap that reaches it counts with its whole length. Without the event
 the planned fault time stands in, else the mark, with a warning. `runs.csv`
-has the lag from the event to the mark (`kill_to_mark_ms`): `failover_ms` is
-short by it, "later than 5 s after the mark" is later than 5 s plus the lag
+has the lag from the event to the mark (`kill_to_mark_ms`): `failover_ms` does
+not include it, "later than 5 s after the mark" is later than 5 s plus the lag
 after the kill, and the commits between the kill and the mark are in no count
 after the mark. The gaps
 count whole seconds without a commit, so a gap of k s stands for a stall of

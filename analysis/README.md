@@ -80,7 +80,7 @@ Outputs in `--out` (statistics per D28):
   and for fault runs `fault_injected_at_ms` (the mark: the return of
   `docker kill`), `kill_to_mark_ms` (the lag: the mark minus the docker kill
   event of `events/`. The event has whole seconds, so the true lag is up to
-  1 s smaller. `failover_ms` starts at the mark, so it is short by the lag,
+  1 s smaller. `failover_ms` starts at the mark, so it does not include the lag,
   and commits between the kill and the mark are in no `post_*` column), the longest
   zero-commit gap of the fault and the count of such gaps in
   [warmup, duration), `zero_gap_censored` (no commit follows the last

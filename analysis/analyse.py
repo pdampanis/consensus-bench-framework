@@ -18,7 +18,7 @@ the rules below.
 
 FAULT-RUN RULES (how the texts of PREDICTIONS.md are read; s is the whole
 second that contains the fault mark, the return of the kill command, so
-every time from the mark is short by kill_to_mark_ms of runs.csv):
+no time from the mark includes the lag, kill_to_mark_ms of runs.csv):
  * never recovered: failover_ms is null, i.e. no write committed from the
    mark to the end of the run, drain tail included, whatever the censored
    flag says. Censored: a failover_ms that the client's full window set.
