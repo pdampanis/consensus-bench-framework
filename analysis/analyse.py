@@ -333,6 +333,35 @@ def unanalysed_planned_cells(plan, analysed_ids):
             for key, ids in cells.items() if not any(i in analysed_ids for i in ids)]
 
 
+def planned_n(plan, runs):
+    """How many runs plan.tsv schedules for the cell of these analysed runs;
+    None when the plan has not every cell column."""
+    def cell(row):
+        return tuple(row.get(c) for c in PLAN_CELL)
+    mine = {cell(plan[r["run_id"]]) for r in runs}
+    if any(None in key for key in mine):
+        return None
+    return sum(cell(row) in mine for row in plan.values())
+
+
+# PREDICTIONS.md 1.1: with fewer valid E5 trials a prediction is "Not
+# testable" (20 of 30, the cut-order minimum; Paxos 3 of 3).
+MIN_TRIALS = {"etcd": 20, "tendermint": 20, "paxos": 3}
+
+
+def lost_runs(n, planned, system, fault):
+    """The warning of a cell with n analysed runs of `planned` (None =
+    unknown) when some are missing, or when a fault cell is under its
+    registered minimum of valid trials; else ""."""
+    least = MIN_TRIALS.get(system, 0) if fault else 0
+    if n >= least and (planned is None or n >= planned):
+        return ""
+    return (f"n={n}" + ("" if planned is None else f" of {planned} planned")
+            + (" trials" if fault else " runs")
+            + (f", under the minimum of {least}: Not testable (PREDICTIONS.md 1.1)"
+               if n < least else ""))
+
+
 def find_archive_file(root: Path, name: str):
     """plan.tsv / SHA256SUMS: beside the results tree, else one level up."""
     for d in (root, root.parent):
@@ -934,7 +963,7 @@ def summarize_cell(runs):
     failovers = recovered(fault_runs)
     censored = censored_n(fault_runs)
     # The R < 6 warning and the CI coverage count the values, not the runs.
-    # A fault cell has its own planned trial count (E5 Paxos: 3): no warning.
+    # A fault cell has its own planned trial count (E5 Paxos: 3): lost_runs.
     k = min(len(tp), len(p50s))
     row = {"n": n, "warning": f"R={k} < {MIN_R}" if k < MIN_R and not fault_runs else "",
            "ci_coverage": _order_stat(k)[1]}
@@ -1946,10 +1975,17 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
     write_csv(out / "excluded.csv",
               [{"dir": r.get("dir"), "reason": reason} for r, reason in excluded])
     cell_rows, ecdf_rows, warnings = [], [], []
+    absent = [c for c in PLAN_CELL if plan and c not in next(iter(plan.values()))]
+    if absent:
+        warnings.append(f"plan.tsv has no {', '.join(absent)} column: the planned run counts "
+                        "are not checked")
     for key, runs in sorted(cells.items(), key=lambda kv: str(kv[0])):
         ident = dict(zip(CELL_COLUMNS, key))
         row = {**ident, **summarize_cell(runs)}
         cell_rows.append(row)
+        lost = lost_runs(len(runs), planned_n(plan, runs), ident["system"],
+                         ident["scenario"] != "baseline")
+        row["warning"] = "; ".join(w for w in (row["warning"], lost) if w)
         if row["warning"]:
             warnings.append("/".join(str(v) for v in key) + ": " + row["warning"])
         fault_runs = [r for r in runs if r["scenario"] != "baseline"]
@@ -2299,6 +2335,30 @@ def selftest_planned(td: Path):
     cell = [w for w in stats["warnings"] if w.startswith("planned cell")]
     assert len(cell) == 1 and "exp=E2" in cell[0] and "p04" in cell[0] and "p05" in cell[0] \
         and "exp=E1" not in cell[0], stats["warnings"]
+    # review 22 Dec, 9: a cell that lost planned runs says how many, in
+    # cells.csv and on the console; p01 is 1 of the 3 runs of its cell. A
+    # plan.tsv without the cell columns cannot say it, which is a warning.
+    assert any("planned run counts are not checked" in w for w in stats["warnings"]), stats
+    (root / "plan.tsv").write_text("\t".join(("run_id", *PLAN_CELL)) + "\n" + "".join(
+        "\t".join((n, exp, "etcd", "3", "baseline", "75", "300", "0.0", "fsync", "round_robin",
+                   "0", "3")) + "\n"
+        for n, exp in (("p01", "E1"), ("p02", "E1"), ("p03", "E1"), ("p04", "E2"), ("p05", "E2"))))
+    stats = analyse(root, td / "out-counts", include_env=[])
+    row, = csv.DictReader((td / "out-counts" / "cells.csv").open())
+    assert row["warning"] == "R=1 < 6; n=1 of 3 planned runs", row
+    assert any("n=1 of 3 planned runs" in w for w in stats["warnings"]), stats
+    assert not any("not checked" in w for w in stats["warnings"]), stats
+    # The registered minimum of valid E5 trials (PREDICTIONS.md 1.1): 20 of
+    # 30 for etcd and CometBFT, 3 of 3 for Paxos.
+    assert [lost_runs(n, planned, s, True) for n, planned, s in (
+        (30, 30, "etcd"), (20, 30, "tendermint"), (19, 30, "etcd"), (3, 3, "paxos"),
+        (2, 3, "paxos"), (6, None, "etcd"))] == [
+        "", "n=20 of 30 planned trials",
+        "n=19 of 30 planned trials, under the minimum of 20: Not testable (PREDICTIONS.md 1.1)",
+        "", "n=2 of 3 planned trials, under the minimum of 3: Not testable (PREDICTIONS.md 1.1)",
+        "n=6 trials, under the minimum of 20: Not testable (PREDICTIONS.md 1.1)"]
+    assert (lost_runs(20, 20, "paxos", False), lost_runs(7, 20, "paxos", False)) == (
+        "", "n=7 of 20 planned runs")                                   # E4
 
 
 def selftest_stats(td: Path):
@@ -2603,6 +2663,8 @@ def selftest_stats(td: Path):
     assert [(c["a"], c["conflict"]) for c in missing] == [("paxos", "0.1")], missing
     assert any("E4 pair missing" in w for w in stats["warnings"]), stats
 
+    # A fault cell under the registered minimum of trials warns (E5: 20).
+    assert "n=6 trials, under the minimum of 20: Not testable" in kill["warning"], kill
     # Failover: ECDF over all trials; the unrecovered and the censored ones
     # count at +inf, and a censored value is never shown as a recovery time.
     # A null failover_ms is a trial that never recovered, whatever the

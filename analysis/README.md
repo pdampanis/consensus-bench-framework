@@ -108,7 +108,7 @@ Outputs in `--out` (statistics per D28):
   environment or another experiment (plan.tsv's `exp`) is never pooled
   with the default. E4's runs at Paxos's E1 rate are therefore their own
   cell. Columns: n
-  and a `warning` when R < 6; for throughput, per-run p50, per-run
+  and a `warning` when R < 6 or when planned runs are missing; for throughput, per-run p50, per-run
   `p99_success` (latency.csv) and, when every run has them, per-run
   `p50_all` and `p99_all` (R4's all-outcomes values: the manifest's, else
   from the run's two .hlog files) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
@@ -142,7 +142,11 @@ Outputs in `--out` (statistics per D28):
   `outcomes.csv`); `post_5s_committed_points`, the count per trial (`?` =
   unknown). A trial with no `failover_ms` has no commit after the mark, so
   it is in neither. A fault cell has its planned trial count
-  (E5 Paxos: 3), so it gets no R < 6 warning.
+  (E5 Paxos: 3), so it gets no R < 6 warning. Every cell with fewer
+  analysed runs than `plan.tsv` schedules for it says so in `warning`
+  (`n=7 of 20 planned runs`), and a fault cell below the minimum of
+  `docs/PREDICTIONS.md` 1.1 (20 trials for etcd and CometBFT, 3 for Paxos)
+  adds "Not testable".
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
   points of per-run p50 and p99. Two systems pair at equal tolerated
