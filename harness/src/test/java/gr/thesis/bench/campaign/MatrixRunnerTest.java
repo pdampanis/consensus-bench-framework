@@ -828,4 +828,17 @@ class MatrixRunnerTest {
         assertTrue(grades.get(0).contains("imprecision: 1 of 6 repetitions available"),
                 grades.get(0));
     }
+
+    @Test
+    void twoExperimentsAtOneAbsoluteRateAreTwoCells(@TempDir Path out) throws Exception {
+        // CR-7: gen_plan can give E1 and E4 the same rate_ops_s. In one line,
+        // E4's runs hid E1's lost ones and E4's failures downgraded E1.
+        String e1 = planRow("a-b1", 1, 1, "fsync");
+        String e4 = planRow("b-b1", 1, 2, "fsync").replace("\tE1\t", "\tE4\t");
+        String otherPct = planRow("c-b1", 1, 3, "fsync").replace("\t75\t", "\t56.3\t");
+        List<String> grades = gradesOf(out, plan(out, e1, e4, otherPct), Set.of());
+        assertEquals(3, grades.size(), grades.toString());
+        assertTrue(grades.stream().anyMatch(l -> l.contains("|7500|56.3|")), grades.toString());
+        assertTrue(grades.stream().anyMatch(l -> l.contains("|E4,")), grades.toString());
+    }
 }

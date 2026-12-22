@@ -565,8 +565,9 @@ public final class MatrixRunner {
                 + ",\"retry\":" + retry;
     }
 
-    /** The plan's cells: every factor but the repetition, the variant and
-     *  the run length included, as analyse.py keys them. */
+    /** The plan's cells: every factor but the repetition, the variant, the
+     *  run length, rate_pct and the experiment included, as analyse.py's
+     *  CELL_KEY has them (CR-7). */
     private static java.util.Map<String, List<RemoteRunner.Spec>> planCells(
             List<Plan.Row> rows, Path out, Path inventory, String sshUser) {
         var cells = new java.util.LinkedHashMap<String, List<RemoteRunner.Spec>>();
@@ -574,8 +575,9 @@ public final class MatrixRunner {
             RemoteRunner.Spec s = row.toSpec(out, inventory, sshUser);
             String key = s.system().name().toLowerCase() + "|" + s.scenario().name().toLowerCase()
                     + "|" + s.clusterSize() + "|" + s.conflictRatio() + "|" + s.ratePerSec()
-                    + "|" + s.options().durability() + "|" + s.options().routing()
-                    + "|" + s.warmupSecs() + "|" + s.durationSecs();
+                    + "|" + s.plan().ratePct() + "|" + s.options().durability() + "|" + s.options().routing()
+                    + "|" + s.warmupSecs() + "|" + s.durationSecs()
+                    + "|" + row.exp();
             cells.computeIfAbsent(key, k -> new ArrayList<>()).add(s);
         }
         return cells;
