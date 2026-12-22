@@ -75,7 +75,7 @@ readout (PLAN 5.5 step 5): for the pilot baselines' tree
 (campaign/pilot-baselines.yaml), per run: kept (status complete and
 validity.json valid) or EXCLUDED and why, and its value for each
 PROVISIONAL gate (non_committed_rate from the manifest; peak window
-occupancy = max of metrics/harness_inflight.csv / window; convergence =
+occupancy = max of metrics/harness_inflight.csv after the warmup / window; convergence =
 |head - tail| / tail over throughput.csv's rows in the last 60 s of warmup
 and the first 60 s of measurement, as the gate reads them). Per (system,
 size): the worst kept value, then the thresholds in force (validity.json).
@@ -531,8 +531,13 @@ def gate_values(d, m):
     w, dur = m.get("warmup_secs") or 0, m.get("duration_secs") or 0
     tail, head = mean_rows(d, max(0, w - 60), w), mean_rows(d, w, min(dur, w + 60))
     f = d / "metrics" / "harness_inflight.csv"
-    peak = max((float(x.rsplit(",", 1)[1]) for x in f.read_text().splitlines()[1:] if x.strip()),
-               default=None) if f.exists() else None
+    # As window_headroom judges it (CR-8): from the warmup's end, the end open.
+    # started_at to the millisecond, as the gate reads it.
+    start = analyse.run_start(m)
+    judged = None if start is None else start + float("0" + m["started_at"][19:-1][:4]) + w
+    peak = max((float(x.rsplit(",", 1)[1]) for x in f.read_text().splitlines()[1:]
+                if x.strip() and float(x.split(",", 1)[0]) >= judged),
+               default=None) if f.exists() and judged is not None else None
     p50_tail, p50_head = m.get("p50_warmup_last30_us"), m.get("p50_measure_first30_us")
     return {"non_committed_rate": m.get("non_committed_rate"),
             "peak_occupancy": round(peak / m["window"], 4) if peak is not None and m.get("window") else None,
@@ -1230,8 +1235,12 @@ def case_readout():
                                                  "p50_warmup_last30_us": edges[0],
                                                  "p50_measure_first30_us": edges[1]})
             (d / "metrics").mkdir()
+            # Started at FIXTURE_START + 0.123 s, 10 s with 4 s of warmup. As in
+            # window_headroom, a pin in the warmup (the sample at 4.0 s) does not
+            # count and one first seen after the end (14 s) does.
+            start = 1_798_279_200
             (d / "metrics" / "harness_inflight.csv").write_text(
-                f"t_unix,t_iso,value\n1,-,{peak - 5}\n2,-,{peak}\n")
+                f"t_unix,t_iso,value\n{start + 4},-,100\n{start + 9},-,{peak - 5}\n{start + 14},-,{peak}\n")
             (d / "validity.json").write_text(json.dumps({"valid": valid, "gates": gates if valid
                                                         else [{"gate": "convergence", "state": "FAIL"}]}))
         d = root / "paxos" / "paxos-n3-lk-r50-b2"
