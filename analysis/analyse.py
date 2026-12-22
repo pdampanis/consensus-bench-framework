@@ -589,9 +589,12 @@ def cpu_leader(run, run_dir: Path, hosts):
 
 def zero_gaps(per_sec, lo, hi):
     """([(first second, length)] of every run of consecutive zero-commit
-    seconds in [lo, hi), in time order, censored). Censored: the window ends
-    inside a zero run, so the last gap (and the longest) is only a lower
-    bound."""
+    seconds that starts in [lo, hi), in time order, censored). A gap still
+    open at hi, the end of the load, ends at the first later second with a
+    commit: writes sent before hi are still in flight in the drain tail, so
+    the tail shows when the system commits again. Censored: no commit
+    follows, so the last gap (and the longest) is only a lower bound, its
+    length up to hi."""
     gaps, start = [], None
     for t in range(lo, hi):
         if per_sec.get(t, 0) == 0:
@@ -599,9 +602,11 @@ def zero_gaps(per_sec, lo, hi):
         elif start is not None:
             gaps.append((start, t - start))
             start = None
-    if start is not None:
-        gaps.append((start, hi - start))
-    return gaps, start is not None
+    if start is None:
+        return gaps, False
+    end = min((t for t, ops in per_sec.items() if t >= hi and ops > 0), default=None)
+    gaps.append((start, (hi if end is None else end) - start))
+    return gaps, end is None
 
 
 def split_gaps(gaps, mark_ms):
@@ -2288,7 +2293,7 @@ def selftest_stats(td: Path):
     assert pair_samples(full, hlogs, "p50") == ([7], [8], "all")
     assert pair_samples(full, old, "p99") == ([10.0], [20.0], "success")
     assert pair_samples(full, old, "p50", strict=True) == ([], [], "none")
-    # Zero-commit gaps: a gap that reaches the end of the window is censored
+    # Zero-commit gaps: a gap that no later commit ends is censored
     # (only a lower bound). The k-th smallest is exact only when k trials
     # are known to be at or below it.
     assert censored_order_stat([(2, False), (3, False), (10, True)], 2) == (3, True)
@@ -2305,6 +2310,11 @@ def selftest_stats(td: Path):
     # Each gap is (its first second, its length); a second that is not in
     # the file counts as zero.
     assert zero_gaps({0: 5, 1: 0, 2: 0, 3: 5, 4: 0}, 0, 5) == ([(1, 2), (4, 1)], True)
+    # The window ends inside a gap, but the drain tail shows its end
+    # (rehearsal 17 Dec, CometBFT: zeros in 35-39 of a 40 s run, then a
+    # commit in second 44): 35-43 = 9 s, exact. The zeros after that commit
+    # are no gap (the load has stopped).
+    assert zero_gaps({34: 5, 44: 15, 48: 1}, 34, 40) == ([(35, 9)], False)
     assert zero_gaps({0: 5, 3: 5, 7: 5}, 0, 8) == ([(1, 2), (4, 3)], False)
     assert zero_gaps({60: 5, 61: 5}, 60, 62) == ([], False)
     # A gap belongs to the fault when it reaches the mark's second: with the
@@ -2395,16 +2405,19 @@ def selftest_stats(td: Path):
     # second by class. Before it one write is REJECTED (pre-mark, not
     # counted); after it 4 in-flight writes end INDETERMINATE at the kill,
     # 1 + i probes of the dead node end REJECTED, and 1 more INDETERMINATE
-    # lands in the drain tail (t = 9). Run 4 ends inside a gap (censored);
+    # lands in the drain tail (t = 9). Runs 2 and 4 end inside a gap: run 2
+    # commits again in the drain tail (t = 10), so its gap is 7-9, 3 s; run
+    # 4 never does, so its gap is censored;
     # run 5 has no outcomes.csv (an older harness): unknown, never 0.
     for i, fo in enumerate([800, 900, 1000, 1100, 5000, None]):
         d = root / f"etcd/leader_kill/size3/k{i}"
-        tps = [0 if i == 3 else 5] * 3 + [5, 0, 0, 5, 0, 0 if i == 4 else 5]
-        mk_run(d, scenario="leader_kill", tps=tps, failover=fo,
+        tps = ([0 if i == 3 else 5] * 3 + [5, 0, 0, 5, 0, 0 if i in (2, 4) else 5]
+               + ([0, 5] if i == 2 else []))
+        mk_run(d, scenario="leader_kill", tps=tps, duration=9, failover=fo,
                extra={"failover_censored": fo in (5000, None), "fault_injected_at_ms": 4500})
         if i < 5:
-            rows = [(c, {1: 1, 5: 1, 7: i}.get(t, 0), 4 if t == 4 else 0)
-                    for t, c in enumerate(tps)] + [(0, 0, 1)]
+            rows = [(c, {1: 1, 5: 1, 7: i}.get(t, 0), {4: 4, 9: 1}.get(t, 0))
+                    for t, c in enumerate(tps + [0] * (10 - len(tps)))]
             (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n" + "".join(
                 f"{t},{c},{r},{x}\n" for t, (c, r, x) in enumerate(rows)))
         every.append(d)
@@ -2524,7 +2537,8 @@ def selftest_stats(td: Path):
                 "", "", ""), r
     assert {name: (r["zero_gaps_s"], r["zero_gap_longest_s"], r["zero_gap_count"],
                    r["zero_gap_censored"]) for name, r in fault.items()} == {
-        **{f"k{i}": ("4:2|7:1", "2", "2", "False") for i in (0, 1, 2, 3, 5)},
+        **{f"k{i}": ("4:2|7:1", "2", "2", "False") for i in (0, 1, 3, 5)},
+        "k2": ("4:2|7:3", "3", "2", "False"),
         "k4": ("4:2|7:>=2", "2", "2", "True")}, fault
     assert {n: r["zero_gaps_premark_s"] for n, r in fault.items() if r["zero_gaps_premark_s"]} == {
         "k3": "0:3"}, fault
@@ -2538,9 +2552,9 @@ def selftest_stats(td: Path):
     # and the whole gap distribution, every gap of every trial.
     assert (kill["zero_gap_median_s"], kill["zero_gap_ci_lo_s"], kill["zero_gap_ci_hi_s"],
             kill["zero_gap_points_s"], kill["zero_gap_censored_n"]) == (
-        "2", "2", ">=2", "2|2|2|2|2|>=2", "1"), kill
+        "2", "2", ">=3", "2|2|2|2|>=2|3", "1"), kill
     assert (kill["zero_gaps_all_s"], kill["zero_gaps_all_n"]) == (
-        "1|1|1|1|1|2|2|2|2|2|2|>=2", "12"), kill
+        "1|1|1|1|2|2|2|2|2|2|>=2|3", "12"), kill
     # The manifest's outcome fields (lane O's names) pass through when
     # present; absent ones stay blank ("not measured").
     assert {r["p99_success"] for r in runs if r["system"] == "paxos"} >= {"1000", "100000"}

@@ -51,8 +51,10 @@ Outputs in `--out` (statistics per D28):
   `first_cause_*`, `failover_censored`; blank = not measured), failover_ms,
   and for fault runs `fault_injected_at_ms` (the mark), the longest
   zero-commit gap of the fault and the count of such gaps in
-  [warmup, duration), `zero_gap_censored` (the window ends inside a
-  zero run, so the longest gap is only a lower bound), `zero_gaps_s`
+  [warmup, duration), `zero_gap_censored` (no commit follows the last
+  gap, so the longest gap is only a lower bound; a gap still open at the
+  end of the window ends at the first drain-tail second with a commit),
+  `zero_gaps_s`
   (every gap of the fault in time order as `start:length` in seconds, a
   censored last one marked `>=`), `zero_gaps_premark_s` (the gaps that end
   before the second that contains the mark: they are not gaps of the fault

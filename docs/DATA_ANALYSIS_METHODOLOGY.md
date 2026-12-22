@@ -229,8 +229,9 @@ gap that reaches the mark's second counts with its whole length. Per fault cell 
 gap distribution (every gap of every trial) stands beside the summary
 below. Per fault cell the gap is the median over trials of each
 trial's longest gap (the ⌈n/2⌉-th smallest), with its order-statistic CI
-where R allows and the raw points; a gap that reaches the end of the
-window is censored, and a median that lands on censored trials is reported
+where R allows and the raw points; a gap still open at the end of the
+window ends at the first second of the drain tail with a commit, and only
+a gap that no commit follows is censored, and a median that lands on censored trials is reported
 as a lower bound with the censored count (E5 Paxos, 3 trials and no
 failure detector, gives three censored values; its fixed trial count has
 no R ≥ 6 rule).
@@ -489,7 +490,7 @@ Paxos protocol — the contrast with etcd's Raft re-election (election timeout
 1 s, randomized over [1, 2) s) is itself a result. Consequence for reporting: Paxi
 contributes no point to the failover ECDF (F4) — a documented absence,
 never a fabricated recovery time — and its zero-commit gap, censored at
-the end of the window, shows the wedge. (Rejected alternatives, recorded: `-ephemeral_leader`
+the end of the window because no commit follows it, shows the wedge. (Rejected alternatives, recorded: `-ephemeral_leader`
 would give a comparable failover but changes the *baseline* semantics too,
 so every Paxi cell would run non-default; Paxi's own `/crash?t=` primitive
 is a socket pause, not process death, a different fault class from the
