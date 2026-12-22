@@ -59,6 +59,11 @@ public final class WorkloadEngine {
                 throw new IllegalArgumentException(
                         "conflictRatio must be in [0,1], got " + conflictRatio);
             }
+            // A window of 0 has no permit: the first op would wait forever (CR-14).
+            if (maxInFlight < 1) {
+                throw new IllegalArgumentException(
+                        "maxInFlight (--window) must be at least 1, got " + maxInFlight);
+            }
             if (keySeed < 0 || keySeed > MAX_KEY_SEED) {
                 throw new IllegalArgumentException(
                         "keySeed must be in [0, 2^53 - 1], got " + keySeed);

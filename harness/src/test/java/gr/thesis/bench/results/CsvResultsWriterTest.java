@@ -180,6 +180,28 @@ class CsvResultsWriterTest {
         }
     }
 
+    @Test
+    void aHistogramCutByAFullDiskFailsTheRunAndLeavesNoManifest() throws IOException {
+        // CR-5: PrintStream swallows write errors. /dev/full fails every
+        // write with a real ENOSPC. The complete manifest of an earlier write
+        // to the same directory must not vouch for the cut histogram either.
+        for (String name : new String[]{"latency.hlog", "latency_timedout.hlog"}) {
+            Path dir = ID.dir(root);
+            writeRun(ID, result(tenGoodSeconds(), 0, 100), CFG);
+            assertTrue(manifest(ID).contains("\"status\": \"complete\""));
+            Files.delete(dir.resolve(name));
+            Files.createSymbolicLink(dir.resolve(name), Path.of("/dev/full"));
+
+            var e = assertThrows(IOException.class,
+                    () -> writeRun(ID, result(tenGoodSeconds(), 0, 100), CFG), name);
+
+            assertTrue(e.getMessage().contains(dir.resolve(name).toString()), e.getMessage());
+            assertFalse(Files.exists(dir.resolve("manifest.json")),
+                    "no manifest beside a cut " + name);
+            Files.delete(dir.resolve(name));
+        }
+    }
+
     // ---- 1.3/F2: outcome classes and the censored tail (R4, R6) ----
 
     @Test
