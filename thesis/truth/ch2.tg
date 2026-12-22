@@ -837,7 +837,7 @@ ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | two phas
         supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | new two-round BFT protocol called Fast-HotStuff
 
 [block background.bounds.tab.bounds]
-hash   = 266166af0c96
+hash   = 15023b66938e
 gist   = Table 2.2: the five bounds with their sources.
 serves = ch2.job RQ2
 
