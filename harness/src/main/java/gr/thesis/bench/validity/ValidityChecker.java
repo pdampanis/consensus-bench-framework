@@ -172,7 +172,8 @@ public final class ValidityChecker {
                     "same as loadgen_steal: a hypervisor-side fact about the hour, so"
                             + " rerun before reading anything into the numbers")),
             java.util.Map.entry("container_restarts", new GateSpec(
-                    "baseline: zero die/restart events; fault run: at least one",
+                    "die/restart/oom events: baseline none; leader_kill one death and"
+                            + " double_kill two, nothing else; other fault runs at least one",
                     "§4.4 / P4.5",
                     "a fault scenario's OWN kill is an expected restart — the audit must"
                             + " be read against the run's scenario, never in isolation")),
@@ -624,6 +625,9 @@ public final class ValidityChecker {
      * all, while a fault run tolerates them and instead uses their presence
      * as evidence — which is the same audit doing double duty as gate 3's
      * kill witness for the systems that have no server metrics (F41).
+     * A kill run holds exactly its own kills (CR-2): one container dead for
+     * leader_kill, two for double_kill. Anything more is a failure that the
+     * experiment did not cause.
      */
     private static GateResult gateContainerRestarts(Path dir, JsonNode m) throws IOException {
         Path events = dir.resolve("events");
@@ -632,21 +636,25 @@ public final class ValidityChecker {
                     "no events/ dir — the docker-events audit did not run for this cell");
         }
         List<String> disruptive = new ArrayList<>();
+        List<String> dead = new ArrayList<>();
         try (var walk = Files.list(events)) {
             for (Path f : (Iterable<Path>) walk::iterator) {
                 for (String line : Files.readAllLines(f)) {
                     // `die` covers both a kill and a crash; `restart` is
                     // docker's own restart-policy action. `stop` during
                     // teardown is expected and is outside the run window.
-                    if (line.contains(" die") || line.contains(" restart")
-                            || line.contains(" oom")) {
+                    // A line is "<time> <container> <action>" (RemoteLogs).
+                    String[] event = line.strip().split(" ", 3);
+                    if (event.length < 3) continue;
+                    if (List.of("die", "restart", "oom").contains(event[2])) {
                         disruptive.add(f.getFileName() + ": " + line.strip());
                     }
+                    if (event[2].equals("die")) dead.add(event[1]);
                 }
             }
         }
-        boolean baseline = "baseline".equals(m.path("scenario").asText(""));
-        if (baseline) {
+        String scenario = m.path("scenario").asText("");
+        if ("baseline".equals(scenario)) {
             return disruptive.isEmpty()
                     ? GateResult.pass("container_restarts", "no container died during the run")
                     : GateResult.fail("container_restarts",
@@ -654,13 +662,24 @@ public final class ValidityChecker {
                                     + disruptive.size() + " container event(s) say otherwise: "
                                     + disruptive.get(0));
         }
-        return disruptive.isEmpty()
-                ? GateResult.fail("container_restarts",
-                        "a fault run with NO container event — the audit corroborates no"
-                                + " kill, so what was measured may be an undisturbed cluster")
-                : GateResult.pass("container_restarts",
-                        disruptive.size() + " container event(s), expected for this scenario: "
-                                + disruptive.get(0));
+        if (disruptive.isEmpty()) {
+            return GateResult.fail("container_restarts",
+                    "a fault run with NO container event — the audit corroborates no"
+                            + " kill, so what was measured may be an undisturbed cluster");
+        }
+        int kills = switch (scenario) {
+            case "leader_kill" -> 1;
+            case "double_kill" -> 2;
+            default -> 0;   // the other faults kill nothing: no count to hold them to
+        };
+        String found = String.join("; ", disruptive);
+        if (kills > 0 && (disruptive.size() != kills || dead.stream().distinct().count() != kills)) {
+            return GateResult.fail("container_restarts",
+                    scenario + " kills " + kills + " container(s) and nothing else may die, restart"
+                            + " or run out of memory, but the audit shows: " + found);
+        }
+        return GateResult.pass("container_restarts",
+                disruptive.size() + " container event(s), expected for this scenario: " + found);
     }
 
     /**

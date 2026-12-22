@@ -1300,4 +1300,54 @@ class ValidityCheckerTest {
         metric(dir, "cmt_missing_vals", samples("10.0.0.12", 1, 0, 1, 1, 1));
         assertEquals(State.PASS, groundTruth(dir));
     }
+
+    // ---- CR-2: a kill run holds the harness's own kills and nothing else ----
+
+    private static void assertRestarts(State expected, Path dir, String named) throws IOException {
+        Report r = ValidityChecker.check(dir);
+        String detail = detailOf(r, "container_restarts");
+        assertEquals(expected, stateOf(r, "container_restarts"), detail);
+        assertTrue(detail.contains(named), detail);
+    }
+
+    @Test
+    void aLeaderKillWithASecondDeathFailsAndNamesIt(@TempDir Path dir) throws IOException {
+        // What docker writes for `docker kill`: kill, then die (seen up to 3 s
+        // later), one container. A crash writes die alone.
+        String kill = "1797532088 thesis-etcd1 kill\n1797532088 thesis-etcd1 die\n";
+        runWithErrorRate(dir, "leader_kill", 0.0, "3000");
+        events(dir, "1797532068 thesis-etcd1 start\n" + kill);
+        assertRestarts(State.PASS, dir, "thesis-etcd1");
+
+        events(dir, kill + "1797532090 thesis-etcd2 oom\n1797532090 thesis-etcd2 die\n");
+        assertRestarts(State.FAIL, dir, "thesis-etcd2 die");
+
+        events(dir, kill + "1797532090 thesis-etcd2 oom\n");
+        assertRestarts(State.FAIL, dir, "thesis-etcd2 oom");
+
+        events(dir, kill + "1797532090 thesis-etcd1 restart\n");
+        assertRestarts(State.FAIL, dir, "thesis-etcd1 restart");
+
+        // A command inside a container is not a container event.
+        events(dir, kill + "1797532090 thesis-etcd2 exec_start: sh -c echo die restart\n");
+        assertRestarts(State.PASS, dir, "thesis-etcd1 die");
+    }
+
+    @Test
+    void aDoubleKillNeedsTheDeathOfTwoContainers(@TempDir Path dir) throws IOException {
+        String one = "1797532088 thesis-etcd1 kill\n1797532088 thesis-etcd1 die\n";
+        String two = "1797532089 thesis-etcd2 kill\n1797532089 thesis-etcd2 die\n";
+        runWithErrorRate(dir, "double_kill", 0.0, "3000");
+        events(dir, one);
+        assertRestarts(State.FAIL, dir, "thesis-etcd1 die");
+
+        events(dir, one + "1797532095 thesis-etcd1 start\n1797532099 thesis-etcd1 die\n");
+        assertRestarts(State.FAIL, dir, "1797532099 thesis-etcd1 die");
+
+        events(dir, one + two + "1797532099 thesis-etcd3 die\n");
+        assertRestarts(State.FAIL, dir, "thesis-etcd3 die");
+
+        events(dir, one + two);
+        assertRestarts(State.PASS, dir, "thesis-etcd2 die");
+    }
 }
