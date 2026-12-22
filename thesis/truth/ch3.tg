@@ -763,7 +763,7 @@ ev    = supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/perf
         supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, write table | 20ms
 
 [block cft.raft.pred.01]
-hash   = e3afa593ea64
+hash   = 4af5fe4b755d
 gist   = H-CFT-2 to H-CFT-4: the flush explains a large part, but not all, of the gap to Paxi and leader routing helps; etcd recovers within its timeout scale; its maximum rate falls as n grows.
 serves = RQ3 RQ4 RQ5 E1 E2 E3 E5
 
@@ -772,7 +772,7 @@ says  = H-CFT-2: without the WAL flush etcd has a lower median write latency, an
 ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-2, Statement | The flush is expected to explain a large part, but not all, of the latency gap between etcd and the Multi-Paxos of Paxi
         supports repo | repo:campaign/matrix.yaml | E2a | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
 review = The threshold for "a large part" is not set yet (SET AT FREEZE in PREDICTIONS.md).
-review = AUTHOR DECISION (review M2, 22 Dec 2026): the prediction puts the rest of the gap down to implementation costs only, but etcd runs round-robin in this comparison, so the forwarding hop is part of the rest too (cft.raft.cmp.05 lists client routing). Decide before the freeze, in the chapter and in PREDICTIONS.md.
+review = The author decided on 22 Dec 2026 that the prediction names the forwarding hop as part of the rest (review M2).
 
 [claim cft.raft.pred.01#2]
 says  = H-CFT-2: with every write sent to the leader, etcd has a lower median write latency than with round-robin routing.

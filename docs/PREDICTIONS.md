@@ -201,8 +201,9 @@ starting point; the author fixes the final value at the freeze.
   median write latency than in E1 at the same load. The flush is expected to
   explain a large part, but not all, of the latency gap between etcd and the
   Multi-Paxos of Paxi. The gap is taken with both systems at 75% of their own
-  maximum sustainable rate. The rest is expected to come from implementation
-  costs: the client protocol, batching and the transport between nodes. With
+  maximum sustainable rate. The rest is expected to come from the forwarding
+  hop of the default round-robin routing and from implementation costs: the
+  client protocol, batching and the transport between nodes. With
   every write sent to the leader (E2b), etcd is expected to have a lower
   median write latency than with the default round-robin routing.
 
@@ -417,15 +418,17 @@ as in Matte, Charapko and Aghayev.
   r_max was sustained); p50 and p99 at r_max (`tendermint.p50.n4.rmax`,
   `tendermint.p50.n7.rmax`, …); `e3.delta.*.tendermint.n4n7`.
 - Resolution: the pilot measures r_max once per size, in steps of a factor of
-  1.25. A fall smaller than one step cannot be told apart from no fall.
-- <!-- OPEN (review B-A2 C6), SET AT FREEZE with the threshold: the analysis
+  1.25. A fall smaller than one step cannot be told apart from no fall. Each
+  step runs once, so a difference of exactly one step can also arise by chance
+  (Chapter 5, claim rule).
+- <!-- OPEN (review B-A2 C6): the analysis
   gives only the direction ("lower", "higher" or "within one pilot step"),
   not the number of steps. Count the steps from the two `pilot.rmax` values
   (both sizes start their ladder at the same rate, so the count is
   log_1.25(r_max n=4 / r_max n=7), a whole number unless `--start` was
   changed), or add a step count to `capacity_pairs.csv` before the freeze. -->
-  Supported: r_max at n = 7 is lower than at n = 4 by at most **SET AT FREEZE
-  (author)** pilot steps ("small"; starting point: exactly one step), the
+  Supported: r_max at n = 7 is lower than at n = 4 by at most **one** pilot
+  step, a factor of 1.25 ("small"; set by the author on 22 Dec 2026), the
   campaign's 100 % cells at both sizes are valid, and p50 at r_max is higher
   at n = 7 under the claim rule.
 - Refuted: r_max at n = 7 is higher than at n = 4 by at least one step, the

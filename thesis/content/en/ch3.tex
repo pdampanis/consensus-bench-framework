@@ -622,8 +622,10 @@ size of the majority grows with \(n\).
   in E1 at the same load. The flush is expected to explain a large part,
   but not all, of the latency gap between etcd and the Multi-Paxos of
   Paxi. The gap is taken with both systems at 75\% of their own maximum
-  sustainable rate. The rest is expected to come from implementation
-  costs: the client protocol, batching and the transport between nodes.
+  sustainable rate. The rest is expected to come from the
+  forwarding hop of the default round-robin routing and from
+  implementation costs: the client protocol, batching and the transport
+  between nodes.
   With every write sent to the leader (E2b), etcd is expected to have a
   lower median write latency than with the default round-robin routing.
   \item[H-CFT-3 (RQ4, E5): leader failure.] After a leader kill, etcd is

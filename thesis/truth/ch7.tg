@@ -493,8 +493,8 @@ gist   = Three example services take the fault model and the durability first, t
 serves = ch7
 
 [block decision.framework.ex.a]
-hash   = 3613fc08a47d
-gist   = Example A, a configuration store that must survive a power cut: durability narrows the choice to Raft and Zab, and the measurements of etcd decide whether it fits (open).
+hash   = 96a588095bc6
+gist   = Example A, a configuration store that must survive a power cut: durability narrows the choice to Raft and Zab, and the measurements of etcd decide whether it meets the stated values (open); if not, ZooKeeper stays a candidate.
 serves = ch7 RQ4 RQ5 E1 E2 E3 E5
 
 [claim decision.framework.ex.a#1]
@@ -535,11 +535,11 @@ says  = Three replicas tolerate one crash and five tolerate two; E3 runs etcd at
 ev    = supports repo | repo:thesis/content/en/ch2.tex | eq:cftquorum | At the minimum size \(n = 2f + 1\), the quorum is \(Q = f + 1\)
         supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
         supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 6
-review = (3 - 1)/2 = 1 and (5 - 1)/2 = 2. HELD FOR THE AUTHOR (review S5, 22 Dec 2026): the requirements of Example A name no value that a measurement can meet or miss, so "fits" is open until the author sets thresholds before the campaign.
+review = (3 - 1)/2 = 1 and (5 - 1)/2 = 2.
 
 [block decision.framework.ex.b]
-hash   = 59bf0ed00b0f
-gist   = Example B, a ledger between organizations: the Byzantine table applies, the measurements of CometBFT decide for a small group (open), and the literature favors HotStuff in throughput inside one datacenter but disagrees over wide-area links.
+hash   = f88b900e416d
+gist   = Example B, a ledger between organizations: over a wide-area network, CometBFT is the first candidate, because only its durability is confirmed; the measurements decide for a small group (open), and PBFT and HotStuff are the alternatives for more throughput.
 serves = ch7 RQ4 RQ5 E1 E3 E5
 
 [claim decision.framework.ex.b#1]
@@ -606,29 +606,39 @@ ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of 
 review = The curves were read as images: Bedrock Figure 26, PaxiBFT Figure 8.
 
 [claim decision.framework.ex.b#11]
-says  = For tens of organizations the published results favor HotStuff for throughput inside one datacenter or local network, and neither protocol over a wide-area network.
+says  = For more throughput the published results favor HotStuff inside one datacenter; over four AWS regions PBFT leads at four nodes in both studies and they disagree at 16, so they favor neither.
 ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
         supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | HotStuff shows better throughput (e.g., 48% higher when n = 64)
         contradicts amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
         contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
-review = The two contradicting lines bound the first half to the local scope, as the sentence now says. HELD FOR THE AUTHOR (review M2, 22 Dec 2026): the conclusion does not use step 2, which confirms the durability of CometBFT only, and it leaves out the wide-area evidence of Tendermint. It does not say that E1 and E5 run inside one datacenter. "Disagree" is too broad, because both studies put PBFT ahead at four nodes.
+review = The two contradicting lines bound the first half to the local scope, as the sentence now says.
 
 [claim decision.framework.ex.b#12]
 says  = E1 and E5 measure CometBFT with four validators and E3 with seven.
 ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
         supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6
-review = HELD FOR THE AUTHOR (review S5, 22 Dec 2026): Example B gives no value for the write latency or for the longest stop.
+
+[claim decision.framework.ex.b#13]
+says  = Over 16 AWS regions the throughput of Tendermint fell by 18% from 16 to 128 validators; at 128 a transaction took 3.45 s on average.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | 3.45 ± 0.99s on average
+        supports repo | repo:thesis/content/en/ch4.tex | bft.scale | is therefore not a measured fall of the maximum rate
+
+[claim decision.framework.ex.b#14]
+says  = In PaxiBFT Tendermint had less throughput than PBFT and HotStuff at every size, in the local and in the wide-area network.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
 
 [block decision.framework.ex.c]
-hash   = 26dbfc5f1498
-gist   = Example C, a session store in one datacenter: all durability classes qualify, the text compares the two Paxi prototypes on conflicts and cost (open), and neither handles a failed node.
+hash   = 5d8ed264a411
+gist   = Example C, a session store in one datacenter: all durability classes qualify; the Paxi prototypes answer whether one leader or many suits the workload (open), and etcd or ZooKeeper is the system that can run today.
 serves = ch7 RQ4 E1 E4 E5
 
 [claim decision.framework.ex.c#1]
 says  = An acknowledged write of the memory-only class survives the crash of f nodes while the others run.
 ev    = supports repo | repo:thesis/content/en/ch2.tex | background.durability.list | nodes while the other nodes keep running, but nothing survives a restart of all nodes
-review = HELD FOR THE AUTHOR (review M1, 22 Dec 2026): etcd and ZooKeeper pass steps 1 and 2 as well, but step 3 and the conclusion speak of two candidates without saying why they drop out. The review proposes to keep them in the list and to give a second answer for a system that can run today.
 
 [claim decision.framework.ex.c#2]
 says  = Three replicas are enough to survive one crash.
@@ -671,7 +681,6 @@ ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b
 says  = E4 measures two conflict ratios, c = 0 and c = 50% with one hot key, and no other ratio.
 ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20
         supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20
-review = HELD FOR THE AUTHOR (review S5, 22 Dec 2026): Example C gives no value for the tail latency.
 
 [claim decision.framework.ex.c#10]
 says  = On five VMs EPaxos had about 20% more raw throughput, but Multi-Paxos was nearly twice as efficient per unit of CPU.
@@ -696,6 +705,11 @@ ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b
 says  = The papers name an election for Multi-Paxos, with the details left open, and Explicit Prepare for EPaxos.
 ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | must use either randomness or real time
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | is run only on failure recovery
+
+[claim decision.framework.ex.c#14]
+says  = Only etcd is measured among the systems that replace a failed leader: E5 for the failure, E1 with the flush and E2a without it.
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
 
 [block decision.summary.01]
 hash   = be264db88294

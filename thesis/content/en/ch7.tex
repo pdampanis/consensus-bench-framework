@@ -610,7 +610,9 @@ servers inside one organization keeps its configuration and its
 membership in a replicated store. One operator runs every replica, so a
 replica can crash, but it is not expected to lie. A change that the
 store has acknowledged must survive a power cut of the whole cluster.
-Writes are rare, but they must not stop for long when the leader fails.
+Writes are rare, at most 100 per second. As an illustration, suppose that
+99\% of them must commit within 100~ms and that they may stop for at most
+10~s when the leader fails.
 \begin{enumerate}[label=\arabic*.,leftmargin=2.2em]
   \item \emph{Fault model.} Every replica is under one operator, so the
   crash-fault tables apply (Tables~\ref{tab:dismatrixcft}
@@ -653,8 +655,9 @@ Writes are rare, but they must not stop for long when the leader fails.
   % of H-CFT-4.
 \end{enumerate}
 The literature narrows the choice to Raft and Zab, and this thesis
-measures only etcd among them. Steps~3 to~5 decide whether etcd meets
-the needs of the service: \mbox{\PENDING}.
+measures only etcd among them. If the values of steps~3 to~5 meet the
+requirements, the framework selects etcd. If they do not, ZooKeeper stays
+a candidate, but it must first be measured: \mbox{\PENDING}.
 % FILL AFTER CAMPAIGN: the choice for Example A, from the M cells of
 % steps 3-5 and the outcomes of H-CFT-2, H-CFT-3 and H-CFT-4. Add no
 % claim that Chapter 6 does not support.
@@ -662,10 +665,13 @@ the needs of the service: \mbox{\PENDING}.
 %%blk decision.framework.ex.b
 \noindent\textbf{Example B: a shared ledger.} Several organizations
 keep one ordered log of transactions, and each organization runs its
-own replicas. No organization trusts the replicas of the others, so a
+own replicas. The replicas stand in different regions, so they
+communicate over a wide-area network. No organization trusts the replicas of the others, so a
 replica may behave arbitrarily. A committed entry must survive a
 restart of every replica. A write may take seconds, but the log must
-keep growing when a replica fails. The group may grow
+keep growing when a replica fails. As an illustration, suppose that half
+of the writes must commit within 5~s and that the log may stop for at
+most 10~s when one replica fails. The group may grow
 from four to tens of organizations.
 \begin{enumerate}[label=\arabic*.,leftmargin=2.2em]
   \item \emph{Fault model.} A replica may lie, so the Byzantine table
@@ -718,7 +724,8 @@ from four to tens of organizations.
   of HotStuff by 45\%. At 64 replicas, however, PBFT had 32\% lower
   latency than HotStuff~\cite[pp.~380--381]{amiri2024bedrock}.
 
-  Over wide-area links, the two studies do not agree. With replicas in
+  Over wide-area links, the two studies agree at four nodes, where PBFT
+  was ahead, and disagree at 16. With replicas in
   four AWS regions, HotStuff had a very low throughput in Bedrock, far
   below that of PBFT~\cite[p.~398]{amiri2024bedrock}. In PaxiBFT, also
   over four regions, PBFT was ahead of HotStuff at 4 and 8 nodes, and
@@ -728,14 +735,29 @@ from four to tens of organizations.
   % \meas{scaling.tendermint.dropn4n7pct} (Section sec:rese3), with the
   % outcome of H-BFT-2.
 \end{enumerate}
-For a small group, the measurements of CometBFT decide whether its
-block interval and its recovery fit the ledger: \mbox{\PENDING}. For
-tens of organizations in one datacenter or local network, the published
-results favor the linear communication of HotStuff for throughput. PBFT
-kept the lower latency at 64 replicas (Section~\ref{sec:bftscale}). For
-replicas spread over a wide-area network, the published measurements
-disagree, so they favor neither protocol. All these results come from
-other platforms, so they show a direction only (level~4 of
+Step~2 confirms the durability of CometBFT only, so CometBFT is the first
+candidate at every size. For a small group, E1 and E5 show its write
+latency and its behavior after a crash inside one datacenter:
+\mbox{\PENDING}. Links between regions add their delays to these values.
+
+For tens of organizations, the evidence comes from the literature. Over
+16 AWS regions, with a fixed number of clients, the throughput of
+Tendermint fell by 18\% from 16 to 128 validators. This is not a measured
+fall of its maximum rate (Section~\ref{sec:bftscale}). At 128 validators,
+a transaction took 3.45~s on average from its submission to the delivery
+of its block~\cite[p.~29]{cason2021tendermint}, which fits a ledger whose
+writes may take seconds. In PaxiBFT, however, Tendermint had less
+throughput than PBFT and HotStuff at every size and in both
+networks~\cite{alqahtani2021bottlenecks}.
+
+If the ledger needs more throughput, PBFT and HotStuff are the
+alternatives, once the storage of the chosen implementation is known to
+meet step~2. Over four AWS regions, PBFT was ahead of HotStuff at four
+nodes in both studies, but at 16 nodes the studies disagree, so they
+favor neither. Inside one datacenter, the published results favor
+HotStuff for throughput, and PBFT kept the lower latency at 64 replicas
+(Section~\ref{sec:bftscale}). All these results come from other
+platforms, so they show a direction only (level~4 of
 Table~\ref{tab:comparability}).
 % FILL AFTER CAMPAIGN: the choice for a small group, from the M cells of
 % steps 3-5 and the outcomes of H-BFT-1, H-BFT-2 and H-BFT-3.
@@ -747,7 +769,8 @@ datacenter. Each user writes mostly its own keys, so concurrent writes
 rarely touch the same key, but a few shared keys are hot. A lost
 session can be rebuilt, so a write must survive the crash of one
 replica, but not a power cut of all of them. The tail latency of a
-write matters more than its median.
+write matters more than its median. As an illustration, suppose that
+99\% of the writes must commit within 50~ms.
 \begin{enumerate}[label=\arabic*.,leftmargin=2.2em]
   \item \emph{Fault model.} One operator runs the replicas, so the
   crash-fault tables apply (Tables~\ref{tab:dismatrixcft}
@@ -756,10 +779,16 @@ write matters more than its median.
   \item \emph{Durability.} The service needs only to survive the crash
   of \(f\) replicas while the others run. All three classes of
   Section~\ref{sec:durability} meet this need, the memory-only class
-  included. The prototypes in Paxi therefore stay in the comparison,
-  with the limits of Section~\ref{sec:paxi}.
-  \item \emph{Conflicts.} The conflict row separates the two
-  candidates. A leader-based protocol orders every write, whatever its
+  included. etcd, ZooKeeper and the two prototypes in Paxi therefore
+  all stay in the list. KRaft drops out, because it holds only the
+  metadata of Kafka (Section~\ref{sec:zabkraft}). Steps~3 and~4 first ask
+  a narrower question: does this workload suit one leader or many? The two
+  protocols of Paxi answer it best, because they share one framework and
+  one durability class (level~2 of Table~\ref{tab:comparability}). The
+  limits of Section~\ref{sec:paxi} apply. Step~5 then returns to the whole
+  list.
+  \item \emph{Conflicts.} The conflict row separates EPaxos from the
+  protocols with one leader. A leader-based protocol orders every write, whatever its
   key. EPaxos orders only the writes that conflict, and a write without
   a conflict can commit on its fast path
   (Table~\ref{tab:dismatrixcft}).
@@ -809,8 +838,10 @@ write matters more than its median.
   % \meas{epaxos.p50.n3}, \meas{epaxos.p99.n3}; r_max
   % \meas{pilot.rmax.paxos.n3}, \meas{pilot.rmax.epaxos.n3}; CPU-normalized
   % throughput \meas{paxos.tpcpu.n3.rmax}, \meas{epaxos.tpcpu.n3.rmax}.
-  \item \emph{Failure of a node.} Neither prototype replaces a failed
-  node. The Multi-Paxos of Paxi has no failure detector, and its EPaxos
+  \item \emph{Failure of a node.} etcd and ZooKeeper elect a new leader
+  without help (Tables~\ref{tab:dismatrixcft} and~\ref{tab:dismatrixlit}),
+  and E5 measures how long the writes of etcd stop, if they stop:
+  \mbox{\PENDING}. Neither prototype in Paxi replaces a failed node. The Multi-Paxos of Paxi has no failure detector, and its EPaxos
   has no recovery (Table~\ref{tab:dismatrixcft}). E5 kills the leader
   of the Multi-Paxos of Paxi only to record what the prototype does
   without it: \mbox{\PENDING}. The papers name both mechanisms. For
@@ -819,14 +850,18 @@ write matters more than its median.
   Prepare. This thesis measures neither. A deployed store needs an
   implementation that has them, and its failover must then be measured
   again.
-  % FILL AFTER CAMPAIGN: the outcome of H-CFT-1 (b) and the longest gap
+  % FILL AFTER CAMPAIGN: \meas{etcd.failover.p50} ms and
+  % \meas{etcd.failover.gap}; the outcome of H-CFT-1 (b) and the longest gap
   % \meas{paxos.failover.gap} (Section sec:rese5).
 \end{enumerate}
-The framework leaves two candidates for Example~C. E4 compares them
-at two conflict ratios, and E1, the pilot and the CPU metric compare the
-cost of the leader: \mbox{\PENDING}. The comparison holds for the
-steady state only, because the failure step rests on the papers and not
-on a measurement.
+The framework therefore gives two answers for Example~C. For the
+protocol, E4 compares one leader with many at two conflict ratios, and
+E1, the pilot and the CPU metric add the cost: \mbox{\PENDING}. This
+answer holds for the steady state of the two prototypes only. For a
+system that can run today, the failure row leaves etcd and ZooKeeper, and
+this thesis measures only etcd. E1 gives its latency with the flush,
+which this service does not require, and E2a gives it without the flush:
+\mbox{\PENDING}.
 % FILL AFTER CAMPAIGN: the choice for Example C, from the outcomes of
 % H-CFT-5 and H-CFT-1 (a) and the M cells of steps 3-4. State only what
 % the two ratios c = 0 and c = 50% show: no other ratio is measured.
