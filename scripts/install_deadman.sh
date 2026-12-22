@@ -40,13 +40,17 @@ for var in $(compgen -A variable | grep '^PUBLIC_' | sort); do
   put infra/deadman/thesis-deadman.timer "$ip:/etc/systemd/system/"
   on "$ip" 'chmod 755 /usr/local/sbin/thesis-deadman'
   [ -n "${HCLOUD_TOKEN:-}" ] && put_token "$ip"
-  if on "$ip" '[ -d /run/systemd/system ]'; then
+  systemd=0; on "$ip" '[ -d /run/systemd/system ]' || systemd=$?
+  if [ "$systemd" = 255 ]; then  # ssh's own code: a dropped call, not "no systemd"
+    echo "   the SSH call failed: no timer" >&2; missing+=" ${var#PUBLIC_}"; continue
+  fi
+  if [ "$systemd" = 0 ]; then
     # One command per line: under set -e a failure inside `a && b` does not stop.
     on "$ip" 'set -eo pipefail
       systemctl daemon-reload
       systemctl enable --now thesis-deadman.timer >/dev/null
       systemctl is-active -q thesis-deadman.timer
-      echo "   timer active, next $(systemctl show -P NextElapseUSecRealtime thesis-deadman.timer)"
+      echo "   timer active"
       thesis-deadman --dry-run | sed "s/^/   /"
       echo "   live dry run: ok"'
   else

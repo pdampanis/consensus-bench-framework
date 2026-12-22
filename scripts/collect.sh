@@ -78,8 +78,13 @@ cp "$INV" "$DEST/provenance/inventory.env"
   echo "jar $(on "$LG" 'sha256sum /root/consensus-bench.jar')"
   echo "java $(on "$LG" 'java -version 2>&1 | head -1')"
   for var in $(compgen -A variable | grep '^PUBLIC_' | sort); do
-    echo "${var#PUBLIC_} $(on "${!var}" 'echo "kernel $(uname -r) docker $(docker version -f "{{.Server.Version}}")"')"
-    on "${!var}" "docker images --digests --format '  {{.Repository}}:{{.Tag}} {{.Digest}} {{.ID}}'"
+    # After `expires` the dead-man switch has deleted the nodes, and the
+    # loadgen and obs live one more day for this collection: a VM that is
+    # gone is a line here, never a stop.
+    facts=$(on "${!var}" "echo \"kernel \$(uname -r) docker \$(docker version -f '{{.Server.Version}}')\"
+      docker images --digests --format '  {{.Repository}}:{{.Tag}} {{.Digest}} {{.ID}}'") \
+      || { facts="no answer (deleted by the dead-man switch, or down)"; echo "   ${var#PUBLIC_}: $facts" >&2; }
+    echo "${var#PUBLIC_} $facts"
   done
 } > "$DEST/provenance/provenance.txt"
 

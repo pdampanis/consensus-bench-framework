@@ -155,7 +155,7 @@ loadgen, the Prometheus snapshot, provenance; it checks the sums and the
 manifest count on both ends) → `scripts/verify.sh <archive>` prints SAFE
 TO DESTROY or why not → the laptop copy is archived (offline copy). **Also collected
 before destroy (EXECUTION_AND_COST_MODEL §6): per-block SUT container logs
-+ docker-events audit (P4.5 — HotStuff's metrics ARE its logs) and the
+and the docker-events audit (P4.5 — HotStuff's metrics ARE its logs) and the
 campaign runner's own log.** The Prometheus TSDB
 on obs is *secondary* (explanation layer): 15-day retention outlives the
 campaign, and a TSDB **snapshot** (`--web.enable-admin-api` is already set)
