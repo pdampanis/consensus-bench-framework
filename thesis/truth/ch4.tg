@@ -516,7 +516,7 @@ ev    = supports cometbft0381kvstore | web:https://raw.githubusercontent.com/com
 
 [claim bft.tm.impl.01#3]
 says  = This thesis runs the kvstore application.
-ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 0 | --proxy_app kvstore
+ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 144 | proxy_app=kvstore
 
 [block bft.tm.impl.deploy]
 hash   = cdfd9f146b07
@@ -706,3 +706,299 @@ review = Checked in the code: on 2/3+ nil prevotes enterPrecommit runs at once, 
 says  = Cason et al. saw the same mechanism with 128 validators, with latency dominated by timeouts.
 cites = cason2021tendermint
 ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | the latencies of blocks assigned to crashed validators are essentially dominated by timeouts
+
+# ================================================================ HotStuff
+
+[block bft.hs.intro]
+hash   = 1c4bf2c17234
+gist   = HotStuff removes Tendermint's wait and keeps the leader change as cheap as a normal phase; it is described, not measured.
+serves = ch4.job
+
+[block bft.hs.hist.01]
+hash   = e8da414506b7
+gist   = HotStuff starts from the scaling problem of PBFT: O(n^2) per decision and O(n^3) per leader change, up to O(n^4) under repeated changes.
+serves = RQ1 ch4.job
+
+[claim bft.hs.hist.01#1]
+says  = Yin et al. presented HotStuff at PODC in 2019.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | PODC '19, July 29-August 2, 2019, Toronto, ON, Canada
+
+[claim bft.hs.hist.01#2]
+says  = A longer preprint with the evaluation appeared under a different title.
+cites = yin2019hotstufflens
+ev    = supports yin2019hotstufflens | corpus:1803.05069v6.pdf | PDF p. 1 | HotStuff: BFT Consensus in the Lens of Blockchain
+        supports yin2019hotstufflens | corpus:1803.05069v6.pdf | PDF p. 15 | All results for HotStuff reflect end-to-end measurement from the clients
+
+[claim bft.hs.hist.01#3]
+says  = A stable PBFT leader needs O(n^2) communication per decision and a change of leader needs O(n^3).
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | round-trips per decision, and the leader replacement protocol incurs O(n3 ) communication
+
+[claim bft.hs.hist.01#4]
+says  = With O(n) view changes before one decision PBFT transmits O(n^4) authenticators, and O(n^3) with threshold signatures.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | if O(n) view-changes occur before a single consensus decision is reached is O(n 4 ) in PBFT, and even with threshold signatures is O(n3 )
+
+[block bft.hs.hist.02]
+hash   = 78a2c0c81012
+gist   = HotStuff combines responsiveness with communication linear in the number of replicas.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.hs.hist.02#1]
+says  = After the network becomes synchronous a correct leader drives consensus at the pace of the actual delay (responsiveness), with linear communication.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | drive the protocol to consensus at the pace of actual (vs. maximum) network delay
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | communication complexity that is linear in the number of replicas
+
+[claim bft.hs.hist.02#2]
+says  = The authors state that HotStuff is the first partially synchronous BFT protocol with both properties.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | To our knowledge, HotStuff is the first partially synchronous BFT replication protocol exhibiting these combined properties
+review = The authors hedge with "To our knowledge"; the chapter drops the hedge.
+
+[block bft.hs.hist.03]
+hash   = 4e5f2c98d6c7
+gist   = Fast-HotStuff and HotStuff-2 return to two phases, both starting from the cost of the third phase.
+serves = RQ1 ch4.job
+
+[claim bft.hs.hist.03#1]
+says  = Jalalzai et al. proposed Fast-HotStuff, first as a preprint in 2020 and later in a journal.
+cites = jalalzai2023fasthotstuff
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | Fast-HotStuff: A Fast and Robust BFT Protocol for Blockchains
+review = The copy is version 10 of the preprint arXiv:2010.11454 (November 2022). The journal version was not opened.
+
+[claim bft.hs.hist.03#2]
+says  = Malkhi and Nayak proposed HotStuff-2 in an extended abstract that has not been refereed.
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | HotStuff-2: Optimal Two-Phase Responsive BFT
+
+[claim bft.hs.hist.03#3]
+says  = Both start from the cost of the third phase of HotStuff.
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | the additional round of communication during normal cases results in higher latency
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | HotStuff satisfies all of the above features except the two-phase optimistic latency
+
+[block bft.hs.alg.01]
+hash   = eac01384391d
+gist   = In Basic HotStuff all votes go through the leader, which turns n - f votes into a QC, over three voting phases and a decide message.
+serves = RQ2 ch4.job
+
+[claim bft.hs.alg.01#1]
+says  = The leader combines n - f signed votes into a quorum certificate; with threshold signatures it counts as a single authenticator.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | employs a threshold signature scheme to generate a representation of (n − f ) signed votes as a single authenticator
+
+[claim bft.hs.alg.01#2]
+says  = Prepare: the leader collects new-view messages from n - f replicas, picks the highest prepare QC (highQC) and extends its block.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | collecting new-view messages from (n − f ) replicas
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | The leader selects the prepareQC with the highest view, denoted highQC
+
+[claim bft.hs.alg.01#3]
+says  = Pre-commit, commit and decide: the leader sends the QC of the phase before; a replica locks on the pre-commit QC and executes on the commit QC.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | a replica becomes locked on the precommitQC at this point
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | a committed decision, and executes the commands in the committed branch
+
+[block bft.hs.alg.02]
+hash   = 18dd212616a8
+gist   = Because of the third phase a new leader can extend the highest QC it knows, so its leader change is linear and needs no timeout.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.hs.alg.02#1]
+says  = A replica accepts a proposal that extends its locked block (safety rule) or whose QC has a higher view than its lock (liveness rule).
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | The safety rule to accept a proposal is the branch of m.node extends from the currently locked node
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | has a higher view than the current locked QC
+
+[claim bft.hs.alg.02#2]
+says  = The new leader picks the highest QC that it knows, with no further proof.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | no higher view could have reached a commit decision. The branch led by highQC .node is therefore safe
+
+[claim bft.hs.alg.02#3]
+says  = The leader change costs the same linear overhead as the other phases.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | the same, linear overhead as all the other phases of the protocol
+
+[block bft.hs.alg.03]
+hash   = c51407fa299b
+gist   = Chained HotStuff pipelines the phases, one view per proposal: higher throughput, but a commit only three views later.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.hs.alg.03#1]
+says  = Chained HotStuff changes the view at every prepare phase, so each proposal has its own view.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 7 | change the view on every prepare phase, so each proposal has its own view
+
+[claim bft.hs.alg.03#2]
+says  = A block commits when a Three-Chain forms on top of it.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 7 | forms a Three-Chain, the commit phase of b has succeeded, and b becomes a committed decision
+
+[claim bft.hs.alg.03#3]
+says  = A command proposed in view v commits only at the end of view v + 3.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 7 | becomes committed by the end of v 4
+
+[claim bft.hs.alg.03#4]
+says  = A separate module, the Pacemaker, handles liveness.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 8 | Pacemaker
+
+[block bft.hs.alg.04]
+hash   = e2f7a7b335f2
+gist   = The PODC paper reports similar latency, higher throughput and better scaling than BFT-SMaRt; the numbers are only in the preprint.
+serves = RQ5 RQ3
+
+[claim bft.hs.alg.04#1]
+says  = They compared HotStuff with BFT-SMaRt, based on a two-phase PBFT variant.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 9 | based on a two-phase PBFT variant
+
+[claim bft.hs.alg.04#2]
+says  = HotStuff signs every vote while BFT-SMaRt uses MACs for votes; the paper still reports similar latency, higher throughput and better scaling.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 9 | uses digital signatures universally (where BFT-SMaRt only uses MACs for votes), it still achieves similar latency, while being able to outperform BFT-SMaRt in throughput. It also scales better
+
+[claim bft.hs.alg.04#3]
+says  = The details are in the longer preprint, and this chapter takes no number from it.
+cites = yin2019hotstufflens
+ev    = supports yin2019hotstufflens | corpus:1803.05069v6.pdf | PDF p. 16 | HotStuff outperformed BFTSMaRt in throughput, with similar or comparable latency
+        contradicts berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 5 | 84 ms vs. 106 ms and 19k.2 tx/s vs. 15.1k tx/s for
+review = The first half holds. The second does not hold for the chapter: bft.scale.sim prints 19.2k and 15.1k, the measurements of this preprint as Berger et al. quote them.
+
+[block bft.hs.succ.01]
+hash   = cc7ce133f34b
+gist   = Jalalzai et al. fault HotStuff for the latency of the extra phase and for forking attacks by a Byzantine leader.
+serves = RQ1 ch4.job
+
+[claim bft.hs.succ.01#1]
+says  = The extra phase raises the normal-case latency and HotStuff is open to performance attacks, in particular forking.
+cites = jalalzai2023fasthotstuff
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | HotStuff is vulnerable to certain performance attacks
+        supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | formation of forks, which can be exploited by Byzantine primaries to overwrite blocks from correct primaries before they are committed
+
+[claim bft.hs.succ.01#2]
+says  = The overwritten transactions must be proposed again and the latency rises.
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | averted transactions have to be re-proposed
+        supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | increase in latency and throughput degradation
+
+[block bft.hs.succ.02]
+hash   = 4e1c9271ec22
+gist   = Fast-HotStuff commits in two rounds and prevents forks with a proof, but pays quadratic view-change traffic after a failed leader.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.hs.succ.02#1]
+says  = Fast-HotStuff commits after two rounds when there is no failure.
+cites = jalalzai2023fasthotstuff
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | in the absence of failure after two rounds of communication, a replica in Fast-HotStuff commit a block without waiting for the third round
+
+[claim bft.hs.succ.02#2]
+says  = The leader must prove that the block extends the latest block seen by a majority of replicas, so a Byzantine leader cannot form a fork.
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | has to provide proof that the proposed block is extending the latest block seen by the majority of replicas
+
+[claim bft.hs.succ.02#3]
+says  = A normal rotation stays linear, but after a failed leader the view change moves a quadratic number of messages.
+cites = jalalzai2023fasthotstuff
+ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | the happy path in Fast-HotStuff is linear
+        supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | we are not able to avoid the transfer of quadratic view change messages over the wire during view change due to primary failure
+review = "Linear" is argued in authenticators, on the happy path. Table tab:viewchange has no Fast-HotStuff row; its note carries the point.
+
+[block bft.hs.succ.03]
+hash   = afec31affaf1
+gist   = HotStuff-2 needs two phases per view: a leader that holds the lock of the previous view proposes at once, otherwise it waits O(Delta).
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.hs.succ.03#1]
+says  = Malkhi and Nayak argue that two phases are enough for BFT.
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | two phases are enough for BFT after all
+
+[claim bft.hs.succ.03#2]
+says  = It keeps linear communication and responsiveness in the optimistic case and has O(n^2) communication in the worst case.
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | worst-case communication, optimistically linear communication, a two-phase commit regime within a view, and optimistic responsiveness
+
+[claim bft.hs.succ.03#3]
+says  = The authors state a 33% better optimistic latency than the HotStuff family at no extra complexity.
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | improves the latency of the HotStuff-based family of protocols by 33% at no extra complexity
+
+[claim bft.hs.succ.03#4]
+says  = With a lock from the previous view no higher lock can exist; otherwise the leader waits O(Delta), only after a faulty leader or before GST, when responsiveness is not possible anyway.
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | there cannot exist an even higher lock
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | this can happen when the leader from the previous view is malicious or the previous view was before GST
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | we cannot hope to obtain responsiveness anyway
+
+[claim bft.hs.succ.03#5]
+says  = The extended abstract reports no measurement.
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 6 | REFERENCES
+review = A negative claim: the words throughput, experiment and evaluation do not occur in the seven pages, and the sections end with the proofs.
+
+[block bft.hs.impl.01]
+hash   = b29287d52744
+gist   = The repository holds a pinned research implementation (dc01ac8) of a 2-chain HotStuff, not made for production.
+serves = RQ3 ch4.job
+
+[claim bft.hs.impl.01#1]
+says  = The README calls it a minimal implementation of the 2-chain variant used at the core of Diem, not designed to run in production.
+cites = hotstuffdc01ac8
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/README.md | line 10 | This repo provides a minimal implementation of the [2-chain variant of the HotStuff consensus protocol]
+        supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/README.md | line 10 | It has not been designed to run in production
+
+[claim bft.hs.impl.01#2]
+says  = A node commits a block when its direct child, from the next round, has a QC.
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/core.rs | line 331 | Check if we can commit the head of the 2-chain
+        supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/core.rs | line 333 | if b0.round + 1 == b1.round
+
+[claim bft.hs.impl.01#3]
+says  = The leader rotates round-robin over the sorted public keys, and each vote goes to the leader of the next round.
+cites = hotstuffdc01ac8
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/leader.rs | lines 18-19 | keys.sort(); keys[round as usize % self.committee.size()]
+        supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/core.rs | line 348 | let next_leader = self.leader_elector.get_leader(self.round + 1)
+
+[claim bft.hs.impl.01#4]
+says  = The repository pins the implementation at commit dc01ac8.
+ev    = supports repo | repo:infra/hotstuff/Dockerfile | line 1 | asonnino/hotstuff at dc01ac8: a research implementation of the
+
+[block bft.hs.impl.02]
+hash   = e2c932c5ab9b
+gist   = It differs from the PODC protocol in three ways: 2-chain commit, QCs as signature lists, and all-to-all timeouts.
+serves = RQ3 RQ1
+
+[claim bft.hs.impl.02#1]
+says  = A QC is a list of individual Ed25519 signatures verified as a batch.
+cites = hotstuffdc01ac8
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/messages.rs | line 168 | pub votes: Vec<(PublicKey, Signature)>
+        supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/messages.rs | line 197 | Signature::verify_batch(&self.digest(), &self.votes)
+
+[claim bft.hs.impl.02#2]
+says  = On a timeout every node broadcasts a timeout message to all nodes, so a change of leader costs a quadratic number of messages.
+cites = hotstuffdc01ac8
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/core.rs | line 166 | Timeout reached for round
+        supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/consensus/src/core.rs | line 195 | .broadcast(addresses, Bytes::from(message))
+review = Only a change after a timeout is quadratic; the normal rotation after a QC is linear. The sentence starts with "On a timeout", so it can be read correctly.
+
+[claim bft.hs.impl.02#3]
+says  = The README links the 2-chain variant to the Jolteon protocol of Gelashvili et al.
+cites = gelashvili2021jolteon
+ev    = supports gelashvili2021jolteon | web:https://arxiv.org/pdf/2106.10362v4 | PDF p. 1 | Jolteon and Ditto: Network-Adaptive Efficient Consensus with Asynchronous Fallback
+        supports gelashvili2021jolteon | web:https://arxiv.org/pdf/2106.10362v4 | PDF p. 2 | at the cost of a quadratic view-change
+
+[claim bft.hs.impl.02#4]
+says  = Malkhi and Nayak list Jolteon, DiemBFT-v4 and Fast-HotStuff among the two-phase variants that return to a quadratic view change.
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | revert to a PBFT quadratic view-change
+
+[block bft.hs.impl.03]
+hash   = 16ce3219de49
+gist   = HotStuff is not measured: its own client would replace the common load model, and the 2-chain code matches no single paper.
+serves = RQ3 ch4.job
+
+[claim bft.hs.impl.03#1]
+says  = The benchmark of this implementation runs its own client, which sends transactions at a fixed rate.
+ev    = supports hotstuffdc01ac8 | web:https://raw.githubusercontent.com/asonnino/hotstuff/dc01ac8/node/src/client.rs | line 32 | The rate (txs/s) at which to send the transactions
+
+[claim bft.hs.impl.03#2]
+says  = The harness can parse the logs of this client but cannot drive the system with its own load.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/HotStuffLogAnalyzer.java | line 45 | public final class HotStuffLogAnalyzer
+        supports repo | repo:docs/PROJECT_STATE.md | line 475 | HotStuff runs its own client
+
+[block bft.hs.pred.01]
+hash   = 2bd1f5cbde02
+gist   = No prediction is registered for the HotStuff family, because none of it is measured.
+serves = ch4.job
