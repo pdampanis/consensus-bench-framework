@@ -159,7 +159,9 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         d = manifest.parent
         try:
             m = json.loads(manifest.read_text())
-        except (OSError, json.JSONDecodeError) as e:
+            if not isinstance(m, dict):
+                raise ValueError("not a JSON object")
+        except (OSError, ValueError) as e:            # JSONDecodeError is a ValueError
             yield {"dir": str(d)}, f"unreadable manifest: {e}"
             continue
         run = {
@@ -2318,6 +2320,15 @@ def selftest_filter(td: Path):
     stats = analyse(root, td / "out-nosums", include_env=[])
     assert stats["included"] == 0, stats
     assert "no SHA256SUMS" in (td / "out-nosums" / "excluded.csv").read_text()
+
+    # A manifest that is JSON but no object is excluded with its reason, and
+    # the analysis goes on (review 22 Dec, 18).
+    listed = td / "not-an-object"
+    mk_run(listed / "m1", manifest_text="[]")
+    stats = analyse(listed, td / "out-list", include_env=[])
+    assert (stats["included"], stats["excluded"]) == (0, 1), stats
+    assert "unreadable manifest: not a JSON object" in (
+        td / "out-list" / "excluded.csv").read_text()
 
     # A results path that is no directory is an error, not an empty archive.
     try:
