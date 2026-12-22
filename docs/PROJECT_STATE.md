@@ -7,14 +7,22 @@ the thing you plan from. If this file and a reference file disagree about
 what to DO, this file wins; if they disagree about a METHOD, the reference
 wins (see §8).
 
-## 0. State on 2026-12-18 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
+## 0. State on 2026-12-22 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
 
-**Last verified: 2026-12-19.** `mvn21 clean verify` on `1fe04c0` (the rate
+**Last verified: 2026-12-22.** `mvn21 clean verify` on `6bf1a75` (the Java
+review fixes, D47), 17:07–17:16 UK: **`Tests run: 524, Failures: 0, Errors: 0,
+Skipped: 0`**, BUILD SUCCESS, 08:51, 52 test classes, shaded jar built; all
+nine goldens unchanged and matching `.goldens.sha256`. **The loadgen jar for
+Hetzner must be built from this commit or later** (D47). Not run since these
+fixes: the fake cloud. They are proven by tests, by a replay of 243 recorded
+runs through the validity gates and by two independent reviews, not by a new
+end-to-end rehearsal.
+
+The gate before it: `mvn21 clean verify` on `1fe04c0` (the rate
 gate, D46), 13:14–13:21 UK: **`Tests run: 465, Failures: 0, Errors: 0,
 Skipped: 0`**, BUILD SUCCESS, 07:12, 49 test classes, shaded jar built; all
-nine goldens match `.goldens.sha256`. The loadgen jar for Hetzner must be
-built from this commit or later (D46; an older jar writes no
-`due_committed`, so every fixed-rate run would FAIL `rate_adherence`). The
+nine goldens match `.goldens.sha256`. (A jar older than D46 writes no
+`due_committed`, so every fixed-rate run would FAIL `rate_adherence`.) The
 run before it, on `f45f7c1`, had 1 failure in 456, the known laptop flake
 N3 (`KafkaPerfTestParityTest`).
 
@@ -35,7 +43,7 @@ and 23 cells, `test_ops.sh` all cases pass, and all nine goldens match
 `.goldens.sha256`. (The run before the cut, on `main` at `7c54fbf`: 432
 tests, the one skip being that calibration test.)
 
-Decisions taken since 14 Dec are D34–D45 in §4. Open issues are in §5.0.
+Decisions taken since 14 Dec are D34–D47 in §4. Open issues are in §5.0.
 
 **Merged since 14 Dec** (`git log --first-parent --oneline 35e3480..main`):
 - `7388aee` `collect.sh` keeps failed attempts as evidence beside
@@ -507,7 +515,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 
 ## 5. Open issues
 
-### 5.0 Open on 2026-12-18 (current)
+### 5.0 Open on 2026-12-22 (current)
 
 The tables after this subsection are the September state, kept as history.
 Most of their rows were closed by B1–B3 before 14 Dec (§0), or dropped by
@@ -519,6 +527,8 @@ update.
 | # | Issue | Next |
 |---|---|---|
 | **Outlier window** | One outlier p99 at any qualifying step sets the campaign window (D40), for example a first step that hits JIT or a leader election. No tool path lowers it: `rates` keeps the largest p99 over all trees, so a rerun does not help (runbook §8, `a3d5d6c`). For CometBFT a large window can trip `gen_plan.py`'s T12 refusal (window per live node ≥ 900; a `leader_kill` row has n − 1 live nodes). The refusal is loud, not silent | Read `p99_step` before `gen_plan`. Decide only if the T12 refusal trips in the pilot, for example with a named, recorded run exclusion in `rates` |
+| **Java review 22 Dec, left open** | Not approved, and outside the measured campaign (D19, D23): the other faults always fail `container_restarts`; every HotStuff run fails `baseline_error_rate` and a failed one loses its logs; Kafka's 5 s delivery timeout; two HotStuff analyzer gaps. Small: the start-up pre-clean stops at the first failing node (the start still fails closed); the disk alert has one key for all VMs; block mode reuses a failed run's folder | After the campaign |
+| **`loadgen_cpu` judges the warmup** | As `window_headroom` did before D47. On the laptop 6 of its 32 FAILs come from the warmup alone, and all 6 runs fail another gate too (review CR-A). A change relaxes the gate | The author decides at the pilot read-out |
 | **CometBFT T12 at E5** | If CometBFT's `r_max` at n = 4 is 900 ops/s or more, its E5 cell at 50 % fails T12 after the kill (open since 14 Dec) | Decide at the pilot: lower that cell's rate, or raise CometBFT's RPC connection limit (a golden change, read again at G2) |
 | **PROVISIONAL thresholds** | `baseline_error_rate` 0.01, `window_headroom` 0.95, `convergence` 0.20, and the warm-up drift limit 0.10 (D39) are not yet set from measured data | The author sets each from the pilot read-out (§0); a constant change is test-first, before the campaign |
 | **Clock-sync gate (F-S6)** | `clock_sync` is exported, not gated (D35). On Compose, gate 6 passed once on an unsynchronised kernel clock, because the offset then reads 0 | Canary check (runbook §5 item 7): every `clock_sync` sample is 1. Then gate 6 also requires it, test-first, before the pilot |
