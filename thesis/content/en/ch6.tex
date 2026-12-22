@@ -495,7 +495,7 @@ and~\ref{sec:bftsummary}):
 %%blk results.e5.01
 Table~\ref{tab:rese5} gives the failover time and the longest gap of
 each system, and Figure~\ref{fig:rese5ecdf} the distribution of the
-failover times over the trials. A trial that never recovered does not
+failover times over the decided trials (Section~\ref{sec:experiments}). A trial that never recovered does not
 reach the curve. The dependence of the failover time of CometBFT on the
 place of the stopped validator in the rotation is described from the
 spread of these times, not tested (Section~\ref{sec:statistics}).
@@ -508,7 +508,7 @@ Outcomes: H-CFT-1~(b)~\PENDING, H-CFT-3~\PENDING, H-BFT-3~\PENDING.
 {E5: the failover time, from the return of the kill command to the first
 commit, in ms
 (median with its 95\% confidence interval, and 95th percentile, over the
-trials), and the median over the
+decided trials), and the median over the same
 trials of the longest gap without a commit. The gap counts whole seconds,
 so the stall itself can be almost 2~s longer, and a median of 0 is printed
 as \enquote{\(<\)~2~s}. A gap marked \(\geq\) is a lower bound.
@@ -539,8 +539,8 @@ Paxos, \(n = 3\) & -- & -- & -- & \meas{paxos.failover.gap} \\
 \dgfigure{fig:rese5ecdf}%
 {E5: the failover times as an ECDF.}%
 {E5: the empirical cumulative distribution of the time from the return
-of the kill command to the first commit, over all trials of each system; the legend gives the
-number of trials that recovered.}%
+of the kill command to the first commit, over all decided trials of each system; the legend
+gives the number of trials that recovered.}%
 {\fbox{\parbox{0.8\linewidth}{\centering\small\PENDING\par
 Figure from the campaign archive.}}}
 

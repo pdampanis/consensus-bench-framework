@@ -1120,7 +1120,8 @@ writes alone.
 
 %%blk method.stats.failover
 The failover times of E5 are reported as an empirical cumulative
-distribution function (ECDF) over all trials of a cell. The ECDF comes
+distribution function (ECDF) over all decided trials of a cell, that is,
+all except the undecided ones (Section~\ref{sec:experiments}). The ECDF comes
 with its median and its 95th percentile. Both are the
 \(\lceil q \cdot R \rceil\)-th smallest of the \(R\) trials. With
 \(R = 30\) trials the median is the 15th smallest time. Its interval
@@ -1133,13 +1134,13 @@ never recovered, or whose failover time was censored, is placed after
 every measured time. A quantile, or an end of the interval, that lands on
 such a trial is reported as unknown,
 never as a number. For the longest gap without a commit, each cell
-reports the median over its trials and the raw values. It also reports a
+reports the median over its decided trials and the raw values. It also reports a
 95\% confidence interval when it has at least six valid trials, so Paxos, with
 three, has none. A gap that is still open at the end of the window ends
 at the first commit after it. Only a gap that no commit follows is a
 lower bound. For CometBFT, the stopped validator
 stalls every height for which it is the first proposer, so every gap of
-every trial is reported, not only the first or the longest. Its blocks
+every decided trial is reported, not only the first or the longest. Its blocks
 are about one second apart, so a single second without a commit can
 occur without a fault, and the E1 runs of CometBFT give the reference. The
 harness does not record which validator proposes at the moment of the

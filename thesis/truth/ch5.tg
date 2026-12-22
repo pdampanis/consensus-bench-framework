@@ -270,7 +270,7 @@ review = Recomputed: with 0.5 % timed-out writes, the slowest 0.1 % of all outco
 
 [claim method.outcomes.02#3]
 says  = The share of timed-out writes stands beside every pooled percentile.
-ev    = supports repo | repo:analysis/analyse.py | line 47 | the timed-out share (C3/R4) stands beside the pooled percentiles
+ev    = supports repo | repo:analysis/analyse.py | line 50 | the timed-out share (C3/R4) stands beside the pooled percentiles
 
 # ================================================================ 5.1.3 What counts as a commit
 
@@ -577,7 +577,7 @@ ev    = supports repo | repo:docs/PREDICTIONS.md | The predictions are frozen be
 
 [claim method.pilot.stages#2]
 says  = The rate check of the 100 % cells shows whether each system sustains r_max on the new machines, not whether they would sustain more.
-ev    = supports repo | repo:analysis/analyse.py | line 1487 | they show that r_max held
+ev    = supports repo | repo:analysis/analyse.py | line 1508 | they show that r_max held
 
 [block method.pilot.03]
 hash   = d4885494071c
@@ -817,17 +817,17 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/EventLog
 
 [claim method.exp.failover#3]
 says  = The longest gap counts one-second intervals without a commit in the measured window.
-ev    = supports repo | repo:analysis/analyse.py | line 920 | length)] of every run of consecutive zero-commit
+ev    = supports repo | repo:analysis/analyse.py | line 925 | length)] of every run of consecutive zero-commit
 
 [claim method.exp.failover#4]
 says  = Only whole seconds without a commit count, so the gap can be almost 2 s shorter than the stall; a gap that ends before the second of the kill does not count.
-ev    = supports repo | repo:analysis/analyse.py | line 920 | length)] of every run of consecutive zero-commit
+ev    = supports repo | repo:analysis/analyse.py | line 925 | length)] of every run of consecutive zero-commit
         supports repo | repo:scripts/gen_plan.py | line 273 | fault_at=w + m // 3
 review = Recomputed: a stall can lose almost one second at each end; warmup end 60 s, kill 120 s.
 
 [claim method.exp.failover#5]
 says  = The failover time starts at the return of the kill command, so it leaves out the delay after the kill event, which each run reports.
-ev    = supports repo | repo:analysis/analyse.py | line 21 | every time from the mark is short by kill_to_mark_ms of runs.csv
+ev    = supports repo | repo:analysis/analyse.py | line 21 | no time from the mark includes the lag, kill_to_mark_ms of runs.csv
 
 [claim method.exp.failover#6]
 says  = A trial with no commit later than 5 s after the mark never recovered, also when a write commits within the 5 s; one that cannot be placed is undecided.
@@ -918,7 +918,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvRe
 
 [claim method.validity.01#3]
 says  = A failed run never enters a table or a figure.
-ev    = supports repo | repo:analysis/analyse.py | line 52 | a run enters a figure only if environment=hetzner
+ev    = supports repo | repo:analysis/analyse.py | line 55 | a run enters a figure only if environment=hetzner
         supports repo | repo:analysis/analyse.py | line 30 | laptop numbers are never thesis data), its status is complete
 
 [block method.validity.02]
@@ -1007,8 +1007,8 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/Vali
 
 [claim method.validity.03#2]
 says  = A run enters the analysis only if it is from the cloud testbed, complete, valid, planned and sealed; the others are listed.
-ev    = supports repo | repo:analysis/analyse.py | line 52 | a run enters a figure only if environment=hetzner
-        supports repo | repo:analysis/analyse.py | line 64 | every exclusion is listed with its reason in excluded.csv, never silent
+ev    = supports repo | repo:analysis/analyse.py | line 55 | a run enters a figure only if environment=hetzner
+        supports repo | repo:analysis/analyse.py | line 67 | every exclusion is listed with its reason in excluded.csv, never silent
 
 [claim method.validity.03#3]
 says  = A trial of etcd or CometBFT that failed only the fault check, had no commit later than 5 s after the mark and shows the death of the node counts as never recovered.
@@ -1046,14 +1046,14 @@ serves = RQ4 E1
 
 [claim method.stats.pool#1]
 says  = The analysis merges the histograms; the q-th percentile is the ceil(qN/100)-th smallest value.
-ev    = supports repo | repo:analysis/analyse.py | line 42 | percentiles are NEVER averaged across runs
-        supports repo | repo:analysis/analyse.py | line 1041 | max(1, ceil(q * N / 100))-th smallest recorded value
+ev    = supports repo | repo:analysis/analyse.py | line 45 | percentiles are NEVER averaged across runs
+        supports repo | repo:analysis/analyse.py | line 1046 | max(1, ceil(q * N / 100))-th smallest recorded value
 review = The value is that of its histogram bucket (three digits).
 
 [claim method.stats.pool#2]
 says  = A percentile plot shows the pooled distribution, for the E1 cells at 75 %.
-ev    = supports repo | repo:analysis/analyse.py | line 2219 | E1 at 75 % of r_max: the pooled distribution
-        supports repo | repo:analysis/analyse.py | line 2217 | qs = (50, 75, 90, 95, 99, 99.5, 99.9, 99.95, 99.99)
+ev    = supports repo | repo:analysis/analyse.py | line 2243 | E1 at 75 % of r_max: the pooled distribution
+        supports repo | repo:analysis/analyse.py | line 2241 | qs = (50, 75, 90, 95, 99, 99.5, 99.9, 99.95, 99.99)
 review = write_figures draws this figure for E1 at 75 % only.
 
 [claim method.stats.pool#3]
@@ -1073,7 +1073,7 @@ ev    = supports romano2006ordinal | web:https://web.archive.org/web/20120916044
 
 [claim method.stats.delta#2]
 says  = delta = P(a > b) - P(a < b).
-ev    = supports repo | repo:analysis/analyse.py | line 1111 | P(A > B) - P(A < B) over all pairs, in [-1, 1]
+ev    = supports repo | repo:analysis/analyse.py | line 1116 | P(A > B) - P(A < B) over all pairs, in [-1, 1]
 review = Recomputed: 5, 6, 7 against 4, 4.5, 6.5 gives 7 higher and 2 lower of 9 pairs, 0.56.
 
 [block method.stats.deltapairs]
@@ -1088,18 +1088,18 @@ ev    = supports repo | repo:analysis/analyse.py | line 939 | within E1 or E3, e
 
 [claim method.stats.deltapairs#2]
 says  = The E2 variants pair with the E1 cell of etcd, and the larger sizes of E3 with the smallest size.
-ev    = supports repo | repo:analysis/analyse.py | line 1342 | A variant pairs with its baseline of another experiment (E2 with E1)
+ev    = supports repo | repo:analysis/analyse.py | line 1363 | A variant pairs with its baseline of another experiment (E2 with E1)
         supports repo | repo:analysis/analyse.py | line 1433 | return delta(at_rmax(m[2], int(m[4])), at_rmax(m[2], int(m[3])), m[1]) # large vs small
 
 [claim method.stats.deltapairs#3]
 says  = etcd without the flush (E2a) also pairs with Paxos (E1) at 75 %, for the p50.
 ev    = supports repo | repo:thesis/data/measurements.tex | line 302 | e2.delta.p50.nofsync.paxos
-        supports repo | repo:analysis/analyse.py | line 1861 | the variant against E1's system
+        supports repo | repo:analysis/analyse.py | line 1885 | the variant against E1's system
 review = H-CFT-2 uses this pair (docs/PREDICTIONS.md) and Chapter 6 prints it.
 
 [claim method.stats.deltapairs#4]
 says  = The all-outcomes percentiles are used when every run of both cells has them; one comparison never mixes the two.
-ev    = supports repo | repo:analysis/analyse.py | line 1405 | One comparison never mixes the two
+ev    = supports repo | repo:analysis/analyse.py | line 1426 | One comparison never mixes the two
 
 [block method.stats.e4]
 hash   = acb1eb4cafdb
@@ -1110,7 +1110,7 @@ serves = RQ4 E4
 says  = The Mann-Whitney U test; at six against six runs its smallest two-sided p-value is 2/924.
 cites = mann1947test
 ev    = supports mann1947test | web:https://api.crossref.org/works/10.1214/aoms/1177730491 | title only | On a Test of Whether one of Two Random Variables is Stochastically Larger than the Other
-        supports repo | repo:analysis/analyse.py | line 1129 | Two-sided Mann-Whitney U of a vs b
+        supports repo | repo:analysis/analyse.py | line 1134 | Two-sided Mann-Whitney U of a vs b
 review = Recomputed: C(12, 6) = 924, so 2/924 = 0.00216. The paper was not read, and the text marks it with \unver; the T06 warning stays.
 
 [claim method.stats.e4#2]
@@ -1120,22 +1120,22 @@ ev    = supports repo | repo:analysis/analyse.py | line 740 | Exact null distrib
 [claim method.stats.e4#3]
 says  = The Holm correction, one family per conflict ratio with two p-values.
 cites = holm1979simple
-ev    = supports repo | repo:analysis/analyse.py | line 1422 | the Holm family is that pair's 2 tests
+ev    = supports repo | repo:analysis/analyse.py | line 1443 | the Holm family is that pair's 2 tests
 review = No copy of the paper was found, so the graph has no evidence line for it; the text marks it with \unver and the warning stays.
 
 [claim method.stats.e4#4]
 says  = The test uses the all-outcomes values only and is refused without them.
-ev    = supports repo | repo:analysis/analyse.py | line 1451 | and the test never uses committed-only values
+ev    = supports repo | repo:analysis/analyse.py | line 1472 | and the test never uses committed-only values
 
 [block method.stats.failover]
-hash   = 8a148bd3a6fb
-gist   = Failover times are reported as an ECDF with median and p95 over all trials; censored or unrecovered trials count as infinite, and every gap is reported.
+hash   = 78eee3ad62d7
+gist   = Failover times are reported as an ECDF with median and p95 over all decided trials; censored or unrecovered trials count as infinite, and every gap is reported.
 serves = RQ4 E5
 
 [claim method.stats.failover#1]
 says  = A quantile is the ceil(qR)-th smallest trial; an unrecovered or censored trial comes after every measured time, and a quantile on it is unknown.
-ev    = supports repo | repo:analysis/analyse.py | line 1178 | the ceil(q * n)-th smallest, or None when that trial never recovered
-        supports repo | repo:analysis/analyse.py | line 1233 | it counts as +inf in the ECDF
+ev    = supports repo | repo:analysis/analyse.py | line 1183 | the ceil(q * n)-th smallest, or None when that trial never recovered
+        supports repo | repo:analysis/analyse.py | line 1258 | counts as +inf in the ECDF
 review = Recomputed: ceil(0.5 x 30) = 15.
 
 [claim method.stats.failover#2]
@@ -1150,11 +1150,11 @@ ev    = supports repo | repo:analysis/analyse.py | line 623 | every gap of every
 
 [claim method.stats.failover#4]
 says  = Each fault run reports the writes after the kill that ended rejected or indeterminate.
-ev    = supports repo | repo:analysis/analyse.py | line 726 | the outcome classes of a fault run after the fault mark
+ev    = supports repo | repo:analysis/analyse.py | line 728 | the outcome classes of a fault run after the fault mark
 
 [claim method.stats.failover#5]
 says  = With 30 trials the 95th percentile is the 29th smallest time.
-ev    = supports repo | repo:analysis/analyse.py | line 1178 | the ceil(q * n)-th smallest, or None when that trial never recovered
+ev    = supports repo | repo:analysis/analyse.py | line 1183 | the ceil(q * n)-th smallest, or None when that trial never recovered
 review = Recomputed: ceil(0.95 x 30) = 29.
 
 [claim method.stats.failover#6]
@@ -1176,7 +1176,7 @@ ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable bu
 
 [claim method.stats.cpu#2]
 says  = A node's CPU use is its busy fraction averaged over its vCPUs, summed over the nodes; a run with under 80 % of the samples of a node has no value.
-ev    = supports repo | repo:analysis/analyse.py | line 841 | so 100 % = one whole node
+ev    = supports repo | repo:analysis/analyse.py | line 846 | so 100 % = one whole node
         supports repo | repo:analysis/analyse.py | line 515 | a node has under 80 % of the window's expected samples
 
 [block method.stats.predmetrics]
@@ -1201,8 +1201,8 @@ ev    = supports repo | repo:thesis/data/measurements.tex | line 94 | from the c
 
 [claim method.stats.predmetrics#4]
 says  = The interval of the share goes from its smallest to its largest value over the three intervals, and there is none when the interval of the gap reaches zero.
-ev    = supports repo | repo:analysis/analyse.py | line 1100 | corners = [100 * (x - y) / (x - z) for x in (la, ha) for y in (lb, hb) for z in (lc, hc)]
-        supports repo | repo:analysis/analyse.py | line 1089 | hi are None when the CI of the gap a - c reaches 0
+ev    = supports repo | repo:analysis/analyse.py | line 1105 | corners = [100 * (x - y) / (x - z) for x in (la, ha) for y in (lb, hb) for z in (lc, hc)]
+        supports repo | repo:analysis/analyse.py | line 1094 | hi are None when the CI of the gap a - c reaches 0
 review = Exact: the share is monotonic in each median while the gap keeps its sign, so the extremes are at the 8 corners.
 
 [block method.levels.01]
@@ -1321,7 +1321,7 @@ ev    = supports repo | repo:scripts/verify.sh | line 3 | It prints SAFE TO DEST
 
 [claim method.repro.02#3]
 says  = One command of the analysis rebuilds the figures and the measured values.
-ev    = supports repo | repo:analysis/analyse.py | line 83 | Thesis outputs (plan 3.3): PDF figures in <out>/figures
+ev    = supports repo | repo:analysis/analyse.py | line 86 | Thesis outputs (plan 3.3): PDF figures in <out>/figures
         supports repo | repo:analysis/analyse.py | line 57 | every key of thesis/data/measurements.tex that has an analysis rule
 
 [claim method.repro.02#4]
@@ -1343,7 +1343,7 @@ serves = RQ4 E1 E3 E5
 
 [claim method.threats.internal#1]
 says  = The analysis admits only runs from the cloud testbed.
-ev    = supports repo | repo:analysis/analyse.py | line 139 | ADMITTED_ENV = "hetzner"
+ev    = supports repo | repo:analysis/analyse.py | line 142 | ADMITTED_ENV = "hetzner"
 
 [claim method.threats.internal#2]
 says  = The checks do not see a constant lag under 5 s or a stall of a few seconds at the end of the window; the latency does.

@@ -537,7 +537,7 @@ as in Matte, Charapko and Aghayev.
   fail (Section 4.2.3), and the analysis reports them beside the gaps.
 - Metric: failover time ECDF, median with its 95 % interval, and p95
   (`tendermint.failover.p50` with `.lo` and `.hi`, `tendermint.failover.p95`); longest gap (`tendermint.failover.gap`); every
-  gap of every trial; writes after the kill that ended rejected or
+  gap of every decided trial; writes after the kill that ended rejected or
   indeterminate; `failover_unreported_n`, of which `failover_gate_n` failed
   the check of 1.1, and `failover_undecided_n`.
 - Supported: every valid trial recovers (1.1: it commits a write later than
