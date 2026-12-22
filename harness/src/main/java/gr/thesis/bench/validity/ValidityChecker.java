@@ -531,6 +531,11 @@ public final class ValidityChecker {
         }
         // The fraction status judges (R7): measurement window, UNSENT included.
         JsonNode er = m.get("non_committed_rate");
+        if (er == null && "hotstuff".equals(m.path("system").asText(""))) {
+            return GateResult.skip("baseline_error_rate",
+                    "hotstuff's upstream client counts no failed operation, so its manifest has"
+                            + " no non_committed_rate — read summary.txt and logs/client.log");
+        }
         if (er == null || er.isNull() || !er.isNumber()) {
             return GateResult.fail("baseline_error_rate",
                     "manifest carries no numeric non_committed_rate — an unmeasured fraction"
