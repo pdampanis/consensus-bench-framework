@@ -82,7 +82,8 @@ Three rules for the E5 trials (author, 22 Dec 2026):
   prediction, and it does not count towards the minimum number of trials. It
   enters no failover time and no gap, and "every valid trial" in H-CFT-3 and
   H-BFT-3 means every trial that is not undecided. The text names each
-  undecided trial.
+  undecided trial. A trial whose files contradict each other (no failover
+  time, but commits later than 5 s after the mark) is undecided too.
 
 ### 1.2 Claim rule
 
@@ -238,7 +239,8 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   the exact failover time does not place it, the trial is undecided. An
   undecided trial does not refute the prediction and is not one of the three
   trials that it needs, so part (b) is then **Not testable**, unless another
-  trial refutes it (author, 22 Dec 2026).
+  trial refutes it (author, 22 Dec 2026). It also stays out of
+  `paxos.failover.gap`.
 - Caveat in the claim: a property of the Paxi prototype (no failure
   detector), not of Multi-Paxos.
 
@@ -308,8 +310,8 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
 - Metric: failover time ECDF, median with its 95 % interval, and p95
   (`etcd.failover.p50` with `.lo` and `.hi`, `etcd.failover.p95`); longest gap (`etcd.failover.gap`); number of
   trials that never recovered (`failover_unreported_n`, of which
-  `failover_gate_n` failed the check of 1.1) and number of censored trials
-  (`failover_censored_n`).
+  `failover_gate_n` failed the check of 1.1), number of censored trials
+  (`failover_censored_n`) and of undecided trials (`failover_undecided_n`).
 - Failover time: from the return of the kill command to the first commit after
   it (`failover_ms`). The command can return seconds after the kill, and the
   value does not include this delay; `runs.csv` gives it per run as
@@ -537,7 +539,7 @@ as in Matte, Charapko and Aghayev.
   (`tendermint.failover.p50` with `.lo` and `.hi`, `tendermint.failover.p95`); longest gap (`tendermint.failover.gap`); every
   gap of every trial; writes after the kill that ended rejected or
   indeterminate; `failover_unreported_n`, of which `failover_gate_n` failed
-  the check of 1.1.
+  the check of 1.1, and `failover_undecided_n`.
 - Supported: every valid trial recovers (1.1: it commits a write later than
   5 s after the mark), and the median longest gap is at most **7.5 s**
   (1.5 times the sum of the three defaults, 1 s + 3 s + 1 s = 5 s; the factor
