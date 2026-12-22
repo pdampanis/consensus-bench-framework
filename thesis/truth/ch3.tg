@@ -1053,3 +1053,248 @@ ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-5, Statement | EPaxos i
 says  = EPaxos has the lower CPU-normalized throughput, as Matte et al. found, although they attribute the cost to the dependency graph, which Paxi does not build.
 ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 5 | Multi-Paxos is nearly twice as efficient than EPaxos
         supports repo | repo:docs/PREDICTIONS.md | H-CFT-5, Statement | the dependency graph, which Paxi does not build
+
+# ================================================================ Zab to KRaft
+
+[block cft.zk.lead]
+hash   = 5ba6f21259b3
+gist   = The last step is industrial: Kafka replaced ZooKeeper and Zab with its own Raft quorum, KRaft; the section says why it is not measured.
+serves = ch3.job
+
+[block cft.zk.hist.01]
+hash   = a7899b28dbff
+gist   = Kafka kept its metadata in ZooKeeper, which uses the broadcast protocol Zab, until KIP-500 (2019) proposed a quorum inside Kafka.
+serves = ch3.job RQ1
+
+[claim cft.zk.hist.01#1]
+says  = Junqueira, Reed and Serafini described Zab, the atomic broadcast protocol of ZooKeeper.
+cites = junqueira2011zab
+ev    = supports junqueira2011zab | web:https://www.cs.cornell.edu/courses/cs6452/2012sp/papers/zab-ieee.pdf | PDF p. 5 | Zab has three phases: discovery, synchronization, and broadcast
+
+[claim cft.zk.hist.01#2]
+says  = Kafka stored its metadata about partitions and brokers in ZooKeeper and used it to elect its controller; KIP-500 proposed to replace it with a metadata quorum inside Kafka.
+cites = kafka2019kip500
+ev    = supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | Motivation | Currently, Kafka uses ZooKeeper to store its metadata about partitions and brokers, and to elect a broker to be the Kafka Controller
+        supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | The Controller Quorum | The controller nodes comprise a Raft quorum which manages the metadata log
+review = The copy read shows "last updated on Jul 09, 2020"; the year 2019 comes from the bib entry.
+
+[block cft.zk.hist.02]
+hash   = d00d95cb8012
+gist   = Kafka 3.9 (2024) is the bridge out of ZooKeeper mode, and Kafka 4.0 (2025) runs without ZooKeeper.
+serves = ch3.job RQ1
+
+[claim cft.zk.hist.02#1]
+says  = Kafka 3.9, of November 2024, was the last major release with ZooKeeper mode and is the bridge to 4.0.
+cites = kafka2024release39
+ev    = supports kafka2024release39 | web:https://kafka.apache.org/blog/2024/11/06/apache-kafka-3.9.0-release-announcement/ | announcement | the final major release to feature the deprecated Apache ZooKeeper mode
+        supports kafka2024release39 | web:https://kafka.apache.org/blog/2024/11/06/apache-kafka-3.9.0-release-announcement/ | announcement | Kafka 3.9 serves as the "bridge" to 4.0
+        supports kafka2024release39 | web:https://kafka.apache.org/blog/2024/11/06/apache-kafka-3.9.0-release-announcement/ | byline | Wednesday, November 06, 2024
+
+[claim cft.zk.hist.02#2]
+says  = Kafka 4.0.0, of 18 March 2025, is the first major release that runs entirely without ZooKeeper.
+cites = kafka2025release40
+ev    = supports kafka2025release40 | web:https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/ | announcement | the first major release to operate entirely without Apache ZooKeeper
+        supports kafka2025release40 | web:https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/ | byline | Tuesday, March 18, 2025
+
+[block cft.zk.alg.01]
+hash   = a641b2f9a49c
+gist   = Zab orders every change by one number, the zxid (epoch and counter), and commits a proposal when a majority has recorded it.
+serves = RQ1 RQ2
+
+[claim cft.zk.alg.01#1]
+says  = Messages have reliable delivery, total order and causal order.
+cites = zookeeper384internals
+ev    = supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | message a will be delivered before b by all servers
+        supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | message a must be ordered before b
+
+[claim cft.zk.alg.01#2]
+says  = The leader commits a proposal when a quorum, a majority, acknowledges it; a node acknowledges only after it recorded the proposal to persistent storage.
+cites = zookeeper384internals
+ev    = supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | committed when a quorum of them acknowledge the proposal
+        supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | Acknowledgement means the server has recorded the proposal to persistent storage
+        supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Quorums | By default, ZooKeeper uses majority quorums
+
+[claim cft.zk.alg.01#3]
+says  = The zxid is a 64-bit number: the high 32 bits hold the epoch, the low 32 bits a counter.
+cites = zookeeper384internals
+ev    = supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | We use the high order 32-bits for the epoch and the low order 32-bits for the counter
+
+[claim cft.zk.alg.01#4]
+says  = After an election the new leader sends each follower the proposals it misses, or a full snapshot.
+cites = zookeeper384internals
+ev    = supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Leader Activation | sending any proposals they are missing, or if a follower is missing too many proposals, it will send a full snapshot
+
+[block cft.zk.alg.paper]
+hash   = 1d1f68fdf24a
+gist   = The Zab paper gives the same picture: primary order, zxid pairs, three phases, and an acknowledgment only after the write to stable storage.
+serves = RQ1 RQ2
+
+[claim cft.zk.alg.paper#1]
+says  = The paper defines the zxid as a pair of an epoch and a counter and requires primary order.
+cites = junqueira2011zab
+ev    = supports junqueira2011zab | web:https://www.cs.cornell.edu/courses/cs6452/2012sp/papers/zab-ieee.pdf | PDF p. 3 | has two components: an epoch e and a counter c
+        supports junqueira2011zab | web:https://www.cs.cornell.edu/courses/cs6452/2012sp/papers/zab-ieee.pdf | PDF p. 4 | We call this property primary order
+
+[claim cft.zk.alg.paper#2]
+says  = Zab has three phases, and a follower acknowledges only after it writes the proposal to stable storage.
+cites = junqueira2011zab
+ev    = supports junqueira2011zab | web:https://www.cs.cornell.edu/courses/cs6452/2012sp/papers/zab-ieee.pdf | PDF p. 5 | Zab has three phases: discovery, synchronization, and broadcast
+        supports junqueira2011zab | web:https://www.cs.cornell.edu/courses/cs6452/2012sp/papers/zab-ieee.pdf | PDF p. 6 | a follower does not send the acknowledgment back until it writes the proposal to local stable storage
+
+[block cft.zk.alg.02]
+hash   = 893de2a1f0be
+gist   = ZooKeeper syncs its log before it finishes an update by default, and an operator can switch this off.
+serves = RQ3
+
+[claim cft.zk.alg.02#1]
+says  = forceSync requires a sync of the transaction log before the update finishes; with "no", ZooKeeper does not require it.
+cites = zookeeper384admin
+ev    = supports zookeeper384admin | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperAdmin.html | forceSync | Requires updates to be synced to media of the transaction log before finishing processing the update
+
+[claim cft.zk.alg.02#2]
+says  = The default is yes.
+cites = zookeeper384source
+ev    = supports zookeeper384source | web:https://raw.githubusercontent.com/apache/zookeeper/release-3.8.4/zookeeper-server/src/main/java/org/apache/zookeeper/server/persistence/FileTxnLog.java | line 155 | System.getProperty("zookeeper.forceSync", "yes")
+
+[block cft.zk.alg.03]
+hash   = 5b280d96aa7a
+gist   = KIP-500 gives three reasons to drop ZooKeeper: two systems to operate, metadata that diverges, and a slow controller failover.
+serves = RQ1
+
+[claim cft.zk.alg.03#1]
+says  = Operators must learn, deploy and configure two separate distributed systems.
+cites = kafka2019kip500
+ev    = supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | Motivation | need to learn how to manage and deploy two separate distributed systems
+
+[claim cft.zk.alg.03#2]
+says  = Brokers can miss pushed changes and diverge, and the state in ZooKeeper often does not match the controller's memory.
+cites = kafka2019kip500
+ev    = supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | Motivation | This can leave brokers in a divergent state
+        supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | Motivation | often doesn't match the state that is held in memory in the controller
+
+[claim cft.zk.alg.03#3]
+says  = A newly elected controller must load the full metadata from ZooKeeper, which takes long.
+cites = kafka2019kip500
+ev    = supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | Overview | loads its state from the ZooKeeper quorum after it is elected
+        supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | The Controller Quorum | will not require a lengthy reloading period
+
+[block cft.zk.alg.04]
+hash   = 3b1b84f09f5a
+gist   = KRaft is a Raft quorum of controllers over a metadata log, with hot standbys, and brokers that fetch only changes.
+serves = RQ1 RQ2
+
+[claim cft.zk.alg.04#1]
+says  = Three controllers survive one failure and five survive two.
+cites = kafka2019kip500
+ev    = supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | The Controller Quorum | a three-node controller cluster can survive one failure. A five-node controller cluster can survive two failures
+
+[claim cft.zk.alg.04#2]
+says  = The follower controllers are hot standbys, and a broker usually fetches only the changes.
+cites = kafka2019kip500
+ev    = supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | The Controller Quorum | serve as hot standbys if the active controller should fail
+        supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | Broker Metadata Management | the broker should only need to fetch the deltas, not the full state
+
+[block cft.zk.absence.01]
+hash   = aaac5068a918
+gist   = Kafka is not measured because its data path is not the consensus path: records go to a partition leader and its in-sync replicas, not through the KRaft quorum.
+serves = RQ3
+
+[claim cft.zk.absence.01#1]
+says  = The harness has a driver for Apache Kafka 3.9.1 in ZooKeeper mode and in KRaft mode, but the evaluation does not use it.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | driverFor | case KRAFT, KAFKA_ZK -> new KafkaDriver(system, endpoints)
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/LocalDockerProvider.java | KAFKA_IMAGE | apache/kafka 3.9.1 pinned by REGISTRY DIGEST
+
+[claim cft.zk.absence.01#2]
+says  = Records go to the leader of a partition, and followers fetch them like a consumer.
+cites = kafka39design
+ev    = supports kafka39design | web:https://kafka.apache.org/39/design/design/ | The Producer | The producer sends data directly to the broker that is the leader for the partition
+        supports kafka39design | web:https://kafka.apache.org/39/design/design/ | Replication | Followers consume messages from the leader just as a normal Kafka consumer would
+
+[claim cft.zk.absence.01#3]
+says  = With acks=all, the leader acknowledges when all current in-sync replicas have received the write.
+cites = kafka39design
+ev    = supports kafka39design | web:https://kafka.apache.org/39/design/design/ | Availability and Durability Guarantees | when acks=all, acknowledgement happens as soon as all the current in-sync replicas have received the message
+
+[claim cft.zk.absence.01#4]
+says  = By default no replica flushes the write to disk.
+cites = kafka39flush
+ev    = supports kafka39flush | web:https://kafka.apache.org/39/configuration/broker-configs/ | log.flush.interval.messages | 9223372036854775807
+review = The defaults switch off every flush by count or time, so no flush precedes the acknowledgment; the operating system still writes the data later.
+
+[block cft.zk.absence.02]
+hash   = bbd8c871431a
+gist   = Kafka's producer path is in the page-cache class and measures partition replication, so a plot next to etcd would not compare KRaft with Raft.
+serves = RQ3
+
+[claim cft.zk.absence.02#1]
+says  = The Kafka design does not require fsync on every write for its consistency guarantees.
+cites = kafka39design
+ev    = supports kafka39design | web:https://kafka.apache.org/39/design/design/ | Replication | we do not want to require the use of fsync on every write for our consistency guarantees
+
+[block cft.zk.pred.01]
+hash   = c23cfcb0da57
+gist   = No prediction for Zab or KRaft, because neither is measured.
+serves = ch3.job ch7
+
+[claim cft.zk.pred.01#1]
+says  = No prediction is registered for Zab or KRaft.
+ev    = supports repo | repo:docs/PREDICTIONS.md | section 2.2 | No prediction is registered for Zab or KRaft
+
+# ================================================================ synthesis
+
+[block cft.summary.01]
+hash   = 86e2f5f7abff
+gist   = One table compares the five protocols by commit path, quorum, durability class and failover.
+serves = ch3.job RQ2
+
+[block cft.summary.tab.cft]
+hash   = 37addbe94e3b
+gist   = All five commit on a majority or a similar quorum; they differ in durability class and, above all, in failover.
+serves = RQ1 RQ2 RQ3
+
+[claim cft.summary.tab.cft#1]
+says  = Multi-Paxos in Paxi: 1 RTT to a majority, memory only, no failure detector by default.
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | handleRequest, line 64 | go r.Forward(r.Paxos.Leader(), m)
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/quorum.go | Majority, lines 60-62 | return q.size > config.n/2
+
+[claim cft.summary.tab.cft#2]
+says  = Raft in etcd: 1 RTT plus WAL fdatasync, a majority, election timeout 1000 ms and heartbeat 100 ms by default.
+ev    = supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/wal/wal.go | sync(), lines 791-803 | err := fileutil.Fdatasync(w.tail().File)
+        supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/embed/config.go | lines 421-422 | TickMs: 100, ElectionMs: 1000
+
+[claim cft.summary.tab.cft#3]
+says  = EPaxos: fast quorum f + floor((f+1)/2) in the paper and floor(3n/4) in Paxi, equal for every odd n; slow path f+1; Explicit Prepare only in the paper.
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | slow-path quorum size is always F + 1
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | two and three replicas respectively
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/quorum.go | FastQuorum, lines 65-67 | return q.size >= config.n*3/4
+
+[claim cft.summary.tab.cft#4]
+says  = Zab: total order by zxid, a majority, the proposal recorded to persistent storage before the acknowledgment.
+ev    = supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | Acknowledgement means the server has recorded the proposal to persistent storage
+        supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Quorums | By default, ZooKeeper uses majority quorums
+
+[claim cft.summary.tab.cft#5]
+says  = KRaft: the metadata log is flushed by the leader and by each voter.
+cites = kafka391raftsource
+ev    = supports kafka391raftsource | web:https://raw.githubusercontent.com/apache/kafka/3.9.1/raft/src/main/java/org/apache/kafka/raft/KafkaRaftClient.java | flushLeaderLog, lines 657-661 | log.flush(false)
+        supports kafka391raftsource | web:https://raw.githubusercontent.com/apache/kafka/3.9.1/raft/src/main/java/org/apache/kafka/raft/KafkaRaftClient.java | appendAsFollower, lines 1725-1731 | the leader only requires that voters have flushed their log before sending a Fetch request
+
+[claim cft.summary.tab.cft#6]
+says  = Roles: Multi-Paxos in E1, E4, E5 (3 trials); etcd in E1, E2, E3, E5; EPaxos in E1 and E4; Zab and KRaft from the literature only.
+ev    = supports repo | repo:docs/PREDICTIONS.md | section 2.2 | E1, E2, E3, E5
+        supports repo | repo:docs/PREDICTIONS.md | section 2.2 | E1, E4, E5
+
+[block cft.summary.02]
+hash   = c7225ab32084
+gist   = The chapter hands five predictions to Chapter 6, to be registered before the campaign.
+serves = ch3.job ch6 RQ3 RQ4 RQ5
+
+[claim cft.summary.02#1]
+says  = The five predictions H-CFT-1 to H-CFT-5, in short, will be registered before the campaign starts.
+ev    = supports repo | repo:docs/PREDICTIONS.md | section 2.1 | H-CFT-1, H-CFT-3, H-CFT-5, H-BFT-1, H-BFT-3
+review = PREDICTIONS.md is a draft; its freeze record is empty (22 Dec 2026).
+
+[block cft.summary.03]
+hash   = a78acdade532
+gist   = Takeaway: one round trip to a majority, a durability choice that changes the commit path, and a failover that depends on the implementation as much as on the protocol; then the Byzantine family.
+serves = ch3.job RQ1 RQ2 ch4
