@@ -96,9 +96,9 @@ cannot guarantee termination if even one process can crash.
 %%blk intro.context.psync
 Practical distributed systems do not violate this theorem. Instead, they
 adopt the \emph{partially synchronous model} formalized by Dwork, Lynch
-and Stockmeyer~\cite{dwork1988consensus}, in which the network may delay
-or lose messages for a while but, from some moment on, delivers every
-message within a bound~\(\Delta\). The moment from which the bound holds
+and Stockmeyer~\cite{dwork1988consensus}. In this model the network may
+delay or lose messages for a while, but from some moment on it delivers
+every message within a bound~\(\Delta\). The moment from which the bound holds
 is unknown to the nodes and is called the global stabilization time
 (GST). Under partial
 synchrony, a consensus protocol guarantees \emph{safety} (no two correct
@@ -147,9 +147,9 @@ the commands of its own clients, and it commits a command that does not
 interfere with others in one wide-area round trip. Two commands
 interfere when their order matters, as for \texttt{PUT(x=5)} and
 \texttt{PUT(x=7)} on the same key. EPaxos then records a dependency
-between them in a command dependency graph, so that every replica
-executes the two in the same order, while a write to a different key
-has no dependency on either of them. Chapter~\ref{ch:cft} describes the
+between them in a command dependency graph, so every replica executes
+the two in the same order. A write to a different key has no dependency
+on either of them. Chapter~\ref{ch:cft} describes the
 crash-fault family in detail, and Experiment~E4 compares EPaxos with
 Paxos when 0\% and 50\% of the writes go to one shared key.
 
@@ -181,8 +181,8 @@ TMSP) that separates ordering from deterministic state-machine
 execution~\cite{buchman2016masc}, \cite{buchman2018gossip}\prep,
 \cite{cason2021tendermint}. HotStuff~\cite{yin2019hotstuff} removed
 PBFT's view-change bottleneck. When a PBFT leader fails, the new leader
-must collect and relay what \(n - f\) replicas know about earlier votes,
-whereas a new HotStuff leader can simply continue from the highest
+must collect and relay what \(n - f\) replicas know about earlier votes.
+A new HotStuff leader can instead simply continue from the highest
 quorum certificate it knows of. The HotStuff leader collects votes into
 threshold-signed quorum certificates in a star topology, which gives
 linear (\(O(n)\)) authenticator complexity and optimistic responsiveness
@@ -287,8 +287,8 @@ and benchmarking methodology. Four confounds recur in the literature:
 
 %%blk intro.confounds.bias2
   Hardware also varies. Maricq et al.~\cite{maricq2018taming} documented
-  substantial performance variability across nominally identical servers
-  of a research testbed. Duplyakin et al.~\cite{duplyakin2023ordering}
+  performance variability across repeated runs and across nominally
+  identical servers of a research testbed. Duplyakin et al.~\cite{duplyakin2023ordering}
   collected nearly 2.3 million measurements of CPU and memory benchmarks
   on bare-metal testbed servers. For the benchmarks they selected, the
   order in which trials ran could bias performance by 50\% or more and
@@ -530,9 +530,9 @@ Four boundaries apply throughout the evaluation chapters:
   and under command conflicts (E4), and three leader-kill runs (E5)
   record the stall instead of a recovery time. This is a property of the
   implementation, not of Multi-Paxos. Paxi's EPaxos is also simpler than
-  the published protocol~\cite{moraru2013epaxos}: it executes the
+  the published protocol~\cite{moraru2013epaxos}. It executes the
   committed commands of each command leader in slot order, without the
-  dependency graph, it has no recovery phase, and by default it replies
+  dependency graph. It has no recovery phase, and by default it replies
   to the client only after execution~\cite{paxi6823d0b}\grey. The
   latencies of Experiment~E4 therefore include this simple execution
   step, but the execution delays that Tollman, Park and
@@ -543,7 +543,7 @@ Four boundaries apply throughout the evaluation chapters:
   \item \textbf{Crash faults only for BFT.} BFT clusters are evaluated for
   their normal-case and crash-fault cost (larger quorums, signatures, and
   view or round timeouts), not under active Byzantine attacks. Such
-  attacks need dedicated adversarial test frameworks such as
+  attacks are the subject of dedicated test frameworks such as
   Twins~\cite{bano2022twins}.
 \end{enumerate}
 
@@ -631,11 +631,11 @@ future work.
 
 %%blk intro.structure.why
 Two choices in this structure need a reason. The two paths by fault
-model keep together the protocols that share a fault model, and with it
-the same quorum bounds (Section~\ref{sec:quorums}), so that each protocol
-is read against its own family, while the timeline of
+model keep together the protocols that share a fault model and
+therefore the same quorum bounds (Section~\ref{sec:quorums}), so each
+protocol is read against its own family. The timeline of
 Section~\ref{sec:timeline} keeps the chronological view. The single
 results chapter, instead of a measurements section for each protocol,
-follows from the experiments themselves: most of them compare several
+follows from the experiments themselves. Most of them compare several
 systems at the same load levels, and a section for each protocol would
 split every such comparison across chapters.

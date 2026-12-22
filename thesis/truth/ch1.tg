@@ -66,7 +66,7 @@ ev    = supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impos
         supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 2 | no completely asynchronous consensus protocol can tolerate even a single unannounced process death
 
 [block intro.context.psync]
-hash   = 9312381b02e1
+hash   = dc8bb4dee3ae
 gist   = Real systems assume partial synchrony: safety always holds, liveness only after the network stabilizes (GST).
 serves = ch1.why RQ1 E5
 
@@ -130,7 +130,7 @@ cites = kafka2025release40
 ev    = supports kafka2025release40 | note | release announcement | the first major release to operate entirely without Apache ZooKeeper
 
 [block intro.context.epaxos]
-hash   = cd44e889827d
+hash   = ef9c562176d5
 gist   = EPaxos removes the single leader: non-interfering commands commit in one round trip, and dependencies order the conflicting ones; E4 tests this.
 serves = ch1.why RQ1 E4
 
@@ -169,7 +169,7 @@ cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | a new proposal has a communication footprint of O(n 3 ) authenticators in PBFT
 
 [block intro.context.bftmodern]
-hash   = 1ee08d5bc2f3
+hash   = bef3aad4ae3f
 gist   = Blockchains revived BFT: Tendermint/CometBFT (rotation, gossip, ABCI) and HotStuff (linear view change), then two-phase successors; E1, E3, E5 measure CometBFT.
 serves = ch1.why RQ1 E1 E3 E5
 
@@ -283,12 +283,12 @@ cites = tene2013coordinated
 ev    = supports tene2013coordinated | note | mailing-list thread, 3 Aug 2013 | a common measurement technique problem I call
 
 [block intro.confounds.bias2]
-hash   = 1a1f5bf68976
+hash   = 13e155d1762c
 gist   = Confound 4b: hardware varies and run order biases results, so every system runs in randomized blocks and statistics are nonparametric.
 serves = ch1.gap RQ3 E1
 
 [claim intro.confounds.bias2#1]
-says  = Maricq et al. documented substantial performance variability across nominally identical servers of a research testbed.
+says  = Maricq et al. documented performance variability across repeated runs and across nominally identical servers of a research testbed.
 cites = maricq2018taming
 ev    = supports maricq2018taming | web:https://www.usenix.org/system/files/osdi18-maricq.pdf | PDF p. 2 (abstract, printed p. 409) | (or a different server with supposedly identical parts) can produce performance results that differ with each execution
         supports maricq2018taming | web:https://www.usenix.org/system/files/osdi18-maricq.pdf | PDF p. 11 (Sec. 6, printed p. 418) | even those that are supposedly identical—exhibit performance differences that can be detected reliably through statistical tests
@@ -472,7 +472,7 @@ ev    = supports kafka2019kip500 | note | KIP-500 page | The controller nodes co
         supports kafka2025release40 | note | release announcement | to operate entirely without Apache ZooKeeper
 
 [block intro.scope.prototype]
-hash   = 8d5841bfb971
+hash   = fffe614773a5
 gist   = Boundary 3: Paxi has no failure detector and a simplified EPaxos that replies after execution, so its leader kill records a stall and the delays of the dependency graph cannot appear.
 serves = ch1.plan RQ3 RQ4 E4 E5
 
@@ -496,12 +496,12 @@ ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more 
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 7 | The EPaxos simplified recovery procedure
 
 [block intro.scope.bft]
-hash   = d10402454a74
-gist   = Boundary 4: BFT systems are tested for crash faults only; Byzantine attacks need tools such as Twins.
+hash   = 3feca767a805
+gist   = Boundary 4: BFT systems are tested for crash faults only; active Byzantine attacks, the subject of tools such as Twins, are out of scope.
 serves = ch1.plan RQ4
 
 [claim intro.scope.bft#1]
-says  = Active Byzantine attacks need dedicated adversarial test frameworks such as Twins.
+says  = Active Byzantine attacks are the subject of dedicated test frameworks such as Twins.
 cites = bano2022twins
 ev    = supports bano2022twins | web:https://drops.dagstuhl.de/storage/00lipics/lipics-vol217-opodis2021/LIPIcs.OPODIS.2021.7/LIPIcs.OPODIS.2021.7.pdf | abstract | an automated unit test generator of Byzantine attacks
 
@@ -555,6 +555,6 @@ gist   = The structure: background, two fault-model paths, method, results, disc
 serves = ch1.plan ch2 ch3 ch4 ch5 ch6 ch7 ch8
 
 [block intro.structure.why]
-hash   = 78516243da01
+hash   = e9efa8d80fa2
 gist   = Why two paths by fault model and one results chapter: shared quorum bounds, and experiments that compare several systems.
 serves = ch1.plan ch3 ch4 ch6
