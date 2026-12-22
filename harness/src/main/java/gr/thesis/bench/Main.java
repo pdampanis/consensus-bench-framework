@@ -137,7 +137,23 @@ public final class Main {
                 throw new IllegalArgumentException("unknown --simulation " + simName
                         + " (valid: " + builders.keySet() + ")");
             }
+            // CR-12: a flag the simulation drops is refused, as planRun does:
+            // else another experiment runs than the one typed.
+            for (String k : java.util.List.of("scenarios", "conflicts", "reps")) {
+                if (a.containsKey(k)) {
+                    throw new IllegalArgumentException("--" + k + " is not allowed with"
+                            + " --simulation " + simName + ": the simulation fixes it");
+                }
+            }
             var named = builder.build(system, size, rates, seed, out, inventory, sshUser);
+            if (!named.rates().equals(rates)) {
+                throw new IllegalArgumentException("--simulation " + simName + " runs --rates "
+                        + named.rates() + " only, got " + rates + ": one block per rate");
+            }
+            if (a.containsKey("size") && named.clusterSize() != size) {
+                throw new IllegalArgumentException("--simulation " + simName + " runs --size "
+                        + named.clusterSize() + " only, got " + size);
+            }
             return underLocks(inventory, named.out(), a.containsKey("dry-run"), () ->
                     gr.thesis.bench.campaign.MatrixRunner.run(named,
                             gr.thesis.bench.campaign.RemoteRunner::run, a.containsKey("dry-run"))

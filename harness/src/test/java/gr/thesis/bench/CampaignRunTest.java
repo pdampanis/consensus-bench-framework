@@ -287,6 +287,37 @@ class CampaignRunTest {
         assertFalse(past.getMessage().contains("--run"), past.getMessage());
     }
 
+    // ---- CR-12: --simulation runs what was typed or nothing ----
+
+    @Test
+    void aSimulationRefusesTheFlagsItWouldDrop(@TempDir Path dir) throws Exception {
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        String[][] dropped = {   // flag, value, simulation
+                {"--scenarios", "slow_node", "standard"},
+                {"--conflicts", "0.5", "conflict-sweep"},
+                {"--reps", "5", "failover"},
+                {"--rates", "1000,2000", "failover"},   // it runs one rate
+                {"--size", "5", "conflict-sweep"},      // it runs n = 3
+        };
+        for (String[] d : dropped) {
+            var e = assertThrows(IllegalArgumentException.class, () -> campaignRun(
+                    "--system", "epaxos", "--simulation", d[2], d[0], d[1], "--dry-run",
+                    "--inventory", inv.toString()), String.join(" ", d));
+            assertTrue(e.getMessage().contains(d[0]) && e.getMessage().contains(d[2]),
+                    e.getMessage());
+        }
+        String[][] kept = {
+                {"--rates", "1000,2000", "standard"}, {"--size", "5", "standard"},
+                {"--rates", "1000", "failover"}, {"--size", "5", "failover"},
+                {"--rates", "1000,2000", "conflict-sweep"}, {"--size", "3", "conflict-sweep"},
+        };
+        for (String[] k : kept) {
+            assertEquals(0, campaignRun("--system", "epaxos", "--simulation", k[2], k[0], k[1],
+                    "--dry-run", "--inventory", inv.toString()), String.join(" ", k));
+        }
+    }
+
     @Test
     void aPlanRefusesTheBlockFlags(@TempDir Path dir) throws Exception {
         Path inv = dir.resolve("inventory.env");
