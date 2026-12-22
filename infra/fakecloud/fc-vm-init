@@ -31,7 +31,7 @@ elif part == "runcmd":
     for c in doc["runcmd"]:
         line = c if isinstance(c, str) else " ".join(shlex.quote(a) for a in c)
         skip = "systemctl" in line or "chrony" in line or (
-            os.environ.get("FC_SKIP_PULL") == "1" and line.startswith("docker pull "))
+            os.environ.get("FC_SKIP_PULL") == "1" and "docker pull " in line)
         print(f"echo {shlex.quote('fc: skipped: ' + line)}" if skip else line)
 PY
 }
@@ -60,9 +60,13 @@ mkdir -p /run/sshd
 # process out of the root cgroup, then enable the controllers for children.
 if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
   mkdir -p /sys/fs/cgroup/init
-  xargs -rn1 < /sys/fs/cgroup/cgroup.procs > /sys/fs/cgroup/init/cgroup.procs || :
-  sed -e 's/ / +/g' -e 's/^/+/' < /sys/fs/cgroup/cgroup.controllers \
-    > /sys/fs/cgroup/cgroup.subtree_control
+  # A loop, as in hack/dind: a `docker exec` meanwhile puts a new process into
+  # the root cgroup, and the write then fails (EBUSY).
+  while ! {
+    xargs -rn1 < /sys/fs/cgroup/cgroup.procs > /sys/fs/cgroup/init/cgroup.procs || :
+    sed -e 's/ / +/g' -e 's/^/+/' < /sys/fs/cgroup/cgroup.controllers \
+      > /sys/fs/cgroup/cgroup.subtree_control
+  }; do sleep 0.1; done
 fi
 # node_exporter mounts / with rslave, which needs / to be a shared mount, as
 # it is on a systemd host.

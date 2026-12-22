@@ -5,7 +5,8 @@
 #   docker compose -f infra/fakecloud/compose.yml up -d --build
 #     (add --profile scale for fc-node5..7: etcd n=5/7, CometBFT n=7)
 #   infra/fakecloud/gen-inventory.sh          # -> deploy/inventory.compose.env
-#   docker compose -f infra/fakecloud/compose.yml down -v
+#   docker compose -f infra/fakecloud/compose.yml --profile scale down -v
+#     (without the profile, down leaves fc-node5..7 and the networks)
 #
 # Each VM: sshd on its "public" IP (172.31.250.x, reachable from the laptop),
 # a second NIC on the internal 10.0.0.0/24 net (no egress, like thesis-net),
