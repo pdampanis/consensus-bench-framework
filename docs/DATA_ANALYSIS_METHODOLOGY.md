@@ -404,24 +404,29 @@ CSVs so it is versioned and regenerable.
 
 ## 6. Drawing conclusions — the claim framework
 
-A comparative claim enters the conclusions chapter only if it clears four
-gates. It must be **estimated**, not just significant (pending the author's
-confirmation at the predictions freeze, 23–24 Dec): a directional claim ("A
+A comparative claim enters the conclusions chapter only if it clears three
+gates. It must be **estimated**, not just significant (the claim rule,
+confirmed by the author on 22 Dec 2026; `docs/PREDICTIONS.md` 1.2): a
+directional claim ("A
 is faster than B") only when the 95 % order-statistic CIs of the two
 medians do not overlap, with Cliff's δ beside it; otherwise the text says
-"no clear difference at R = 6". For E4 the gate is the Holm-adjusted
-Mann–Whitney p < 0.05, again with δ. It must be **mechanistically
+"no clear difference at R = 6". In E4 the claim also needs a Holm-adjusted
+Mann–Whitney p < 0.05. It must be **mechanistically
 consistent**: explainable by protocol structure — message pattern
 (CometBFT's all-to-all voting rounds against the single leader's appends in
 Raft and Multi-Paxos), critical-path length (PaxiBFT Table I), quorum
 sizes, batching design — and corroborated by the Prometheus explanation
 layer where it can be (e.g., a leader-CPU ceiling for single-leader
-protocols, which the Paxi paper predicts). It must be **directionally
-consistent with published results** where any exist (Paxi/PaxiBFT figures
-serve as sanity anchors for direction and order of magnitude, never
-absolute comparison — environments differ). And it must **survive its
+protocols, which the Paxi paper predicts). And it must **survive its
 caveats**: any claim touching CometBFT latency or Paxi durability carries
 its caveat in the same sentence, not in a footnote.
+
+Published results are a context check, not a gate (the author, 22 Dec 2026;
+`docs/PREDICTIONS.md` 1.2): where a published measurement of the same system
+exists, the text reports beside the claim whether its direction agrees, and
+explains a disagreement. It never decides the claim (Paxi/PaxiBFT figures
+serve as sanity anchors for direction and order of magnitude, never
+absolute comparison — environments differ).
 
 Claims that clear fewer gates are reported as observations, not conclusions.
 
