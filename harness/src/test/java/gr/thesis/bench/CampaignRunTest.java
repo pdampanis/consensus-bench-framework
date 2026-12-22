@@ -263,6 +263,30 @@ class CampaignRunTest {
         }
     }
 
+    // ---- CR-11: remote-run never overwrites a finished run ----
+
+    @Test
+    void remoteRunRefusesARunDirectoryThatHoldsACompleteRun(@TempDir Path dir) throws Exception {
+        // The run id defaults to r001 and the rate is not in the path: a
+        // second remote-run at another rate replaced the first one's files.
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        Path run = Files.createDirectories(dir.resolve("out/etcd/baseline/size3/r001"));
+        Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
+        String[] args = {"--system", "etcd", "--size", "3", "--rate", "600",
+                "--inventory", inv.toString(), "--out", dir.resolve("out").toString()};
+        var e = assertThrows(IllegalStateException.class, () -> Main.remoteRun(Main.parse(args)));
+        assertTrue(e.getMessage().contains(run.toString()) && e.getMessage().contains("--run"),
+                e.getMessage());
+
+        // A failed run may be repeated in place: this one gets past the
+        // check, to the provider (1 node in the inventory, size 3).
+        Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"failed\"\n}");
+        var past = assertThrows(IllegalArgumentException.class,
+                () -> Main.remoteRun(Main.parse(args)));
+        assertFalse(past.getMessage().contains("--run"), past.getMessage());
+    }
+
     @Test
     void aPlanRefusesTheBlockFlags(@TempDir Path dir) throws Exception {
         Path inv = dir.resolve("inventory.env");

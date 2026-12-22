@@ -263,6 +263,13 @@ public final class Main {
     static void remoteRun(Map<String, String> a) throws Exception {   // package-private: tested
         var spec = remoteSpec(a);
         try (var cluster = lockCluster(spec.inventoryFile())) {
+            // CR-11: the rate is not in the path and --run has a default, so
+            // two different runs can name one directory.
+            if (gr.thesis.bench.campaign.MatrixRunner.manifestComplete(spec)) {
+                throw new IllegalStateException(spec.identity().dir(spec.out())
+                        + " already holds a complete run. Nothing started. Give this run"
+                        + " another --run or --out");
+            }
             gr.thesis.bench.campaign.RemoteRunner.run(spec);
         }
     }

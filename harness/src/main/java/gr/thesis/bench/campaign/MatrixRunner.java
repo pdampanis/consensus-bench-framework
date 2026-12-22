@@ -594,7 +594,8 @@ public final class MatrixRunner {
                 && Files.exists(spec.identity().dir(spec.out()).resolve("validity.json"));
     }
 
-    private static boolean manifestComplete(RemoteRunner.Spec spec) {
+    /** Whether the run's directory holds a manifest that says complete. */
+    public static boolean manifestComplete(RemoteRunner.Spec spec) {
         Path manifest = spec.identity().dir(spec.out()).resolve("manifest.json");
         try {
             return Files.exists(manifest)
