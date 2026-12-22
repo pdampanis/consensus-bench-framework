@@ -506,21 +506,26 @@ Outcomes: H-CFT-1~(b)~\PENDING, H-CFT-3~\PENDING, H-BFT-3~\PENDING.
 \centering
 \caption[E5: failover time and longest gap.]%
 {E5: the failover time, from the kill to the first commit, in ms
-(median and 95th percentile over the trials), and the median over the
+(median with its 95\% confidence interval, and 95th percentile, over the
+trials), and the median over the
 trials of the longest gap without a commit. A gap marked \(\geq\) is a
 lower bound.}
 \label{tab:rese5}
 \small
-\begin{tabular}{@{}lrrr@{}}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-\textbf{System} & \textbf{Failover, p50} & \textbf{Failover, p95} &
-\textbf{Longest gap} \\
+\textbf{System} & \textbf{p50} & \textbf{Interval of the p50} &
+\textbf{p95} & \textbf{Longest gap} \\
 \midrule
-etcd, \(n = 3\) & \meas{etcd.failover.p50} & \meas{etcd.failover.p95} &
+etcd, \(n = 3\) & \meas{etcd.failover.p50} &
+\meas{etcd.failover.p50.lo}--\meas{etcd.failover.p50.hi} &
+\meas{etcd.failover.p95} &
 \meas{etcd.failover.gap} \\
 CometBFT, \(n = 4\) & \meas{tendermint.failover.p50} &
+\meas{tendermint.failover.p50.lo}--\meas{tendermint.failover.p50.hi} &
 \meas{tendermint.failover.p95} & \meas{tendermint.failover.gap} \\
-Paxos, \(n = 3\) & -- & -- & \meas{paxos.failover.gap} \\
+Paxos, \(n = 3\) & -- & -- & -- & \meas{paxos.failover.gap} \\
 \bottomrule
 \end{tabular}
 \end{table}

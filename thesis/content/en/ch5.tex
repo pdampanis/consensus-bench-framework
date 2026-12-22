@@ -1092,12 +1092,15 @@ The failover times of E5 are reported as an empirical cumulative
 distribution function (ECDF) over all trials of a cell. The ECDF comes
 with its median and its 95th percentile. Both are the
 \(\lceil q \cdot R \rceil\)-th smallest of the \(R\) trials. With
-\(R = 30\) trials the median is the 15th smallest time. The 95th
+\(R = 30\) trials the median is the 15th smallest time. Its interval
+(Equation~\eqref{eq:oscoverage}) goes from the 10th to the 21st time, with
+a coverage of 95.7\%. The 95th
 percentile is the 29th
 smallest, so it rests on the two slowest trials and is only descriptive.
 A trial that
 never recovered, or whose failover time was censored, is placed after
-every measured time. A quantile that lands on such a trial is reported as unknown,
+every measured time. A quantile, or an end of the interval, that lands on
+such a trial is reported as unknown,
 never as a number. For the longest gap without a commit, each cell
 reports the median over its trials and the raw values. It also reports a
 95\% confidence interval when it has at least six valid trials, so Paxos, with

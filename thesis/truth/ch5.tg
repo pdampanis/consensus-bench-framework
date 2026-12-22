@@ -1109,7 +1109,7 @@ says  = The test uses the all-outcomes values only and is refused without them.
 ev    = supports repo | repo:analysis/analyse.py | line 1020 | and the test never uses committed-only values
 
 [block method.stats.failover]
-hash   = 426224deea43
+hash   = 089575f59a95
 gist   = Failover times are reported as an ECDF with median and p95 over all trials; censored or unrecovered trials count as infinite, and every gap is reported.
 serves = RQ4 E5
 
@@ -1137,6 +1137,12 @@ ev    = supports repo | repo:analysis/analyse.py | line 439 | the outcome classe
 says  = With 30 trials the 95th percentile is the 29th smallest time.
 ev    = supports repo | repo:analysis/analyse.py | line 787 | the ceil(q * n)-th smallest, or None when that trial never recovered
 review = Recomputed: ceil(0.95 x 30) = 29.
+
+[claim method.stats.failover#6]
+says  = The median failover time has an order-statistic interval; at 30 trials it goes from the 10th to the 21st time, with a coverage of 95.7 %; an end on an unrecovered or censored trial is unknown.
+ev    = supports repo | repo:analysis/analyse.py | selftest | assert failover_ci(list(range(1, 31)), 30) == (10, 21, 0.957)
+        supports repo | repo:analysis/analyse.py | failover_ci | the unreported ones counted as +inf
+review = Recomputed: 1 - 2 P(B <= 9) with B ~ Binomial(30, 1/2) = 0.957.
 
 [block method.stats.cpu]
 hash   = 50fb14cc9157

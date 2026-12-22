@@ -256,8 +256,8 @@ starting point; the author fixes the final value at the freeze.
   a bounded time, of the order of its election timeout. Throughput is then
   expected to recover without help. The Multi-Paxos of Paxi is expected to
   stall with no recovery (H-CFT-1).
-- Metric: failover time ECDF, median and p95 (`etcd.failover.p50`,
-  `etcd.failover.p95`); longest gap (`etcd.failover.gap`); share of
+- Metric: failover time ECDF, median with its 95 % interval, and p95
+  (`etcd.failover.p50` with `.lo` and `.hi`, `etcd.failover.p95`); longest gap (`etcd.failover.gap`); share of
   unrecovered or censored trials.
 - Supported: every valid trial recovers (no unrecovered trial), and the
   median failover time lies within **SET AT FREEZE (author)** (starting point:
@@ -463,8 +463,8 @@ as in Matte, Charapko and Aghayev.
   proposer had crashed needed further rounds, and its latency was dominated
   by the timeouts. The writes that the client sends to the stopped validator
   fail (Section 4.2.3), and the analysis reports them beside the gaps.
-- Metric: failover time ECDF, median and p95 (`tendermint.failover.p50`,
-  `tendermint.failover.p95`); longest gap (`tendermint.failover.gap`); every
+- Metric: failover time ECDF, median with its 95 % interval, and p95
+  (`tendermint.failover.p50` with `.lo` and `.hi`, `tendermint.failover.p95`); longest gap (`tendermint.failover.gap`); every
   gap of every trial; writes after the kill that ended rejected or
   indeterminate.
 - Supported: every valid trial commits again after the kill (no unrecovered
