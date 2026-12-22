@@ -150,7 +150,7 @@ L=$T/lbin RB=$T/rbin RLOG=$T/remote.log; mkdir -p "$L" "$RB"
 printf '#!/usr/bin/env bash\necho "${@: -2:1} ${!#}" >> "%s"\nPATH="%s:$PATH" bash -c "${!#}"\n' "$RLOG" "$RB" > "$L/ssh"
 printf '#!/bin/sh\nexit 0\n' > "$L/scp"
 printf '#!/bin/sh\nexit 0\n' > "$RB/chmod"
-printf '#!/bin/sh\n[ "$1" = "${FAIL_SYSTEMCTL:-}" ] && exit 1; [ "$1" = show ] && echo now; [ "$1" = is-active ] && echo active; exit 0\n' > "$RB/systemctl"
+printf '#!/bin/sh\n[ "$1" = "${FAIL_SYSTEMCTL:-}" ] && exit 1; [ "$1" = is-active ] && echo active; exit 0\n' > "$RB/systemctl"
 printf '#!/bin/sh\n[ -n "${DEADMAN_401:-}" ] && { echo "curl: (22) The requested URL returned error: 401" >&2; exit 22; }; exit 0\n' > "$RB/thesis-deadman"
 chmod +x "$L"/* "$RB"/*
 printf 'PUBLIC_LOADGEN=192.0.2.20\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n' > "$T/inv.env"
@@ -159,6 +159,8 @@ remote() { PATH="$L:$PATH" "$@"; }
 # --- install_deadman.sh (this laptop has systemd, so the systemd branch runs)
 installs() { remote "$S/install_deadman.sh" "$T/inv.env" 2>&1 | grep -q 'live dry run: ok'; }
 check "install_deadman: timer and live dry run ok" installs
+check "install_deadman: says that the timer is active, with no empty next time" \
+  sh -c "PATH='$L:$PATH' '$S/install_deadman.sh' '$T/inv.env' 2>&1 | grep -qx '   timer active'"
 check "install_deadman: a failing systemctl enable fails the install" \
   refuses 'LOADGEN' env FAIL_SYSTEMCTL=enable PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
 check "install_deadman: an inactive timer fails the install" \
@@ -176,6 +178,7 @@ cat > "$W/ssh" <<STUB
 host=\${@: -2:1}; echo x >> "$T/calls.\$host"; n=\$(wc -l < "$T/calls.\$host")
 case " \${DEAD:-} " in *" \$host "*) echo "\$host: Permission denied (publickey)." >&2; exit 255 ;; esac
 [ "\$n" -gt "\${SLOW:-0}" ] || exit 255
+case "\${!#}" in "\${DROP:-none}"*) [ "\$host" = root@192.0.2.20 ] && { echo "Connection timed out" >&2; exit 255; } ;; esac
 [ "\$n" -gt \$((\${SLOW:-0} + \${NOJQ:-0})) ] || { PATH="$T/nojq" bash -c "\${!#}"; exit; }
 exec "$L/ssh" "\$@"
 STUB
@@ -191,6 +194,10 @@ check "install_deadman: the reason is ssh's own" says 'Permission denied (public
 check "install_deadman: the other VM still gets the switch" says 'live dry run: ok'
 fresh DEAD='root@192.0.2.20 root@192.0.2.21' DEADMAN_WAIT=1
 check "install_deadman: one time budget for all VMs (the second dead VM gets one try)" test "$(wc -l < "$T/calls.root@192.0.2.21")" = 1
+# One dropped SSH call is not "no systemd": the VM would stay without a timer.
+fresh DROP='[ -d /run/systemd'; check "install_deadman: a dropped SSH call fails the install" test $? = 1
+check "install_deadman: the VM of the dropped call is named" says 'NO dead-man switch on: LOADGEN\.'
+check "install_deadman: after a dropped call the other VM still gets the switch" says 'live dry run: ok'
 # A second apply (a new expires_at) must not replace the servers: any edit of
 # cloud-init.yaml or a new SSH key would, with the uncollected results on them.
 check "main.tf: user_data and ssh_keys never replace a server" \
@@ -377,6 +384,7 @@ case "$cmd" in
   *admin/tsdb/snapshot*) echo '{"data": {"name": "snap1"}}'; exit 0 ;;
   *"docker cp"*) mkdir -p "$h/prom-snapshot/01ABC" && echo chunk > "$h/prom-snapshot/01ABC/index"; exit 0 ;;
 esac
+case " ${GONE:-} " in *" $ip "*) echo "ssh: connect to host $ip port 22: Connection timed out" >&2; exit 255 ;; esac
 cd "$h" && PATH="$RBIN:$PATH" bash -c "$cmd"
 STUB
 cat > "$C/bin/rsync" <<'STUB'
@@ -429,5 +437,20 @@ mkdir -p "$LGD/failed-attempts/results/paxos-n3-r100-b1-1/metrics"
 A3=$(collect "$C/dest3")
 check "collect: a killed attempt with no files is kept, collect succeeds, SAFE" \
   sh -c "test -n '$A3' && test -d '$A3/failed-attempts/paxos-n3-r100-b1-1/metrics' && '$S/verify.sh' '$A3' | tail -1 | grep -qx 'SAFE TO DESTROY'"
+# After the deadline the switch has deleted the nodes; the loadgen and obs live
+# one day longer for this collection, so a node that is gone must not stop it.
+cp "$C/inv.env" "$C/inv.all"; printf 'PUBLIC_NODE1=192.0.2.11\n' >> "$C/inv.env"; sed -i 's/^CONSENSUS_NODE_COUNT=0/CONSENSUS_NODE_COUNT=1/' "$C/inv.env"
+A4=$(GONE=192.0.2.11 collect "$C/dest4")
+check "collect: a node that the switch deleted does not stop the collection, SAFE" \
+  sh -c "test -n '$A4' && '$S/verify.sh' '$A4' | tail -1 | grep -qx 'SAFE TO DESTROY'"
+check "collect: provenance.txt says that the node gave no answer" grep -q '^NODE1 no answer' "$A4/provenance/provenance.txt"
+check "collect: the VMs that answer keep their facts" grep -q '^LOADGEN kernel .* docker 29.0' "$A4/provenance/provenance.txt"
+# A live VM whose Docker is down is not "deleted": it keeps its kernel fact.
+printf '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2; exit 1\n' > "$C/rbin/docker"
+mkdir -p "$H/192.0.2.11"; A5=$(collect "$C/dest5")
+check "collect: a live VM without Docker is not called deleted, and keeps its kernel" \
+  sh -c "grep -q '^NODE1 kernel $(uname -r)' '$A5/provenance/provenance.txt' && grep -q 'NODE1: docker did not answer' '$C/out' && ! grep -q 'no answer' '$A5/provenance/provenance.txt'"
+printf '#!/bin/sh\n[ "$1" = version ] && echo 29.0\nexit 0\n' > "$C/rbin/docker"
+mv "$C/inv.all" "$C/inv.env"
 
 [ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }

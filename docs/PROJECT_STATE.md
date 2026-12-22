@@ -18,6 +18,15 @@ fixes, D47–D49) had 541. **The loadgen jar for Hetzner must be built from
 `ac24fcc` or later.** Four independent reviews of D47–D49 (CR-A to CR-D);
 their MUST and SHOULD points are fixed.
 
+**Changed after that gate** (scripts and analysis only, no Java): the analysis
+fixes and the 5 s rule (D51, D52), and the review of the Hetzner steps:
+`collect.sh` works after the dead-man switch has deleted the nodes,
+`install_deadman.sh` names a VM whose SSH call dropped. Checks after a change
+in `analysis/` or `scripts/`: `python3 analysis/analyse.py --selftest` (with
+and without hdrhistogram) and `scripts/test_ops.sh`; the second also covers
+`step_test.py`, which imports `analyse.py`. **Open for the author: the limits
+of the Hetzner account** (9 servers, 16 dedicated vCPUs; FIRST_MANUAL_DEPLOY S2).
+
 **Rehearsed on the fake cloud with that jar** (22 Dec, 18:04–18:42 UK;
 functional evidence only; `/space/cbt-rehearsal-out/d47/`):
 - A plan of 5 runs in 2 blocks, all complete, 4 valid; the etcd kill run

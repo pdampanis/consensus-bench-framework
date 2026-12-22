@@ -638,7 +638,8 @@ def readout(roots):
             post = analyse.read_post_mark(d, m)
             lines.append(f"  {m['run_id']} (N1): {verdict}; error_rate {m.get('error_rate')},"
                          f" pre_mark_non_committed_rate {m.get('pre_mark_non_committed_rate')}, after"
-                         f" the mark " + ", ".join(f"{k[10:]} {n}" for k, n in post.items()))
+                         f" the mark " + ", ".join(f"{k} {post['post_mark_' + k]}" for k in (
+                             "committed", "rejected", "indeterminate") if post))
             continue
         vals, key = gate_values(d, m), (m["system"], m["cluster_size"])
         lines.append(f"  {m['run_id']}: {verdict}; " + ", ".join(f"{k} {x}" for k, x in vals.items()))
