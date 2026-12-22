@@ -828,7 +828,8 @@ can have been in flight when the node died. A trial therefore counts as
 the bound of one write. Commits are counted in whole seconds. If it is not
 clear on which side of the limit the last commits fall, the trial is
 undecided. An undecided trial refutes nothing, and it does not count towards
-the minimum number of trials.
+the minimum number of trials. It enters neither the failover times nor the
+gaps of its cell, and the text names it.
 
 % ---------------------------------------------------------------------
 %%blk method.order.head
@@ -1320,7 +1321,8 @@ comparison that the prediction needs, and nothing refutes the prediction,
 there is \emph{no clear difference}. If too few runs are valid, or the metric has no value, the
 prediction is \emph{not testable}. There are two exceptions. The verdict
 on the capacity comes from the pilot, so it can refute a prediction also
-when a cell of the campaign has too few valid runs. In E5, a single trial
+when a cell of the campaign has too few valid runs, as long as each of the
+two sizes has at least one. In E5, a single trial
 can refute a prediction, however few trials are valid. A trial of
 etcd or CometBFT that never recovers refutes the recovery. A trial of Paxos
 that commits a write more than 5~s after the kill command returned refutes

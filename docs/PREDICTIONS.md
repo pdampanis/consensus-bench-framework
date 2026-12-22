@@ -43,7 +43,7 @@ The outcomes are tested in this order, and the first that applies is the
 outcome: Refuted, Not testable, Supported, No clear difference. A capacity
 verdict comes from the pilot, so it can refute a prediction also when a
 campaign cell has fewer than six valid runs. At least one valid run at r_max
-of each size must exist, because it ties the pilot's file to the archive;
+must exist for each of the two sizes that the verdict compares, because it ties the pilot's file to the archive;
 with none, the prediction is Not testable. A comparison of two cells, or a
 median, cannot refute below its minimum number of runs or trials.
 
@@ -77,9 +77,12 @@ Three rules for the E5 trials (author, 22 Dec 2026):
   and a commit between the kill and the mark is one of these commits. In the
   failover times, such a trial stands after every measured time. Commits are
   counted in whole seconds. If the last commits fall in the second that
-  contains the limit, and the exact failover time does not place one of them
-  after it, the trial is undecided: it does not refute the prediction, and it
-  does not count towards the minimum number of trials.
+  contains the limit, and the exact failover time does not show on which side
+  of the limit they fall, the trial is undecided: it does not refute the
+  prediction, and it does not count towards the minimum number of trials. It
+  enters no failover time and no gap, and "every valid trial" in H-CFT-3 and
+  H-BFT-3 means every trial that is not undecided. The text names each
+  undecided trial.
 
 ### 1.2 Claim rule
 
@@ -535,11 +538,11 @@ as in Matte, Charapko and Aghayev.
   gap of every trial; writes after the kill that ended rejected or
   indeterminate; `failover_unreported_n`, of which `failover_gate_n` failed
   the check of 1.1.
-- Supported: every valid trial commits again after the kill (no unrecovered
-  trial), and the median longest gap is at most **7.5 s**
+- Supported: every valid trial recovers (1.1: it commits a write later than
+  5 s after the mark), and the median longest gap is at most **7.5 s**
   (1.5 times the sum of the three defaults, 1 s + 3 s + 1 s = 5 s; the factor
   is the author's choice, not a value from a source).
-- Refuted: any valid trial never commits again after the kill (1.1), or the median
+- Refuted: any valid trial never recovers (1.1), or the median
   longest gap above the bound.
 - A median longest gap that is only a lower bound (printed with ≥) refutes the
   prediction if it is 8 s or more. If it is 7 s or less, the limit on the

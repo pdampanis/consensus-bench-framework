@@ -801,7 +801,7 @@ ev    = supports repo | repo:scripts/gen_plan.py | line 413 | Paxos leader_kill 
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | line 454 | the run records the F26 wedge (no commit after the kill), not the loss of the only entry
 
 [block method.exp.failover]
-hash   = 922ebc6e3ac8
+hash   = 49844a64d237
 gist   = Failover time is mark to first commit; it is censored when the client's window was full, and the longest gap stands beside it.
 serves = RQ4 E5
 
@@ -1254,7 +1254,7 @@ gist   = A claim also needs a mechanism in the protocol and its caveat in the sa
 serves = RQ3 RQ1
 
 [block method.claim.03]
-hash   = 0caab72b1008
+hash   = 606a2f36180c
 gist   = The predictions were registered in a commit before the pilot, each with experiment, metric and refuting result; a test has four outcomes.
 serves = ch5 RQ4 RQ5
 
