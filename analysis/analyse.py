@@ -59,8 +59,8 @@ Thesis outputs (plan 3.3): PDF figures in <out>/figures (needs matplotlib),
 and --write-meas FILE rewrites, in place, every key of
 thesis/data/measurements.tex that has an analysis rule: a key it computes
 gets its value, a key it cannot compute is reset to \\pendingmeasurement (a
-value typed by hand is overwritten); refuses --include-env; needs
-hdrhistogram; reasons in meas.csv.
+value typed by hand is overwritten); refuses --include-env and a tree
+with no included run; needs hdrhistogram; reasons in meas.csv.
 
 Capacity (H1): with --rates (default: <results_root>/rates.json when it
 exists), the pilot's rates.json gives r_max per system and size
@@ -1925,6 +1925,8 @@ def write_figures(fig_dir: Path, cells, include_env=()):
 
 
 def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> dict:
+    if not root.is_dir():
+        raise SystemExit(f"error: {root} is not a directory")
     if rates is None and (root / "rates.json").is_file():
         rates = root / "rates.json"               # the pilot's file, kept in the results tree
         print(f"NOTE: --rates {rates} (the pilot's rates.json in the results tree)")
@@ -2034,6 +2036,9 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
     else:
         figures = write_figures(out / "figures", cells, include_env)
     if write_meas is not None:
+        if not included:       # the wrong folder would reset every key to pending
+            raise SystemExit(f"error: --write-meas: no run was included from {root} (reasons in "
+                             f"{out / 'excluded.csv'}); {write_meas} is unchanged")
         write_meas_file(write_meas, cells, comps, out, pilot, read_node_facts(root))
     return {"included": len(included), "excluded": len(excluded),
             "cells": len(cell_rows), "warnings": warnings,
@@ -2300,6 +2305,13 @@ def selftest_filter(td: Path):
     stats = analyse(root, td / "out-nosums", include_env=[])
     assert stats["included"] == 0, stats
     assert "no SHA256SUMS" in (td / "out-nosums" / "excluded.csv").read_text()
+
+    # A results path that is no directory is an error, not an empty archive.
+    try:
+        analyse(td / "no-such-tree", td / "out-nodir", include_env=[])
+        raise AssertionError("a results path that does not exist was analysed")
+    except SystemExit as e:
+        assert "not a directory" in str(e) and not (td / "out-nodir").exists(), e
 
     # A plan.tsv without a run_id column is an error, not an empty plan.
     (root / "plan.tsv").write_text("id\tblock\nr01\t1\n")
@@ -3384,6 +3396,18 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
         assert reason in status[key]["reason"], (key, status[key])
     # Idempotent: a second run changes nothing.
     text = meas.read_text()
+    # Nor does a tree with no included run (review 22 Dec, 14: the wrong
+    # folder reset every key to pending): refused, with the reasons in
+    # excluded.csv.
+    wrong = td / "wrong-tree"
+    mk_run(wrong / "x1", env="local")
+    try:
+        analyse(wrong, td / "out-wrong", include_env=[], write_meas=meas)
+        raise AssertionError("--write-meas ran without one included run")
+    except SystemExit as e:
+        assert "no run was included" in str(e), e
+    assert meas.read_text() == text
+    assert "environment=local" in (td / "out-wrong" / "excluded.csv").read_text()
     analyse(root, td / "out2", include_env=[], write_meas=meas, rates=rates)
     assert meas.read_text() == text
     # The record ties to the runs by the hardware fingerprint: another one

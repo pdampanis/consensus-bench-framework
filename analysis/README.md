@@ -290,7 +290,8 @@ it prints `unknown`, and its source in `meas.csv` counts those trials.
 `failover.gap`
 keys carry their unit: `3\,s`, or `\ensuremath{\geq}120\,s (3 of 3
 censored)` when the median is only a lower bound. It refuses `--include-env` (only
-hetzner runs are thesis data) and needs hdrhistogram.
+hetzner runs are thesis data) and a results tree from which no run was
+included (the wrong folder would reset every key), and needs hdrhistogram.
 
 The committed sample (`../docs/examples/sample-results`) is a laptop run
 with no `validity.json`, `plan.tsv` or `SHA256SUMS`, so the rules above
