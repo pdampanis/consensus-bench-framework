@@ -114,7 +114,8 @@ Outputs in `--out` (statistics per D28):
   environment or another experiment (plan.tsv's `exp`) is never pooled
   with the default. E4's runs at Paxos's E1 rate are therefore their own
   cell. Columns: n
-  and a `warning` when R < 6 or when planned runs are missing; for throughput, per-run p50, per-run
+  and a `warning` when R < 6, when planned runs are missing or when builds
+  are mixed; for throughput, per-run p50, per-run
   `p99_success` (latency.csv) and, when every run has them, per-run
   `p50_all` and `p99_all` (R4's all-outcomes values: the manifest's, else
   from the run's two .hlog files) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
@@ -152,7 +153,11 @@ Outputs in `--out` (statistics per D28):
   analysed runs than `plan.tsv` schedules for it says so in `warning`
   (`n=7 of 20 planned runs`), and a fault cell below the minimum of
   `docs/PREDICTIONS.md` 1.1 (20 trials for etcd and CometBFT, 3 for Paxos)
-  adds "Not testable".
+  adds "Not testable". Runs of one cell that differ in `harness_version`,
+  `image` or `config_hash` are pooled, with a `warning` that names the
+  values and counts ("mixed image: ..."); `runs.csv` has the three fields
+  of each run. (Two builds of the harness with one version string look the
+  same here.)
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
   points of per-run p50 and p99. Two systems pair at equal tolerated

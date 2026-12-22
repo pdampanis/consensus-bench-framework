@@ -133,6 +133,8 @@ OUTCOME_FIELDS = ("committed", "rejected", "indeterminate", "omitted_by_schedule
                   "timed_out_after_warmup", "p99_success", "p50_all", "p99_all",
                   "non_committed_rate", "first_cause_rejected",
                   "first_cause_indeterminate", "failover_censored")
+# What ran: the runs of one cell must agree on all three (build_mix).
+BUILD_FIELDS = ("harness_version", "image", "config_hash")
 # A run's evidence: without any of these it cannot enter a table.
 RUN_FILES = ("latency.csv", "throughput.csv", "latency.hlog")
 # Every file the analysis reads from a run directory: each must be listed in
@@ -192,7 +194,7 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             # {node: fingerprint} of the testbed record the harness read
             # (node_facts.tsv); ties that record to the run (env keys).
             "hw_fingerprint_record": m.get("hw_fingerprint_record"),
-            **{k: m.get(k) for k in OUTCOME_FIELDS},
+            **{k: m.get(k) for k in (*BUILD_FIELDS, *OUTCOME_FIELDS)},
         }
         if run["status"] != "complete":
             yield run, f"status={run['status']}"
@@ -369,6 +371,20 @@ def lost_runs(n, planned, system, fault):
             + (" trials" if fault else " runs")
             + (f", under the minimum of {least}: Not testable (PREDICTIONS.md 1.1)"
                if n < least else ""))
+
+
+def build_mix(runs):
+    """The warning of a cell whose runs come from more than one harness
+    version, image or configuration (config_hash); "" when they agree. The
+    runs are still pooled: whether the change matters is the author's
+    call, and runs.csv names each run's build."""
+    mixes = []
+    for field in BUILD_FIELDS:
+        seen = Counter(r.get(field) for r in runs)
+        if len(seen) > 1:
+            mixes.append(f"mixed {field}: " + ", ".join(
+                f"{'not recorded' if v is None else v} ({n} runs)" for v, n in seen.most_common()))
+    return "; ".join(mixes)
 
 
 def find_archive_file(root: Path, name: str):
@@ -2011,7 +2027,7 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
         cell_rows.append(row)
         lost = lost_runs(len(runs), planned_n(plan, runs), ident["system"],
                          ident["scenario"] != "baseline")
-        row["warning"] = "; ".join(w for w in (row["warning"], lost) if w)
+        row["warning"] = "; ".join(w for w in (row["warning"], lost, build_mix(runs)) if w)
         if row["warning"]:
             warnings.append("/".join(str(v) for v in key) + ": " + row["warning"])
         fault_runs = [r for r in runs if r["scenario"] != "baseline"]
@@ -2064,7 +2080,8 @@ def flat_run(r):
     keep = ["dir", "system", "scenario", "cluster_size", "conflict_ratio",
             "rate_ops_s", "rate_pct", "durability", "client_routing", "warmup_secs",
             "duration_secs", "run_id", "exp", "environment", "error_rate",
-            "fault_injected_at_ms", "failover_ms", "ops_after_warmup", "validity_skipped", *OUTCOME_FIELDS]
+            "fault_injected_at_ms", "failover_ms", "ops_after_warmup",
+            "validity_skipped", *BUILD_FIELDS, *OUTCOME_FIELDS]
     row = {k: r.get(k) for k in keep}
     if r.get("throughput"):
         row["tp_mean_ops_s"] = round(r["throughput"]["mean_ops_s"], 1)
@@ -2393,6 +2410,21 @@ def selftest_planned(td: Path):
     assert row["warning"] == "R=1 < 6; n=1 of 3 planned runs", row
     assert any("n=1 of 3 planned runs" in w for w in stats["warnings"]), stats
     assert not any("not checked" in w for w in stats["warnings"]), stats
+    # Runs of one cell from two harness builds, images or configurations
+    # (review 22 Dec, 15) are pooled, with a warning that names them; a run
+    # that does not record the field is not the same as one that does.
+    mixed = td / "mixed"
+    for i in range(6):
+        mk_run(mixed / f"b{i}", extra={"image": "etcd:a", "config_hash": "c0",
+                                       **({"harness_version": "1.0"} if i < 4 else {})})
+    dirs = [mixed / f"b{i}" for i in range(6)]
+    seal(mixed, mixed, plan=dirs, sums=dirs)
+    stats = analyse(mixed, td / "out-mixed", include_env=[])
+    row, = csv.DictReader((td / "out-mixed" / "cells.csv").open())
+    assert row["warning"] == "mixed harness_version: 1.0 (4 runs), not recorded (2 runs)", row
+    assert any("mixed harness_version" in w for w in stats["warnings"]), stats
+    assert {r["harness_version"] for r in csv.DictReader(
+        (td / "out-mixed" / "runs.csv").open())} == {"1.0", ""}
     # The registered minimum of valid E5 trials (PREDICTIONS.md 1.1): 20 of
     # 30 for etcd and CometBFT, 3 of 3 for Paxos.
     assert [lost_runs(n, planned, s, True) for n, planned, s in (
