@@ -323,6 +323,8 @@ public final class MatrixRunner {
         } catch (IOException e) {   // the journal is the budget's record: no guessing past it
             t.abortReason = "journal.jsonl in " + out + " is unreadable: " + e;
             log.error("ABORTED: {}", t.abortReason);
+            RemoteRunner.Spec first = rows.get(0).toSpec(out, inventory, sshUser);
+            writeHeartbeat(out, first, first.plan().block(), rows.size(), t, cellName(first), null);
         }
         for (int i = 0; i < rows.size() && t.abortReason == null; i++) {
             RemoteRunner.Spec spec = rows.get(i).toSpec(out, inventory, sshUser);
@@ -341,6 +343,7 @@ public final class MatrixRunner {
                 } catch (IOException e) {   // the ledger is the record: no guessing past it
                     t.abortReason = "the step ladder state in " + out + " is unreadable: " + e;
                     log.error("ABORTED: {}", t.abortReason);
+                    writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
                     break;
                 }
                 if (skip == null) {

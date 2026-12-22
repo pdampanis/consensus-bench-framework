@@ -219,15 +219,32 @@ for b in 1 2; do
       "${r%:*}" "${r#*:}" "$b" "$i" > "$W/hb.$i"
   done
 done
-echo 1 > "$W/n"
 printf 'PUBLIC_LOADGEN=192.0.2.20\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n' > "$W/inv.env"
-WD=$W PATH="$W/bin:$PATH" COLLECT_DEST=$T/dest "$W/scripts/campaign_watchdog.sh" "$W/inv.env" 0 1800 > "$W/out" 2>&1 &
-wpid=$!
-for _ in $(seq 1 600); do [ -e "$W/done" ] && break; sleep 0.1; done
-kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
-collected=$(tr '\n' ' ' < "$W/collects" 2>/dev/null)
+watch_all() {  # run the watchdog over every $W/hb.<n>; prints the heartbeats it collected at
+  rm -f "$W/done" "$W/collects"; echo 1 > "$W/n"
+  WD=$W PATH="$W/bin:$PATH" COLLECT_DEST=$T/dest "$W/scripts/campaign_watchdog.sh" "$W/inv.env" 0 1800 > "$W/out" 2>&1 &
+  local wpid=$!
+  for _ in $(seq 1 600); do [ -e "$W/done" ] && break; sleep 0.1; done
+  kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+  tr '\n' ' ' < "$W/collects" 2>/dev/null
+}
+collected=$(watch_all)
 check "watchdog: plan blocks 1-2 -> 2 collections, at heartbeats 42 and 84 (got: ${collected:-none})" \
   test "$collected" = "42 84 "
+
+# CR-22: a relaunch that stops before its first row (unreadable journal) names
+# the plan's first row, with cells_done 0. That is not the end of block 2.
+rm -f "$W"/hb.*
+i=0
+for h in '1 1 null' '2 2 null' '1 0 "journal.jsonl is unreadable"' '2 3 null'; do
+  i=$((i + 1)); read -r b d a <<<"$h"
+  printf '{"t": "2099-01-01T00:00:00Z", "system": "etcd", "cluster_size": 3, "block": %s, "cells_total": 3, "cells_done": %s, "failed": 0, "abort_reason": %s}\n' \
+    "$b" "$d" "$a" > "$W/hb.$i"
+done
+collected=$(watch_all)
+check "watchdog: a plan that stops before its first row ends no block (got: ${collected:-none})" \
+  test "$collected" = "2 4 "
+check "watchdog: and raises BLOCK ABORTED" grep -q 'BLOCK ABORTED.*unreadable' "$W/out"
 
 # --- bootstrap_loadgen.sh: every node's first boot before node_facts (B2 S5)
 # Log-only stub ssh: one line "root@<ip> <command>" per call; it answers java
