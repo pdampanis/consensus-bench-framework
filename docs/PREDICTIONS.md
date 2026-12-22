@@ -42,7 +42,9 @@ Each prediction, or each part of one, ends in exactly one of these outcomes:
 The outcomes are tested in this order, and the first that applies is the
 outcome: Refuted, Not testable, Supported, No clear difference. A capacity
 verdict comes from the pilot, so it can refute a prediction also when a
-campaign cell has fewer than six valid runs. A comparison of two cells, or a
+campaign cell has fewer than six valid runs. At least one valid run at r_max
+of each size must exist, because it ties the pilot's file to the archive;
+with none, the prediction is Not testable. A comparison of two cells, or a
 median, cannot refute below its minimum number of runs or trials.
 
 A prediction with several parts (H-CFT-1, H-CFT-2, H-CFT-5) gets one outcome
@@ -51,7 +53,7 @@ if every part is supported. H-CFT-5 has its own rule for "supported"
 (section 3). In every other case the text gives the outcomes of the parts and
 no outcome for the whole.
 
-Two rules for the E5 trials (author, 22 Dec 2026):
+Three rules for the E5 trials (author, 22 Dec 2026):
 
 - **One counterexample is enough.** A threshold of the form "any valid trial
   ..." refutes its prediction also when the cell has fewer valid trials than
@@ -63,13 +65,21 @@ Two rules for the E5 trials (author, 22 Dec 2026):
   kill (for etcd, a leader change). A cluster that never recovers can fail
   this check for that reason alone. Such a trial counts as a valid trial that
   never recovered when three conditions hold: this check is the only one that
-  failed, no write commits from the kill to the end of the run, and the Docker
-  events show that the container of the target node died. The text names each
-  such trial. The kill is the Docker kill event, which has whole seconds: a
-  commit in the second of the kill does not count against the trial, and a
-  commit in a later second does. In etcd, the target node is the one that
-  this event names. The trial counts in the failover times, the gaps and the
+  failed, no write commits later than 5 s after the mark (next rule), and the
+  Docker events show that the container of the target node died. The text
+  names each such trial. In etcd, the target node is the one that the Docker
+  kill event names. The trial counts in the failover times, the gaps and the
   minimum number of trials, and in no other statistic.
+- **Commits only within 5 s are not a recovery.** In etcd and CometBFT, as in
+  H-CFT-1 (b), a trial whose only commits after the kill come no later than
+  5 s after the mark counts as a trial that never recovered: these writes can
+  have been in flight at the kill. The mark is the return of the kill command,
+  and a commit between the kill and the mark is one of these commits. In the
+  failover times, such a trial stands after every measured time. Commits are
+  counted in whole seconds. If the last commits fall in the second that
+  contains the limit, and the exact failover time does not place one of them
+  after it, the trial is undecided: it does not refute the prediction, and it
+  does not count towards the minimum number of trials.
 
 ### 1.2 Claim rule
 

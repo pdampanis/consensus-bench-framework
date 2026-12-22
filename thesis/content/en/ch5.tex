@@ -822,6 +822,14 @@ commit after the kill then measures the client's window and the bound of
 5~s, not the system. Such a failover time is \emph{censored}, and the
 analysis does not use it as a time (Section~\ref{sec:statistics}).
 
+A commit soon after the kill does not prove a recovery, because the write
+can have been in flight when the node died. A trial therefore counts as
+\emph{never recovered} when no write commits later than 5~s after the mark,
+the bound of one write. Commits are counted in whole seconds. If it is not
+clear on which side of the limit the last commits fall, the trial is
+undecided. An undecided trial refutes nothing, and it does not count towards
+the minimum number of trials.
+
 % ---------------------------------------------------------------------
 %%blk method.order.head
 \section{Run order}
@@ -985,8 +993,9 @@ One kind of excluded run still counts in the test of a prediction. If
 etcd or CometBFT never recovers from a kill, the metric that confirms the
 kill may never move, and the run fails that check. Without a rule, the
 clearest evidence against a recovery would be lost. Such a trial counts as
-never recovered when it failed no other check, no write committed in a
-later second than the kill, and the Docker audit shows that the stopped node died. It enters
+never recovered when it failed no other check, no write committed later
+than 5~s after the kill command returned, and the Docker audit shows that
+the stopped node died. It enters
 the failover times and the gaps, and no other result, and the text names
 it.
 

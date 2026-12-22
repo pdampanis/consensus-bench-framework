@@ -801,7 +801,7 @@ ev    = supports repo | repo:scripts/gen_plan.py | line 413 | Paxos leader_kill 
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | line 454 | the run records the F26 wedge (no commit after the kill), not the loss of the only entry
 
 [block method.exp.failover]
-hash   = 053f02bb5200
+hash   = 922ebc6e3ac8
 gist   = Failover time is mark to first commit; it is censored when the client's window was full, and the longest gap stands beside it.
 serves = RQ4 E5
 
@@ -828,6 +828,10 @@ review = Recomputed: a stall can lose almost one second at each end; warmup end 
 [claim method.exp.failover#5]
 says  = The failover time starts at the return of the kill command, so it leaves out the delay after the kill event, which each run reports.
 ev    = supports repo | repo:analysis/analyse.py | line 21 | every time from the mark is short by kill_to_mark_ms of runs.csv
+
+[claim method.exp.failover#6]
+says  = A trial with no commit later than 5 s after the mark never recovered, also when a write commits within the 5 s; one that cannot be placed is undecided.
+ev    = supports repo | repo:docs/PREDICTIONS.md | 1.1 | Commits only within 5 s are not a recovery
 
 # ================================================================ 5.5 Run order
 
@@ -993,7 +997,7 @@ says  = Event record: no event lost before the failover was resolved.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 191 | fault run: events_dropped == 0, or a failover resolved before the buffer filled
 
 [block method.validity.03]
-hash   = 35b6237b75b0
+hash   = e779a89d97c4
 gist   = Durability is a label and no run is removed by hand; an excluded kill trial that never recovered still counts against the prediction of a recovery.
 serves = RQ3 RQ4
 
@@ -1007,7 +1011,7 @@ ev    = supports repo | repo:analysis/analyse.py | line 52 | a run enters a figu
         supports repo | repo:analysis/analyse.py | line 64 | every exclusion is listed with its reason in excluded.csv, never silent
 
 [claim method.validity.03#3]
-says  = A trial of etcd or CometBFT that failed only the fault check, had no commit after the kill and shows the death of the node counts as never recovered.
+says  = A trial of etcd or CometBFT that failed only the fault check, had no commit later than 5 s after the mark and shows the death of the node counts as never recovered.
 ev    = supports repo | repo:docs/PREDICTIONS.md | A trial without recovery is not lost | never recovered when three conditions hold
 
 # ================================================================ 5.7 Statistics
