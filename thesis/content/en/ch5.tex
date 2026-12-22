@@ -522,7 +522,10 @@ default. The rate of each step is 1.25 times the rate of the step
 before. A
 step \emph{qualifies} when every scheduled write was sent, no write
 after the warmup ended rejected or indeterminate, and the achieved rate
-was at least 95\% of the offered rate. \(r_{\max}\) is the highest qualifying step. Suppose that
+was at least 95\% of the offered rate. The step must also pass the rate
+check that every steady run of the campaign must pass
+(Section~\ref{sec:validity}). \(r_{\max}\) is the highest qualifying
+step. Suppose that
 a system achieves 3,990 writes per second when 4,000 are offered and
 4,600 when 5,000 are offered. The first step qualifies and the second
 does not, so \(r_{\max} = 4{,}000\), and E1 runs this system at 1,000,
@@ -600,15 +603,16 @@ connections. At \(n = 4\), this cap is smaller than the rate times 6~s
 above about 600 writes per second, so there a long stall can fill the
 window of a step. If the top step still qualifies, \(r_{\max}\) is
 only a lower bound, and the ladder is extended before the campaign.
-Finally, a step is judged by these rules alone, not by the validity
-checks of Section~\ref{sec:validity}. A step that the load generator
+Finally, the rate check is the only validity check of
+Section~\ref{sec:validity} that a step must pass. A step that the load generator
 limits can therefore still qualify, and the cells of the campaign at
-100\% would then fail the check on the CPU of the load generator. The
-limit of 95\% is also looser than the rate check of the campaign, which
-lets the backlog grow by at most 1\% of the planned writes. A step that
-falls short of its rate by slightly more than 1\% can qualify, and the
-cells at 100\% could then fail the rate check.
-% M6 (review T5): step_test.py judge (status, errors, unsent, >= 95 %)
+100\% would then fail the check on the CPU of the load generator. The rate check makes the limit
+of 95\% stricter: it lets the backlog grow by at most 1\% of the planned
+writes, so a step that falls behind by more does not qualify. Each step
+runs only once, however, so some runs of the cells at 100\% can still
+fail the same check.
+% M6 (review T5): step_test.py judge (status, errors, unsent, >= 95 %,
+% rate_adherence since D49)
 % and step_window (CometBFT min(ceil(6r), 899 n), T12).
 
 %%blk method.pilot.02
@@ -1383,8 +1387,8 @@ results.
   machines, the cells at 100\% fail the rate check, and on faster ones
   they are no longer at saturation. The rate check can show the first
   case but not the second. A failed rate check does not prove that the
-  machines are slower, because the pilot accepts a step by a looser
-  rule. If the ladders of E3 run on the deployment of
+  machines are slower, because the pilot runs
+  each step only once. If the ladders of E3 run on the deployment of
   the campaign, a capacity verdict of E3 compares ladders from two
   deployments.
   \item \emph{The fault.} \texttt{docker kill} kills a process, not a

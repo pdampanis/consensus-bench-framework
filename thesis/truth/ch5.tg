@@ -535,7 +535,7 @@ ev    = supports repo | repo:observability/export_queries.txt | line 29 | Export
 # ================================================================ 5.3 The pilot and the load levels
 
 [block method.pilot.01]
-hash   = 7ffc7ea74cf3
+hash   = 7878c9c6d91d
 gist   = Loads are percentages of each system's own r_max, which a ladder of steps with factor 1.25 measures once before the campaign.
 serves = RQ3 RQ4 E1
 
@@ -545,9 +545,11 @@ ev    = supports repo | repo:scripts/step_test.py | line 109 | DEFAULT_FACTOR = 
         supports repo | repo:scripts/step_test.py | line 110 | DEFAULT_STEPS = 14
 
 [claim method.pilot.01#2]
-says  = A step qualifies when every write was sent, none after the warmup failed, and the achieved rate is at least 95 % of the offered rate.
+says  = A step qualifies when every write was sent, none after the warmup failed, the achieved rate is at least 95 % of the offered rate, and the step passes the rate check of the campaign.
 ev    = supports repo | repo:scripts/step_test.py | line 245 | 0 errors in the status window [warmup, end)
         supports repo | repo:scripts/step_test.py | line 248 | 0 unsent, achieved >= 95 % of offered
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | notQualifying | a PASS of the campaign's rate_adherence gate
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | notQualifying | held = ValidityChecker.rateAdherence(runDir, m)
 review = The code also needs status complete, which the two conditions of the text and at least one commit imply.
 
 [claim method.pilot.01#3]
@@ -605,7 +607,7 @@ says  = The Paxos comparison uses values of 10 bytes on both sides.
 ev    = supports repo | repo:scripts/g3.sh | line 17 | Paxos 10 B on both sides, because Paxi's client always writes a 10-byte varint
 
 [block method.pilot.ladder]
-hash   = c33a855a201a
+hash   = 62cca65b5802
 gist   = The rules of the ladder: no retry, stop after two failed steps, a window that timeouts cannot fill (capped for CometBFT), no validity checks.
 serves = RQ4 RQ5 ch5
 
@@ -624,16 +626,17 @@ says  = A ladder whose top step qualifies gives only a lower bound and is extend
 ev    = supports repo | repo:scripts/step_test.py | line 63 | r_max would be only a lower bound
 
 [claim method.pilot.ladder#4]
-says  = A step is judged without the validity checks.
+says  = The rate check is the only validity check that a step must pass.
 ev    = supports repo | repo:scripts/step_test.py | line 245 | One step against D22: status complete, 0 errors in the status window
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | line 32 | D22: achieved >= 95 % of offered
-review = judge() reads the manifest and throughput.csv only; it does not read validity.json.
+review = judge() does not read validity.json; of the validity checks it applies rate_adherence only (D49).
 
 [claim method.pilot.ladder#5]
-says  = A step that falls short by slightly more than 1 % can qualify, but the rate check of the campaign lets the backlog grow by at most 1 % of the planned writes.
-ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | line 33 | QUALIFY_SHARE = 0.95
-        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 74 | BACKLOG_GROWTH_MAX = 0.01
-review = Recomputed: over 180 s the lag reaches the 5 s bound at a shortfall of 5/180 = 2.8 %, so a smaller shortfall gives no timeout and the step qualifies.
+says  = A step whose backlog grows by more than 1 % of the planned writes does not qualify; a step runs once, so a run at 100 % can still fail the check.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | notQualifying | held = ValidityChecker.rateAdherence(runDir, m)
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | constant | BACKLOG_GROWTH_MAX = 0.01
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | class comment | A step runs once: a step that fails above saturation is data, not an accident, so it is never retried
+review = That a single passing step does not guarantee six passing runs is a deduction, not a measurement.
 
 [block method.pilot.02]
 hash   = 24c642edbddf
@@ -1313,7 +1316,7 @@ gist   = The section names the threats known before the campaign, by the kind of
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = 54f60c33529d
+hash   = 58b8f7d9d81c
 gist   = Internal threats: laptop runs, shared hosts, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
 serves = RQ4 E1 E3 E5
 
@@ -1346,8 +1349,8 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Matr
 review = MatrixRunner retries only a run that is not complete. Recomputed: with five runs the coverage is 1 - 2/32 = 93.75 %.
 
 [claim method.threats.internal#7]
-says  = A failed rate check does not prove slower machines, because the pilot accepts a step by a looser rule.
-ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | line 33 | QUALIFY_SHARE = 0.95
+says  = A failed rate check does not prove slower machines, because the pilot runs each step only once.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | class comment | A step runs once: a step that fails above saturation is data, not an accident, so it is never retried
         supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 68 | RATE_ADHERENCE_MIN = 0.99
 
 [block method.threats.construct]
