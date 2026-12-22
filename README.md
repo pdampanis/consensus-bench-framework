@@ -82,10 +82,15 @@ consensus-bench-thesis/
         └── FINDINGS_LEDGER_F1-F76.md  the full findings evidence trail
 ```
 
-## Current status (verified by execution, 2026-09-03)
+## Current status
 
-`mvn21 clean verify` → **`Tests run: 248, Failures: 0, Errors: 0`**, BUILD
-SUCCESS, 05:24, 37/37 test classes, on `fbf51fe` (`ninth-review-handoff`).
+`docs/PROJECT_STATE.md` §0 holds the current state, the last full gate with its
+test count, and what is left before the campaign. In short (22 December 2026):
+the harness, the analysis and the runbook are complete and rehearsed on a
+simulated cloud. The campaign measures etcd, Paxos, EPaxos and CometBFT (D19).
+Next come the golden read-through (G2), the Hetzner canary, G3 and the pilot.
+
+The points below are the record of September 2026:
 
 - **P0, P1, P2 (Gate G1 signed off), and the whole remote layer are closed.**
   `RemoteSshProvider` serves all seven systems, each recipe verified by a real
@@ -135,8 +140,7 @@ java -jar target/consensus-bench-0.1.0-SNAPSHOT.jar \
 #    exact expected whole-suite outputs → docs/LOCAL_TESTING.md
 ```
 
-Then take the top unblocked item from `docs/PROJECT_STATE.md` §6. As of
-2026-08-15 the top three are the author's: the **G2 golden read-through**
-(blocks everything billed), the P3.5 price check, and the P3.4 canary. One
-increment per session, per the working agreement in `PROJECT_STATE.md` §9.
+Then take the next item of "Left before the Hetzner canary, pilot and campaign"
+in `docs/PROJECT_STATE.md` §0. The first is the author's: the **G2 golden
+read-through**, which blocks everything billed. One increment per session, per the working agreement in `PROJECT_STATE.md` §9.
 
