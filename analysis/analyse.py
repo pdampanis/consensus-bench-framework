@@ -1928,9 +1928,17 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
     if rates is None and (root / "rates.json").is_file():
         rates = root / "rates.json"               # the pilot's file, kept in the results tree
         print(f"NOTE: --rates {rates} (the pilot's rates.json in the results tree)")
+    unsealed_rates = None
     if rates is not None:
-        digest = (read_sealed(root) or {}).get(Path(rates).resolve())
-        if digest is not None and digest != hashlib.sha256(Path(rates).read_bytes()).hexdigest():
+        # The archive's own rates.json is the one the plan came from: when
+        # the seal lists it, a --rates file from anywhere must have its bytes.
+        sealed = read_sealed(root) or {}
+        digest = sealed.get((root / "rates.json").resolve(),
+                            sealed.get(Path(rates).resolve()))
+        if digest is None:
+            unsealed_rates = (f"SHA256SUMS lists no rates.json: nothing shows that {rates} is "
+                              "unchanged, and its next_rate decides the capacity verdicts")
+        elif digest != hashlib.sha256(Path(rates).read_bytes()).hexdigest():
             raise SystemExit(f"error: --rates {rates}: its sha256 does not match SHA256SUMS")
     pilot = read_rates(rates) if rates is not None else None   # a malformed file: refused
     if write_meas is not None:
@@ -1974,7 +1982,8 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
               [flat_run(r) for r, _ in included])
     write_csv(out / "excluded.csv",
               [{"dir": r.get("dir"), "reason": reason} for r, reason in excluded])
-    cell_rows, ecdf_rows, warnings = [], [], []
+    cell_rows, ecdf_rows = [], []
+    warnings = [unsealed_rates] if unsealed_rates else []
     absent = [c for c in PLAN_CELL if plan and c not in next(iter(plan.values()))]
     if absent:
         warnings.append(f"plan.tsv has no {', '.join(absent)} column: the planned run counts "
@@ -3175,7 +3184,23 @@ def selftest_capacity(root: Path, td: Path):
             assert ok, "a rates.json that does not match SHA256SUMS was used"
         except SystemExit as e:
             assert not ok and "SHA256SUMS" in str(e), e
+    # The seal holds for a --rates file from anywhere (review 22 Dec, 12):
+    # a copy with the same bytes passes; the same r_max with an edited
+    # next_rate would change a verdict in silence, so it is refused.
+    copy = td / "rates-copy.json"
+    copy.write_text(archived.read_text())
+    stats = analyse(root, td / "out-cap-copy", include_env=[], rates=copy)
+    assert not any("rates.json" in w for w in stats["warnings"]), stats
+    copy.write_text(json.dumps({**good, "etcd": {**good["etcd"], "7": entry(800, 1001)}}))
+    try:
+        analyse(root, td / "out-cap-copy", include_env=[], rates=copy)
+        raise AssertionError("an edited copy of the sealed rates.json was used")
+    except SystemExit as e:
+        assert "SHA256SUMS" in str(e), e
+    # An archive whose seal has no rates.json cannot show it: a warning.
     sums.write_text(listed)
+    stats = analyse(root, td / "out-cap-unsealed", include_env=[], rates=rates)
+    assert any("SHA256SUMS lists no rates.json" in w for w in stats["warnings"]), stats
     archived.unlink()
     return rates
 
@@ -3508,8 +3533,8 @@ def main():
     ap.add_argument("--rates", type=Path, metavar="FILE",
                     help="the pilot's rates.json (the file gen_plan.py made the plan from): "
                          "capacity.csv, capacity_pairs.csv and the pilot.* keys; refused when "
-                         "an r_max cell of the archive ran at another rate, or when SHA256SUMS "
-                         "lists the file with another sha256 (default: ROOT/rates.json when "
+                         "an r_max cell of the archive ran at another rate, or when its sha256 "
+                         "is not that of the rates.json in SHA256SUMS (default: ROOT/rates.json when "
                          "it exists)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()

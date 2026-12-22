@@ -19,8 +19,10 @@ python3 analyse.py ~/thesis-archives/campaign/<UTC>/results --out analysis-out \
 `--rates FILE` is the pilot's `rates.json` (`scripts/step_test.py rates`),
 the file `gen_plan.py` made the campaign plan from. Without the flag the
 analysis uses `<results_root>/rates.json` when that file exists (where the
-archive keeps it) and says so in a NOTE. When `SHA256SUMS` lists the file,
-its sha256 must match, or the analysis refuses. It is tied to the archive by the r_max cells: every included
+archive keeps it) and says so in a NOTE. When `SHA256SUMS` lists the
+archive's `rates.json`, the file given with `--rates`, wherever it lies,
+must have the same sha256, or the analysis refuses; when it lists none, a
+WARNING says that nothing shows the file is unchanged. It is tied to the archive by the r_max cells: every included
 run at `rate_pct` 100 must have run at exactly the `r_max` of its system
 and size, or the analysis refuses (exit, nothing about capacity written).
 A malformed file (an entry without `r_max`, `window`, `p99_us`, `run_id`,
