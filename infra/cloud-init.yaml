@@ -63,8 +63,11 @@ runcmd:
   - systemctl enable --now chrony || exit 1
   # package_upgrade: false covers only the first boot. Ubuntu's own timers can
   # upgrade docker.io in the morning, which restarts the daemon and with it
-  # every measured container.
-  - systemctl mask --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service || exit 1
+  # every measured container. (`stop` first, or the masked timers show up in
+  # `systemctl --failed`; its status does not count, `mask` accepts any name.)
+  - >-
+    systemctl stop apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service;
+    systemctl mask apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service || exit 1
   # Docker must be RUNNING before the first `docker run` below. The package
   # postinst usually starts it, but "usually" is how a first boot fails
   # silently and a node comes up without node_exporter. Wait, explicitly.

@@ -161,8 +161,11 @@ def lint(path: str) -> int:
     # An unattended upgrade of docker.io restarts the daemon and with it every
     # measured container; package_upgrade: false covers only the first boot.
     for unit in ("apt-daily.timer", "apt-daily-upgrade.timer", "unattended-upgrades.service"):
-        if not any(c.startswith("systemctl mask --now") and unit in c for c in lines):
-            errors.append(f"runcmd leaves {unit} on (Ubuntu upgrades packages during a run)")
+        # `stop` first: a timer masked while it runs ends as `failed`, and the
+        # canary's `systemctl --failed` check would report it on every VM.
+        if not any(re.match(rf"systemctl stop [^;]*{re.escape(unit)}[^;]*; systemctl mask [^;]*{re.escape(unit)}", c)
+                   for c in lines):
+            errors.append(f"runcmd does not stop and mask {unit} (Ubuntu upgrades packages during a run)")
     # cloud-init runs runcmd as one sh script without `set -e`: only the last
     # command's status counts, so a failed pull would still report "done".
     for i, c in enumerate(doc.get("runcmd") or []):
