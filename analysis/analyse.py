@@ -660,11 +660,13 @@ def cpu_leader(run, run_dir: Path, hosts):
     (PaxiDriver F24; D33). Node k is the k-th lowest private IP
     (infra/main.tf: node k = 10.0.0.(10 + k); Inventory reads PRIVATE_NODE1..
     in that order). A container name in events/ (thesis-paxi<k>) that
-    contradicts that order leaves the leader unknown. etcd's leader is not
-    in the manifest or the exported metrics; EPaxos has none; CometBFT's
+    contradicts that order leaves the leader unknown. etcd's leader is
+    exported since 17 Dec (metrics/etcd_is_leader.csv, e8879a2), but not
+    read here: no prediction is about its CPU. EPaxos has none; CometBFT's
     proposer rotates every height."""
     if run.get("system") != "paxos":
-        return None, {"epaxos": "leaderless", "tendermint": "proposer rotates"}.get(
+        return None, {"epaxos": "leaderless", "tendermint": "proposer rotates",
+                      "etcd": "leader in metrics/etcd_is_leader.csv, which is not read"}.get(
             run.get("system"), "leader not recorded (manifest, metrics)")
     if run.get("scenario") != "baseline":
         return None, "fault run"
@@ -3101,7 +3103,7 @@ def selftest_outputs(td: Path):
             cells["etcd", "7", "100"].get("tpcpu_points")) == ("8.0", ""), cells
     # H-CFT-1a, per run: every node's CPU %, the busiest node, and for
     # Paxos the leader (node 1) against the busier follower. etcd's leader
-    # is not recorded in the manifest or the exported metrics: blank.
+    # is in metrics/etcd_is_leader.csv, which the analysis does not read: blank.
     assert [(runs[f"paxos-rmax-{i}"]["cpu_leader_host"], runs[f"paxos-rmax-{i}"]["cpu_leader_pct"],
              runs[f"paxos-rmax-{i}"]["cpu_follower_max_pct"]) for i in (0, 5)] == [
         ("10.0.0.11", "60.0", "35.0"), ("10.0.0.11", "65.0", "35.0")], runs
@@ -3109,7 +3111,7 @@ def selftest_outputs(td: Path):
     assert (r0["cpu_node_pct"], r0["cpu_busiest_host"], r0["cpu_busiest_pct"],
             r0["cpu_leader_pct"]) == ("10.0.0.11=50.0|10.0.0.12=30.0|10.0.0.13=20.0",
                                       "10.0.0.11", "50.0", ""), r0
-    assert "not recorded" in r0["cpu_leader_basis"], r0
+    assert "etcd_is_leader.csv" in r0["cpu_leader_basis"], r0
     px_cpu = cells["paxos", "3", "100"]
     assert (px_cpu["cpu_leader_median"], px_cpu["cpu_leader_points"],
             px_cpu["cpu_follower_max_median"]) == ("62.5", "60.0|61.0|62.0|63.0|64.0|65.0",
@@ -3372,7 +3374,7 @@ def selftest_resolve(root: Path, rates: Path):
                                 "e1.delta.cpu.paxos.leader",
                                 "tendermint.blockintvl.n4.rmax")] == [
         "62.5", "35.0", "1.00", "1\\,750"]
-    assert "not recorded" in pending("etcd.cpu.leader.n3.rmax")
+    assert "etcd_is_leader.csv" in pending("etcd.cpu.leader.n3.rmax")
 
 
 def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
@@ -3469,7 +3471,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
                         ("epaxos.tput.n3", "no cell"),
                         ("etcd.tpcpu.n7.rmax", "5 of 6 runs have no CPU"),
                         ("pilot.rmax.etcd.n5", "no included campaign run"),
-                        ("etcd.cpu.leader.n3.rmax", "not recorded"),
+                        ("etcd.cpu.leader.n3.rmax", "etcd_is_leader.csv"),
                         ("tendermint.blockintvl.n4", "ambiguous"),
                         ("pilot.ratio.etcd.n3n5", "no included campaign run")):
         assert lines[key] == f"\\pendingmeasurement{{{key}}}", lines[key]
