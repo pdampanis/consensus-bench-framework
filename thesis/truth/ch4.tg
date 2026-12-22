@@ -283,3 +283,426 @@ serves = ch4.job
 says  = PREDICTIONS.md holds no prediction for PBFT.
 ev    = supports repo | repo:docs/PREDICTIONS.md | line 12 | H-BFT-1
 review = The only H-BFT entries are H-BFT-1 to H-BFT-3, all for CometBFT.
+
+# ==================================================== Tendermint, CometBFT
+
+[block bft.tm.intro]
+hash   = e32d0ea8a751
+gist   = Tendermint keeps the two voting phases of PBFT without a separate view change; CometBFT and three predictions follow.
+serves = ch4.job
+
+[block bft.tm.hist.01]
+hash   = 9e1234358ba5
+gist   = The descriptions of Tendermint run from Kwon's whitepaper (2014) to Buchman's thesis (2016) to the paper of Buchman, Kwon and Milosevic, which this chapter follows.
+serves = RQ1 ch4.job
+
+[claim bft.tm.hist.01#1]
+says  = Tendermint started in 2014 with a whitepaper by Kwon.
+cites = kwon2014tendermint
+ev    = supports kwon2014tendermint | web:https://tendermint.com/static/docs/tendermint.pdf | PDF p. 1 | This is from 2014
+review = The bib entry says that the source is used for the chronology only. The copy that was opened calls itself "Draft v.0.6 (outdated)".
+
+[claim bft.tm.hist.01#2]
+says  = Buchman described the protocol in his master's thesis of 2016.
+cites = buchman2016masc
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 1 | Tendermint: Byzantine Fault Tolerance in the Age of Blockchains
+
+[claim bft.tm.hist.01#3]
+says  = Buchman, Kwon and Milosevic gave the current form of the algorithm.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 1 | The latest gossip on BFT consensus
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 2 | a new termination mechanism
+
+[claim bft.tm.hist.01#4]
+says  = The README of CometBFT points to their paper for the proofs of safety and liveness.
+cites = cometbft0381spec
+ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/README.md | lines 29-30 | For detailed analysis of the consensus protocol, including safety and liveness proofs, read our paper
+
+[block bft.tm.hist.02]
+hash   = 4ec24afe8091
+gist   = Tendermint comes from proof-of-stake blockchains (Cosmos); CometBFT is its fork and the system measured here.
+serves = RQ1 ch4.job
+
+[claim bft.tm.hist.02#1]
+says  = Tendermint is the replication engine at the core of Cosmos, a network of proof-of-stake blockchains.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | Tendermint is the replication engine at the core of Cosmos, a network of proof-of-stake blockchains
+
+[claim bft.tm.hist.02#2]
+says  = A deployment in the Cosmos Hub has run without a break since 2019.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 1 | has been in continuous operation since 2019
+review = The source is of 2022; it cannot say more than "since 2019, until 2022".
+
+[claim bft.tm.hist.02#3]
+says  = The protocol had no definitive description in the literature.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 1 | protocol has no definitive description in the literature
+
+[claim bft.tm.hist.02#4]
+says  = CometBFT is a fork of Tendermint Core and implements the same algorithm.
+cites = cometbft0381spec
+ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/README.md | lines 24-25 | It is a fork of [Tendermint Core][tm-core] and implements the Tendermint consensus algorithm
+        contradicts cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1491 | precommit step; +2/3 prevoted for nil; unlocking
+        contradicts cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1349 | prevote step; already locked on a block; prevoting locked block
+        contradicts cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 2309 | Round-skip if there is any 2/3+ of votes ahead of us
+review = The README says so, but the code of v0.38.17 differs from Algorithm 1 of the paper in three details of locking and round change: a locked validator prevotes its locked block (paper: nil), 2/3+ nil prevotes release the lock (paper: no), and a round is skipped on 2/3+ votes of a later round (paper: f + 1 messages). Safety is not affected in the crash runs of this thesis. state.go is not a file named by the bib entry.
+
+[block bft.tm.alg.01]
+hash   = bc9dad861c93
+gist   = One height decides one block in rounds of propose, prevote and precommit with 2f + 1 votes; a lock keeps a decided block safe.
+serves = RQ2 ch4.job
+
+[claim bft.tm.alg.01#1]
+says  = A height runs one or more rounds; each round has one proposer and three steps: propose, prevote, precommit.
+cites = buchman2018gossip cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 4 (printed p. 26) | composed of three round steps: propose, prevote, and precommit
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | The algorithm proceeds in rounds, where each round has a dedicated proposer
+
+[claim bft.tm.alg.01#2]
+says  = The algorithm assumes n > 3f and counts votes by voting power.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | The algorithm assumes that n > 3f
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | senders have aggregate voting power at least equal to 2f + 1
+
+[claim bft.tm.alg.01#3]
+says  = The proposer proposes again a valid block from an earlier round if it holds one.
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | proposal ← validV aluep
+
+[claim bft.tm.alg.01#4]
+says  = A validator prevotes for a valid block if it is not locked on a different one, and otherwise prevotes nil.
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | hasn't locked any value (lockedRound = −1) or p has locked the value v
+
+[claim bft.tm.alg.01#5]
+says  = A proposal that carries round vr, in which its block received 2f + 1 prevotes, releases a lock of round vr or earlier.
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | if valid(v) ∧ (lockedRoundp ≤ vr ∨ lockedV aluep = v)
+        contradicts buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | AND 2f + 1 hPREVOTE, hp , vr, id(v)i while stepp = propose
+review = The text leaves out one condition: the validator must itself have received the 2f + 1 prevotes of round vr (line 28). As written, the word of the proposer alone would release the lock, which would not be safe with a Byzantine proposer.
+
+[claim bft.tm.alg.01#6]
+says  = On 2f + 1 prevotes for the block a validator locks and precommits; on 2f + 1 nil prevotes it precommits nil.
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | upon 2f + 1 hPREVOTE, hp , roundp , nili while stepp = prevote do
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | then it sends PRECOMMIT message with id(v)
+
+[claim bft.tm.alg.01#7]
+says  = A validator decides with the proposal and 2f + 1 precommits, then moves to the next height and clears its locks.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | reset lockedRoundp , lockedV aluep , validRoundp and validV aluep to initial values
+
+[claim bft.tm.alg.01#8]
+says  = Section 2 (sec:faults) used the four-validator example of Buchman to show why the lock is needed.
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 35 | This is direct motivation for Prevote-the-Lock
+
+[block bft.tm.alg.02]
+hash   = 93a156bbec17
+gist   = Three timeouts keep a round from blocking; a silent proposer costs one round of timeouts, which E5 measures.
+serves = RQ2 E5 RQ4
+
+[claim bft.tm.alg.02#1]
+says  = A validator waits for the proposal until timeoutPropose expires, then prevotes nil; 2f + 1 votes of any kind start timeoutPrevote and timeoutPrecommit.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | nil value also in case timeoutP ropose expired
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | received any 2f + 1 PREVOTE messages
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | triggered after a process receives any set of 2f + 1 PRECOMMIT messages for the current round
+
+[claim bft.tm.alg.02#2]
+says  = If timeoutPrecommit expires without a decision, the next round starts.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | the timeoutP recommit expires and a process has not decided yet, the process starts the next round
+
+[claim bft.tm.alg.02#3]
+says  = Each timeout grows linearly with the round number and resets at every new height.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | initT imeoutX + r ∗ timeoutDelta; they are reset for every new height
+
+[block bft.tm.alg.03]
+hash   = 599e3b6c85f7
+gist   = The change of proposer is part of normal rounds: every validator takes its turn and locking rules replace the view change.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.tm.alg.03#1]
+says  = The protocol has a single mode of execution, with no separate recovery mode.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 3 | there is only a single mode of execution in Tendermint
+
+[claim bft.tm.alg.03#2]
+says  = In PBFT the primary changes only on suspicion; in Tendermint all validators take turns as first proposer of successive heights, and a failed round leads to a new one with a different proposer.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 4 (printed p. 26) | proposer is only replaced when it is suspected to be faulty, in Tendermint all validators take turns as proposers in the first round of successive heights
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 4 (printed p. 26) | a new round led by a different validator is started
+
+[claim bft.tm.alg.03#3]
+says  = The locking rules decide what must be proposed again and what may be accepted.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 4 (printed p. 26) | set of locking/unlocking rules define whether a proposer must re-propose a block accepted in a previous round
+
+[block bft.tm.alg.04]
+hash   = b8aa5bb7bf58
+gist   = Tendermint moves the cost of a leader change from messages to waiting: recovery is a local computation.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.tm.alg.04#1]
+says  = In PBFT and HotStuff a new proposer first collects the state of the previous round from other processes.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 2 | the new proposer r0 has to collect messages from
+        supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | The recovery phase in HotStuff embodies the same pattern as PBFT
+
+[claim bft.tm.alg.04#2]
+says  = In Tendermint recovery is local and needs no message, because each validator stores the latest value that could have been decided.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | is entirely comprised of local computation, requiring no message exchanges
+        supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | stores in their local state the most up-to-date value that could be decided
+
+[block bft.tm.alg.resp]
+hash   = dda66acb14ba
+gist   = The price of the local recovery is the timeout: Tendermint is not responsive.
+serves = RQ1 RQ2 ch4.job
+
+[claim bft.tm.alg.resp#1]
+says  = A validator moves to the next round only when its timeout expires; this window lets it receive messages in transit.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | this time window T allows processes to witness messages circulating in the system
+        contradicts buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | f + 1 h∗, hp , round, ∗, ∗i with round > roundp do
+        contradicts cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 2309 | Round-skip if there is any 2/3+ of votes ahead of us
+review = "Only" is wrong: Algorithm 1, lines 55-56, also starts a later round on f + 1 messages of that round, and CometBFT does so on 2/3+ votes.
+
+[claim bft.tm.alg.resp#2]
+says  = Malkhi and Nayak list Tendermint as not responsive: each new view waits for the maximal network delay, even under a planned rotation.
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | each new view has to wait for the maximal network delay
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | even under a planned leader rotation
+
+[block bft.tm.alg.05]
+hash   = bb254aa78453
+gist   = Three properties matter for the measurements: three communication steps, gossip instead of direct links, and a deterministic weighted round-robin proposer.
+serves = RQ4 E1 E5
+
+[claim bft.tm.alg.05#1]
+says  = With a correct proposer and timely communication Tendermint decides in three communication steps, as PBFT does.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 2 | Tendermint decides in three communication steps (the same as PBFT)
+
+[claim bft.tm.alg.05#2]
+says  = Messages travel over gossip; Buchman et al. consider Tendermint the first deployed BFT SMR system built on gossip.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 2 | Tendermint innovated as the first real-world BFT SMR system to build and deploy on a gossip-based
+
+[claim bft.tm.alg.05#3]
+says  = CometBFT chooses the proposer with a weighted round-robin, with a frequency proportional to voting power.
+cites = cometbft0381spec
+ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/spec/consensus/proposer-selection.md | line 41 | At its core, the proposer selection procedure uses a weighted round-robin algorithm
+        supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/spec/consensus/proposer-selection.md | line 28 | a validator v must be elected as proposer P/VP(v) times
+review = The upstream sentence prints the ratio the wrong way round (P/VP(v)); the example and its R2 section give VP(v) times in P elections, as the chapter says.
+
+[claim bft.tm.alg.05#4]
+says  = With equal power each of four validators is the first proposer of one height in every four.
+ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/spec/consensus/proposer-selection.md | line 305 | during a sequence of elections of length P, the number of times any process is selected as proposer is equal to its voting power
+
+[block bft.tm.impl.01]
+hash   = fd63b0443278
+gist   = CometBFT orders transactions and an application behind ABCI executes them; here the built-in kvstore, in memory.
+serves = RQ3 E1
+
+[claim bft.tm.impl.01#1]
+says  = The application connects through ABCI, called TMSP in Buchman's thesis.
+cites = buchman2016masc cason2021tendermint
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 51 | The Tendermint Socket Protocol (TMSP) defines the core interface
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | ABCI is the interface between Tendermint and the replicated
+
+[claim bft.tm.impl.01#2]
+says  = For the proxy name kvstore, v0.38.17 starts the in-memory application, whose source states that nothing is persisted.
+cites = cometbft0381kvstore
+ev    = supports cometbft0381kvstore | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/proxy/client.go | lines 112-113 | case "kvstore": return NewLocalClientCreator(kvstore.NewInMemoryApplication())
+        supports cometbft0381kvstore | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/abci/example/kvstore/kvstore.go | line 74 | Nothing will be persisted
+
+[claim bft.tm.impl.01#3]
+says  = This thesis runs the kvstore application.
+ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 0 | --proxy_app kvstore
+
+[block bft.tm.impl.deploy]
+hash   = cdfd9f146b07
+gist   = Each validator is one container on one VM from a pinned image, with equal power and a new chain per run, at n = 4 (E1, E5) and n = 7 (E3).
+serves = E1 E3 E5
+
+[claim bft.tm.impl.deploy#1]
+says  = The image is pinned by its registry digest.
+ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 106 | cometbft/cometbft@sha256:22c2ac018f40665e5c113e485d81531d8421f4fc76f9c8b013fbb6c0c16e150d
+
+[claim bft.tm.impl.deploy#2]
+says  = E1 and E5 use four validators and E3 also uses seven.
+ev    = supports repo | repo:campaign/matrix.yaml | line 32 | exp: E3, system: tendermint, size: 7
+        supports repo | repo:campaign/matrix.yaml | line 45 | exp: E5, system: tendermint, size: 4
+
+[claim bft.tm.impl.deploy#3]
+says  = Every run starts a new chain with new Ed25519 keys, and every validator has voting power 1.
+ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | lines 17-18 | the real material is generated fresh by the keygen every run
+        supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 125 | "power":"1"
+
+[claim bft.tm.impl.deploy#4]
+says  = The containers run as root, which changes file permissions only.
+ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 21 | Every cometbft container runs `--user root`
+
+[block bft.tm.impl.02]
+hash   = 78232da7b211
+gist   = A CometBFT write waits for durable consensus (block store and WAL flushed) but not for durable application state.
+serves = RQ3 E1
+
+[claim bft.tm.impl.02#1]
+says  = The block store saves each committed block with a synchronous write.
+cites = cometbft0381store
+ev    = supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/store/store.go | line 600 | err := batch.WriteSync()
+
+[claim bft.tm.impl.02#2]
+says  = A validator flushes its consensus WAL with fsync before it sends a message that it has signed.
+cites = cometbft0381store
+ev    = supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/wal.go | lines 199-200 | so that we write to disk before sending signed messages. // NOTE: calls fsync()
+        supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 839 | err := cs.wal.WriteSync(mi) // NOTE: fsync
+
+[claim bft.tm.impl.02#3]
+says  = The application state of kvstore stays in memory.
+ev    = supports cometbft0381kvstore | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/abci/example/kvstore/kvstore.go | line 73 | creates a new application from an in memory database
+
+[block bft.tm.impl.03]
+hash   = 9b633cc479b7
+gist   = The deployment keeps the consensus defaults (3 s, 1 s, 1 s, commit 1 s, empty blocks on) and changes three settings off the consensus path.
+serves = E1 E5 RQ3
+
+[claim bft.tm.impl.03#1]
+says  = timeout_propose is 3 s plus 0.5 s per further round.
+cites = cometbft0381config
+ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | lines 1020-1021 | TimeoutPropose: 3000 * time.Millisecond, TimeoutProposeDelta: 500 * time.Millisecond
+
+[claim bft.tm.impl.03#2]
+says  = timeout_prevote and timeout_precommit are 1 s each plus 0.5 s per further round.
+cites = cometbft0381config
+ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | lines 1022-1025 | TimeoutPrevote: 1000 * time.Millisecond, TimeoutPrevoteDelta: 500 * time.Millisecond, TimeoutPrecommit: 1000 * time.Millisecond, TimeoutPrecommitDelta: 500 * time.Millisecond
+
+[claim bft.tm.impl.03#3]
+says  = timeout_commit is 1 s: the wait after a commit before the next height, which gives a chance to receive more precommits.
+cites = cometbft0381config
+ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | line 1026 | TimeoutCommit: 1000 * time.Millisecond
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | line 997 | this gives us a chance to receive some more precommits
+
+[claim bft.tm.impl.03#4]
+says  = create_empty_blocks is true, so a block is proposed even when no transaction waits.
+cites = cometbft0381config
+ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | line 1028 | CreateEmptyBlocks: true
+
+[claim bft.tm.impl.03#5]
+says  = The deployment changes exactly three other settings: subscription clients, address book, Prometheus.
+ev    = supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 38 | The three seds are the ONLY config edits
+        supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 144 | max_subscription_clients = 2000
+        supports repo | repo:harness/src/test/resources/goldens/tendermint-size4-start-stop.txt | line 41 | addr_book_strict = false
+
+[claim bft.tm.impl.03#6]
+says  = Each broadcast_tx_commit in flight holds one subscription.
+ev    = supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/rpc/core/mempool.go | line 74 | txSub, err := env.EventBus.Subscribe(subCtx, subscriber, q)
+
+[block bft.tm.impl.04]
+hash   = da2fda7cea3d
+gist   = A write counts only when it is in a committed block with both codes zero, so its latency includes the wait for the block and timeout_commit.
+serves = E1 RQ3 RQ4
+
+[claim bft.tm.impl.04#1]
+says  = The client submits with broadcast_tx_commit to the validators in turn.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/CometBftDriver.java | line 123 | "/broadcast_tx_commit?tx=0x"
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/CometBftDriver.java | line 114 | round-robin, skipping a node
+
+[claim bft.tm.impl.04#2]
+says  = A write is complete only when it is in a committed block and both result codes are zero.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/CometBftDriver.java | line 144 | check_tx.code == 0 AND tx_result.code == 0
+
+[claim bft.tm.impl.04#3]
+says  = Cason et al. note that their block latencies include the artificial delay of 1 s.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | artificial delay of 1s
+
+[block bft.tm.impl.fault]
+hash   = ebcebe216669
+gist   = In E5 one validator is killed, rotating over the four; failed writes are reported, and two consensus metrics confirm the kill.
+serves = E5 RQ4
+
+[claim bft.tm.impl.fault#1]
+says  = The killed validator rotates over the four from one trial to the next.
+ev    = supports repo | repo:scripts/gen_plan.py | line 270 | target = str(n % row["size"] + 1)
+
+[claim bft.tm.impl.fault#2]
+says  = The client skips a validator for 1 s after a refused connection and then tries it again.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/Ejections.java | line 8 | an endpoint that refused a connection is skipped for 1 s
+
+[claim bft.tm.impl.fault#3]
+says  = A small share of the writes after the kill fails at the client and is reported, not avoided.
+ev    = supports repo | repo:docs/PROJECT_STATE.md | line 489 | of post-kill writes sent to the stopped validator are reported, not avoided
+
+[claim bft.tm.impl.fault#4]
+says  = Within 60 s after the kill the round must rise above zero, or the missing validators stay above zero for at least three consecutive samples.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 755 | tendermint: cmt_rounds rises above zero
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 98 | static final int MISSING_VALIDATOR_MIN_SAMPLES = 3
+        supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1863 | cs.metrics.MissingValidators.Set(float64(missingValidators))
+review = "Must" is a little too strong: a drop of node_up (the VM's exporter) also passes the gate, but a container kill never causes one.
+
+[block bft.tm.impl.05]
+hash   = 63023771cd39
+gist   = Cason et al. saw smooth degradation to 128 validators and a 63% loss with a third crashed; their setup differs, so only the direction transfers.
+serves = RQ5 E3 E5
+
+[claim bft.tm.impl.05#1]
+says  = They measured Tendermint 0.33.8 with up to 128 validators over a wide-area network.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | We used Tendermint version 0.33.8
+
+[claim bft.tm.impl.05#2]
+says  = Performance degraded smoothly.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | performance degraded smoothly as the system size increased
+
+[claim bft.tm.impl.05#3]
+says  = The crash of almost one third cost extra rounds and 63% of the throughput, with no violation of safety or liveness observed.
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 9 (printed p. 31) | 164 tps, 63% lower than in the fault-free experiments (438 tps)
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | observe any violations of safety or liveness
+
+[block bft.tm.pred.01]
+hash   = 2f30f22119ef
+gist   = Three predictions: the block interval sets the latency (E1), a small loss from n = 4 to 7 (E3), and bounded gaps after a kill (E5).
+serves = E1 E3 E5 RQ4 RQ5
+
+[claim bft.tm.pred.01#1]
+says  = The predictions are registered in writing before the campaign starts.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | to be committed as frozen by the author before the campaign
+        contradicts repo | repo:docs/PREDICTIONS.md | line 5 | nothing here is registered
+review = On 22 Dec 2026 PREDICTIONS.md is a draft with an empty freeze record. The present tense here is not yet true; bft.summary.02 says "will be registered".
+
+[claim bft.tm.pred.01#2]
+says  = H-BFT-1: the median of CometBFT follows the block interval and is the highest of the four measured systems at every load level of E1.
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 365-366 | At n = 4, the median write latency of CometBFT is expected to follow the block interval, not the exchange of votes
+        supports repo | repo:campaign/matrix.yaml | line 21 | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 25
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | lines 996-997 | How long we wait after committing a block, before starting on the new height
+
+[claim bft.tm.pred.01#3]
+says  = The block interval is computed from the chain height that every validator exports.
+ev    = supports repo | repo:analysis/analyse.py | line 471 | def read_block_interval
+
+[claim bft.tm.pred.01#4]
+says  = H-BFT-2: from n = 4 to 7 the maximum sustainable rate falls a little and the latency at that rate rises.
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 396-397 | each block needs five matching votes instead of three, and every vote reaches more peers
+review = More than two thirds of 4 is 3 and of 7 is 5.
+
+[claim bft.tm.pred.01#5]
+says  = The small fall agrees with the smooth degradation of Cason et al.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput degrades gracefully as we double the number of validators
+review = Their smallest size is 16; there is no Tendermint measurement between 4 and 7 in it. The chapter says so in bft.scale.limits.
+
+[claim bft.tm.pred.01#6]
+says  = The pilot measures the maximum rate in steps of a factor of 1.25.
+ev    = supports repo | repo:scripts/step_test.py | line 109 | DEFAULT_FACTOR = 1.25
+
+[claim bft.tm.pred.01#7]
+says  = H-BFT-3: after one kill of four CometBFT keeps committing; a height whose first proposer is stopped loses its first round; the longest gap is of the order of timeout_commit + timeout_propose + timeout_precommit.
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 439-440 | A height whose first proposer is the stopped validator is expected to lose its first round
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 2348 | cs.enterPrecommitWait(height, vote.Round)
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | upon 2f + 1 hPREVOTE, hp , roundp , nili while stepp = prevote do
+review = Checked in the code: on 2/3+ nil prevotes enterPrecommit runs at once, so timeout_prevote is not part of the sum; 2/3+ nil precommits start timeout_precommit. With the defaults the sum is 1 + 3 + 1 = 5 s.
+
+[claim bft.tm.pred.01#8]
+says  = Cason et al. saw the same mechanism with 128 validators, with latency dominated by timeouts.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | the latencies of blocks assigned to crashed validators are essentially dominated by timeouts
