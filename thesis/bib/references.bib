@@ -71,10 +71,21 @@
                   ίδιου του συγγραφέα lamport.azurewebsites.net/pubs/byz.pdf.
                   Δεν παρατίθεται τίποτα αυτούσιο. 14 Dec 2026: the same
                   copy was read for the three-generals argument that
-                  Chapter 2 retells (Sec. 3, Figs. 1-2, pp. 384-385: the
+                  Chapter 2 retells (Sec. 2, Figs. 1-2, pp. 384-385: the
                   loyal lieutenant cannot tell a traitorous commander from
                   a traitorous lieutenant; no solution with fewer than
-                  3m+1 generals copes with m traitors)}
+                  3m+1 generals copes with m traitors).
+                  VERIFIED-WEB 2026-12-22 from the same copy
+                  (lamport.azurewebsites.net/pubs/byz.pdf, 20 pages,
+                  printed pp. 382-401; title and authors on page 1, "ACM
+                  Transactions on Programming Languages and Systems, Vol.
+                  4, No. 3, July 1982" in the page footers). Read: the
+                  abstract (p. 382), pp. 384-387 (Sec. 2 and the start of
+                  Sec. 3) and pp. 390-392 (Theorem 1 and Sec. 4 with
+                  SM(m)), not the rest. The 3m+1 bound for oral messages
+                  is on p. 385 (PDF p. 4). CORRECTED 2026-12-22: this note
+                  said Sec. 3 for the three-generals argument; it is in
+                  Sec. 2 (Impossibility Results), Sec. 3 starts on p. 387}
 }
 
 @article{dwork1988consensus,
@@ -95,7 +106,19 @@
                   δηλώνεται ως το ΑΝΤΙΤΥΠΟ ΑΝΑΦΟΡΑΣ και κατονομάζεται και στη
                   σημείωση του Πίνακα 2.1. Ο Πίνακας I έχει ΠΕΝΤΕ στήλες
                   δεδομένων· το κείμενο αναπαράγει τρεις και το δηλώνει. Δεν
-                  παρατίθεται τίποτα αυτούσιο}
+                  παρατίθεται τίποτα αυτούσιο.
+                  VERIFIED-WEB 2026-12-22 from the same copy
+                  (groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf, 36
+                  pages, printed pp. 288-323; page 1 prints title, authors
+                  and the JACM volume, number and pages). Read: pp.
+                  288-291 up to the start of Sec. 1.3, and the statements
+                  of Theorems 4.1, 4.2 and 4.4 (pp. 303, 304, 306) with
+                  the proof of 4.4, not the rest. GST is on p. 290 (PDF p.
+                  3). Byzantine faults with authentication: consensus iff
+                  N >= 3t+1 under partially synchronous communication (p.
+                  290; Table I, p. 291; lower bound Theorem 4.4, p. 306).
+                  The signs were read from the page images, because the
+                  text layer garbles them}
 }
 
 @article{schneider1990implementing,
@@ -114,7 +137,16 @@
                   t+1 για fail-stop και 2t+1 για βυζαντινό) διαβάστηκε από το
                   ανοικτό αντίτυπο του ίδιου του συγγραφέα
                   www.cs.cornell.edu/fbs/publications/SMSurvey.pdf. Δεν
-                  παρατίθεται τίποτα αυτούσιο}
+                  παρατίθεται τίποτα αυτούσιο.
+                  VERIFIED-WEB 2026-12-22 from the same author copy
+                  (www.cs.cornell.edu/fbs/publications/SMSurvey.pdf, 21
+                  pages, printed pp. 299-319; page 1 prints title, author
+                  and "ACM Computing Surveys, Vol. 22, No. 4, December
+                  1990"). Read: pp. 299-304 (abstract to Sec. 3.2, before
+                  the logical clocks), not the rest. The abstract (p. 299)
+                  calls the approach "a general method for implementing
+                  fault-tolerant services in distributed systems"; the
+                  word "foundational" is not in these pages}
 }
 
 @article{herlihy1990linearizability,
@@ -131,7 +163,9 @@
                   χαρακτηρισμός ως ειδική περίπτωση της ΑΥΣΤΗΡΗΣ
                   σειριοποιησιμότητας) διαβάστηκε από το ανοικτό αντίτυπο του
                   συγγραφέα cs.brown.edu/people/mph/HerlihyW90/p463-herlihy.pdf.
-                  Δεν παρατίθεται τίποτα αυτούσιο}
+                  Δεν παρατίθεται τίποτα αυτούσιο.
+                  VERIFIED-WEB 2026-12-22: PDF pp. 1, 2, 7 and 11 read again
+                  in the same copy}
 }
 
 % ---------------------------------------------------- Οικογένεια crash-fault
@@ -146,7 +180,11 @@
   doi       = {10.1145/62546.62549},
   verification = {[corpus 38] VERIFIED-DOI. Εκτός corpus. Η εγγραφή Crossref
                   φέρει διαφορετική διατύπωση τίτλου: "Viewstamped
-                  replication: a general primary copy"}
+                  replication: a general primary copy".
+                  VERIFIED-WEB 2026-12-22: PDF p. 1 read in the copy at
+                  https://www.cs.princeton.edu/courses/archive/fall11/cos518/papers/viewstamped.pdf
+                  ("Our approach is based on the primary copy technique").
+                  The other pages were not read}
 }
 
 @article{lamport1998parttime,
@@ -171,7 +209,12 @@
   pages     = {358--372},
   year      = {2013},
   doi       = {10.1145/2517349.2517350},
-  verification = {[corpus 5] VERIFIED-PDF}
+  verification = {[corpus 5] VERIFIED-PDF. Read on 2026-12-22, Section 4.4
+                  (PDF p. 8): command leaders commit on the fast path "only
+                  if for each command in deps at least one acceptor has
+                  recorded it as committed", one of two options that keep
+                  recovery safe; the other, for N <= 7, attaches updated
+                  deps to the Accept messages}
 }
 
 @inproceedings{ongaro2014raft,
@@ -248,7 +291,10 @@
   pages     = {1696--1710},
   year      = {2019},
   doi       = {10.1145/3299869.3319893},
-  verification = {[corpus 11] VERIFIED-PDF}
+  verification = {[corpus 11] VERIFIED-PDF. Read on 2026-12-22, PDF p. 10
+                  (printed 1705): "These result in EPaxos performing the
+                  worst in Paxi LAN experiments" (Fig. 9: 1000 objects,
+                  uniform, 50% reads)}
 }
 
 @inproceedings{junqueira2011zab,
@@ -356,7 +402,11 @@
   year         = {2014},
   notegreek    = {Whitepaper (γκρίζα βιβλιογραφία)},
   verification = {[corpus 43] GREY. Χρησιμοποιείται μόνο για τη χρονολογία,
-                  ποτέ ως αλγοριθμική πηγή}
+                  ποτέ ως αλγοριθμική πηγή.
+                  VERIFIED-WEB 2026-12-22: PDF p. 1 read in the copy at
+                  https://tendermint.com/static/docs/tendermint.pdf ("Draft
+                  v.0.6 (outdated)", "This is from 2014"). The other pages
+                  were not read}
 }
 
 @misc{buchman2018gossip,
@@ -384,7 +434,9 @@
                   10.1109/SRDS53918.2021.00012: the six authors, the title,
                   2021 40th International Symposium on Reliable Distributed
                   Systems (SRDS), pages 23-33). The PDF uses the term ABCI
-                  (Application BlockChain Interface)}
+                  (Application BlockChain Interface).
+                  VERIFIED-PDF 2026-12-22 for the content: PDF pages 1-9
+                  (printed 23-31), with every number that Chapter 4 prints}
 }
 
 @inproceedings{yin2019hotstuff,
@@ -499,7 +551,13 @@
   verification = {[corpus 23] VERIFIED-DOI. ΠΡΟΣΟΧΗ: το αντίτυπο του corpus
                   είναι το preprint arXiv:2309.17245v1 και θα δηλωνόταν
                   λανθασμένα ως μη κριθέν· η κριθείσα εκδοχή υπάρχει
-                  (PRDC 2023) και επαληθεύτηκε μέσω Crossref}
+                  (PRDC 2023) και επαληθεύτηκε μέσω Crossref.
+                  VERIFIED-PDF 2026-12-22: the corpus copy
+                  (arXiv:2309.17245v1), PDF pages 1, 2 and 5-10, for the
+                  simulated and real numbers of Section 4.4.
+                  VERIFIED-PDF 2026-12-22: PDF pp. 2, 3, 5 and 6 of the
+                  corpus copy read; a word search of the whole copy finds
+                  neither "disk" nor "storage"}
 }
 
 @mastersthesis{sondhi2021empirical,
@@ -602,7 +660,15 @@
                   gives "3rd Symposium on Networked Systems Design \&
                   Implementation (NSDI 06)", 2006. The abstract says
                   there is "a vast difference in behavior between open and
-                  closed models". Full paper not read. Εκτός corpus. Η
+                  closed models". VERIFIED-PDF 2026-12-22 from the USENIX
+                  open copy
+                  (www.usenix.org/legacy/event/nsdi06/tech/full_papers/schroeder/schroeder.pdf).
+                  Read: the summary of the principles (PDF p. 2: "for a
+                  fixed load, the mean response time for an open system
+                  model can exceed that for a closed system model by an
+                  order of magnitude or more") and the results of the
+                  static web and e-commerce cases (PDF pp. 6-7), not the
+                  rest. Εκτός corpus. Η
                   κριθείσα πηγή για τη διαφορά ανοιχτού/κλειστού βρόχου}
 }
 
@@ -673,7 +739,19 @@
                   διαθέσιμου αντιτύπου είναι κατεστραμμένο και η φορά της
                   ανισότητας στο θεώρημα αδυνατότητας δεν διαβάζεται
                   αξιόπιστα. Δωρεάν αντίτυπο:
-                  lamport.azurewebsites.net/pubs/reaching.pdf}
+                  lamport.azurewebsites.net/pubs/reaching.pdf.
+                  VERIFIED-WEB 2026-12-22 from that copy (7 pages, printed
+                  pp. 228-234; title, authors and "Vol 27, No 2, April
+                  1980" on page 1): read in full. Only the text layer is
+                  damaged; the page images are readable, and the signs
+                  were read from them on pp. 228, 229 and 232. The
+                  abstract (p. 228) says the problem is solvable "for, and
+                  only for" n >= 3m+1, Sec. 1 (p. 229) repeats it, and
+                  Sec. 4 (pp. 231-233) proves the impossibility for n <
+                  3m+1. The theorem on p. 232 prints "n >= 3m" also in the
+                  page image, against its own proof ("Since n <= 3m") and
+                  the heading of Sec. 4: do not cite the bound from that
+                  line. The word "Byzantine" does not occur in the paper}
 }
 
 @article{dolev1985bounds,
@@ -714,7 +792,15 @@
                   συνέδριο είναι OPODIS 2016· ο τόμος LIPIcs 70 φέρει έτος
                   έκδοσης 2017, και γι' αυτό year=2017 με booktitle 2016. Το
                   περιεχόμενο διαβάστηκε από το ανοικτό PDF των LIPIcs· δεν
-                  παρατίθεται τίποτα αυτούσιο}
+                  παρατίθεται τίποτα αυτούσιο.
+                  VERIFIED-WEB 2026-12-22: PDF pp. 1, 2 and 6 read again in
+                  the LIPIcs PDF (p. 2: "require only that quorums from
+                  different phases intersect"; p. 6: |Q1| + |Q2| > N).
+                  VERIFIED-WEB 2026-12-22 from the open LIPIcs PDF at
+                  drops.dagstuhl.de: "it is only necessary for phase 1
+                  quorums (Q1) and phase 2 quorums (Q2) to intersect"
+                  (PDF p. 4); smaller phase 2 quorums at the price of
+                  larger leader election quorums (PDF p. 1)}
 }
 
 @inproceedings{abraham2019ccba,
@@ -731,7 +817,13 @@
                   υπό ισχυρά προσαρμοστικό αντίπαλο με after-the-fact
                   removal) διαβάστηκε από το ανοικτό θεσμικό αντίτυπο
                   users.cs.duke.edu/~kartik/papers/podc2019.pdf. Δεν
-                  παρατίθεται τίποτα αυτούσιο}
+                  παρατίθεται τίποτα αυτούσιο.
+                  VERIFIED-WEB 2026-12-22: PDF pp. 3, 6, 7 and 8 of
+                  arXiv:1805.03391v4 (15 Feb 2020) read for the
+                  restatement of the Dolev-Reischuk bound (p. 7: "in every
+                  deterministic Byzantine Broadcast protocol honest nodes
+                  need to send at least" order f^2 messages; p. 8: the
+                  proof). Not compared with the PODC text}
 }
 
 % =====================================================================
@@ -831,7 +923,8 @@
                   ΠΡΙΝ ΤΟ ΠΑΡΑΠΕΜΨΕΙΣ: βρες venue, έτος και σελίδες σε
                   OpenAlex/DBLP και κάν᾽ το inproceedings.
                   Είναι κριθείσα πηγή για το Tendermint -- το Κεφ. 10
-                  σήμερα δεν έχει άλλη πέρα από preprint και whitepaper}
+                  σήμερα δεν έχει άλλη πέρα από preprint και whitepaper.
+                  VERIFIED-PDF 2026-12-22 for the content: PDF pages 1-4}
 }
 
 % --- Tendermint MASc thesis -----------------------------------------
@@ -950,7 +1043,15 @@
                   information "LIPIcs, Vol. 217, 25th International
                   Conference on Principles of Distributed Systems (OPODIS
                   2021), pages 7:1-7:29"). First taken from the Chapter 1
-                  v3 reference list. Not in corpus/. Content not read}
+                  v3 reference list. Not in corpus/.
+                  VERIFIED-WEB 2026-12-22 from the publisher's open copy
+                  (drops.dagstuhl.de/storage/00lipics/lipics-vol217-opodis2021/LIPIcs.OPODIS.2021.7/LIPIcs.OPODIS.2021.7.pdf,
+                  29 pages; title, the seven authors, DOI and OPODIS 2021
+                  on page 1). Read: the abstract and Sec. 1 (pp. 7:1-7:4),
+                  Sec. 7 and the start of Sec. 8 (pp. 7:15-7:16), not the
+                  rest. Twins is "an automated unit test generator of
+                  Byzantine attacks" (p. 7:1) and covers "many, but not
+                  all, Byzantine attacks" (p. 7:16)}
 }
 
 @inproceedings{burrows2006chubby,
@@ -1063,7 +1164,23 @@
   year      = {2018},
   verification = {VERIFIED-IDX (OpenAlex W2899117404, 13 Dec 2026): OSDI
                   2018, pp. 409-425, the six authors above. Not in
-                  corpus/}
+                  corpus/.
+                  VERIFIED-WEB 2026-12-22 from the USENIX open copy
+                  (www.usenix.org/system/files/osdi18-maricq.pdf, 18
+                  pages: a cover page, then printed pp. 409-425; the cover
+                  prints title, authors with full first names and OSDI
+                  '18). Read: pp. 409-415, the outlier experiment on p.
+                  416, Sec. 6 (pp. 417-419), Sec. 7.1 (p. 419) and the
+                  conclusion (p. 422), not the rest. 835 CloudLab servers
+                  of six types, 892,964 data points, 10 months. Variation
+                  over the servers of one type: coefficient of variance
+                  0.3-9.0 percent for most tests, up to 29.2 percent for
+                  network latency (pp. 413-414, outlier servers removed;
+                  it mixes repeated runs and different servers). Between
+                  servers: some "supposedly identical" servers differ
+                  detectably (p. 418), and removing about 2 percent of
+                  them gives the largest reduction of dissimilarity (p.
+                  419)}
 }
 
 @misc{romano2006ordinal,
@@ -1218,7 +1335,13 @@
   verification = {VERIFIED-DOI (Crossref, 13 Dec 2026). Not in corpus/.
                   The 3f+1 / 2f+1 split is stated in the abstract, and
                   Buchman (buchman2016masc, Sec. 5.3, p. 43) repeats it,
-                  citing this paper}
+                  citing this paper.
+                  VERIFIED-WEB 2026-12-22: PDF pp. 2 and 4 read in the
+                  authors' copy at
+                  https://www.cs.cornell.edu/lorenzo/papers/sosp03.pdf (p.
+                  4: "a simple majority of correct servers suffices to mask
+                  Byzantine faults among execution servers"). The other
+                  pages were not read}
 }
 
 @article{defago2004total,
@@ -1235,7 +1358,12 @@
   doi     = {10.1145/1041680.1041682},
   verification = {VERIFIED-DOI (Crossref, 13 Dec 2026): title and
                   subtitle, authors, volume, issue, pages. Not in corpus/.
-                  Cited only for the name "total order broadcast"}
+                  Cited only for the name "total order broadcast".
+                  VERIFIED-WEB 2026-12-22: PDF pp. 2-3 read in the JAIST
+                  repository copy at
+                  https://dspace.jaist.ac.jp/dspace/bitstream/10119/4883/1/defago_et_al.pdf
+                  (p. 2: "also called atomic broadcast/multicast"). The
+                  other pages were not read}
 }
 
 % =====================================================================
@@ -1339,7 +1467,9 @@
                   3000 ms, TimeoutProposeDelta 500 ms, TimeoutPrevote and
                   TimeoutPrecommit 1000 ms, each delta 500 ms,
                   SkipTimeoutCommit false, CreateEmptyBlocks true; in
-                  DefaultRPCConfig: TimeoutBroadcastTxCommit 10 s.
+                  DefaultRPCConfig: TimeoutBroadcastTxCommit 10 s,
+                  and on 2026-12-22 MaxOpenConnections 900 and
+                  MaxSubscriptionClients 100.
                   WaitForTxs() returns !CreateEmptyBlocks ||
                   CreateEmptyBlocksInterval > 0, and consensus/state.go
                   (enterNewRound) enters propose at once when WaitForTxs
@@ -1349,16 +1479,22 @@
 
 @misc{cometbft0381store,
   author       = {{CometBFT}},
-  title        = {store.go and wal.go, {CometBFT} v0.38.17 Source Code},
+  title        = {store.go, wal.go and state.go, {CometBFT} v0.38.17 Source
+                  Code},
   howpublished = {GitHub},
   url          = {https://github.com/cometbft/cometbft/tree/v0.38.17},
-  note         = {Accessed: Dec.~13, 2026},
+  note         = {Accessed: Dec.~22, 2026},
   verification = {GREY (source code). VERIFIED-WEB 2026-12-13: in
                   store/store.go, SaveBlock ends in saveStateAndWriteDB,
                   which calls batch.WriteSync(); in consensus/wal.go,
                   WriteSync "is called when we receive a msg from
                   ourselves so that we write to disk before sending signed
-                  messages" and "calls fsync()"}
+                  messages" and "calls fsync()". VERIFIED-WEB 2026-12-22:
+                  consensus/state.go line 839, every message of the
+                  internal queue (own proposal, block parts, prevote and
+                  precommit, lines 568-579 and 2469) goes through
+                  cs.wal.WriteSync, "NOTE: fsync", before it is handled;
+                  line 1757 flushes again at the end of a height}
 }
 
 @misc{cometbft0381spec,
@@ -1377,7 +1513,11 @@
                   and round); R2 Fairness (frequency VP(v)/P); "At its
                   core, the proposer selection procedure uses a weighted
                   round-robin algorithm": add VP(i) to each priority,
-                  elect the highest, subtract P from the proposer}
+                  elect the highest, subtract P from the proposer.
+                  VERIFIED-WEB 2026-12-22: consensus/state.go at the same
+                  tag. defaultDoPrevote prevotes the locked block;
+                  enterPrecommit unlocks on +2/3 nil prevotes; addVote
+                  skips to a later round on 2/3+ of its votes}
 }
 
 @misc{gelashvili2021jolteon,
@@ -1391,7 +1531,9 @@
   verification = {PREPRINT. VERIFIED-WEB 2026-12-13 through the arXiv API
                   (export.arxiv.org, id_list=2106.10362): the title, the
                   five authors, first version June 18, 2021, current
-                  version v4 of July 9, 2024. The content was NOT read.
+                  version v4 of July 9, 2024. PDF pages 1-2 of v4
+                  were searched on 2026-12-22 for the cost of the view
+                  change; the rest was NOT read.
                   Cited only as the paper to which the README of
                   hotstuffdc01ac8 links its "2-chain variant of the
                   HotStuff consensus protocol". A later refereed version
@@ -1483,7 +1625,15 @@
                   Database transactions. Page 14 of that copy: "There are
                   significant gaps between the description of the Paxos
                   algorithm and the needs of a real-world system". The
-                  copy has its own page numbers}
+                  copy has its own page numbers.
+                  VERIFIED-WEB 2026-12-22 from the same copy: Section 2
+                  (PDF p. 2) says that the authors "decided to replace
+                  3DB with our own solution based on the Paxos
+                  algorithm" for Chubby. Also read on 2026-12-22, PDF
+                  pp. 1, 6-9 and 14: the literature on Multi-Paxos
+                  membership changes "does not spell this out, nor does it
+                  contain a proof of correctness" (p. 7); a slow replica
+                  gets a snapshot from another replica (p. 8)}
 }
 
 @misc{lamportwritings,
@@ -1530,7 +1680,11 @@
                   UnsafeNoFsync, "UnsafeNoFsync disables all uses of
                   fsync"; :167-168 set bopts.NoSync and bopts.NoGrowSync
                   from it. So the flag removes the bbolt fsync as well as
-                  the WAL fdatasync}
+                  the WAL fdatasync. Read on 2026-12-22: the flag does not
+                  cover the raft snapshot files
+                  (etcdserver/api/snap/snapshotter.go:90,
+                  WriteAndSyncFile) or the WAL directory (wal/wal.go:214
+                  and 760)}
 }
 
 @misc{kafka391raftsource,

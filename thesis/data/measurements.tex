@@ -171,14 +171,19 @@
 %  RQ4 — empirical behavior, E5 node kill
 %  SIGKILL at 50 % load: etcd leader (30 trials), one CometBFT validator
 %  (30 trials), Paxos leader (3 trials). Time from the kill to the first
-%  commit (median and p95 over the trials), and the longest gap with no
+%  commit (median, its 95 % interval .lo/.hi, and p95 over the trials),
+%  and the longest gap with no
 %  commit. Paxi has no failure detector, so for Paxos the gap records
 %  the stall, not a recovery.
 % ---------------------------------------------------------------------
 \pendingmeasurement{etcd.failover.p50}
+\pendingmeasurement{etcd.failover.p50.lo}
+\pendingmeasurement{etcd.failover.p50.hi}
 \pendingmeasurement{etcd.failover.p95}
 \pendingmeasurement{etcd.failover.gap}
 \pendingmeasurement{tendermint.failover.p50}
+\pendingmeasurement{tendermint.failover.p50.lo}
+\pendingmeasurement{tendermint.failover.p50.hi}
 \pendingmeasurement{tendermint.failover.p95}
 \pendingmeasurement{tendermint.failover.gap}
 \pendingmeasurement{paxos.failover.gap}

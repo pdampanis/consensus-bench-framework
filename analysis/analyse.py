@@ -789,6 +789,18 @@ def ecdf_quantile(reported, n_total, q):
     return reported[k - 1] if k <= len(reported) else None
 
 
+def failover_ci(reported, n_total):
+    """(lo, hi, coverage) of the median failover time over n_total trials,
+    by _order_stat, the unreported ones counted as +inf (an end that lands on
+    one is None); None when no 95 % interval exists (fewer than 6 trials)."""
+    j, coverage = _order_stat(n_total)
+    if coverage < 0.95:
+        return None
+    lo, hi = (reported[k - 1] if k <= len(reported) else None
+              for k in (j, n_total - j + 1))
+    return lo, hi, coverage
+
+
 def median_summary(name, values, fmt, unit="", median_fmt=lambda v: round(v, 1)):
     lo, hi, _ = median_ci(values)
     return {f"{name}_median{unit}": median_fmt(statistics.median(values)),
@@ -889,6 +901,9 @@ def summarize_cell(runs):
                    failover_unreported_n=len(fault_runs) - len(failovers) - censored,
                    failover_median_ms="inf" if q50 is None else q50,
                    failover_p95_ms="inf" if q95 is None else q95)
+        ci = failover_ci(failovers, len(fault_runs))
+        row.update(failover_ci_lo_ms="" if ci is None else "inf" if ci[0] is None else ci[0],
+                   failover_ci_hi_ms="" if ci is None else "inf" if ci[1] is None else ci[1])
         row.update(gap_summary(fault_runs))
     return row
 
@@ -1443,6 +1458,15 @@ def resolve(key, cells, comps, rates=None, facts=None):
         runs, src = one_cell(cells, {"E1"}, system=m[1], rate_pct=RMAX_PCT, **base)
         leader, follower = cpu_pairs(runs)
         return tex_num(cliffs_delta(leader, follower)), src + " (leader vs busier follower)"
+    if m := re.fullmatch(r"([a-z_]+)\.failover\.p50\.(lo|hi)", key):
+        runs, src = one_cell(cells, {"E5"}, system=m[1], scenario="leader_kill")
+        ci = failover_ci(recovered(runs), len(runs))
+        if ci is None:
+            raise Pending(f"no 95 % interval at R={len(runs)}")
+        v = ci[0 if m[2] == "lo" else 1]
+        if v is None:
+            raise Pending(f"the interval's {m[2]} end lands on a trial that never recovered (inf)")
+        return tex_num(v), f"{src}, order-statistic CI, coverage {100 * ci[2]:.1f} %"
     if m := re.fullmatch(r"([a-z_]+)\.failover\.(p50|p95|gap)", key):
         if m[2] == "gap":      # E5's planned trial counts (Paxos: 3): no R >= 6 rule
             runs, src = one_cell(cells, {"E5"}, min_r=1, system=m[1], scenario="leader_kill")
@@ -2237,6 +2261,12 @@ def selftest_stats(td: Path):
     assert censored_order_stat([(2, False), (3, False), (10, True)], 2) == (3, True)
     assert censored_order_stat([(2, False), (1, True), (5, False)], 2) == (2, False)
     assert censored_order_stat([(10, True), (12, True), (11, True)], 2) == (11, False)
+    # The failover median's CI: the 10th and the 21st of 30 trials (95.7 %).
+    # A trial that never recovered is +inf, so an end that lands on it is
+    # None; fewer than 6 trials have no 95 % interval.
+    assert failover_ci(list(range(1, 31)), 30) == (10, 21, 0.957)
+    assert failover_ci(list(range(1, 21)), 30) == (10, None, 0.957)
+    assert failover_ci([1, 2, 3, 4, 5], 5) is None
     assert zero_gaps([5, 0, 0, 5, 0]) == ([2, 1], True)
     assert zero_gaps([5, 0, 0, 5, 0, 0, 0, 5]) == ([2, 3], False)
     assert zero_gaps([5, 5]) == ([], False)
@@ -2430,6 +2460,7 @@ def selftest_stats(td: Path):
             kill["failover_unreported_n"]) == ("4", "1", "1"), kill
     assert kill["failover_ms_all"] == "800|900|1000|1100", kill
     assert float(kill["failover_median_ms"]) == 1000.0, kill     # 3rd of 6
+    assert (kill["failover_ci_lo_ms"], kill["failover_ci_hi_ms"]) == ("800", "inf"), kill
     assert kill["failover_p95_ms"] == "inf", kill                # 6th of 6: never recovered
     ecdf = list(csv.DictReader((out / "failover_ecdf.csv").open()))
     assert [(r["failover_ms"], r["ecdf"]) for r in ecdf] == [
@@ -2535,6 +2566,8 @@ MEAS_FIXTURE = r"""%  HOW TO FILL ONE IN
 \pendingmeasurement{e4.pholm.p50.c50}
 \pendingmeasurement{e4.delta.p50.c0}
 \pendingmeasurement{etcd.failover.p50}
+\pendingmeasurement{etcd.failover.p50.lo}
+\pendingmeasurement{etcd.failover.p50.hi}
 \pendingmeasurement{etcd.failover.p95}
 \pendingmeasurement{etcd.failover.gap}
 \pendingmeasurement{paxos.failover.gap}
@@ -2970,6 +3003,11 @@ def selftest_resolve(root: Path, rates: Path):
     a, b = {"p50_all": 5, "latency_us": {"p50": 1}}, {"latency_us": {"p50": 2}}
     assert cell_samples([[a], [a]], "p50") == ([[5], [5]], "all")
     assert cell_samples([[a], [b]], "p50") == ([[1], [2]], "success")    # never mixed
+    # The failover median's CI at R = 6: the 1st and the 6th trial; the 6th
+    # never recovered.
+    lo, src = got("etcd.failover.p50.lo")
+    assert lo == "800" and "coverage 96.9 %" in src, (lo, src)
+    assert "never recovered" in pending("etcd.failover.p50.hi")
     # No-fsync etcd (1500 ..) against Paxos (1000 ..): slower, delta +1.
     assert got("e2.delta.p50.nofsync.paxos")[0] == "1.00"
     # H-CFT-1a and H-BFT-1.
@@ -3030,7 +3068,8 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
         "50.0", "42.8", "58.0", "1.00"), filled
     assert (filled["e4.delta.p50.c50"], filled["e4.pholm.p50.c50"]) == (
         "\\ensuremath{-}1.00", "0.00433"), filled
-    assert filled["etcd.failover.p50"] == "1\\,000", filled          # 3rd of 6
+    assert (filled["etcd.failover.p50"], filled["etcd.failover.p50.lo"]) == (
+        "1\\,000", "800"), filled                                    # 3rd and 1st of 6
     # The gap carries its unit; R = 3 is enough for E5 Paxos (no R >= 6 rule).
     assert (filled["etcd.failover.gap"], filled["paxos.failover.gap"]) == (
         "3\\,s", "\\ensuremath{\\geq}11\\,s (3 of 3 censored)"), filled
@@ -3069,6 +3108,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     for key, reason in (("epaxos.p50.c0", "R=5"), ("e4.delta.p50.c0", "R=5 < 6 in"),
                         ("tendermint.p50.n4", "ambiguous"),
                         ("etcd.failover.p95", "never recovered"),
+                        ("etcd.failover.p50.hi", "never recovered"),
                         ("epaxos.tput.n3", "no cell"),
                         ("etcd.tpcpu.n7.rmax", "5 of 6 runs have no CPU"),
                         ("pilot.rmax.etcd.n5", "no included campaign run"),

@@ -201,8 +201,9 @@ starting point; the author fixes the final value at the freeze.
   median write latency than in E1 at the same load. The flush is expected to
   explain a large part, but not all, of the latency gap between etcd and the
   Multi-Paxos of Paxi. The gap is taken with both systems at 75% of their own
-  maximum sustainable rate. The rest is expected to come from implementation
-  costs: the client protocol, batching and the transport between nodes. With
+  maximum sustainable rate. The rest is expected to come from the forwarding
+  hop of the default round-robin routing and from implementation costs: the
+  client protocol, batching and the transport between nodes. With
   every write sent to the leader (E2b), etcd is expected to have a lower
   median write latency than with the default round-robin routing.
 
@@ -255,8 +256,8 @@ starting point; the author fixes the final value at the freeze.
   a bounded time, of the order of its election timeout. Throughput is then
   expected to recover without help. The Multi-Paxos of Paxi is expected to
   stall with no recovery (H-CFT-1).
-- Metric: failover time ECDF, median and p95 (`etcd.failover.p50`,
-  `etcd.failover.p95`); longest gap (`etcd.failover.gap`); share of
+- Metric: failover time ECDF, median with its 95 % interval, and p95
+  (`etcd.failover.p50` with `.lo` and `.hi`, `etcd.failover.p95`); longest gap (`etcd.failover.gap`); share of
   unrecovered or censored trials.
 - Supported: every valid trial recovers (no unrecovered trial), and the
   median failover time lies within **SET AT FREEZE (author)** (starting point:
@@ -346,6 +347,14 @@ supported.
 in E1 (`epaxos.tpcpu.n3.rmax` against `paxos.tpcpu.n3.rmax`), direction only,
 as in Matte, Charapko and Aghayev.
 
+- Published result against part (a): Ailijiang, Charapko and Demirbas,
+  p. 1705, report "EPaxos performing the worst in Paxi LAN experiments"
+  (keys uniform over 1000 objects, much as in E4 at 0 %). One difference is
+  the cluster size: the LAN clusters that they describe have 9 nodes (fast
+  quorum 6, majority 5), E4 has 3 (both 2). Their 50 % reads are not
+  a reason to expect another result: the pinned Paxi gives an EPaxos read
+  its dependencies like a write.
+  Chapter 3, block `cft.epaxos.pred.lead`, says so.
 - Caveats: Paxi's EPaxos executes in slot order without the dependency graph
   (Chapter 1 §1.4). It always sends PreAccept to every replica, so at
   n = 3 it has no unconditional one-reply fast path, and it has no
@@ -409,15 +418,17 @@ as in Matte, Charapko and Aghayev.
   r_max was sustained); p50 and p99 at r_max (`tendermint.p50.n4.rmax`,
   `tendermint.p50.n7.rmax`, …); `e3.delta.*.tendermint.n4n7`.
 - Resolution: the pilot measures r_max once per size, in steps of a factor of
-  1.25. A fall smaller than one step cannot be told apart from no fall.
-- <!-- OPEN (review B-A2 C6), SET AT FREEZE with the threshold: the analysis
+  1.25. A fall smaller than one step cannot be told apart from no fall. Each
+  step runs once, so a difference of exactly one step can also arise by chance
+  (Chapter 5, claim rule).
+- <!-- OPEN (review B-A2 C6): the analysis
   gives only the direction ("lower", "higher" or "within one pilot step"),
   not the number of steps. Count the steps from the two `pilot.rmax` values
   (both sizes start their ladder at the same rate, so the count is
   log_1.25(r_max n=4 / r_max n=7), a whole number unless `--start` was
   changed), or add a step count to `capacity_pairs.csv` before the freeze. -->
-  Supported: r_max at n = 7 is lower than at n = 4 by at most **SET AT FREEZE
-  (author)** pilot steps ("small"; starting point: exactly one step), the
+  Supported: r_max at n = 7 is lower than at n = 4 by at most **one** pilot
+  step, a factor of 1.25 ("small"; set by the author on 22 Dec 2026), the
   campaign's 100 % cells at both sizes are valid, and p50 at r_max is higher
   at n = 7 under the claim rule.
 - Refuted: r_max at n = 7 is higher than at n = 4 by at least one step, the
@@ -452,8 +463,8 @@ as in Matte, Charapko and Aghayev.
   proposer had crashed needed further rounds, and its latency was dominated
   by the timeouts. The writes that the client sends to the stopped validator
   fail (Section 4.2.3), and the analysis reports them beside the gaps.
-- Metric: failover time ECDF, median and p95 (`tendermint.failover.p50`,
-  `tendermint.failover.p95`); longest gap (`tendermint.failover.gap`); every
+- Metric: failover time ECDF, median with its 95 % interval, and p95
+  (`tendermint.failover.p50` with `.lo` and `.hi`, `tendermint.failover.p95`); longest gap (`tendermint.failover.gap`); every
   gap of every trial; writes after the kill that ended rejected or
   indeterminate.
 - Supported: every valid trial commits again after the kill (no unrecovered

@@ -261,6 +261,17 @@ class TruthCheckTest(unittest.TestCase):
         self.assertNotIn('x.head', read(self.t.graph))
         self.assertEqual(warn_codes(self.t.run()), [])
 
+    def test_heading_with_a_two_line_title_needs_no_entry(self):
+        self.t.replace(self.t.tex, r'\chapter{Example}',
+                       '\\chapter[Example]\n{\\raggedright An \\emph{example}'
+                       '\\endgraf}')
+        self.assertEqual(warn_codes(self.t.run()), [])
+
+    def test_text_directly_under_a_heading_is_checked(self):
+        self.t.replace(self.t.tex, r'\label{ch:x}',
+                       '\\label{ch:x}\nNew text~\\cite{gamma}.')
+        self.assertEqual(warn_codes(self.t.run()), ['T01', 'T04'])
+
     def test_T08_paragraph_that_serves_nothing(self):
         self.t.replace(self.t.graph, 'serves = E1', 'serves =')
         self.assertOnly('T08')
@@ -295,6 +306,53 @@ class TruthCheckTest(unittest.TestCase):
                        'computers are faulty\n', '')
         self.assertOnly('T05')
 
+    def test_T05_cited_source_with_no_evidence_of_its_own(self):
+        self.t.replace(self.t.tex, r'\cite{alpha}', r'\cite{alpha,gamma}')
+        self.t.replace(self.t.graph, 'cites = alpha', 'cites = alpha gamma')
+        self.t.restamp()
+        self.assertOnly('T05')
+
+    def test_T05_claim_that_its_only_evidence_contradicts(self):
+        self.t.replace(self.t.graph, 'supports alpha', 'contradicts alpha')
+        self.assertOnly('T05')
+
+    def test_contradicting_evidence_is_reported_beside_support(self):
+        self.t.replace(self.t.graph, 'ev    = supports alpha',
+                       'ev    = contradicts alpha | corpus:alpha.txt | p. 1 | '
+                       'they slow down\n        supports alpha')
+        findings = self.t.run()
+        self.assertEqual(warn_codes(findings), [])
+        self.assertTrue(any(f.code == 'T05' and f.level == 'INFO'
+                            and 'contradicts' in f.msg for f in findings))
+
+    def test_T11_evidence_with_no_label(self):
+        self.t.replace(self.t.graph, 'supports repo | repo:docs/plan.md | D20 | R = 6',
+                       '| repo:docs/plan.md | D20 | R = 6')
+        self.assertOnly('T11')
+
+    def test_T05_placeholder_quote_is_no_quote(self):
+        # --scaffold prints "? | ? | ?": an unfilled quote is not evidence.
+        clean = read(self.t.graph)
+        for quote in ('?', '...', '\u2014'):
+            with self.subTest(quote=quote):
+                write(self.t.graph, clean)
+                self.t.replace(self.t.graph, '| computers are faulty',
+                               '| ' + quote)
+                self.assertOnly('T05')
+
+    def test_T05_placeholder_locator_is_no_locator(self):
+        clean = read(self.t.graph)
+        for locator in ('@page', '?'):
+            with self.subTest(locator=locator):
+                write(self.t.graph, clean)
+                self.t.replace(self.t.graph, '| p. 1 |', '| %s |' % locator)
+                self.assertOnly('T05')
+
+    def test_T07_quote_is_searched_even_with_no_locator(self):
+        self.t.replace(self.t.graph, '| p. 1 | computers are faulty',
+                       '| @page | computers are always faulty')
+        self.assertEqual(warn_codes(self.t.run()), ['T05', 'T07'])
+
     def test_T06_evidence_from_an_unverified_source(self):
         self.t.replace(self.t.graph, 'cites = alpha', 'cites = alpha beta')
         self.t.replace(self.t.graph,
@@ -321,6 +379,35 @@ class TruthCheckTest(unittest.TestCase):
         self.assertIn('faul-\nty', CORPUS_ALPHA)
         self.assertEqual(warn_codes(self.t.run()), [])
 
+    def test_T07_quote_must_match_numbers_signs_and_whole_words(self):
+        for copy, quote in (('R = 60 blocks', 'R = 6'),
+                            ('R = 16 blocks', '6 blocks'),
+                            ('if n < 3 then', 'n > 3'),
+                            ('if n >= 3 then', 'n > 3'),
+                            ('about 110ms.', '10ms'),
+                            ('a rate of 15 %', 'rate of 1.5'),
+                            ('a rate of 1.5 %', 'a rate of 1'),
+                            ('runs 6 0 times', 'runs 60 times'),
+                            ('it is unsafe', 'safe')):
+            with self.subTest(copy=copy, quote=quote):
+                self.assertFalse(tc.has_quote(copy, quote))
+
+    def test_quote_matches_across_pdf_line_breaks(self):
+        for copy, quote in (('the faul-\nty node', 'faulty node'),
+                            ('a fault-\ntolerant system', 'fault-tolerant system'),
+                            ('a fault-\ntolerant system', 'tolerant system'),
+                            ('e\ufb03cient \u201cquorum\u201d', 'Efficient "quorum"'),
+                            ('R = 60, then R = 6.', 'R = 6'),
+                            ('if n \u2265 3', 'n >= 3'),
+                            ('O(n 3 ) cost', 'O(n3) cost')):
+            with self.subTest(copy=copy, quote=quote):
+                self.assertTrue(tc.has_quote(copy, quote))
+
+    def test_T07_number_in_the_copy_changed(self):
+        self.t.replace(os.path.join(self.t.repo, 'docs', 'plan.md'),
+                       'R = 6.', 'R = 60.')
+        self.assertOnly('T07')
+
     def test_T07_quote_checked_in_the_bib_note(self):
         self.t.replace(self.t.graph,
                        'ev    = supports alpha | corpus:alpha.txt',
@@ -346,12 +433,43 @@ class TruthCheckTest(unittest.TestCase):
                        'supports nosuchkey | corpus')
         self.assertIn('T11', warn_codes(self.t.run()))
 
+    def test_T11_malformed_section_header(self):
+        clean = read(self.t.graph)
+        for header in ('[claim x.p1 #2]', '[claim x.p1#2', ' [claim x.p1#2]'):
+            with self.subTest(header=header):
+                write(self.t.graph, clean)
+                self.t.replace(self.t.graph, '[claim x.p1#2]', header)
+                self.assertOnly('T11')
+                # and its evidence is not given to the claim above it
+                c1 = [s for s in tc.parse_tg(self.t.graph)
+                      if s.id == 'x.p1#1'][0]
+                self.assertEqual(len(c1.fields['ev']), 1)
+
+    def test_T11_line_that_is_no_key(self):
+        self.t.replace(self.t.graph, 'serves = E1', 'serves = E1\nreview: x')
+        self.assertOnly('T11')
+
+    def test_T11_malformed_header_in_the_spine(self):
+        spine = os.path.join(self.t.root, 'truth', 'spine.tg')
+        self.t.replace(spine, '[rq RQ4]', '[rq RQ 4]')
+        self.assertOnly('T11')
+
     # -- measurements ------------------------------------------------------
 
     def test_T09_measurement_with_no_experiment(self):
         self.t.replace(self.t.tex, r'\meas{etcd.tput.n3}', r'\meas{orphan.key}')
         self.t.restamp()
         self.assertOnly('T09')
+
+    def test_pilot_and_testbed_values_need_no_experiment(self):
+        # They set up or describe the campaign (measurements.tex, NAMING).
+        path = os.path.join(self.t.root, 'data', 'measurements.tex')
+        clean = read(path)
+        for title in ('the pilot: r_max and window', 'the testbed: fsync time'):
+            with self.subTest(title=title):
+                write(path, clean)
+                self.t.replace(path, 'E1 steady state', title)
+                self.assertEqual(warn_codes(self.t.run()), [])
 
     def test_T09_measurement_not_declared(self):
         self.t.replace(self.t.tex, r'\meas{etcd.tput.n3}', r'\meas{no.such}')
@@ -363,6 +481,35 @@ class TruthCheckTest(unittest.TestCase):
     def test_T10_figure_statement_with_no_claim(self):
         self.t.replace(self.t.graph, 'covers = f.claim\n', '')
         self.assertOnly('T10')
+
+    def two_figures(self):
+        """x.fig holds fig-f and fig-g, each with one claimed label."""
+        src = os.path.join(self.t.root, 'figures', 'src')
+        write(os.path.join(src, 'fig-g.tex'), '\\node {\\fl{g.claim}};\n')
+        self.t.replace(self.t.tex, r'{\input{figures/src/fig-f}}',
+                       '{\\input{figures/src/fig-f}\\input{figures/src/fig-g}}')
+        self.t.replace(self.t.graph, 'covers = f.claim',
+                       'covers = f.claim g.claim')
+        with open(self.t.graph, 'a', encoding='utf-8') as f:
+            f.write('\n[figure fig-g]\nfighash = %s\n'
+                    % tc.figure_digest(self.t.root, 'fig-g'))
+        self.t.restamp()
+
+    def test_one_block_with_two_figures(self):
+        self.two_figures()
+        self.assertEqual(warn_codes(self.t.run()), [])
+
+    def test_T11_label_that_neither_figure_uses(self):
+        self.two_figures()
+        self.t.replace(self.t.graph, 'g.claim', 'g.claim g.gone')
+        got = [f for f in self.t.run() if f.level == 'WARN']
+        self.assertEqual([f.code for f in got], ['T11'])   # once, not per figure
+
+    def test_T11_label_of_a_figure_that_has_no_labels(self):
+        write(os.path.join(self.t.root, 'figures', 'src', 'fig-f.tex'),
+              '\\node {};\n')
+        self.t.replace(self.t.graph, 'structural = f.head', 'structural =')
+        self.assertIn('T11', warn_codes(self.t.run()))
 
     def test_T10_new_figure_label_with_no_claim(self):
         self.t.replace(os.path.join(self.t.root, 'figures', 'src', 'fig-f.tex'),
