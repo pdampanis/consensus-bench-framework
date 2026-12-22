@@ -177,8 +177,8 @@ public final class RemoteRunner {
     // The six driver-based systems: engine-measured, CSV-contracted.
     // ---------------------------------------------------------------
 
-    private static void runDriverSystem(Spec spec, Inventory inv, SshExecutor ssh,
-                                        RemoteSshProvider provider) throws Exception {
+    static void runDriverSystem(Spec spec, Inventory inv, SshExecutor ssh,
+                                RemoteSshProvider provider) throws Exception {
         List<NodeHandle> nodes = startCluster(provider, spec);
         var cfg = engineConfig(spec);
         var id = spec.identity();
@@ -200,29 +200,43 @@ public final class RemoteRunner {
 
             Instant started = Instant.now();
             WorkloadEngine.Result result;
-            // M5.3: the harness's own :9400 endpoint, live for exactly the
-            // measured window. Opened per cell and closed with it, so the
-            // next cell's registry cannot collide on the port.
-            try (var selfMetrics = HarnessMetrics.start(engine, spec.window())) {
-                if (faultThread != null) faultThread.start();
-                result = engine.run();
-            } finally {
-                if (faultThread != null) {
-                    faultThread.join(FAULT_JOIN_MILLIS);
-                    if (faultThread.isAlive()) {
-                        // F50c: the join's own timeout used to be DISCARDED, so
-                        // a stalled injector produced a silent, unflagged
-                        // "fault run" — the same void cell as a thrown
-                        // injection, minus the exception that would have named
-                        // it. compareAndSet so a real cause already recorded by
-                        // the thread always wins over this generic one.
-                        injectionFailure.compareAndSet(null, new IllegalStateException(
-                                "fault thread still running " + FAULT_JOIN_MILLIS
-                                        + " ms after the load ended — the injection did not"
-                                        + " complete inside the measured run"));
+            try {
+                // M5.3: the harness's own :9400 endpoint, live for exactly the
+                // measured window. Opened per cell and closed with it, so the
+                // next cell's registry cannot collide on the port.
+                try (var selfMetrics = HarnessMetrics.start(engine, spec.window())) {
+                    if (faultThread != null) faultThread.start();
+                    result = engine.run();
+                } finally {
+                    if (faultThread != null) {
+                        faultThread.join(FAULT_JOIN_MILLIS);
+                        if (faultThread.isAlive()) {
+                            // F50c: the join's own timeout used to be DISCARDED, so
+                            // a stalled injector produced a silent, unflagged
+                            // "fault run" — the same void cell as a thrown
+                            // injection, minus the exception that would have named
+                            // it. compareAndSet so a real cause already recorded by
+                            // the thread always wins over this generic one.
+                            injectionFailure.compareAndSet(null, new IllegalStateException(
+                                    "fault thread still running " + FAULT_JOIN_MILLIS
+                                            + " ms after the load ended — the injection did not"
+                                            + " complete inside the measured run"));
+                        }
                     }
+                    injector.heal(); // always — a surviving netem/iptables rule poisons the next run
                 }
-                injector.heal(); // always — a surviving netem/iptables rule poisons the next run
+            } catch (Exception e) {
+                // CR-17: provider.close() removes the containers next, and
+                // their logs say why the load failed. heal() has run.
+                log.error("the run failed; collecting its logs and docker events: {}",
+                        e.toString());
+                try {
+                    collectEvidence(ssh, nodes, provider.auxContainerHandles(),
+                            id.dir(spec.out()), started, Instant.now());
+                } catch (Exception collection) {
+                    e.addSuppressed(collection);
+                }
+                throw e;
             }
             Instant ended = Instant.now();
 
@@ -278,6 +292,15 @@ public final class RemoteRunner {
         // 1.9: the run's hardware beside the apply-time record, for gate 12.
         ManifestFields.add(runDir.resolve("manifest.json"), HwFingerprint.manifestFields(ssh,
                 nodes, spec.inventoryFile().resolveSibling(HwFingerprint.RECORD_FILE)));
+        collectEvidence(ssh, nodes, aux, runDir, started, ended);
+        checkAndLog(runDir);
+    }
+
+    /** What the cluster knows about a run, saved before the provider removes
+     *  its containers: after the measurement, or after a load that threw. */
+    private static void collectEvidence(SshExecutor ssh, List<NodeHandle> nodes,
+                                        List<String[]> aux, Path runDir,
+                                        Instant started, Instant ended) throws Exception {
         // Forensics (P4.5) for EVERY run, baseline included (1.6): the
         // provider removes the containers afterwards, so logs not taken now
         // are gone, and a baseline is where an unexpected error would hide.
@@ -291,7 +314,6 @@ public final class RemoteRunner {
         // runs: gate 4 asks whether an UNEXPECTED restart happened, and a
         // baseline is exactly where an unexpected one would hide.
         collectDockerEvents(ssh, nodes, runDir, started, ended);
-        checkAndLog(runDir);
     }
 
     /**

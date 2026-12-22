@@ -561,6 +561,74 @@ class RemoteRunnerTest {
         assertTrue(manifest.contains("\"environment\": \"compose\""), manifest);
     }
 
+    // ---- CR-17: a run whose load failed keeps its evidence ----
+
+    /** A formed etcd n=1 whose engine throws before it connects (a schedule
+     *  that overflows): what every failure inside engine.run() looks like to
+     *  the runner. Returns every SSH command, teardown included. */
+    private static List<String> runWithAFailingEngine(Path out, boolean sshDiesAfterStart)
+            throws Exception {
+        var commands = new java.util.ArrayList<String>();
+        var logs = cannedEvents("1754229600 thesis-etcd1 oom\n");
+        var health = new Recorder();
+        var formed = new java.util.concurrent.atomic.AtomicBoolean();
+        var ssh = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
+                commands.add(command);
+                if (command.contains(":2379/health")) {
+                    formed.set(true);
+                    return health.exec(host, port, command);
+                }
+                if (formed.get() && sshDiesAfterStart && !command.startsWith("docker rm")) {
+                    throw new java.io.IOException("ssh transport lost");
+                }
+                return logs.exec(host, port, command);
+            }
+            @Override public void close() { }
+        };
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 1,
+                Long.MAX_VALUE / 2, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r017",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(List.of("10.0.0.11"), "10.0.0.20",
+                Optional.empty(), Path.of("key"), "hetzner");
+        try (var provider = new gr.thesis.bench.topology.RemoteSshProvider(ssh,
+                List.of("10.0.0.11"), java.time.Duration.ofSeconds(5))) {
+            var e = assertThrows(IllegalArgumentException.class,
+                    () -> RemoteRunner.runDriverSystem(spec, inv, ssh, provider));
+            assertTrue(e.getMessage().contains("the schedule does not fit"),
+                    "the original cause, never the collection's: " + e.getMessage());
+        }
+        return commands;
+    }
+
+    @Test
+    void aFailedLoadStillLeavesItsLogsAndDockerEvents(@TempDir Path out) throws Exception {
+        List<String> commands = runWithAFailingEngine(out, false);
+
+        Path run = out.resolve("etcd/baseline/size1/r017");
+        assertTrue(java.nio.file.Files.exists(run.resolve("logs/thesis-etcd1.log.gz")),
+                "the containers go with the provider: a log not taken now is gone");
+        assertEquals(NODE_LOG, gunzip(run.resolve("logs/thesis-etcd1.log.gz")));
+        assertTrue(java.nio.file.Files.readString(run.resolve("events/10.0.0.11.txt"))
+                .contains("thesis-etcd1 oom"));
+        assertFalse(java.nio.file.Files.exists(run.resolve("manifest.json")),
+                "evidence of a failure, never a run");
+        int dump = -1, removed = -1;
+        for (int i = 0; i < commands.size(); i++) {
+            if (commands.get(i).contains("docker logs thesis-etcd1")) dump = i;
+            if (commands.get(i).equals("docker rm -f thesis-etcd1")) removed = i;
+        }
+        assertTrue(dump >= 0 && dump < removed, commands.toString());
+    }
+
+    @Test
+    void aFailedCollectionNeverHidesTheLoadsOwnFailure(@TempDir Path out) throws Exception {
+        List<String> commands = runWithAFailingEngine(out, true);
+        assertTrue(commands.stream().anyMatch(c -> c.contains("docker logs thesis-etcd1")),
+                "the collection was tried: " + commands);
+    }
+
     // ---- 1.7: plan rows carry their tags into the manifest, and their target ----
 
     private static RemoteRunner.Spec planSpec(SystemUnderTest system, Scenario scenario,
