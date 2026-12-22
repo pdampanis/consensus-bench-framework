@@ -1224,7 +1224,7 @@ cites = berger2022dicg
 ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 6 | all computations, such as creating or verifying signatures, take no time
 
 [block bft.scale.rq5]
-hash   = a5b3c813179d
+hash   = 1912d7b596af
 gist   = For RQ5, throughput falls with n inside one datacenter or local network, faster for all-to-all protocols; over wide-area links the studies disagree.
 serves = RQ5 E3
 
@@ -1254,7 +1254,7 @@ ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, 
 
 [claim bft.scale.rq5#5]
 says  = H-BFT-2 expects a fall from four to seven validators in one datacenter, which agrees with the direction found there.
-ev    = supports repo | repo:docs/PREDICTIONS.md | line 279 | therefore expected to fall, and its latency at that rate to rise
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 398 | rate of CometBFT is therefore expected to fall, and its latency at that rate
 
 [claim bft.scale.rq5#6]
 says  = The size may differ: in the LAN of PaxiBFT Tendermint fell from about 800 tx/s at 4 nodes to about 330 at 8, more than half.
