@@ -114,6 +114,11 @@ public final class RemoteRunner {
 
         public Spec {
             java.util.Objects.requireNonNull(options, "options");
+            // CR-14: no permit in flight, so the first op would wait for ever
+            // on a billed cluster. Here, so the plan's dry run refuses it.
+            if (window < 1) {
+                throw new IllegalArgumentException("window must be at least 1, got " + window);
+            }
             // Fault scenarios only (F48): BASELINE never starts a fault
             // thread, and Main DEFAULTS fault-at to warmup+60 — rejecting a
             // short baseline over an input it never reads is fail-closed on

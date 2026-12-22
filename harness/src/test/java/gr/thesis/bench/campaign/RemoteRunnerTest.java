@@ -123,6 +123,25 @@ class RemoteRunnerTest {
     }
 
     @Test
+    void aWindowBelowOneIsRefusedAtConstructionAndSoByThePlansDryRun(@TempDir Path dir)
+            throws Exception {
+        // CR-14: a window of 0 is a semaphore with no permits. The cluster
+        // starts, the first op waits for ever, and the bill runs.
+        for (int window : new int[]{0, -1}) {
+            var e = assertThrows(IllegalArgumentException.class, () -> new RemoteRunner.Spec(
+                    SystemUnderTest.ETCD, Scenario.BASELINE, 3, 100, 6, 2, window, 1024, 0.0,
+                    3, 0, 0, Path.of("r"), "r1", Path.of("i"), "root"));
+            assertTrue(e.getMessage().contains("window"), e.getMessage());
+        }
+        Path plan = dir.resolve("plan.tsv");
+        java.nio.file.Files.writeString(plan, PlanTest.HEADER + "a-b1\t42\t1\t1\tE1\tetcd\t3"
+                + "\tbaseline\t75\t7500\t0.0\tfsync\tround_robin\t0\t60\t180\t-\t-\n");
+        var e = assertThrows(IllegalArgumentException.class, () -> Plan.parse(plan));
+        assertTrue(e.getMessage().contains("window") && e.getMessage().contains("line 2"),
+                e.getMessage());
+    }
+
+    @Test
     void engineStartWaitIsBoundedSoAFailedConnectCannotSpinForever() {
         // F50c: the fault thread waits for the engine to start the EventLog
         // (F47's alignment fix). If engine.run() dies inside driver.connect(),
