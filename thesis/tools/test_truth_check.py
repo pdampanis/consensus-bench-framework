@@ -461,6 +461,16 @@ class TruthCheckTest(unittest.TestCase):
         self.t.restamp()
         self.assertOnly('T09')
 
+    def test_pilot_and_testbed_values_need_no_experiment(self):
+        # They set up or describe the campaign (measurements.tex, NAMING).
+        path = os.path.join(self.t.root, 'data', 'measurements.tex')
+        clean = read(path)
+        for title in ('the pilot: r_max and window', 'the testbed: fsync time'):
+            with self.subTest(title=title):
+                write(path, clean)
+                self.t.replace(path, 'E1 steady state', title)
+                self.assertEqual(warn_codes(self.t.run()), [])
+
     def test_T09_measurement_not_declared(self):
         self.t.replace(self.t.tex, r'\meas{etcd.tput.n3}', r'\meas{no.such}')
         self.t.restamp()
@@ -471,6 +481,29 @@ class TruthCheckTest(unittest.TestCase):
     def test_T10_figure_statement_with_no_claim(self):
         self.t.replace(self.t.graph, 'covers = f.claim\n', '')
         self.assertOnly('T10')
+
+    def two_figures(self):
+        """x.fig holds fig-f and fig-g, each with one claimed label."""
+        src = os.path.join(self.t.root, 'figures', 'src')
+        write(os.path.join(src, 'fig-g.tex'), '\\node {\\fl{g.claim}};\n')
+        self.t.replace(self.t.tex, r'{\input{figures/src/fig-f}}',
+                       '{\\input{figures/src/fig-f}\\input{figures/src/fig-g}}')
+        self.t.replace(self.t.graph, 'covers = f.claim',
+                       'covers = f.claim g.claim')
+        with open(self.t.graph, 'a', encoding='utf-8') as f:
+            f.write('\n[figure fig-g]\nfighash = %s\n'
+                    % tc.figure_digest(self.t.root, 'fig-g'))
+        self.t.restamp()
+
+    def test_one_block_with_two_figures(self):
+        self.two_figures()
+        self.assertEqual(warn_codes(self.t.run()), [])
+
+    def test_T11_label_that_neither_figure_uses(self):
+        self.two_figures()
+        self.t.replace(self.t.graph, 'g.claim', 'g.claim g.gone')
+        got = [f for f in self.t.run() if f.level == 'WARN']
+        self.assertEqual([f.code for f in got], ['T11'])   # once, not per figure
 
     def test_T10_new_figure_label_with_no_claim(self):
         self.t.replace(os.path.join(self.t.root, 'figures', 'src', 'fig-f.tex'),
