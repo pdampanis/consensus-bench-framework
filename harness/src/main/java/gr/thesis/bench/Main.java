@@ -481,7 +481,8 @@ public final class Main {
                 m.put("dry-run", "true");           // boolean flag (campaign-run preflight)
             } else if (args[i].equals("--etcd-no-fsync")) {
                 m.put("etcd-no-fsync", "true");     // boolean flag (remote-run, E2)
-            } else if (i + 1 < args.length) {
+            } else if (i + 1 < args.length && !args[i + 1].startsWith("--")
+                    && !args[i + 1].equals("-v")) {   // CR-9: a flag is not a value
                 m.put(args[i].replaceFirst("^--", ""), args[++i]);
             } else {
                 // Fail closed: a key with no value would silently vanish otherwise.

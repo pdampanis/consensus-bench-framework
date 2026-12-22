@@ -56,6 +56,26 @@ class ArgParserTest {
     }
 
     @Test
+    void aKeyDoesNotTakeTheNextFlagAsItsValue() {
+        // CR-9: `--out --dry-run` parsed to out=--dry-run, so the preflight
+        // started the billed plan.
+        for (String flag : List.of("--dry-run", "--verbose", "-v")) {
+            var e = assertThrows(IllegalArgumentException.class, () -> Main.parse(
+                    new String[]{"--plan", "p.tsv", "--out", flag}), flag);
+            assertTrue(e.getMessage().contains("missing value for argument: --out"),
+                    e.getMessage());
+        }
+    }
+
+    @Test
+    void aNegativeNumberAndACommandWithFlagsAreStillValues() {
+        assertEquals("-5", Main.parse(new String[]{"--rate", "-5"}).get("rate"),
+                "a negative number reaches its own validation");
+        assertEquals("bash /root/g3/native.sh --x", Main.parse(new String[]{"--command",
+                "bash /root/g3/native.sh --x"}).get("command"));
+    }
+
+    @Test
     void bareDryRunFlagDoesNotEatTheNextKey() {
         Map<String, String> m = Main.parse(new String[]{"--dry-run", "--rates", "300"});
         assertEquals("true", m.get("dry-run"));
