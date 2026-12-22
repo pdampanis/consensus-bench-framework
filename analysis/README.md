@@ -45,9 +45,8 @@ One exception (`docs/PREDICTIONS.md` 1.1, "a trial without recovery is not
 lost"): a cluster that never recovers can fail the gate `fault_ground_truth`
 for that reason alone. A fault run with `"valid": false` counts as a trial
 that never recovered when all three hold: `fault_ground_truth` is its only
-failed gate; no write commits from the kill to the end of the run
-(`failover_ms` is null, and `outcomes.csv` has no commit in a whole second
-that begins after the kill); and `events/` has a `die` event of the target
+failed gate; no write commits later than 5 s after the mark (the rule below,
+from `outcomes.csv`); and `events/` has a `die` event of the target
 node's container (CometBFT: the node that `plan.tsv` names; etcd, where the
 plan says `leader`: the container of the `docker kill` event). Every other
 condition above still applies. The trial is in n and in the failover values
@@ -59,8 +58,16 @@ stay out: `excluded_fault_runs` in `cells.csv` lists each with its failed
 gates, its `failover_ms`, why it does not count as never recovered and the
 kill and die events, and the `warning` names those that show no recovery. The `warning` also names a trial whose
 `failover_ms` is absent from the manifest, or null although writes commit
-after the mark, or set although no write commits later than 5 s after the
-mark.
+after the mark.
+
+Commits only within 5 s of the mark are not a recovery (`docs/PREDICTIONS.md`
+1.1, for every system): they can have been in flight at the kill. Such a
+trial counts as never recovered, also when it has a `failover_ms`. When the
+files do not show on which side of the limit the last commits fall, the trial
+is undecided: it is in no failover value and no gap, and not in the minimum
+number of trials. `recovery` in `runs.csv` gives the end of each fault trial
+(`recovered`, `censored`, `never`, `undecided`), and the `warning` names every
+trial that this rule decides or leaves undecided.
 `plan.tsv` and `SHA256SUMS` are read from the results root, else from its
 parent (the archive directory). `--include-env ENV` (repeatable) also admits
 runs of another environment, e.g. `compose` for the dress rehearsal. Never
@@ -164,10 +171,11 @@ Outputs in `--out` (statistics per D28):
   `block_interval_*_ms` when every run has a block interval; failover
   counts (`failover_reported_n`: recovered; `failover_censored_n`: a
   recovery time that the client's full window set; `failover_unreported_n`:
-  never recovered, i.e. `failover_ms` is null because no write committed
-  from the mark to the end of the run, whatever `failover_censored` says),
+  never recovered, i.e. no write committed later than 5 s after the mark,
+  whatever `failover_censored` says; `failover_undecided_n`: undecided, in
+  none of the values that follow),
   median and p95 (the ⌈q·n⌉-th smallest over
-  all trials, so the median of an even n is the lower middle one; `inf`
+  the decided trials, so the median of an even n is the lower middle one; `inf`
   when that trial never recovered), and `failover_ci_lo_ms` /
   `failover_ci_hi_ms`, the order-statistic 95 % CI of the median (at 30
   trials the 10th and the 21st time, coverage 95.7 %; an end that lands on
@@ -189,8 +197,7 @@ Outputs in `--out` (statistics per D28):
   only later commits are in second s + 5 and `failover_ms` does not place
   them, or no `outcomes.csv`); every other trial counts as no recovery,
   also when writes commit within the 5 s; `post_5s_committed_points`, the count per trial (`?` =
-  unknown). A trial with no `failover_ms` has no commit after the mark, so
-  it is in neither. A fault cell has its planned trial count
+  unknown). A trial with no `failover_ms` and no such commit is in neither. A fault cell has its planned trial count
   (E5 Paxos: 3), so it gets no R < 6 warning. Every cell with fewer
   analysed runs than `plan.tsv` schedules for it says so in `warning`
   (`n=7 of 20 planned runs`), and a fault cell below the minimum of
@@ -339,7 +346,7 @@ Each key reads the cell of its own experiment (plan.tsv's `exp`). A key stays
 pending, with its reason in `meas.csv`, when no cell or several cells
 match, or R < 6 (not for `failover.gap`: E5's planned trial counts, Paxos 3).
 `<sys>.failover.p50` and `.p95` are the median and the 95th percentile of
-the failover time over all trials, in ms, and `<sys>.failover.p50.lo` /
+the failover time over all decided trials, in ms, and `<sys>.failover.p50.lo` /
 `.hi` the median's order-statistic 95 % CI (`failover_ci_*_ms` of
 `cells.csv`). One of them that lands on a trial
 that never recovered or was censored (`inf` in `cells.csv`) is a result:

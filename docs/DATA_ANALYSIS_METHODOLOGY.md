@@ -215,8 +215,11 @@ even n the median is therefore the lower of the two middle trials, not their
 mean. A trial that never recovered, or whose recovery was censored
 (`failover_censored`: the client's window was full at some time between the
 mark and the first commit, so the client could not send), counts as +∞. The two are counted
-apart: a trial with no `failover_ms` never committed again before the end of
-the run, so it never recovered, whatever its `failover_censored` flag says.
+apart: a trial with no commit later than 5 s after the mark never recovered,
+whatever its `failover_ms` and `failover_censored` say, because commits within
+the 5 s can have been in flight at the kill (`docs/PREDICTIONS.md` 1.1). A
+trial whose last commits the files cannot place before or after that limit is
+undecided: it enters no failover value and no gap.
 A quantile that lands on either is reported as `inf` in the tables and as
 "unknown" in the thesis, never as a time. The median has its
 order-statistic CI (`failover_ci_lo_ms`, `failover_ci_hi_ms`; at 30 trials
@@ -243,7 +246,7 @@ beside the number. The commits
 after the mark are counted in whole seconds too. With s the second that
 contains the mark, the commits of second s can be from before the kill, so
 they stand apart; those of second s + 5, which contains mark + 5 s, are
-undecided for H-CFT-1 (b), unless `failover_ms` places the only one before
+undecided, unless `failover_ms` places the only one before
 the limit; those of second s + 6 and later are more than 5 s
 after the mark. A trial whose only commits come within the 5 s counts as no
 recovery. `failover_ms`, exact to the millisecond, decides more: a
@@ -369,8 +372,8 @@ at all SKIPs those gates, with the reason.)
    "leader_kill" whose witness did not move is reclassified, not averaged
    in, with one exception (`docs/PREDICTIONS.md` 1.1): a cluster that never
    recovers can leave the witness still for that reason alone. When this gate
-   is the only one that failed, no write commits from the kill to the end of
-   the run, and the docker events show that the target node's container died,
+   is the only one that failed, no write commits later than 5 s after the
+   mark, and the docker events show that the target node's container died,
    the analysis counts the run as a trial that never recovered, in the
    failover values and gaps only, and names it. The verdict in
    `validity.json` does not change. The witness must move in [mark, mark + 60 s] (F-S8): a move before
@@ -410,7 +413,7 @@ The figures are the ones `analysis/analyse.py` builds (`figures/`):
 | F1 | Throughput against the pooled all-outcomes p99, per system (E1: 25, 75, 100 % of `r_max`; `fig-tput-latency`) | How does each protocol trade latency for load? | pooled histograms |
 | F2, F7 | The `r_max` cells (E1 at n = 3/4 and E3 at n = 5, 7; `fig-saturation`): each run's achieved rate as a % of `r_max` beside the offered 100 %, and each run's all-outcomes p99 with the median as a bar. No absolute throughput: the pilot's step test, not these cells, measures capacity (H1, `capacity.csv`) | Did `r_max` hold in every run, and what is the tail latency there, per system and quorum size? | harness |
 | F3 | HDR percentile plot of the pooled all-outcomes latency at 75 % of each system's own `r_max` (E1; `fig-latency-percentiles`) | Tail latency at a comparable relative load | pooled histograms |
-| F4 | Failover ECDF over all trials (etcd and CometBFT 30, Paxos 3; `fig-failover-ecdf`) | How fast does each recover from leader loss? | harness |
+| F4 | Failover ECDF over all decided trials (etcd and CometBFT 30, Paxos 3; `fig-failover-ecdf`) | How fast does each recover from leader loss? | harness |
 | F5 | (dropped: not built; the fault runs' zero-commit gaps are in `runs.csv` and `cells.csv`) | — | — |
 | F6 | (dropped, D19: KRaft vs Kafka+ZK is covered from the literature in ch3) | — | — |
 | F8 | (dropped: not built; node CPU appears in CPU-normalized throughput, §2, and in the validity gates, §4) | — | — |
