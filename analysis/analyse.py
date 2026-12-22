@@ -3940,7 +3940,7 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     real = Path(__file__).resolve().parent.parent / "thesis/data/measurements.tex"
     if not real.is_file():
         print(f"NOTE: {real} not found — the register check was skipped")
-        return
+        return stats
     copy = td / "measurements-real.tex"
     copy.write_text(real.read_text())
     analyse(root, td / "out-real", include_env=[], write_meas=copy, rates=rates)
