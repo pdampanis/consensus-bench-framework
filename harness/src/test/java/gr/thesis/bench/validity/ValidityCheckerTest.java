@@ -1439,4 +1439,69 @@ class ValidityCheckerTest {
         assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "window_headroom"),
                 "no sample after the warmup is no evidence");
     }
+
+    // ---- CR-15: packet_loss, network_partition and slow_node kill no container ----
+
+    private static final List<String> NO_KILL_FAULTS =
+            List.of("packet_loss", "network_partition", "slow_node");
+
+    private static void faultOf(Path dir, String system, String scenario) throws IOException {
+        faultRun(dir, system);
+        Path f = dir.resolve("manifest.json");
+        Files.writeString(f, Files.readString(f).replace("\"leader_kill\"", "\"" + scenario + "\""));
+    }
+
+    @Test
+    void aFaultThatKillsNothingPassesOnlyIfNothingDied(@TempDir Path dir) throws IOException {
+        for (String scenario : NO_KILL_FAULTS) {
+            Path run = dir.resolve(scenario);
+            faultOf(run, "etcd", scenario);
+            events(run, "1797532068 thesis-etcd1 start\n");
+            assertRestarts(State.PASS, run, scenario);
+            for (String action : List.of("die", "restart", "oom")) {
+                events(run, "1797532088 thesis-etcd2 " + action + "\n");
+                assertRestarts(State.FAIL, run, "thesis-etcd2 " + action);
+            }
+        }
+        // A scenario the checker does not know has no count to hold it to.
+        Path unknown = dir.resolve("unknown");
+        faultOf(unknown, "etcd", "disk_full");
+        events(unknown, "");
+        assertRestarts(State.FAIL, unknown, "disk_full");
+    }
+
+    @Test
+    void paxiHasNoWitnessForAFaultThatKillsNothing(@TempDir Path dir) throws IOException {
+        // The events audit records containers. That none died neither shows
+        // nor denies a netem, iptables or stress-ng fault.
+        for (String system : List.of("paxos", "epaxos")) {
+            for (String scenario : NO_KILL_FAULTS) {
+                Path run = dir.resolve(system).resolve(scenario);
+                faultOf(run, system, scenario);
+                events(run, "");
+                Report r = ValidityChecker.check(run);
+                String detail = detailOf(r, "fault_ground_truth");
+                assertEquals(State.SKIP, stateOf(r, "fault_ground_truth"), detail);
+                assertTrue(detail.contains(scenario) && detail.contains("no evidence"), detail);
+
+                // A crash is not evidence of it either.
+                events(run, "1797532088 thesis-paxi2 die\n");
+                assertEquals(State.SKIP, groundTruth(run), system + " " + scenario);
+            }
+        }
+    }
+
+    @Test
+    void aSystemWithMetricsStillNeedsItsWitnessForEveryFault(@TempDir Path dir)
+            throws IOException {
+        for (String scenario : NO_KILL_FAULTS) {
+            Path run = dir.resolve(scenario);
+            faultOf(run, "etcd", scenario);
+            events(run, "");
+            metric(run, "etcd_leader_chg", samples("10.0.0.12", -10, 2, 2, 2, 2));
+            assertEquals(State.FAIL, groundTruth(run), scenario);
+            metric(run, "etcd_leader_chg", samples("10.0.0.12", -10, 2, 2, 3, 3));
+            assertEquals(State.PASS, groundTruth(run), scenario);
+        }
+    }
 }
