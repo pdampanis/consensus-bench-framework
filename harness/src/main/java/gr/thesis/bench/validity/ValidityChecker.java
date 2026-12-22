@@ -150,7 +150,8 @@ public final class ValidityChecker {
                     "errors concentrated at the very start are connect-time, not"
                             + " steady-state — check firstError in the run log")),
             java.util.Map.entry("window_headroom", new GateSpec(
-                    "peak occupancy < " + WINDOW_OCCUPANCY_MAX + " of the window"
+                    "peak occupancy after the warmup (fault run: before the mark) < "
+                            + WINDOW_OCCUPANCY_MAX + " of the window"
                             + " (PROVISIONAL until M6.2)", "§4.1 / M5.3",
                     "a window-bound run looks like a slow SYSTEM but is a client ceiling"
                             + " (Little's Law) — compare window/latency against achieved")),
@@ -449,7 +450,20 @@ public final class ValidityChecker {
                     "metrics/ present but harness_inflight series empty — the harness's own"
                             + " :9400 endpoint was not scraped (§4 meta-rule)");
         }
-        if (!"baseline".equals(m.path("scenario").asText(""))) {
+        // CR-8: the warmup is discarded, so it is not judged. The end stays
+        // open: a sample shows the last scrape, up to 5 s old, so a stall in
+        // the last seconds of the load is first seen after it.
+        boolean fault = !"baseline".equals(m.path("scenario").asText(""));
+        double startSec;
+        try {
+            startSec = java.time.Instant.parse(m.path("started_at").asText())
+                    .toEpochMilli() / 1000.0;
+        } catch (Exception e) {
+            return GateResult.fail("window_headroom",
+                    "cannot align the warmup: unreadable started_at (" + e.getMessage() + ")");
+        }
+        double to = Double.MAX_VALUE;
+        if (fault) {
             // Coordinator decision 3 (F7): after the kill, hung ops pin the
             // window by design (that is failover_censored); judge [warmup, mark).
             JsonNode mark = m.get("fault_injected_at_ms");
@@ -457,22 +471,15 @@ public final class ValidityChecker {
                 return GateResult.fail("window_headroom",
                         "fault run without a mark — no pre-fault window to judge (R8)");
             }
-            double startSec;
-            try {
-                startSec = java.time.Instant.parse(m.path("started_at").asText())
-                        .toEpochMilli() / 1000.0;
-            } catch (Exception e) {
-                return GateResult.fail("window_headroom",
-                        "cannot align the fault mark: unreadable started_at (" + e.getMessage() + ")");
-            }
-            double from = startSec + m.path("warmup_secs").asInt(0);
-            double to = startSec + mark.asLong() / 1000.0;
-            s = s.stream().filter(v -> v[0] >= from && v[0] < to).toList();
-            if (s.isEmpty()) {
-                return GateResult.fail("window_headroom",
-                        "no harness_inflight sample in [warmup, mark) — nothing to judge the"
-                                + " pre-fault window by (§4 meta-rule)");
-            }
+            to = startSec + mark.asLong() / 1000.0;
+        }
+        double from = startSec + m.path("warmup_secs").asInt(0);
+        double end = to;
+        s = s.stream().filter(v -> v[0] >= from && v[0] < end).toList();
+        if (s.isEmpty()) {
+            return GateResult.fail("window_headroom", "no harness_inflight sample "
+                    + (fault ? "in [warmup, mark)" : "after the warmup")
+                    + " — nothing to judge the window by (§4 meta-rule)");
         }
         double peak = s.stream().mapToDouble(v -> v[1]).max().orElse(0);
         double occupancy = peak / window;

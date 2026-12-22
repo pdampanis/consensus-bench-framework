@@ -918,7 +918,7 @@ class ValidityCheckerTest {
         StringBuilder tp = new StringBuilder();
         for (int t = 0; t < 6; t++) tp.append(t).append(",100\n");
         Files.writeString(dir.resolve("throughput.csv"), tp.toString());
-        metric(dir, "harness_inflight", "1000,loadgen,20\n1005,loadgen,63\n");
+        metric(dir, "harness_inflight", samples("loadgen", 0, 20, 63));
 
         assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "window_headroom"),
                 "63 of 64 is 98% occupancy — window-bound, not system-bound");
@@ -935,7 +935,7 @@ class ValidityCheckerTest {
         StringBuilder tp = new StringBuilder();
         for (int t = 0; t < 6; t++) tp.append(t).append(",100\n");
         Files.writeString(dir.resolve("throughput.csv"), tp.toString());
-        metric(dir, "harness_inflight", "1000,loadgen,8\n1005,loadgen,12\n");
+        metric(dir, "harness_inflight", samples("loadgen", 0, 8, 12));
         assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "window_headroom"));
 
         // Saturation PINS the window BY METHOD (Paxi's procedure) — gating it
@@ -1391,5 +1391,27 @@ class ValidityCheckerTest {
         clusterSize(dir, "");
         events(dir, "");
         assertRestarts(State.FAIL, dir, "cluster_size");
+    }
+
+    // ---- CR-8: the warmup is discarded, so it cannot pin the window either ----
+
+    @Test
+    void aBaselinesWindowIsJudgedFromTheWarmupsEnd(@TempDir Path dir) throws IOException {
+        // Started 14:00:00 (MARK - 3 s), warmup 2 s, duration 6 s.
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        addField(dir, "window", "64");
+        metric(dir, "harness_inflight", samples("loadgen", -2, 64) + samples("loadgen", 0, 12));
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "window_headroom"),
+                "pinned at 1 s, in the warmup, and at 12 of 64 afterwards");
+
+        // A sample shows the last scrape, up to 5 s old: a stall in the last
+        // seconds of the load is first visible after the load's end.
+        metric(dir, "harness_inflight", samples("loadgen", 0, 12, 64));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "window_headroom"),
+                "pinned when the load ended");
+
+        metric(dir, "harness_inflight", samples("loadgen", -2, 12));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "window_headroom"),
+                "no sample after the warmup is no evidence");
     }
 }
