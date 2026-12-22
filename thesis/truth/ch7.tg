@@ -73,7 +73,7 @@ ev    = supports repo | repo:thesis/content/en/ch4.tex | bft.hs.succ | HotStuff-
 review = Absence claim: ch4.tex was searched for both names on 22 Dec 2026. The Fast-HotStuff paper itself does contain measurements.
 
 [block decision.framework.matrix.tabcft]
-hash   = 1a00290184d7
+hash   = 863507431566
 gist   = Table 7.2: what Raft, Multi-Paxos and EPaxos offer for each requirement, from the literature and the code, with an open cell for each measurement.
 serves = ch7 RQ4 RQ5 E1 E2 E3 E4 E5
 
@@ -151,10 +151,10 @@ ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable bu
 review = The EPaxos workload had a conflict ratio of up to 10% (PDF p. 3); the cell does not say it.
 
 [claim decision.framework.matrix.tabcft#13]
-says  = In Paxi in a local network, with half of the operations reads, EPaxos was the worst of the protocols tested.
+says  = In Paxi in a local network, with uniform keys, EPaxos was the worst of the protocols tested.
 cites = ailijiang2019dissecting
 ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 10 (printed p. 1705) | EPaxos performing the worst in Paxi LAN experiments
-        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 (printed p. 1704) | with 50% read operations
+        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 (printed p. 1704) | using uniformly random workload against
 
 [claim decision.framework.matrix.tabcft#14]
 says  = By default, an etcd follower starts an election about 1 to 1.9 s after the last message from the leader.
@@ -621,7 +621,7 @@ ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: ten
 review = HELD FOR THE AUTHOR (review S5, 22 Dec 2026): Example B gives no value for the write latency or for the longest stop.
 
 [block decision.framework.ex.c]
-hash   = 682ab5480bd4
+hash   = 26dbfc5f1498
 gist   = Example C, a session store in one datacenter: all durability classes qualify, the text compares the two Paxi prototypes on conflicts and cost (open), and neither handles a failed node.
 serves = ch7 RQ4 E1 E4 E5
 
@@ -680,10 +680,10 @@ ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable bu
         supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 5 | Multi-Paxos is nearly twice as efficient than EPaxos
 
 [claim decision.framework.ex.c#11]
-says  = In the local-network experiments of Ailijiang et al. with Paxi, EPaxos performed worst of the protocols tested, with half of the operations reads.
+says  = In the local-network experiments of Ailijiang et al. with Paxi, EPaxos performed worst of the protocols tested; the clusters that they describe for one datacenter have 9 nodes.
 cites = ailijiang2019dissecting
 ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 10 (printed p. 1705) | EPaxos performing the worst in Paxi LAN experiments
-        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 (printed p. 1704) | with 50% read operations
+        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 (printed p. 1704) | For a cluster of 9 nodes, this translates in
 review = Chapter 3 discloses the same result before H-CFT-5.
 
 [claim decision.framework.ex.c#12]

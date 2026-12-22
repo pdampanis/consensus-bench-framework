@@ -258,7 +258,7 @@ commands\textsuperscript{L}~\cite{moraru2013epaxos}. On five VMs, with
 half of the operations writes: EPaxos about 20\% more raw throughput,
 Multi-Paxos nearly twice as
 CPU-efficient\textsuperscript{L}~\cite{matte2021wasteful}. Paxi in a
-local network, half reads: EPaxos worst of the protocols
+local network, uniform keys: EPaxos worst of the protocols
 tested\textsuperscript{L}~\cite[pp.~1704--1705]{ailijiang2019dissecting}.\newline
 Pilot: \mbox{\PENDING}\textsuperscript{M} \\
 % FILL AFTER CAMPAIGN (pilot, Section sec:respilot): "Pilot: \(r_{\max}\)
@@ -798,11 +798,13 @@ write matters more than its median.
   \(r_{\max}\): \mbox{\PENDING}. On five virtual machines, Matte
   et al.\ found about 20\% more raw throughput for EPaxos, but
   Multi-Paxos was nearly twice as efficient per unit of
-  CPU~\cite{matte2021wasteful}. In the local-network experiments of
-  Ailijiang et al.\ with Paxi, by contrast, EPaxos performed worst of the
-  protocols tested, with half of the operations
-  reads~\cite[pp.~1704--1705]{ailijiang2019dissecting}. This thesis records both quantities
-  for both protocols: \mbox{\PENDING}.
+  CPU~\cite{matte2021wasteful}. In the
+  local-network experiments of Ailijiang et al.\ with Paxi, by contrast,
+  EPaxos performed worst of the protocols
+  tested~\cite[pp.~1704--1705]{ailijiang2019dissecting}. The clusters that
+  they describe for one datacenter have 9 nodes, not three
+  (Section~\ref{sec:epaxos}). This thesis records the raw throughput and
+  the CPU efficiency of both protocols: \mbox{\PENDING}.
   % FILL AFTER CAMPAIGN: E1 \meas{paxos.p50.n3}, \meas{paxos.p99.n3},
   % \meas{epaxos.p50.n3}, \meas{epaxos.p99.n3}; r_max
   % \meas{pilot.rmax.paxos.n3}, \meas{pilot.rmax.epaxos.n3}; CPU-normalized
