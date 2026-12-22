@@ -593,7 +593,7 @@ says  = The tools are etcd's benchmark v3.4.30 and Paxi's client at 6823d0b; at 
 ev    = supports repo | repo:scripts/g3.sh | line 11 | benchmark put --rate` (v3.4.30)
         supports repo | repo:scripts/g3.sh | line 13 | Throttle = RATE (6823d0b)
         supports repo | repo:scripts/g3.py | docstring | The band, confirmed by the author on 22 Dec 2026: within 15 %
-review = The band is provisional: the author confirms it at G3 (0.8-1.25x in other documents).
+review = The author confirmed the band of 15 % on 22 Dec 2026; g3.py also prints 0.8-1.25x.
 
 [claim method.pilot.03#4]
 says  = Both tools are closed loops with a rate limit, so the medians are compared only when both sides reached 95 % of the rate.
