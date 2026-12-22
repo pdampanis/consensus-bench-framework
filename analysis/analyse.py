@@ -501,23 +501,24 @@ def counterexamples(system, fault_runs):
     """What single trials of a cell decide (PREDICTIONS.md 1.1). One trial
     refutes an "any valid trial ..." threshold, also under the minimum: in
     etcd and CometBFT one that never recovered (H-CFT-3, H-BFT-3), in Paxos
-    one that commits later than 5 s after the mark (H-CFT-1b). An undecided
-    trial does not refute and is not one of the minimum. "" when there is
-    nothing to say."""
+    one that commits later than 5 s after the mark (H-CFT-1b). The text names
+    each of them. An undecided trial does not refute and is not one of the
+    minimum. "" when there is nothing to say."""
     n, least = len(fault_runs), MIN_TRIALS.get(system)
     if least is None:
         return ""
     ends = [recovery(r) for r in fault_runs]
     undecided = ends.count("undecided")
     if system == "paxos":
-        k, what = [late_commit(r) for r in fault_runs].count(True), "commit later than 5 s after the mark"
+        hits, what = [r for r in fault_runs if late_commit(r)], "commit later than 5 s after the mark"
         about, fails = " for H-CFT-1 (b)", "Not testable, unless another trial refutes it"
-        undecided = 0 if k else undecided            # the part is refuted
+        undecided = 0 if hits else undecided         # the part is refuted
     else:
-        k, what = ends.count("never"), "never recovered"
+        hits, what = [r for r, end in zip(fault_runs, ends) if end == "never"], "never recovered"
         about, fails = "", "a limit on the median is Not testable (PREDICTIONS.md 1.1)"
     return "; ".join(
-        [f"{k} of {n} trials {what}: enough to refute (PREDICTIONS.md 1.1)"] * bool(k)
+        [f"{len(hits)} of {n} trials {what}: enough to refute (PREDICTIONS.md 1.1): "
+         + ", ".join(sorted(r["run_id"] for r in hits))] * bool(hits)
         + [f"{undecided} of {n} trials undecided{about}: n={n - undecided} decided"
            + (f", under the minimum of {least}: {fails}" if n - undecided < least else "")]
         * bool(undecided))
@@ -773,12 +774,14 @@ def late_commit(run):
     second that failover_ms places before the limit, because it is the first
     commit after the mark. None, undecided and never read as False: other
     commits in that second (also against a null failover_ms), or no
-    outcomes.csv."""
+    outcomes.csv (with a null failover_ms: only when the manifest does not
+    have the key, because the harness writes null for "no commit")."""
     first, post = run.get("failover_ms"), run.get("post_mark") or {}
     if post.get("post_5s_committed") or (first or 0) > 1000 * WRITE_BOUND_S:
         return True
     if first is None:
-        return None if post.get("post_5s_second_committed") else False
+        no_evidence = run.get("failover_absent") and not post
+        return None if no_evidence or post.get("post_5s_second_committed") else False
     if not post:
         return None
     mark = run.get("fault_injected_at_ms", 0)
@@ -2179,7 +2182,7 @@ def write_figures(fig_dir: Path, cells, include_env=()):
                     label=f"{c['system']} n={c['cluster_size']} "
                           f"({len(curve) - 1} of {len(decided(runs))} recovered)")
         ax.set_ylim(0, 1)
-        save(fig, ax, "fig-failover-ecdf.pdf", "time from kill to first commit (ms)",
+        save(fig, ax, "fig-failover-ecdf.pdf", "time from the return of the kill command to the first commit (ms)",
              "share of trials")
 
     # E4: per-run all-outcomes p50 against the conflict rate, the median
@@ -2767,40 +2770,46 @@ def selftest_planned(td: Path):
     # One counterexample is enough, also below the minimum (1.1): both facts
     # stand side by side. For Paxos it is a late commit (H-CFT-1b), and an
     # undecided trial is not one of the 3 that the prediction needs.
-    never = {"failover_ms": None}
-    back = late = {"failover_ms": 900, "post_mark": {
+    never = {"run_id": "n", "failover_ms": None}
+    back = late = {"run_id": "b", "failover_ms": 900, "post_mark": {
         "post_mark_committed": 9, "post_5s_second_committed": 1, "post_5s_committed": 8}}
-    open_ = {"failover_ms": 900, "post_mark": {**back["post_mark"], "post_5s_committed": 0}}
-    brief = {"failover_ms": 90, "post_mark": {
+    open_ = {"run_id": "o", "failover_ms": 900, "post_mark": {**back["post_mark"], "post_5s_committed": 0}}
+    brief = {"run_id": "f", "failover_ms": 90, "post_mark": {
         "post_mark_committed": 3, "post_5s_second_committed": 0, "post_5s_committed": 0}}
     assert [counterexamples(s, runs) for s, runs in (
         ("etcd", [never, back, back]), ("tendermint", [back] * 3), ("paxos", [never] * 3),
         ("paxos", [never, late, never]), ("paxos", [never, open_, never]),
         ("tendermint", [back, brief]), ("etcd", [back] * 20 + [open_]),
         ("tendermint", [back] * 19 + [open_]), ("etcd", [never, open_]))] == [
-        "1 of 3 trials never recovered: enough to refute (PREDICTIONS.md 1.1)", "", "",
-        "1 of 3 trials commit later than 5 s after the mark: enough to refute (PREDICTIONS.md 1.1)",
+        "1 of 3 trials never recovered: enough to refute (PREDICTIONS.md 1.1): n", "", "",
+        "1 of 3 trials commit later than 5 s after the mark: enough to refute (PREDICTIONS.md 1.1): b",
         "1 of 3 trials undecided for H-CFT-1 (b): n=2 decided, under the minimum of 3: Not testable, "
         "unless another trial refutes it",
         # The 5 s rule covers etcd and CometBFT too (1.1): commits only
         # within it are no recovery; an undecided trial does not refute and
         # is not one of the 20.
-        "1 of 2 trials never recovered: enough to refute (PREDICTIONS.md 1.1)",
+        "1 of 2 trials never recovered: enough to refute (PREDICTIONS.md 1.1): f",
         "1 of 21 trials undecided: n=20 decided",
         "1 of 20 trials undecided: n=19 decided, under the minimum of 20: a limit on the median is "
         "Not testable (PREDICTIONS.md 1.1)",
-        "1 of 2 trials never recovered: enough to refute (PREDICTIONS.md 1.1); "
+        "1 of 2 trials never recovered: enough to refute (PREDICTIONS.md 1.1): n; "
         "1 of 2 trials undecided: n=1 decided, under the minimum of 20: a limit on the median is "
         "Not testable (PREDICTIONS.md 1.1)"]
     # The outcome of a trial. The client's full window (censored) counts
     # only on a trial that recovered. No failover_ms against commits later
-    # than 5 s contradicts itself: undecided, never "never recovered".
+    # than 5 s contradicts itself: undecided, never "never recovered". So is
+    # a trial with no evidence at all (no failover_ms key, no outcomes.csv).
     flag = {"failover_censored": True}
     assert [recovery(x) for x in (back, {**back, **flag}, never, {**never, **flag}, brief,
                                   {**brief, **flag}, open_, {"failover_ms": 80},
-                                  {**back, "failover_ms": None})] == [
+                                  {**back, "failover_ms": None},
+                                  {**never, "failover_absent": True})] == [
         "recovered", "censored", "never", "never", "never", "never", "undecided", "undecided",
-        "undecided"]
+        "undecided", "undecided"]
+    # A cell with only undecided trials has no quantile: blank, never "inf".
+    row = summarize_cell([{**open_, "scenario": "leader_kill", "failover_only": "x"}])
+    assert (row["failover_undecided_n"], row["failover_median_ms"], row["failover_p95_ms"],
+            row["failover_ci_lo_ms"], row.get("zero_gap_median_s")) == (1, "", "", "", None), row
     assert (lost_runs(20, 20, "paxos", False), lost_runs(7, 20, "paxos", False)) == (
         "", "n=7 of 20 planned runs")                                   # E4
 
@@ -3192,7 +3201,8 @@ def selftest_stats(td: Path):
         return {"post_mark_committed": within + later, "post_5s_second_committed": 0,
                 "post_5s_committed": later}
     trials = [{"run_id": "ok", "failover_ms": 800, "post_mark": after(1, 2)},
-              {"run_id": "absent", "failover_ms": None, "failover_absent": True},
+              {"run_id": "absent", "failover_ms": None, "failover_absent": True,
+               "post_mark": after(0, 0)},
               {"run_id": "null", "failover_ms": None, "post_mark": after(0, 1)},
               {"run_id": "never", "failover_ms": None, "post_mark": after(0, 0)},
               {"run_id": "brief", "failover_ms": 90, "post_mark": after(3, 0)}]
@@ -3450,7 +3460,8 @@ def selftest_five_seconds(td: Path):
     assert five["zero_gap_censored_n"] == "4", five
     # A valid trial keeps its throughput, whatever its end: 14 + 3.
     assert len(five["tp_points"].split("|")) == 17, five
-    for said in ("4 of 19 trials never recovered: enough to refute (PREDICTIONS.md 1.1); 1 of 19 "
+    for said in ("4 of 19 trials never recovered: enough to refute (PREDICTIONS.md 1.1): halts, "
+                 "in-flight, late-mark, placed; 1 of 19 "
                  "trials undecided: n=18 decided, under the minimum of 20: a limit on the median is "
                  "Not testable (PREDICTIONS.md 1.1)",
                  "commits only within 5 s of the mark, counted as never recovered: halts, in-flight, "
@@ -3484,6 +3495,13 @@ def selftest_five_seconds(td: Path):
     assert "4 never recovered, 0 censored of 18" in got["etcd.failover.p95"]["source"], got
     assert "undecided, in no failover value and no gap: unplaced" in got["etcd.failover.p50"][
         "source"], got
+    # The register's R >= 6 counts the decided trials: 5 of these 6.
+    few = [root / name for name in ("ok00", "ok01", "ok02", "ok03", "ok04", "unplaced")]
+    seal(root, root, plan=few, sums=few, exp={d.name: "E5" for d in few})
+    analyse(root, out, include_env=[], write_meas=meas)
+    got = {r["key"]: r for r in csv.DictReader((out / "meas.csv").open())}
+    assert (got["etcd.failover.p50"]["status"], got["etcd.failover.p50"]["reason"]) == (
+        "pending", "5 decided trials of 6"), got
 
 
 FIXTURE_FP = "9c833e1e9aba"

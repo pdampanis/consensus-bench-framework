@@ -189,7 +189,7 @@ Outputs in `--out` (statistics per D28):
   resolution, and how many trials have a longest gap below their
   `failover_ms`); a value that is only a
   lower bound is marked `>=`. `zero_gaps_all_s` / `zero_gaps_all_n`: the
-  whole gap distribution, every gap of the fault of every trial, sorted (CometBFT stalls
+  whole gap distribution, every gap of the fault of every decided trial, sorted (CometBFT stalls
   at each turn of the dead proposer, not once). H-CFT-1b:
   `post_5s_trials_n`, the trials that commit a write more than 5 s after
   the mark (`post_5s_committed` > 0, or `failover_ms` > 5000);

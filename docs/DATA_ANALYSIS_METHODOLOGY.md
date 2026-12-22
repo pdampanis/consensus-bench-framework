@@ -210,7 +210,7 @@ item 5, warmup tail against measurement head), so a drift inside the
 measurement window shows in `tp_cov` and the raw per-second points and
 does not by itself exclude a run. Failover results are
 reported as full ECDFs with median and p95 annotated. Both are read off the
-ECDF over all n trials as its inverse: the ⌈q·n⌉-th smallest time. For an
+ECDF over the n decided trials as its inverse: the ⌈q·n⌉-th smallest time. For an
 even n the median is therefore the lower of the two middle trials, not their
 mean. A trial that never recovered, or whose recovery was censored
 (`failover_censored`: the client's window was full at some time between the
@@ -250,9 +250,10 @@ undecided, unless `failover_ms` places the only one before
 the limit; those of second s + 6 and later are more than 5 s
 after the mark. A trial whose only commits come within the 5 s counts as no
 recovery. `failover_ms`, exact to the millisecond, decides more: a
-trial without one has no commit after the mark, and one above 5000 is a
-first commit later than 5 s. Per fault cell the whole
-gap distribution (every gap of every trial) stands beside the summary
+trial without one has no commit after the mark (if `outcomes.csv` has one
+later than 5 s, the two files contradict each other and the trial is
+undecided), and one above 5000 is a first commit later than 5 s. Per fault cell the whole
+gap distribution (every gap of every decided trial) stands beside the summary
 below. Per fault cell the gap is the median over trials of each
 trial's longest gap (the ⌈n/2⌉-th smallest), with its order-statistic CI
 where R allows and the raw points; a gap still open at the end of the
