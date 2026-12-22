@@ -1,6 +1,7 @@
 package gr.thesis.bench.driver;
 
 import gr.thesis.bench.core.SystemUnderTest;
+import gr.thesis.bench.core.WorkloadEngine;
 import gr.thesis.bench.topology.ClusterProvider;
 import gr.thesis.bench.topology.LocalDockerProvider;
 
@@ -25,9 +26,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     node index (trivially 0 on one broker — the multi-broker mapping is
  *     exercised when the campaign provider lands).
  *  3. The F18 bounded-completion contract: kill the broker and the write
- *     must complete EXCEPTIONALLY within delivery.timeout (5 s) + slack —
+ *     must complete EXCEPTIONALLY within delivery.timeout (6 s) + slack —
  *     never hang the engine's drain barrier. send() must not block either:
  *     metadata is warmed at connect(), so the fail path is asynchronous.
+ *  4. CR-18: a write that joins the batch of an earlier one must not fail
+ *     before the engine's own 5 s bound, or it is missing from the timed-out
+ *     ops. Kafka counts delivery.timeout from the batch's creation.
  */
 class KafkaDriverTest {
 
@@ -47,13 +51,23 @@ class KafkaDriverTest {
                 // 3. Dead broker: fail closed within the bound, never hang.
                 DockerClientFactory.instance().client()
                         .killContainerCmd(nodes.get(0).containerName()).exec();
+                Thread.sleep(500); // the client sees the dead connection: f's batch stays open
                 long t0 = System.nanoTime();
                 var f = driver.write(8, new byte[64]).toCompletableFuture();
+                Thread.sleep(500);
+                long t1 = System.nanoTime();
+                var joined = driver.write(8, new byte[64]).toCompletableFuture(); // same key, same batch
                 assertThrows(ExecutionException.class, () -> f.get(15, TimeUnit.SECONDS),
                         "dead broker: the write must fail, not hang or claim commit");
                 long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
                 assertTrue(elapsedMs < 8_000,
-                        "must fail within delivery.timeout=5s (+slack), took " + elapsedMs + " ms");
+                        "must fail within delivery.timeout=6s (+slack), took " + elapsedMs + " ms");
+
+                // 4. The later record of the same batch.
+                assertThrows(ExecutionException.class, () -> joined.get(15, TimeUnit.SECONDS));
+                long joinedMs = (System.nanoTime() - t1) / 1_000_000;
+                assertTrue(joinedMs >= WorkloadEngine.OP_BOUND_MILLIS,
+                        "a write must not fail before the engine's bound, failed after " + joinedMs + " ms");
             }
         }
     }

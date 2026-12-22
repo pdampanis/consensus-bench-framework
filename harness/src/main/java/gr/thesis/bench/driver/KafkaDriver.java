@@ -42,9 +42,9 @@ import java.util.concurrent.TimeUnit;
  *    death, so the fail path is asynchronous (records expire via
  *    delivery.timeout); buffer.memory (32 MB default) dwarfs any bounded
  *    in-flight window, so accumulator blocking cannot trigger.
- *  - completion is BOUNDED (F18 contract): delivery.timeout.ms = 5000 —
- *    a write on a dead/quorum-less cluster fails within ~5 s, matching
- *    the etcd and Paxi drivers, so the drain barrier always resolves.
+ *  - completion is BOUNDED (F18 contract): delivery.timeout.ms is
+ *    OP_BACKSTOP — a write on a dead/quorum-less cluster fails within ~6 s,
+ *    as in the etcd and Paxi drivers, so the drain barrier always resolves.
  *
  * Leader detection: the leader of partition 0 of the bench topic, mapped
  * to a node index by matching the broker's advertised host:port against
@@ -110,9 +110,13 @@ public final class KafkaDriver implements ConsensusDriver {
         p.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
         p.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class.getName());
         p.put(ProducerConfig.CLIENT_ID_CONFIG, "consensus-bench");
-        // F18 bounded-completion contract: callback within ~5 s, always.
+        // F18 bounded-completion contract: callback within ~6 s, always.
         // delivery.timeout >= linger(0) + request.timeout must hold.
-        p.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 5_000);
+        // It counts from the batch's creation, not from send(). At the
+        // engine's own 5 s, a record that joined an open batch failed early
+        // and was not counted as timed out (CR-18). The margin is 1 s: a
+        // record that joins an older batch still fails early.
+        p.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, (int) OP_BACKSTOP.toMillis());
         p.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 4_000);
         p.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 5_000);
         producer = new KafkaProducer<>(p);
