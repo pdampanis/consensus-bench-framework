@@ -234,7 +234,8 @@ of these messages. Buchman et al.\ therefore give the view change of
 PBFT a bit complexity of \(O(n^3)\)~\cite{buchman2022revisiting}. Yin et
 al.\ count \(O(n^3)\) authenticators for a PBFT view change, against
 \(O(n^2)\) for each decision under a stable primary~\cite{yin2019hotstuff}.
-Table~\ref{tab:viewchange} places PBFT on this axis, and
+Table~\ref{tab:viewchange} places PBFT on this axis with \(O(n^2)\),
+the bound after an improvement by a factor of \(O(n)\).
 Sections~\ref{sec:tendermint} and~\ref{sec:hotstuff} show how its
 successors reduce this cost.
 
@@ -264,11 +265,13 @@ Published measurements fill the gap. Alqahtani and Demirbas implemented
 Paxos, PBFT, Tendermint, HotStuff and Streamlet in one framework,
 PaxiBFT. They ran all five on Amazon Web Services (AWS) under identical
 conditions, in a local-area network and in a wide-area network over four
-regions~\cite{alqahtani2021bottlenecks}. None of the protocols scaled
-well as validators were added. PBFT and Tendermint suffered the most,
-because both use all-to-all communication. HotStuff showed better
-throughput and scalability, comparable to that of Paxos, which
-tolerates crash faults only~\cite{alqahtani2021bottlenecks}.
+regions~\cite{alqahtani2021bottlenecks}. The authors conclude that
+none of the protocols scales well as validators are added. PBFT and
+Tendermint suffered the most. Both use all-to-all communication, and
+Tendermint also waits for the maximum network delay. The authors find
+better throughput and scalability for HotStuff, comparable to Paxos,
+which tolerates crash faults only~\cite{alqahtani2021bottlenecks}.
+Section~\ref{sec:bftscale} gives the results for each network.
 
 %%blk bft.pbft.pred.head
 \subsection{Prediction}
@@ -307,9 +310,12 @@ Cosmos, a network of proof-of-stake blockchains~\cite{cason2021tendermint}.
 Buchman et al.\ report a deployment in the Cosmos Hub that has run
 without a break since 2019. They also note that the protocol had no
 definitive description in the literature~\cite{buchman2022revisiting}.
-CometBFT is a fork of Tendermint Core and implements the same
-algorithm~\cite{cometbft0381spec}\grey. This thesis measures CometBFT
-v0.38.17.
+CometBFT is a fork of Tendermint Core and implements the Tendermint
+consensus algorithm~\cite{cometbft0381spec}\grey. Its locking rules
+differ in detail from those of the paper. For example, CometBFT v0.38.17
+also releases a lock when more than two thirds of the voting power
+prevotes nil~\cite{cometbft0381spec}\grey. This thesis measures
+CometBFT v0.38.17.
 
 %%blk bft.tm.alg.head
 \subsection{The algorithm}
@@ -332,8 +338,8 @@ three of them form a quorum, and a round runs as follows:
   block is valid and the validator is not locked on a different block.
   Otherwise it prevotes nil. A proposal can also release a lock. It
   carries the round \(vr\) in which its block received \(2f + 1\)
-  prevotes, and a validator that locked in round \(vr\) or earlier then
-  prevotes for it.
+  prevotes. A validator that locked in round \(vr\) or earlier prevotes
+  for the block if it has itself received these prevotes.
   \item \textbf{Precommit.} When a validator sees \(2f + 1\) prevotes
   for the block, it \emph{locks} on the block and precommits for it.
   When it sees \(2f + 1\) prevotes for nil, it precommits nil.
@@ -380,9 +386,11 @@ no message, because during a round each validator already stores the
 latest value that could have been decided~\cite{buchman2022revisiting}.
 
 %%blk bft.tm.alg.resp
-The price is the timeout. A validator moves to the next round only when
-its timeout expires, and this window lets it receive the messages that
-are still in transit~\cite{buchman2022revisiting}. Malkhi and Nayak
+The price is the timeout. A validator moves to the next round when its
+timeout expires, unless enough messages of a later round reach it
+first~\cite{buchman2018gossip}\prep. The timeout gives it a window to
+receive the messages that are still in
+transit~\cite{buchman2022revisiting}. Malkhi and Nayak
 therefore list Tendermint as not \emph{responsive}: each new view waits
 for the maximal network delay, even when the leader rotates as
 planned~\cite{malkhi2023hotstuff2}\prep. Section~\ref{sec:hotstuff} shows
@@ -495,7 +503,7 @@ predictions below.
 
 %%blk bft.tm.pred.01
 These three predictions, like those of Chapter~\ref{ch:cft}, are
-qualitative. Their exact form, with the thresholds that decide them, is
+qualitative. Their exact form, with the thresholds that decide them, will be
 registered in writing before the campaign starts.
 Chapter~\ref{ch:results} tests them.
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
@@ -576,9 +584,9 @@ properties at once. After the network becomes synchronous, a correct
 leader drives consensus at the pace of the actual network delay, not at
 that of the maximum delay, and the paper calls this property
 \emph{responsiveness}. The communication of HotStuff is also linear in
-the number of replicas~\cite{yin2019hotstuff}. The authors state that
-HotStuff is the first partially synchronous BFT replication protocol
-with both properties.
+the number of replicas~\cite{yin2019hotstuff}. The authors state that,
+to their knowledge, HotStuff is the first partially synchronous BFT
+replication protocol with both properties.
 
 %%blk bft.hs.hist.03
 Two later protocols return to two phases. Jalalzai et al.\ proposed
@@ -645,7 +653,7 @@ on a two-phase PBFT variant~\cite{yin2019hotstuff}. HotStuff has one
 more phase and signs every vote, while BFT-SMaRt authenticates votes
 with MACs only. The paper still reports similar latency, higher
 throughput and better scaling for HotStuff. The details are in the
-longer preprint~\cite{yin2019hotstufflens}\prep, and this chapter takes
+longer preprint~\cite{yin2019hotstufflens}\prep, and this section takes
 no number from it.
 
 %%blk bft.hs.succ.head
@@ -792,11 +800,24 @@ its messages along a tree, lost 31\%. At 64 replicas, HotStuff had 48\%
 more throughput than PBFT, but PBFT had 32\% lower latency, partly
 because HotStuff needs an extra communication
 round~\cite[pp.~380--381]{amiri2024bedrock}.
+These numbers hold inside one datacenter. With replicas in four AWS
+regions, the same study found a very low throughput for HotStuff at
+every size, far below that of PBFT. There, the leader of each view waits
+for one round trip, so a new batch starts only every 190~ms or
+so~\cite[p.~398]{amiri2024bedrock}.
+
 Alqahtani and Demirbas measured 4 to 20 nodes in their framework
 PaxiBFT, in a local-area network and in a wide-area network over four
-AWS regions, and found the same order. PBFT and Tendermint suffered the
-most from their all-to-all communication, and HotStuff scaled better than
-both~\cite{alqahtani2021bottlenecks}.
+AWS regions~\cite{alqahtani2021bottlenecks}. In the local network they
+found the same order. From 4 to 16 nodes, the throughput of HotStuff fell
+from about 4600 to about 2400 transactions per second. PBFT fell from
+about 1750 to about 500, and Tendermint from about 800 to about 150. Both
+use all-to-all communication, and Tendermint also waits for the maximum
+network delay. In the wide-area network the order depended on the size.
+PBFT was ahead of HotStuff at 4 and 8 nodes and behind it from 12 nodes
+on. The throughput of HotStuff did not fall there: it rose from about 350
+transactions per second at 4 nodes to about 900 at
+16~\cite{alqahtani2021bottlenecks}.
 
 %%blk bft.scale.sim
 Berger, Ben Toumia and Reiser took a third route. Their toolchain runs
@@ -827,10 +848,15 @@ the method: in the simulation, creating or verifying a signature takes
 no time~\cite{berger2022dicg}.
 
 %%blk bft.scale.rq5
-For RQ5, these studies agree on the direction. Throughput falls as the
-quorum grows. It falls faster for protocols in which every replica
-sends to every other replica (PBFT, Tendermint) than for protocols that
-route the votes through a leader or a tree (HotStuff, Kauri). Berger
+For RQ5, the studies agree on the direction inside one datacenter or
+local network. Throughput falls as the quorum grows. It falls faster for PBFT and
+Tendermint, in which every replica sends to every other replica, than for
+HotStuff and Kauri, which route the votes through a leader or a
+tree~\cite{amiri2024bedrock,alqahtani2021bottlenecks}. Over wide-area
+links, the measurements do not agree. HotStuff had a very low throughput
+at every size in Bedrock~\cite{amiri2024bedrock}, but in PaxiBFT its
+throughput rose from 4 to 16 nodes~\cite{alqahtani2021bottlenecks}. The
+result therefore depends on the network as well as on the size. Berger
 et al.\ found that from about 32 replicas on, the network often
 dictates most of the performance, so that the simulation comes close to
 the real measurements~\cite{berger2023simulation}. In the large
@@ -840,13 +866,13 @@ graceful~\cite[p.~29]{cason2021tendermint}. A crash of 42 of its 128
 validators cost extra rounds and 63\% of the throughput, and the
 authors observed no violation of safety or
 liveness~\cite[pp.~23, 30--31]{cason2021tendermint}. H-BFT-2
-reads the step from four to seven validators against this background:
-a small fall is the expected start of the same curve.
+expects a fall from four to seven validators in one datacenter, which
+agrees with the direction found there.
 
 %%blk bft.scale.limits
-The studies leave three questions open. First, their numbers do not
+The studies have three limits here. First, their numbers do not
 transfer to this thesis. They ran on AWS or on a simulated network,
-mostly over wide-area links. Cason et al.\ and Amiri et al.\ used
+partly over wide-area links. Cason et al.\ and Amiri et al.\ used
 closed-loop clients, Cason et al.\ measured Tendermint 0.33.8 instead
 of CometBFT v0.38.17, and Bedrock and PaxiBFT run new implementations
 of the protocols. Here CometBFT runs in one datacenter under an
@@ -877,9 +903,9 @@ time. Table~\ref{tab:cftbft} puts them side by side and shows the
 common structure that RQ2 asks for. The rows are grouped by fault model,
 and each group starts with its quorum rule from
 Chapter~\ref{ch:background}. For each protocol, the table gives the
-commit rule in the normal case, the leader and how it is replaced, the
-number of messages for one decision, and the role of the protocol in
-this thesis. Every cell comes from Chapter~\ref{ch:cft}, from this
+commit rule in the normal case, and the leader and how it is replaced.
+It also gives the number of messages for one decision and the role of the
+protocol in this thesis. Every cell comes from Chapter~\ref{ch:cft}, from this
 chapter or from the source that the cell cites, except the counts
 marked~a, which the note of the table derives. Nothing in the table is
 measured.
@@ -993,7 +1019,9 @@ Chapter~\ref{ch:cft}. Each decision costs a constant number of messages
 between the leader (in EPaxos, the command leader) and each other
 replica: a request and a reply, plus a commit message in EPaxos and
 Zab. In KRaft, each voter fetches from the leader. The count is
-therefore linear in~\(n\). \textsuperscript{b}~Paxi uses
+therefore linear in~\(n\). The sources of the last two rows count
+authenticators (Fast-HotStuff) and words (HotStuff-2), not messages.
+\textsuperscript{b}~Paxi uses
 \(\lfloor 3n/4 \rfloor\), the same size for every odd~\(n\). The group
 rows follow Equations~\eqref{eq:cftquorum} and~\eqref{eq:bftquorum}.
 \enquote{Responsive} follows Table~\ref{tab:viewchange}, and for
@@ -1035,13 +1063,13 @@ analytic, and Chapter~\ref{ch:decision} uses them only as literature.
 
 %%blk bft.summary.02
 This chapter leads to three predictions. They will be registered in
-writing before the campaign starts, and Chapter~\ref{ch:results} tests
-them:
+writing before the campaign starts. Chapter~\ref{ch:results} tests
+them.
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-BFT-1 (RQ4).] The block interval, not the exchange of votes,
   sets the median write latency of CometBFT, so its median is the
   highest of the four measured systems at every load level of E1
-  (Section~\ref{sec:cometbft}).
+  (Section~\ref{sec:tendermint}).
   \item[H-BFT-2 (RQ5).] From \(n = 4\) to \(n = 7\), the maximum
   sustainable rate of CometBFT falls only a little, and its latency at
   that rate rises (Section~\ref{sec:tendermint}).

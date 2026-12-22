@@ -388,7 +388,11 @@
   year         = {2014},
   notegreek    = {Whitepaper (γκρίζα βιβλιογραφία)},
   verification = {[corpus 43] GREY. Χρησιμοποιείται μόνο για τη χρονολογία,
-                  ποτέ ως αλγοριθμική πηγή}
+                  ποτέ ως αλγοριθμική πηγή.
+                  VERIFIED-WEB 2026-12-22: page 1 of the open copy
+                  tendermint.com/static/docs/tendermint.pdf, which calls
+                  itself "Draft v.0.6 (outdated)" and says "This is from
+                  2014"}
 }
 
 @misc{buchman2018gossip,
@@ -416,7 +420,9 @@
                   10.1109/SRDS53918.2021.00012: the six authors, the title,
                   2021 40th International Symposium on Reliable Distributed
                   Systems (SRDS), pages 23-33). The PDF uses the term ABCI
-                  (Application BlockChain Interface)}
+                  (Application BlockChain Interface).
+                  VERIFIED-PDF 2026-12-22 for the content: PDF pages 1-9
+                  (printed 23-31), with every number that Chapter 4 prints}
 }
 
 @inproceedings{yin2019hotstuff,
@@ -531,7 +537,10 @@
   verification = {[corpus 23] VERIFIED-DOI. ΠΡΟΣΟΧΗ: το αντίτυπο του corpus
                   είναι το preprint arXiv:2309.17245v1 και θα δηλωνόταν
                   λανθασμένα ως μη κριθέν· η κριθείσα εκδοχή υπάρχει
-                  (PRDC 2023) και επαληθεύτηκε μέσω Crossref}
+                  (PRDC 2023) και επαληθεύτηκε μέσω Crossref.
+                  VERIFIED-PDF 2026-12-22: the corpus copy
+                  (arXiv:2309.17245v1), PDF pages 1, 2 and 5-10, for the
+                  simulated and real numbers of Section 4.4}
 }
 
 @mastersthesis{sondhi2021empirical,
@@ -875,7 +884,8 @@
                   ΠΡΙΝ ΤΟ ΠΑΡΑΠΕΜΨΕΙΣ: βρες venue, έτος και σελίδες σε
                   OpenAlex/DBLP και κάν᾽ το inproceedings.
                   Είναι κριθείσα πηγή για το Tendermint -- το Κεφ. 10
-                  σήμερα δεν έχει άλλη πέρα από preprint και whitepaper}
+                  σήμερα δεν έχει άλλη πέρα από preprint και whitepaper.
+                  VERIFIED-PDF 2026-12-22 for the content: PDF pages 1-4}
 }
 
 % --- Tendermint MASc thesis -----------------------------------------
@@ -1445,7 +1455,11 @@
                   and round); R2 Fairness (frequency VP(v)/P); "At its
                   core, the proposer selection procedure uses a weighted
                   round-robin algorithm": add VP(i) to each priority,
-                  elect the highest, subtract P from the proposer}
+                  elect the highest, subtract P from the proposer.
+                  VERIFIED-WEB 2026-12-22: consensus/state.go at the same
+                  tag. defaultDoPrevote prevotes the locked block;
+                  enterPrecommit unlocks on +2/3 nil prevotes; addVote
+                  skips to a later round on 2/3+ of its votes}
 }
 
 @misc{gelashvili2021jolteon,
@@ -1459,7 +1473,9 @@
   verification = {PREPRINT. VERIFIED-WEB 2026-12-13 through the arXiv API
                   (export.arxiv.org, id_list=2106.10362): the title, the
                   five authors, first version June 18, 2021, current
-                  version v4 of July 9, 2024. The content was NOT read.
+                  version v4 of July 9, 2024. PDF pages 1-2 of v4
+                  were searched on 2026-12-22 for the cost of the view
+                  change; the rest was NOT read.
                   Cited only as the paper to which the README of
                   hotstuffdc01ac8 links its "2-chain variant of the
                   HotStuff consensus protocol". A later refereed version

@@ -1,6 +1,7 @@
 # ch4.tg — the claim graph of Chapter 4 (the Byzantine path).
 #
-# Built from content/en/ch4.tex on branch w/graph-ch4, 22 Dec 2026. The text
+# Built from content/en/ch4.tex on branch w/graph-ch4, 22 Dec 2026, and brought
+# up to date the same day with the review fixes of the chapter. The text
 # is NOT changed here: this file records what the chapter says, what
 # supports it, and what is missing. Format: see the header of ch1.tg.
 # Check it: python3 tools/truth-check.py ch4
@@ -191,7 +192,7 @@ ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/paper
         supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | creates a new pre-prepare message for view 1 for each sequence number between min-s and max-s
 
 [block bft.pbft.alg.04]
-hash   = 9a9fce727d97
+hash   = de174d627c04
 gist   = The view change is the expensive part of PBFT: O(n^3), against O(n^2) per decision under a stable primary.
 serves = RQ1 RQ2 ch4.job
 
@@ -206,12 +207,12 @@ review = Per view change, in bits.
 says  = Yin et al. count O(n^3) authenticators for a PBFT view change, against O(n^2) per decision under a stable primary.
 cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | leader replacement protocol
-review = Per view change and per decision, in authenticators (Table 1, PDF p. 3, read as an image). Malkhi and Nayak, and Table tab:viewchange after them, print O(n^2) for PBFT after an improvement by O(n). The block points to that table without saying so.
+review = Per view change and per decision, in authenticators (Table 1, PDF p. 3, read as an image). Malkhi and Nayak, and Table tab:viewchange after them, print O(n^2) for PBFT after an improvement by O(n). The block says so since 22 Dec 2026.
 
 [claim bft.pbft.alg.04#3]
-says  = Malkhi and Nayak state O(n^3) for PBFT before the improvement by O(n).
-ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | for handling a steadyleader replacement incurred
-review = Their text uses the improved bound O(n^2); the note to their Table 1 (PDF p. 2) gives O(n^3).
+says  = Table tab:viewchange prints O(n^2) for PBFT, the bound after an improvement by a factor of O(n).
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 2 | both protocols can be easily improved by a factor of
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | for handling a steadyleader replacement incurred
 
 [block bft.pbft.alg.05]
 hash   = f08040796cd5
@@ -245,8 +246,8 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/SystemUn
 review = SystemUnderTest lists the systems of the harness and PBFT is not among them; the driver package has classes for etcd, Kafka, CometBFT, Paxi and the HotStuff log analyzer only.
 
 [block bft.pbft.absence.02]
-hash   = 760551d9ae46
-gist   = Alqahtani and Demirbas measured PBFT with four other protocols in one framework; PBFT and Tendermint suffered most, HotStuff scaled better.
+hash   = bfc02c32586d
+gist   = Alqahtani and Demirbas measured PBFT with four other protocols in one framework; the authors conclude that PBFT and Tendermint suffer most and HotStuff scales better.
 serves = RQ5 RQ3
 
 [claim bft.pbft.absence.02#1]
@@ -256,18 +257,18 @@ ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 |
         supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | 4 AWS regions
 
 [claim bft.pbft.absence.02#2]
-says  = None of the protocols scaled well as validators were added.
+says  = The authors conclude that none of the protocols scales well as validators are added.
 cites = alqahtani2021bottlenecks
 ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 1 | these protocols do not scale well as the number of validators increases
         contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
-review = The authors' own sentence. Their WAN figure (Fig. 8, PDF p. 7, read as an image) shows the throughput of HotStuff rising from about 350 to about 900 tx/s between 4 and 20 nodes.
+review = The authors' conclusion, attributed to them. Their WAN figure goes the other way for HotStuff; bft.scale.platform reports it.
 
 [claim bft.pbft.absence.02#3]
-says  = PBFT and Tendermint suffered the most, because both use all-to-all communication.
+says  = PBFT and Tendermint suffered the most: both use all-to-all communication, and Tendermint also waits for the maximum network delay.
 cites = alqahtani2021bottlenecks
 ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | PBFT and Tendermint suffer the most due to all-to-all communication they employ
-        contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | tops them with waiting maximum network delay
-review = The conclusion names only all-to-all communication. The results section adds a second cause for Tendermint, the wait for the maximum delay (2 ms in the LAN, 50 ms in the WAN).
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | tops them with waiting maximum network delay
+review = The delay is 2 ms in the LAN and 50 ms in the WAN.
 
 [claim bft.pbft.absence.02#4]
 says  = HotStuff showed better throughput and scalability, comparable to Paxos.
@@ -319,8 +320,8 @@ cites = cometbft0381spec
 ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/README.md | lines 29-30 | For detailed analysis of the consensus protocol, including safety and liveness proofs, read our paper
 
 [block bft.tm.hist.02]
-hash   = 4ec24afe8091
-gist   = Tendermint comes from proof-of-stake blockchains (Cosmos); CometBFT is its fork and the system measured here.
+hash   = 6d51b5c5762e
+gist   = Tendermint comes from proof-of-stake blockchains (Cosmos); CometBFT, its fork with slightly different locking rules, is the system measured here.
 serves = RQ1 ch4.job
 
 [claim bft.tm.hist.02#1]
@@ -340,16 +341,20 @@ cites = buchman2022revisiting
 ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 1 | protocol has no definitive description in the literature
 
 [claim bft.tm.hist.02#4]
-says  = CometBFT is a fork of Tendermint Core and implements the same algorithm.
+says  = CometBFT is a fork of Tendermint Core and implements the Tendermint consensus algorithm.
 cites = cometbft0381spec
 ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/README.md | lines 24-25 | It is a fork of [Tendermint Core][tm-core] and implements the Tendermint consensus algorithm
-        contradicts cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1491 | precommit step; +2/3 prevoted for nil; unlocking
-        contradicts cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1349 | prevote step; already locked on a block; prevoting locked block
-        contradicts cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 2309 | Round-skip if there is any 2/3+ of votes ahead of us
-review = The README says so, but the code of v0.38.17 differs from Algorithm 1 of the paper in three details of locking and round change: a locked validator prevotes its locked block (paper: nil), 2/3+ nil prevotes release the lock (paper: no), and a round is skipped on 2/3+ votes of a later round (paper: f + 1 messages). Safety is not affected in the crash runs of this thesis. state.go is not a file named by the bib entry.
+
+[claim bft.tm.hist.02#5]
+says  = Its locking rules differ in detail from the paper: v0.38.17 also releases a lock when more than two thirds of the voting power prevotes nil.
+cites = cometbft0381spec
+ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1491 | precommit step; +2/3 prevoted for nil; unlocking
+        supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1349 | prevote step; already locked on a block; prevoting locked block
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | upon 2f + 1 hPREVOTE, hp , roundp , nili while stepp = prevote do
+review = Lines 44-46 of Algorithm 1 precommit nil and leave the lock. A second difference: a locked validator prevotes its locked block (paper: nil). The title of the bib entry does not name state.go; its note does.
 
 [block bft.tm.alg.01]
-hash   = bc9dad861c93
+hash   = fdc428ee0149
 gist   = One height decides one block in rounds of propose, prevote and precommit with 2f + 1 votes; a lock keeps a decided block safe.
 serves = RQ2 ch4.job
 
@@ -374,10 +379,10 @@ says  = A validator prevotes for a valid block if it is not locked on a differen
 ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | hasn't locked any value (lockedRound = −1) or p has locked the value v
 
 [claim bft.tm.alg.01#5]
-says  = A proposal that carries round vr, in which its block received 2f + 1 prevotes, releases a lock of round vr or earlier.
+says  = A validator that locked in round vr or earlier prevotes for a block that received 2f + 1 prevotes in round vr, if it has itself received these prevotes.
 ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | if valid(v) ∧ (lockedRoundp ≤ vr ∨ lockedV aluep = v)
-        contradicts buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | AND 2f + 1 hPREVOTE, hp , vr, id(v)i while stepp = propose
-review = The text leaves out one condition: the validator must itself have received the 2f + 1 prevotes of round vr (line 28). As written, the word of the proposer alone would release the lock, which would not be safe with a Byzantine proposer.
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | AND 2f + 1 hPREVOTE, hp , vr, id(v)i while stepp = propose
+review = Lines 28-30 of Algorithm 1.
 
 [claim bft.tm.alg.01#6]
 says  = On 2f + 1 prevotes for the block a validator locks and precommits; on 2f + 1 nil prevotes it precommits nil.
@@ -453,19 +458,24 @@ ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_202
         supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | stores in their local state the most up-to-date value that could be decided
 
 [block bft.tm.alg.resp]
-hash   = dda66acb14ba
+hash   = 9680c8d3f589
 gist   = The price of the local recovery is the timeout: Tendermint is not responsive.
 serves = RQ1 RQ2 ch4.job
 
 [claim bft.tm.alg.resp#1]
-says  = A validator moves to the next round only when its timeout expires; this window lets it receive messages in transit.
-cites = buchman2022revisiting
-ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | this time window T allows processes to witness messages circulating in the system
-        contradicts buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | f + 1 h∗, hp , round, ∗, ∗i with round > roundp do
-        contradicts cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 2309 | Round-skip if there is any 2/3+ of votes ahead of us
-review = "Only" is wrong: Algorithm 1, lines 55-56, also starts a later round on f + 1 messages of that round, and CometBFT does so on 2/3+ votes.
+says  = A validator moves to the next round when its timeout expires, unless enough messages of a later round reach it first.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | the timeoutP recommit expires and a process has not decided yet, the process starts the next round
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | f + 1 h∗, hp , round, ∗, ∗i with round > roundp do
+        supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 2309 | Round-skip if there is any 2/3+ of votes ahead of us
+review = "Enough" is f + 1 in the paper (lines 55-56) and 2/3+ votes in CometBFT.
 
 [claim bft.tm.alg.resp#2]
+says  = The timeout gives a window to receive messages that are still in transit.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 3 | this time window T allows processes to witness messages circulating in the system
+
+[claim bft.tm.alg.resp#3]
 says  = Malkhi and Nayak list Tendermint as not responsive: each new view waits for the maximal network delay, even under a planned rotation.
 cites = malkhi2023hotstuff2
 ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | each new view has to wait for the maximal network delay
@@ -660,15 +670,14 @@ ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, 
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | observe any violations of safety or liveness
 
 [block bft.tm.pred.01]
-hash   = 2f30f22119ef
+hash   = 1f69c7892a66
 gist   = Three predictions: the block interval sets the latency (E1), a small loss from n = 4 to 7 (E3), and bounded gaps after a kill (E5).
 serves = E1 E3 E5 RQ4 RQ5
 
 [claim bft.tm.pred.01#1]
-says  = The predictions are registered in writing before the campaign starts.
+says  = The predictions will be registered in writing before the campaign starts.
 ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | to be committed as frozen by the author before the campaign
-        contradicts repo | repo:docs/PREDICTIONS.md | line 5 | nothing here is registered
-review = On 22 Dec 2026 PREDICTIONS.md is a draft with an empty freeze record. The present tense here is not yet true; bft.summary.02 says "will be registered".
+review = On 22 Dec 2026 PREDICTIONS.md is a draft with an empty freeze record. Change the tense at the freeze, here and in bft.summary.02.
 
 [claim bft.tm.pred.01#2]
 says  = H-BFT-1: the median of CometBFT follows the block interval and is the highest of the four measured systems at every load level of E1.
@@ -689,7 +698,8 @@ review = More than two thirds of 4 is 3 and of 7 is 5.
 says  = The small fall agrees with the smooth degradation of Cason et al.
 cites = cason2021tendermint
 ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput degrades gracefully as we double the number of validators
-review = Their smallest size is 16; there is no Tendermint measurement between 4 and 7 in it. The chapter says so in bft.scale.limits.
+        contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+review = The contradiction is about "small", for the author to weigh: in the LAN of PaxiBFT, Tendermint falls from about 800 tx/s at 4 nodes to about 330 at 8. That implementation waits 2 ms, not timeout_commit = 1 s. The smallest size of Cason et al. is 16.
 
 [claim bft.tm.pred.01#6]
 says  = The pilot measures the maximum rate in steps of a factor of 1.25.
@@ -741,7 +751,7 @@ cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | if O(n) view-changes occur before a single consensus decision is reached is O(n 4 ) in PBFT, and even with threshold signatures is O(n3 )
 
 [block bft.hs.hist.02]
-hash   = 78a2c0c81012
+hash   = b1a636125ffc
 gist   = HotStuff combines responsiveness with communication linear in the number of replicas.
 serves = RQ1 RQ2 ch4.job
 
@@ -752,9 +762,8 @@ ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Conse
         supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | communication complexity that is linear in the number of replicas
 
 [claim bft.hs.hist.02#2]
-says  = The authors state that HotStuff is the first partially synchronous BFT protocol with both properties.
+says  = The authors state that, to their knowledge, HotStuff is the first partially synchronous BFT protocol with both properties.
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | To our knowledge, HotStuff is the first partially synchronous BFT replication protocol exhibiting these combined properties
-review = The authors hedge with "To our knowledge"; the chapter drops the hedge.
 
 [block bft.hs.hist.03]
 hash   = 4e5f2c98d6c7
@@ -843,7 +852,7 @@ cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 8 | A Pacemaker is a mechanism that guarantees progress after GST
 
 [block bft.hs.alg.04]
-hash   = e2f7a7b335f2
+hash   = 9d82ed02596a
 gist   = The PODC paper reports similar latency, higher throughput and better scaling than BFT-SMaRt; the numbers are only in the preprint.
 serves = RQ5 RQ3
 
@@ -857,11 +866,10 @@ says  = HotStuff signs every vote while BFT-SMaRt uses MACs for votes; the paper
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 9 | uses digital signatures universally (where BFT-SMaRt only uses MACs for votes), it still achieves similar latency, while being able to outperform BFT-SMaRt in throughput. It also scales better
 
 [claim bft.hs.alg.04#3]
-says  = The details are in the longer preprint, and this chapter takes no number from it.
+says  = The details are in the longer preprint, and this section takes no number from it.
 cites = yin2019hotstufflens
 ev    = supports yin2019hotstufflens | corpus:1803.05069v6.pdf | PDF p. 16 | HotStuff outperformed BFTSMaRt in throughput, with similar or comparable latency
-        contradicts berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 5 | 84 ms vs. 106 ms and 19k.2 tx/s vs. 15.1k tx/s for
-review = The first half holds. The second does not hold for the chapter: bft.scale.sim prints 19.2k and 15.1k, the measurements of this preprint as Berger et al. quote them.
+review = bft.scale.sim, in another section, prints 19.2k and 15.1k, the measurements of this preprint as Berger et al. quote them.
 
 [block bft.hs.succ.01]
 hash   = cc7ce133f34b
@@ -1088,8 +1096,8 @@ says  = H-BFT-3 expects the same mechanism at four validators, where every fourt
 ev    = supports repo | repo:docs/PREDICTIONS.md | lines 442-443 | the stopped validator is the first proposer again every four heights
 
 [block bft.scale.platform]
-hash   = 696c040c5f69
-gist   = On common platforms HotStuff loses less throughput than PBFT as n grows, at higher latency; Bedrock and PaxiBFT agree on the order.
+hash   = 65f11c7b35db
+gist   = In one datacenter or local network HotStuff loses less throughput than PBFT as n grows; over wide-area links Bedrock and PaxiBFT show other orders.
 serves = RQ5 RQ3
 
 [claim bft.scale.platform#1]
@@ -1106,8 +1114,7 @@ cites = amiri2024bedrock
 ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | PBFT and FaB (65% and 63% reduction, respectively) due to their quadratic message complexity
         supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | (39%, 55% and 45% respectively) compared to PBFT and FaB due to their linear message complexity
         supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | less affected (31% and 32% reduction, respectively)
-        contradicts amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
-review = The contradiction is about scope: the numbers hold for one datacenter. On p. 398, which the chapter cites, the same study reports four AWS regions, where HotStuff has very low throughput at every size and stays near zero while PBFT falls from about 74 to 12 ktrans/s (Figure 26, read as an image), because each view waits for one round trip (about 190 ms between batches). The chapter does not say so.
+review = These numbers hold inside one datacenter; the block says so.
 
 [claim bft.scale.platform#3]
 says  = At 64 replicas HotStuff had 48% more throughput than PBFT and PBFT 32% lower latency, partly because of the extra round.
@@ -1116,12 +1123,37 @@ ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of 
         supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 12 (printed p. 381) | One reason behind the high latency of HotStuff is its extra communication round
 
 [claim bft.scale.platform#4]
-says  = Alqahtani and Demirbas measured 4 to 20 nodes in a LAN and in a WAN over four AWS regions and found the same order.
+says  = In four AWS regions HotStuff had a very low throughput at every size, far below PBFT, because each view waits for a round trip (a batch about every 190 ms).
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | the leader still needs to wait for one communication round (an RTT)
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | request batches are proposed on average every ∼190 ms
+review = "At every size, far below PBFT" is read from Figure 26: HotStuff near zero, PBFT from about 74 to about 12 ktrans/s.
+
+[claim bft.scale.platform#5]
+says  = Alqahtani and Demirbas measured 4 to 20 nodes in a LAN and in a WAN over four AWS regions and found the same order in the LAN.
 cites = alqahtani2021bottlenecks
 ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 | network sizes of 4 to 20 nodes
         supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | HotStuff resolves that problem and shows improved throughput and scalability
-        contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | is around 1750 tx/s in LAN and 870 tx/s in WAN
-review = In the WAN of this study PBFT is above HotStuff at 4 and 8 nodes (about 870 against 350 tx/s at 4) and below it from 12 (Fig. 8, read as an image), so "the same order" holds in the LAN and for the larger WAN sizes only.
+
+[claim bft.scale.platform#6]
+says  = In the LAN, from 4 to 16 nodes, HotStuff fell from about 4600 to 2400 tx/s, PBFT from about 1750 to 500 and Tendermint from about 800 to 150.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | is around 1750 tx/s in LAN and 870 tx/s in WAN
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | only handle around 500 tx/s and 350 tx/s in WAN
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | Tendermint degrades to 150 tx/s in LAN and around 90 tx/s in WAN
+review = 4600, 2400 and 800 are read from the plot; the others are in the text. The plot puts the last Tendermint point nearer 130 than 150.
+
+[claim bft.scale.platform#7]
+says  = Both use all-to-all communication, and Tendermint also waits for the maximum network delay.
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | inherits all of the PBFT bottlenecks and tops them with waiting maximum network delay
+
+[claim bft.scale.platform#8]
+says  = In the WAN PBFT was ahead of HotStuff at 4 and 8 nodes and behind it from 12; HotStuff rose from about 350 tx/s at 4 nodes to about 900 at 16.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
+review = Read from the plot; the text of the paper does not discuss the rise.
 
 [block bft.scale.sim]
 hash   = 71f51f5974a4
@@ -1174,57 +1206,61 @@ cites = berger2022dicg
 ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 6 | all computations, such as creating or verifying signatures, take no time
 
 [block bft.scale.rq5]
-hash   = dfe8aad4e931
-gist   = For RQ5 the studies agree that throughput falls with n, faster for all-to-all protocols than for leader or tree protocols.
+hash   = 09d33008a6d0
+gist   = For RQ5, throughput falls with n inside one datacenter or local network, faster for all-to-all protocols; over wide-area links the studies disagree.
 serves = RQ5 E3
 
 [claim bft.scale.rq5#1]
-says  = Throughput falls as the quorum grows, in all these studies.
-ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput degrades gracefully as we double the number of validators
-        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | Increasing the number of replicas also has a large impact on PBFT and FaB
-        contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
-review = Not in the WAN of Alqahtani and Demirbas: in their Fig. 8 (PDF p. 7, read as an image) HotStuff rises from about 350 tx/s at 4 nodes to about 900 at 16 and 20, and Tendermint is flat to rising up to 12 nodes.
+says  = Inside one datacenter or local network throughput falls as the quorum grows, faster for PBFT and Tendermint than for HotStuff and Kauri.
+cites = amiri2024bedrock alqahtani2021bottlenecks
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | PBFT and FaB (65% and 63% reduction, respectively) due to their quadratic message complexity
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | (39%, 55% and 45% respectively) compared to PBFT and FaB due to their linear message complexity
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | less affected (31% and 32% reduction, respectively)
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+review = Tendermint is only in PaxiBFT and Kauri only in Bedrock. In the PaxiBFT LAN the relative falls from 4 to 16 nodes are about 80% (Tendermint), 70% (PBFT) and 47% (HotStuff). Paxos, with a leader, falls by about 70% there, so the sentence names the four protocols and not all protocols with a leader.
 
 [claim bft.scale.rq5#2]
-says  = It falls faster for all-to-all protocols (PBFT, Tendermint) than for leader or tree protocols (HotStuff, Kauri).
-ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | (39%, 55% and 45% respectively) compared to PBFT and FaB due to their linear message complexity
-        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | PBFT and Tendermint suffer the most due to all-to-all communication they employ
-        contradicts amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
-review = Supported for the relative fall in one datacenter. Over four regions the same platform gives HotStuff far less throughput than PBFT at every size, so the slower fall does not make it the faster protocol there.
+says  = Over wide-area links the measurements do not agree: HotStuff had very low throughput at every size in Bedrock.
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
 
 [claim bft.scale.rq5#3]
-says  = From about 32 replicas on the network often dictates most of the performance.
-cites = berger2023simulation
-ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | the overall system performance is mostly dictated by the underlying network
+says  = In the WAN of PaxiBFT the throughput of HotStuff rose from 4 to 16 nodes.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
 
 [claim bft.scale.rq5#4]
+says  = From about 32 replicas on the network often dictates most of the performance, so the simulation comes close to real measurements.
+cites = berger2023simulation
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | the overall system performance is mostly dictated by the underlying network
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 1 | a reasonable approximation at a larger system scale
+
+[claim bft.scale.rq5#5]
 says  = Tendermint lost 18% from 16 to 128 validators, which the authors call graceful.
 cites = cason2021tendermint
 ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput degrades gracefully as we double the number of validators
 
-[claim bft.scale.rq5#5]
+[claim bft.scale.rq5#6]
 says  = A crash of 42 of 128 validators cost extra rounds and 63% of the throughput, with no violation observed.
 cites = cason2021tendermint
 ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 9 (printed p. 31) | 164 tps, 63% lower than in the fault-free experiments (438 tps)
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | we did not observe any violations of safety or liveness
 
-[claim bft.scale.rq5#6]
-says  = H-BFT-2 is the expected start of the same curve.
-ev    = supports repo | repo:docs/PREDICTIONS.md | lines 399-400 | the fall is expected to be small
-        contradicts repo | repo:thesis/content/en/ch4.tex | lines 858-859 | therefore cannot be placed on a curve of Tendermint at large sizes
-review = The next block (bft.scale.limits) says that the step from 4 to 7 cannot be placed on such a curve.
+[claim bft.scale.rq5#7]
+says  = H-BFT-2 expects a fall from four to seven validators in one datacenter, which agrees with the direction found there.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 279 | therefore expected to fall, and its latency at that rate to rise
+review = Only the direction: the size of the fall is weighed at bft.tm.pred.01.
 
 [block bft.scale.limits]
-hash   = 426f4829a7bd
+hash   = d27f986e5dc5
 gist   = The numbers do not transfer (platform, load model, version), and no study covers Tendermint at both small and large sizes.
 serves = RQ5 RQ3
 
 [claim bft.scale.limits#1]
-says  = The studies ran on AWS or a simulated network, mostly over wide-area links.
+says  = The studies ran on AWS or a simulated network, partly over wide-area links.
 ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | validator nodes evenly spread among 16 AWS regions
         supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 8 | using 21 regions from the AWS cloud
-        contradicts amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | in contrast to the single datacenter setting
-review = The Bedrock numbers that the chapter prints come from one datacenter and PaxiBFT was run in a LAN and a WAN, so "partly" fits better than "mostly".
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | in contrast to the single datacenter setting
 
 [claim bft.scale.limits#2]
 says  = Cason et al. and Amiri et al. used closed-loop clients.
@@ -1264,7 +1300,7 @@ ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/paper
 # =============================================================== synthesis
 
 [block bft.summary.01]
-hash   = 7c56f409089d
+hash   = f0045d85d741
 gist   = Table tab:cftbft puts the ten protocols of Chapters 3 and 4 side by side, by fault model, to show the common structure of RQ2.
 serves = RQ2 ch4.job
 
@@ -1279,7 +1315,7 @@ ev    = supports repo | repo:thesis/content/en/ch3.tex | lines 976-977 | For eac
 review = Checked cell by cell; see the claims of bft.summary.tab.cftbft.
 
 [block bft.summary.tab.cftbft]
-hash   = 336066db7e57
+hash   = 1f180b455da6
 gist   = For ten protocols: quorum rule, commit rule, leader replacement, messages per decision and role in the thesis.
 serves = RQ2 RQ1 ch4.job
 
@@ -1352,14 +1388,14 @@ says  = Fast-HotStuff row: 2 rounds, a proof that it extends the latest block, l
 cites = jalalzai2023fasthotstuff
 ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | when no primary failure occurs, then the primary rotation or the view change requires only one authenticator to send and verify. Therefore, the happy path in Fast-HotStuff is linear
         supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | which enjoys responsiveness and efficient view change
-review = The source counts authenticators; the column is headed "Messages per decision".
+review = The source counts authenticators; the note of the table says so.
 
 [claim bft.summary.tab.cftbft#13]
 says  = HotStuff-2 row: 2 phases per view; waits O(Delta) only without a lock from the previous view; responsive; O(n), worst case O(n^2).
 cites = malkhi2023hotstuff2
 ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | worst-case communication, optimistically linear communication
         supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 6 | In the optimistic case, when the leader is honest, a block is committed within a view
-review = The source counts words of communication, not messages. "Responsive" is optimistic responsiveness (PDF p. 6).
+review = The source counts words of communication, not messages; the note of the table says so. "Responsive" is optimistic responsiveness (PDF p. 6).
 
 [block bft.summary.rq2]
 hash   = b9c536157082
@@ -1404,7 +1440,7 @@ says  = No measured system belongs to the HotStuff family.
 ev    = supports repo | repo:docs/PROJECT_STATE.md | line 475 | Measure etcd, Paxos, EPaxos and CometBFT
 
 [block bft.summary.02]
-hash   = e45b7baf7e09
+hash   = ae8ecfcc1b18
 gist   = The chapter registers three predictions, H-BFT-1 to H-BFT-3, for latency, scaling and validator failure.
 serves = RQ4 RQ5 E1 E3 E5
 
