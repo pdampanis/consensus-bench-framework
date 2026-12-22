@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -423,7 +424,7 @@ class ValidityCheckerTest {
         metric(dir, "node_up", faultEpoch + ",10.0.0.11,1\n");
         Report r = ValidityChecker.check(dir);
         assertEquals(State.FAIL, stateOf(r, "fault_ground_truth"),
-                "flat URP + node_up steady = the fault left no trace — reclassify");
+                "flat URP = the fault left no trace — reclassify");
     }
 
     @Test
@@ -1231,28 +1232,52 @@ class ValidityCheckerTest {
                 "node 7's exporter was down all along: nothing changed at the fault");
     }
 
-    @Test
-    void aNodeThatGoesDownAtTheFaultCorroboratesOnlyIfTheRunUsedIt(@TempDir Path dir)
-            throws IOException {
-        // events/ holds one file per node of the run, named by its address.
-        faultRun(dir, "etcd");
-        events(dir, "");
-        metric(dir, "etcd_leader_chg", samples("10.0.0.11", -10, 2, 2, 2, 2));
-        String up = samples("10.0.0.11", -10, 1, 1, 1, 1);
-        metric(dir, "node_up", up + samples("10.0.0.17", -10, 1, 1, 0, 0));
-        assertEquals(State.FAIL, groundTruth(dir), "10.0.0.17 is not a node of this run");
+    // ---- CR-27: node_up is no witness; the system's own series must be there ----
 
-        // The exporter's own label column.
-        metric(dir, "node_up", samples("__name__=up instance=10.0.0.11 job=node", -10, 1, 1, 0, 0));
-        assertEquals(State.PASS, groundTruth(dir), "10.0.0.11 is");
+    @Test
+    void aNodeThatGoesDownAtTheFaultIsNoWitness(@TempDir Path dir) throws IOException {
+        // No scenario stops a VM, and in 6 of 243 real runs node_up read 0
+        // for a few samples all the same: noise that corroborated any kill.
+        String down = samples("10.0.0.11", -10, 1, 1, 0, 0, 0, 0);
+        for (var flat : java.util.Map.of("etcd", List.of("etcd_leader_chg"),
+                "kraft", List.of("kafka_urp"), "kafka_zk", List.of("kafka_urp"),
+                "tendermint", List.of("cmt_rounds", "cmt_missing_vals")).entrySet()) {
+            Path run = dir.resolve(flat.getKey());
+            faultRun(run, flat.getKey());
+            events(run, "");
+            metric(run, "node_up", down);
+            for (String series : flat.getValue()) {
+                metric(run, series, samples("10.0.0.12", -10, 0, 0, 0, 0, 0, 0));
+            }
+            Report r = ValidityChecker.check(run);
+            assertEquals(State.FAIL, stateOf(r, "fault_ground_truth"), flat.getKey());
+            assertTrue(detailOf(r, "fault_ground_truth").contains("reclassify"), flat.getKey());
+        }
     }
 
     @Test
-    void withoutAnEventsAuditTheChangeAloneDecidesNodeUp(@TempDir Path dir) throws IOException {
-        faultRun(dir, "etcd");
-        metric(dir, "etcd_leader_chg", samples("10.0.0.11", -10, 2, 2, 2, 2));
-        metric(dir, "node_up", samples("10.0.0.17", -10, 1, 1, 0, 0));
-        assertEquals(State.PASS, groundTruth(dir));
+    void aMissingWitnessSeriesIsABrokenRetrievalWhateverNodeUpShows(@TempDir Path dir)
+            throws IOException {
+        Path etcd = dir.resolve("etcd");
+        faultRun(etcd, "etcd");
+        metric(etcd, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1));
+        assertBrokenRetrieval(etcd, "etcd_leader_chg");
+
+        // CometBFT has two witnesses: a flat one does not speak for the other.
+        Path comet = dir.resolve("tendermint");
+        faultRun(comet, "tendermint");
+        metric(comet, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1));
+        metric(comet, "cmt_rounds", samples("10.0.0.12", -10, 0, 0, 0, 0));
+        assertBrokenRetrieval(comet, "cmt_missing_vals");
+        metric(comet, "cmt_rounds", samples("10.0.0.12", -10, 0, 0, 1, 0));
+        assertEquals(State.PASS, groundTruth(comet), "one that moved is enough");
+    }
+
+    private static void assertBrokenRetrieval(Path dir, String series) throws IOException {
+        Report r = ValidityChecker.check(dir);
+        String detail = detailOf(r, "fault_ground_truth");
+        assertEquals(State.FAIL, stateOf(r, "fault_ground_truth"), detail);
+        assertTrue(detail.contains("broken retrieval") && detail.contains(series), detail);
     }
 
     @Test
