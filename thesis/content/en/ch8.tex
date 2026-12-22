@@ -56,7 +56,7 @@ light of the results.
 
 %%blk conclusions.limits.01
 The limits of the thesis come from two sources: the threats known before
-the campaign (Section~\ref{sec:threats}) and the caveats that the
+the campaign (Section~\ref{sec:threats}) and any caveats that the
 measurements revealed (Section~\ref{sec:discaveats}).
 % PLANNED POINTS (after the campaign, from Section sec:discaveats and
 % Chapter 6): the caveats that limit a result, each with the result it
@@ -65,18 +65,21 @@ measurements revealed (Section~\ref{sec:discaveats}).
 
 %%blk conclusions.limits.design
 Six limits of the design bound how far the results reach.
-Section~\ref{sec:threats} states each of them in full, with the other
-threats to validity:
+Section~\ref{sec:threats} discusses them with the other threats to
+validity:
 \begin{itemize}[topsep=3pt]
-  \item \emph{Small clusters in one place.} The clusters have 3 to 7
-  nodes, on one machine type, in one location of one cloud provider
+  \item \emph{Small clusters in one place.} etcd runs with 3, 5 and 7
+  nodes and CometBFT with 4 and 7. Both protocols of Paxi run with 3
+  only, so their scaling is not measured. All nodes have one machine
+  type, in one location of one cloud provider
   (Table~\ref{tab:testbed}). Larger clusters and wide-area placement
   come from the literature only (Chapters~\ref{ch:cft}
   and~\ref{ch:bft}).
   \item \emph{One kind of fault.} Each trial of E5 kills one process,
   and the node does not return during the run. The Byzantine system is
   tested under this crash, not under an attack. Partitions, slow nodes
-  and the return of a node are not measured.
+  and the return of a node are not measured. No experiment cuts the
+  power, so the durability classes rest on documentation and source code.
   \item \emph{One implementation per protocol.} Each measurement
   describes etcd v3.4.30, the Multi-Paxos and EPaxos of Paxi, or
   CometBFT v0.38.17. In Paxi, both protocols keep their state in
@@ -90,12 +93,16 @@ threats to validity:
   measurements, but no value from this thesis. A published value gives
   a direction only (level~4 of Table~\ref{tab:comparability}).
   \item \emph{One workload.} The harness issues only writes, each of
-  1,024 bytes, to 1,000 keys (Section~\ref{sec:workload}). Reads, other
-  sizes of value and other key distributions are not measured.
+  1,024 bytes, to 1,000 keys (Section~\ref{sec:workload}). Reads and other
+  sizes of value are not measured. The keys are drawn uniformly, except
+  for the one hot key of E4, and no other distribution is measured.
   \item \emph{Few runs.} E1 to E3 have six runs per cell, which give
   wide intervals by design. A comparison can therefore end with no clear
   difference at six runs, and this is a valid outcome
-  (Section~\ref{sec:claimrule}).
+  (Section~\ref{sec:claimrule}). E4 has 20 runs per cell, and E5 has 30
+  trials each for etcd and CometBFT but only three for Paxos. The pilot
+  measures \(r_{\max}\) once for each system and size, and all runs of
+  the campaign use one deployment.
 \end{itemize}
 
 % ---------------------------------------------------------------------
