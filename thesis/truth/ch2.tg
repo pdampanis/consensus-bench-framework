@@ -743,7 +743,7 @@ serves = ch2.job RQ2
 says  = Every deterministic Byzantine agreement algorithm, with or without signatures, has an execution in which the correct nodes send quadratically many messages in f.
 cites = dolev1985bounds
 ev    = supports dolev1985bounds | web:https://research.ibm.com/publications/bounds-on-information-exchange-for-byzantine-agreement | abstract of the 1982 PODC version | The lower bound for the number of messages is
-review = The 1985 journal article was NOT read. The 1982 abstract gives a bound of order n + t^2 (its sign is garbled) and does not say "deterministic" or "correct nodes send". Secondary support: arXiv 1805.03391, PDF p. 5 ("Dolev and Reischuk [12] proved that quadratic communication is necessary for any deterministic BA protocol") and p. 7.
+review = The 1985 journal article was NOT read. The 1982 abstract gives a bound of order n + t^2 (its sign is garbled) and does not say "deterministic" or "correct nodes send". The bib note records an earlier reading of the 1982 conference version (max{(n-1)/2, (1+t/2)^2}, no randomization mentioned); this lane could not open that copy (the site refused the request). Secondary support: arXiv 1805.03391, PDF p. 5 ("Dolev and Reischuk [12] proved that quadratic communication is necessary for any deterministic BA protocol") and p. 7.
 
 [claim background.bounds.08#2]
 says  = All Byzantine protocols of the thesis are deterministic.
@@ -1002,8 +1002,9 @@ serves = ch2.job RQ2
 [claim background.correctness.01#1]
 says  = Alpern and Schneider's definitions of safety and liveness.
 cites = alpern1985defining
-ev    = supports alpern1985defining | web:https://www.cs.cornell.edu/fbs/publications/DefLiveness.pdf | PDF p. 1 | something good
-review = PDF pp. 1-2 also have "there is an identifiable point at which" and "irremediable".
+ev    = supports alpern1985defining | web:https://www.cs.cornell.edu/fbs/publications/DefLiveness.pdf | PDF p. 2 | must be irremediable because a safety
+        supports alpern1985defining | web:https://www.cs.cornell.edu/fbs/publications/DefLiveness.pdf | PDF p. 2 | there is an identifiable point at which
+        supports alpern1985defining | web:https://www.cs.cornell.edu/fbs/publications/DefLiveness.pdf | PDF p. 2 | no partial execution is irremediable
 
 [block background.correctness.02]
 hash   = 8fb8a28b73d8
@@ -1340,13 +1341,13 @@ review = The WAL half stands in consensus/wal.go; the bib entry should name this
 says  = The kvstore application keeps its state in memory.
 cites = cometbft0381kvstore
 ev    = supports cometbft0381kvstore | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/abci/example/kvstore/kvstore.go | line 74 | Nothing will be persisted
-review = This is the comment on the in-memory constructor. That --proxy_app=kvstore selects it is not shown by this file.
+review = This is the comment on the in-memory constructor. That --proxy_app=kvstore selects it is in proxy/client.go (bib note of the same entry); this lane did not open that file.
 
 [claim background.durability.02#3]
 says  = Paxos and EPaxos in Paxi are in memory only.
 cites = ailijiang2019dissecting
 ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 7 | in-memory multi-version key-value datastore
-review = The paper says this of the datastore. That the log is not written either was not quoted from a source here.
+        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | For a fair comparison with Paxi, we disabled persistent logging and snapshots
 
 [claim background.durability.02#4]
 says  = Kafka is in the page-cache class with its default flush policy.
@@ -1455,7 +1456,7 @@ cites = oki1988viewstamped
 ev    = supports oki1988viewstamped | web:https://www.cs.princeton.edu/courses/archive/fall11/cos518/papers/viewstamped.pdf | PDF p. 1 | Our approach is based on the primary copy technique
 
 [block background.timeline.era2]
-hash   = 45f46848f5a3
+hash   = 8ac7110cb1bd
 gist   = 1996-2012: consensus becomes practical, Paxos in industry and PBFT for Byzantine faults.
 serves = ch2.job RQ1
 
@@ -1474,10 +1475,11 @@ review = The first quote shows only the paper itself; publication is bibliograph
 
 [claim background.timeline.era2#3]
 says  = Chubby and Spanner use Paxos.
-cites = burrows2006chubby corbett2012spanner
-ev    = supports corbett2012spanner | web:https://research.google.com/archive/spanner-osdi2012.pdf | PDF p. 3 | each spanserver implements a single Paxos state machine on top of each tablet
-        supports burrows2006chubby | web:https://research.google.com/archive/chubby-osdi06.pdf | PDF p. 1 | have Paxos at their core
-review = The Chubby paper implies it (all working protocols "have Paxos at their core") but the page read has no sentence that Chubby uses Paxos. chandra2007paxoslive, already in the bibliography, states it.
+cites = burrows2006chubby chandra2007paxoslive corbett2012spanner
+ev    = supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 2 (Sec. 2) | decided to replace 3DB with our own solution based on the Paxos algorithm
+        supports burrows2006chubby | web:https://research.google.com/archive/chubby-osdi06.pdf | PDF p. 3 | The replicas use a distributed consensus protocol to elect a master
+        supports corbett2012spanner | web:https://research.google.com/archive/spanner-osdi2012.pdf | PDF p. 3 | each spanserver implements a single Paxos state machine on top of each tablet
+review = The Chubby paper itself does not name Paxos as its protocol; chandra2007paxoslive does.
 
 [claim background.timeline.era2#4]
 says  = Paxos left the multi-command log open, and implementations diverged.
@@ -1542,15 +1544,17 @@ ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 2 | Application BlockChain Interface
 
 [block background.timeline.era4]
-hash   = bd6933ceacd8
+hash   = 362925f3738f
 gist   = 2019-2025: linear responsive BFT, and empirical studies that test older assumptions.
 serves = ch2.job RQ1 RQ3
 
 [claim background.timeline.era4#1]
-says  = HotStuff: linear view change, responsiveness, threshold-signed certificates, chained pipeline.
+says  = HotStuff combines a linear view change, through threshold-signed certificates, with optimistic responsiveness, through a third voting phase; the phases can be chained.
 cites = yin2019hotstuff
-ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | at the pace of actual (vs. maximum) network delay
-        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | signed votes as a single authenticator
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | signed votes as a single authenticator
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | HotStuff revolves around a three-phase core, allowing a new leader to simply pick the highest QC it knows of
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 6 | override a stale lock with the help of the three-phase paradigm
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | very easy to pipeline HotStuff
 
 [claim background.timeline.era4#2]
 says  = Fast-HotStuff (preprint 2020) and HotStuff-2 reduce to two phases; one linear, one with quadratic view-change messages.
