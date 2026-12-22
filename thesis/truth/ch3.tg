@@ -20,7 +20,7 @@ serves = ch3.job RQ2
 
 [claim cft.intro.01#1]
 says  = 2f+1 nodes tolerate f crashes with quorums of f+1, and a stable leader commits after one round trip to a majority.
-ev    = supports repo | repo:thesis/content/en/ch2.tex | block background.lmin.terms | for Raft, Multi-Paxos and EPaxos on its fast path
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 4 | comprises N = 2F + 1 replicas, where F is the maximum number of tolerated failures
         supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 13 | minimum possible cost of any algorithm for reaching agreement in the presence of faults
 review = The bound itself is derived and cited in Chapter 2 (eq:cftquorum); it is not derived again here.
 
@@ -401,3 +401,655 @@ ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-1, Statement | the lead
 says  = After a leader kill, writes are expected to stop and not to resume for the rest of the run.
 ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-1, Statement | writes are expected to stop and not to resume for the rest of the run
 review = Follows from the source (no timer in paxos/). It tests the Paxi prototype, not Multi-Paxos; PREDICTIONS.md says so.
+
+# ================================================================ Raft and etcd
+
+[block cft.raft.lead]
+hash   = 856289bce7a9
+gist   = Raft keeps the single leader but specifies the election and the log repair; the section goes from the algorithm to etcd and its predictions.
+serves = ch3.job
+
+[block cft.raft.hist.01]
+hash   = d4878bdd0322
+gist   = Raft (2014) was designed to be understandable and specifies details that Paxos leaves open; two later studies tested its claims.
+serves = ch3.job RQ1
+
+[claim cft.raft.hist.01#1]
+says  = The primary goal of Raft was understandability.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | our primary goal was understandability
+
+[claim cft.raft.hist.01#2]
+says  = Raft makes the replicated log the central abstraction, not a series of single-decree instances.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 4 | It is simpler and more efficient to design a system around a log
+
+[claim cft.raft.hist.01#3]
+says  = The paper specifies leader election and membership changes.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 4 | we separated leader election, log replication, safety, and membership changes
+
+[claim cft.raft.hist.01#4]
+says  = An extended version adds log compaction.
+cites = ongaro2014raftextended
+ev    = supports ongaro2014raftextended | web:https://raft.github.io/raft.pdf | PDF p. 12 | Invoked by leader to send chunks of a snapshot to a follower
+
+[claim cft.raft.hist.01#5]
+says  = Howard et al. implemented Raft again and repeated its evaluation; Howard and Mortier compared it with Paxos.
+cites = howard2015raftrefloated howard2020paxosraft
+ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 1 | repeat the performance evaluation from the original Raft paper
+        supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 1 | both Paxos and Raft take a very similar approach to distributed consensus
+
+[block cft.raft.alg.01]
+hash   = d6e90ce9d266
+gist   = Raft splits consensus into leader election, log replication and safety, each with a simple rule.
+serves = RQ2
+
+[claim cft.raft.alg.01#1]
+says  = Raft decomposes consensus into three relatively independent subproblems.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 4 | three relatively independent subproblems
+
+[claim cft.raft.alg.01#2]
+says  = Election timeouts are random, for example 150-300 ms, so split votes are rare.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 7 | election timeouts are chosen randomly from a fixed interval (e.g., 150–300ms)
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 7 | split votes are rare
+
+[claim cft.raft.alg.01#3]
+says  = AppendEntries carries index and term of the preceding entry; a follower without that entry rejects, and the leader retries with earlier entries.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 8 | the leader includes the index and term of the entry in its log that immediately precedes the new entries
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 8 | the leader decrements nextIndex and retries
+
+[claim cft.raft.alg.01#4]
+says  = Entries flow only from the leader to the followers.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | log entries only flow from the leader to other servers
+
+[claim cft.raft.alg.01#5]
+says  = A candidate wins only with a log at least as up-to-date as its voters' logs (last term first, then length), so a new leader holds every committed entry.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 9 | then the log with the later term is more up-to-date
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 9 | the voter denies its vote if its own log is more up-to-date
+
+[block cft.raft.alg.example]
+hash   = 0e7889c2365c
+gist   = In the example, B times out first and wins with C's vote; a tie would only cost a new term with new random timeouts.
+serves = RQ2
+
+[block cft.raft.cmp.02]
+hash   = b7283d33e123
+gist   = The election timeout sets the length of an election, and a too short one is unsafe for availability; an independent re-implementation found very similar results.
+serves = RQ1 RQ4 E5
+
+[claim cft.raft.cmp.02#1]
+says  = With an election timeout of 12-24 ms, a leader was elected in 35 ms on average.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 14 | With an election timeout of 12–24ms, it takes only 35ms on
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 14 | average to elect a leader (the longest trial took 152ms)
+
+[claim cft.raft.cmp.02#2]
+says  = Shorter timeouts break Raft's timing requirement, so the authors recommend a conservative timeout such as 150-300 ms.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 14 | lowering the timeouts beyond this point violates Raft's timing requirement
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 14 | We recommend using a conservative election timeout such as 150–300ms
+
+[claim cft.raft.cmp.02#3]
+says  = Howard et al. re-implemented Raft in OCaml and checked more than 100,000 simulation traces against a model of the nodes.
+cites = howard2015raftrefloated
+ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 1 | validate over 100,000 simulations traces against this model
+        supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 5 | We chose OCaml as the implementation language
+review = The chapter's locator, printed p. 18, covers only claim #4; these two facts are on printed pp. 12 and 16.
+
+[claim cft.raft.cmp.02#4]
+says  = Their results were very similar, except that the simulation took longer to elect a leader under high contention.
+cites = howard2015raftrefloated
+ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 7 | our simulation generally took longer to establish a leader than the authors' measurements in the case of high contention. Otherwise, the results are very similar
+
+[block cft.raft.alg.02]
+hash   = 6f466786a1c5
+gist   = Two logs that agree on one entry agree on everything before it, and stable storage makes this hold across restarts.
+serves = RQ2 RQ3
+
+[claim cft.raft.alg.02#1]
+says  = Log Matching Property: logs with an entry of the same index and term are identical in all entries up to that index.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 6 | then the logs are identical in all entries up through the given index
+
+[claim cft.raft.alg.02#2]
+says  = Each node writes its term, vote and log to stable storage before it responds.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 5 | Updated on stable storage before responding to RPCs
+
+[block cft.raft.alg.03]
+hash   = 848181baae44
+gist   = A leader commits by counting only entries of its own term, because an older entry on a majority can still be overwritten.
+serves = RQ2
+
+[claim cft.raft.alg.03#1]
+says  = An entry of an earlier term that is stored on a majority can still be overwritten by a later leader.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 9 | yet can still be overwritten by a future leader
+
+[claim cft.raft.alg.03#2]
+says  = Raft never commits an entry of a previous term by counting replicas; earlier entries commit indirectly.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 9 | Raft never commits log entries from previous terms by counting replicas
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 9 | all prior entries are committed indirectly because of the Log Matching Property
+
+[claim cft.raft.alg.03#3]
+says  = Howard et al. examine the same case.
+cites = howard2015raftrefloated
+ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 4 | for a node without this entry to be elected leader and to overwrite the already-committed entry
+
+[block cft.raft.alg.04]
+hash   = 528fa6f73e44
+gist   = Raft covers what Paxos left open: membership changes by joint consensus, and, in the extended version, snapshots and a no-op at the start of a term.
+serves = RQ1 RQ2
+
+[claim cft.raft.alg.04#1]
+says  = In joint consensus the majorities of the old and the new configuration overlap during the change.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | majorities of two different configurations overlap during transitions
+
+[claim cft.raft.alg.04#2]
+says  = The conference paper omits log compaction for lack of space.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | omitted here because of space limitations
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | how space in the Raft log can be reclaimed
+
+[claim cft.raft.alg.04#3]
+says  = The extended version adds InstallSnapshot and a no-op entry at the start of each term.
+cites = ongaro2014raftextended
+ev    = supports ongaro2014raftextended | web:https://raft.github.io/raft.pdf | PDF p. 12 | Invoked by leader to send chunks of a snapshot to a follower
+        supports ongaro2014raftextended | web:https://raft.github.io/raft.pdf | PDF p. 13 | having each leader commit a blank no-op entry into the log at the start of its term
+
+[block cft.raft.cmp.03]
+hash   = 72de1e78554c
+gist   = Paxos and Raft differ only in how they elect a leader, in three points.
+serves = RQ1 RQ2
+
+[claim cft.raft.cmp.03#1]
+says  = The two algorithms take a very similar approach and differ only in leader election.
+cites = howard2020paxosraft
+ev    = supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 1 | differing only in their approach to leader election
+
+[claim cft.raft.cmp.03#2]
+says  = The three differences: who may stand in a term, whom a follower votes for, and in which term old entries are replicated.
+cites = howard2020paxosraft
+ev    = supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 5 | Paxos divides terms between servers
+        supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 5 | Paxos followers will vote for any candidate
+        supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 5 | Paxos will replicate them in the current term whereas Raft will replicate them in their original term
+
+[block cft.raft.cmp.04]
+hash   = 563e67ff3a4c
+gist   = Raft is easier to understand mostly because its paper is clearer, not because its algorithm is.
+serves = RQ1
+
+[claim cft.raft.cmp.04#1]
+says  = Much of the understandability of Raft comes from the clear presentation of the paper, not from the algorithm.
+cites = howard2020paxosraft
+ev    = supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 1 | much of the understandability of Raft comes from the paper's clear presentation rather than being fundamental to the underlying algorithm
+
+[block cft.raft.impl.01]
+hash   = 9b73b0e4eb80
+gist   = In etcd every member flushes its write-ahead log before it acknowledges, and a majority commits the write.
+serves = RQ3 E1 E2
+
+[claim cft.raft.impl.01#1]
+says  = Each member flushes its WAL with fdatasync before it acknowledges.
+cites = etcd3430source
+ev    = supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/wal/wal.go | sync(), lines 791-803 | err := fileutil.Fdatasync(w.tail().File)
+        supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/etcdserver/raft.go | raftNode.start | the leader can write to its disk in parallel with replicating to the followers
+
+[claim cft.raft.impl.01#2]
+says  = The storage backend is bbolt, version 1.3.8 in etcd v3.4.30.
+cites = etcd3430source
+ev    = supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/go.mod | line 35 | go.etcd.io/bbolt v1.3.8
+
+[claim cft.raft.impl.01#3]
+says  = The client sends a write over gRPC, and this thesis measures etcd v3.4.30.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/EtcdDriver.java | class comment | native async gRPC path
+        supports repo | repo:docs/PREDICTIONS.md | section 2.2 | etcd v3.4.30 (Raft)
+
+[claim cft.raft.impl.01#4]
+says  = etcd is a widely used production implementation of Raft.
+ev    = supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 1 | production systems today are divided between those which use Paxos [3, 5, 31, 33, 36, 38] and those which use Raft [2, 8–10, 15, 24, 34]
+review = Uncited in the chapter. Reference [10] of the paper is etcd (PDF p. 6), so "production" is covered; "widely used" is general knowledge.
+
+[block cft.raft.impl.02]
+hash   = 941b2c1219a8
+gist   = The etcd guide names network and disk as the limits of commit latency; its own benchmark gives 1.6 ms for one client and up to 50,104 writes/s for 1,000.
+serves = RQ3 E1 E2
+
+[claim cft.raft.impl.02#1]
+says  = Network and disk I/O are the two physical limits on commit latency; fdatasync takes about 10 ms on a spinning disk and often under 1 ms on an SSD.
+cites = etcd34performance
+ev    = supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Understanding performance | limited by two physical constraints: network IO latency and disk IO latency
+        supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Understanding performance | spinning disk is about 10ms. For SSDs, the latency is often lower than 1ms
+
+[claim cft.raft.impl.02#2]
+says  = The benchmark ran etcd 3.2.0 on three cloud machines with 8 virtual CPUs and SSDs.
+cites = etcd34performance
+ev    = supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks | 3 machines of 8 vCPUs + 16GB Memory + 50GB SSD
+        supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks | etcd 3.2.0
+
+[claim cft.raft.impl.02#3]
+says  = 1.6 ms average write latency for one client; 44,341 to 50,104 writes/s for 1,000 clients.
+cites = etcd34performance
+ev    = supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, write table | 1.6ms
+        supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, write table | 44,341
+        supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, write table | 50,104
+
+[block cft.raft.impl.03]
+hash   = 86bab72a976c
+gist   = With etcd's defaults (100 ms heartbeat, 1000 ms timeout), a follower starts an election about 1 to 1.9 s after the leader's last message.
+serves = RQ4 E5
+
+[claim cft.raft.impl.03#1]
+says  = Long fsync latencies can make etcd miss heartbeats, with request timeouts and a temporary loss of the leader.
+cites = etcd34tuning
+ev    = supports etcd34tuning | web:https://etcd.io/docs/v3.4/tuning/ | Disk | etcd may miss heartbeats, causing request timeouts and temporary leader loss
+
+[claim cft.raft.impl.03#2]
+says  = Defaults: heartbeat interval 100 ms, election timeout 1000 ms.
+cites = etcd34tuning
+ev    = supports etcd34tuning | web:https://etcd.io/docs/v3.4/tuning/ | Time parameters | By default, etcd uses a 100ms heartbeat interval
+        supports etcd34tuning | web:https://etcd.io/docs/v3.4/tuning/ | Time parameters | By default, etcd uses a 1000ms election timeout
+
+[claim cft.raft.impl.03#3]
+says  = Each follower draws its timeout at random, from the election timeout up to almost twice that value; with the defaults, about 1 to 1.9 s.
+cites = etcd3430raft
+ev    = supports etcd3430raft | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/raft/raft.go | lines 311-313 | randomizedElectionTimeout is a random number between [electiontimeout, 2 * electiontimeout - 1]
+
+[claim cft.raft.impl.03#4]
+says  = The deployment of this thesis keeps both defaults.
+ev    = supports repo | repo:harness/src/test/resources/goldens/etcd-size3-start-stop.txt | the etcd start command | --initial-cluster-state new
+review = Evidence by absence: the pinned start commands set neither --heartbeat-interval nor --election-timeout.
+
+[block cft.raft.impl.04]
+hash   = 6685d153ddc2
+gist   = Round-robin routing sends about two of three writes through a follower first; etcd's documentation does not isolate this hop, so E2 measures it.
+serves = RQ3 E1 E2
+
+[claim cft.raft.impl.04#1]
+says  = In E1 the client spreads the writes over all members in turn.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/EtcdDriver.java | class comment | by default jetcd round-robins every endpoint
+
+[claim cft.raft.impl.04#2]
+says  = A write that reaches a follower first goes on to the leader.
+ev    = supports etcd3430raft | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/raft/raft.go | stepFollower, MsgProp | m.To = r.lead
+
+[claim cft.raft.impl.04#3]
+says  = The benchmark compares "leader only" with "all members" only at 1,000 clients: 22 ms against 20 ms.
+cites = etcd34performance
+ev    = supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, write table | 22ms
+        supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, write table | 20ms
+
+[block cft.raft.impl.05]
+hash   = 09cd44adbf78
+gist   = The harness issues only writes, so etcd's two read modes do not matter here.
+serves = RQ3
+
+[claim cft.raft.impl.05#1]
+says  = The etcd benchmark reports linearizable and serializable reads separately.
+cites = etcd34performance
+ev    = supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, read table | Serializable
+
+[claim cft.raft.impl.05#2]
+says  = The harness issues only writes.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/ConsensusDriver.java | interface comment | write() must complete its stage only when the operation is COMMITTED
+review = Evidence by absence: the driver interface has a write operation and no read operation.
+
+[block cft.raft.cmp.05]
+hash   = a85aaf6c24af
+gist   = If Paxos and Raft differ only in election, a steady-state gap between etcd and Paxi points to disk, client protocol, batching and routing, not to consensus.
+serves = RQ3 E1 E2
+
+[claim cft.raft.cmp.05#1]
+says  = Multi-Paxos of Paxi gets every write at its leader over plain HTTP; etcd by default spreads the writes over all members, over gRPC.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/PaxiDriver.java | endpointIndexFor | EPAXOS = round-robin (leaderless)
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/EtcdDriver.java | class comment | by default jetcd round-robins every endpoint
+
+[block cft.raft.impl.06]
+hash   = bbff77bd6b22
+gist   = E1 measures etcd as deployed; E2 removes the flush or the forwarding hop, one at a time; E3 changes the size and E5 kills the leader.
+serves = RQ3 RQ4 RQ5 E1 E2 E3 E5
+
+[claim cft.raft.impl.06#1]
+says  = All runs use the same virtual machines with dedicated virtual CPUs.
+ev    = supports repo | repo:infra/main.tf | consensus_node_type | 2 dedicated vCPU
+
+[claim cft.raft.impl.06#2]
+says  = --unsafe-no-fsync removes every fsync call, the flush of the WAL included.
+cites = etcd34changelog etcd3430source
+ev    = supports etcd34changelog | web:https://raw.githubusercontent.com/etcd-io/etcd/main/CHANGELOG/CHANGELOG-3.4.md | v3.4 changes, line 634 | Setting the flag disables all uses of fsync
+        supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/wal/wal.go | sync(), lines 798-800 | if w.unsafeNoSync {
+        supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/mvcc/backend/backend.go | line 167 | bopts.NoSync = bcfg.UnsafeNoFsync
+        contradicts etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/etcdserver/api/snap/snapshotter.go | line 90, the raft snapshot file | err = pioutil.WriteAndSyncFile(spath, d, 0666)
+        contradicts etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/wal/wal.go | line 760, at a segment cut | err = fileutil.Fsync(w.dirFile)
+review = The changelog says "all uses", but the code at v3.4.30 still flushes snapshot files and the WAL directory. "Every" is too wide; the WAL and bbolt flushes on the commit path are gone.
+
+[claim cft.raft.impl.06#3]
+says  = etcd still writes the data to the page cache with the flag on.
+cites = etcd34changelog
+ev    = supports etcd34changelog | web:https://raw.githubusercontent.com/etcd-io/etcd/main/CHANGELOG/CHANGELOG-3.4.md | v3.4.16, line 486 | to still write-out data avoiding corruption (most of the time)
+
+[claim cft.raft.impl.06#4]
+says  = E2 runs at 75 % and changes one factor at a time; E3 runs etcd with 5 and 7 members.
+ev    = supports repo | repo:campaign/matrix.yaml | E2 | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
+        supports repo | repo:campaign/matrix.yaml | E2 | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, routing: leader, reps: 6
+        supports repo | repo:campaign/matrix.yaml | E3 | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | E3 | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+
+[claim cft.raft.impl.06#5]
+says  = In E5 the harness kills the member that is the leader at the moment of the kill.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | faultTargetIndex | every other system must still name its DETECTED leader
+
+[block cft.raft.pred.lead]
+hash   = 8a8980318fe1
+gist   = The latency model names what E2 removes (the flush, the forwarding hop), and one published result points against the routing prediction.
+serves = ch3.job RQ3 E2
+
+[claim cft.raft.pred.lead#1]
+says  = The etcd benchmark found leader-only routing slower than routing to all members at 1,000 clients.
+ev    = supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, write table | 22ms
+        supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, write table | 20ms
+
+[block cft.raft.pred.01]
+hash   = e3afa593ea64
+gist   = H-CFT-2 to H-CFT-4: the flush explains most of the gap to Paxi and leader routing helps; etcd recovers within its timeout scale; its maximum rate falls as n grows.
+serves = RQ3 RQ4 RQ5 E1 E2 E3 E5
+
+[claim cft.raft.pred.01#1]
+says  = H-CFT-2: without the WAL flush etcd has a lower median write latency, and the flush explains a large part, but not all, of the gap to Paxi's Multi-Paxos.
+ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-2, Statement | The flush is expected to explain a large part, but not all, of the latency gap between etcd and the Multi-Paxos of Paxi
+        supports repo | repo:campaign/matrix.yaml | E2a | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
+review = The threshold for "a large part" is not set yet (SET AT FREEZE in PREDICTIONS.md).
+
+[claim cft.raft.pred.01#2]
+says  = H-CFT-2: with every write sent to the leader, etcd has a lower median write latency than with round-robin routing.
+ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-2, Statement | With every write sent to the leader (E2b), etcd is expected to have a lower median write latency than with the default round-robin routing
+        contradicts etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, write table, 1,000 clients | 22ms
+review = The contrary benchmark row (leader only 22 ms, all members 20 ms) is disclosed in cft.raft.pred.lead.
+
+[claim cft.raft.pred.01#3]
+says  = H-CFT-3: after a leader kill, etcd stops for a bounded time of the order of its election timeout and recovers without help.
+ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-3, Statement | of the order of its election timeout
+        supports repo | repo:campaign/matrix.yaml | E5 | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
+
+[claim cft.raft.pred.01#4]
+says  = H-CFT-4: from n = 3 to 7 the maximum sustainable rate of etcd falls and its latency at that rate rises.
+ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-4, Statement | The maximum sustainable rate of etcd is therefore expected to fall, and its latency at that rate to rise
+
+# ================================================================ EPaxos
+
+[block cft.epaxos.lead]
+hash   = 469b968e3a95
+gist   = EPaxos drops the leader and orders only conflicting commands; the section covers the protocol, two critiques, Paxi's version and its prediction.
+serves = ch3.job
+
+[block cft.epaxos.hist.01]
+hash   = 4a8da97893e2
+gist   = EPaxos (2013) answers the cost of a single leader, but later studies found costs in tail latency and CPU that its goals do not show.
+serves = ch3.job RQ1
+
+[claim cft.epaxos.hist.01#1]
+says  = Two consequences of a single leader: it processes more messages than the other replicas, and distant clients pay additional latency.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | must process more messages than the other replicas
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | clients incur additional latency for communicating with a remote master
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | several important consequences
+review = The paper lists more than two consequences ("several"); the chapter's "name two" undercounts.
+
+[claim cft.epaxos.hist.01#2]
+says  = EPaxos has no designated leader.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | has no designated leader process
+
+[claim cft.epaxos.hist.01#3]
+says  = Three goals: optimal wide-area commit latency with one or two failures, uniform load, graceful degradation.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | optimal commit latency in the wide-area when tolerating one and two failures
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | graceful performance degradation when replicas are slow or crash
+
+[block cft.epaxos.alg.01]
+hash   = 786cc1f6f36c
+gist   = Only interfering commands need an order, and every replica leads the commands that it receives.
+serves = RQ1 RQ2
+
+[claim cft.epaxos.alg.01#1]
+says  = Two commands interfere if some sequence exists after which their two orders give different states or read results.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | there exists a sequence of commands Σ such that the serial execution
+
+[claim cft.epaxos.alg.01#2]
+says  = Each replica owns a space of instances and becomes the command leader of the commands it receives.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 4 | that replica R is said to own
+
+[block cft.epaxos.alg.02]
+hash   = 1df9624b181b
+gist   = A command commits in one round trip if the fast quorum agrees on its dependencies, and in two if it does not.
+serves = RQ1 RQ2
+
+[claim cft.epaxos.alg.02#1]
+says  = Fast path: if all replies of the fast quorum carry the same seq and deps, the leader commits after one round trip.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | all the updated attributes are the same, it commits the command
+review = Fig. 2 (PDF p. 6), the locator of the chapter, was read as a page image: lines 10-11 (fast path) and 21-23 (Commit) say the same. Its text layer is garbled.
+
+[claim cft.epaxos.alg.02#2]
+says  = Slow path: union of the dependencies, highest seq, then a Paxos accept phase on a majority of f+1.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | slow-path quorum size is always F + 1
+
+[block cft.epaxos.alg.03]
+hash   = 688e690bba4b
+gist   = At n = 3 the paper's fast path always succeeds only if PreAccept goes to the fast quorum alone; if it goes to every replica, a reply must match the proposed attributes.
+serves = RQ3 RQ2 E4
+
+[claim cft.epaxos.alg.03#1]
+says  = The optimized fast quorum has f + floor((f+1)/2) replicas, the command leader included: two at n = 3.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | For three and five replicas, this fast path quorum is optimal (two and three replicas respectively)
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | including the command leader
+review = The formula is a two-line fraction that the text layer garbles; read as a page image, Section 4.4: F + floor((F+1)/2).
+
+[claim cft.epaxos.alg.03#2]
+says  = With PreAccept sent only to the fast quorum, the paper always commits on the fast path at n = 3, even when commands interfere.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 9 | When not sending redundant PreAccepts, a three-replica system will always be able to commit on the fast path
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 11 | With three replicas, an EPaxos replica can always commit after one round trip to its nearest peer even if that command interferes
+
+[claim cft.epaxos.alg.03#3]
+says  = With PreAccept sent to every replica, the leader needs replies that match the attributes it proposed: one reply at n = 3.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 9 | that match its initial ordering attributes
+review = The number is F + floor((F+1)/2) - 1 (page image of PDF p. 9), which is 1 for F = 1.
+
+[block cft.epaxos.alg.04]
+hash   = b2caa46b22c5
+gist   = Commit fixes the dependencies; execution then orders the dependency graph, and only recovery needs an extra phase.
+serves = RQ1 RQ2
+
+[claim cft.epaxos.alg.04#1]
+says  = Strongly connected components are executed in inverse topological order, and commands inside one by sequence number.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 7 | In inverse topological order, for each strongly connected component
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 7 | Execute every un-executed command in increasing sequence number order
+
+[claim cft.epaxos.alg.04#2]
+says  = Finding the components takes linear time.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 9 | finding the strongly connected components has linear time complexity
+
+[claim cft.epaxos.alg.04#3]
+says  = Explicit Prepare runs only on failure recovery.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | is run only on failure recovery
+
+[block cft.epaxos.crit.01]
+hash   = 26a9e2706402
+gist   = Measured to execution, EPaxos keeps its median and mean advantage in the wide area but has a far worse tail when more than 1 % of the operations conflict.
+serves = RQ1 RQ4 E4
+
+[claim cft.epaxos.crit.01#1]
+says  = EPaxos has optimal median commit latency in a wide-area network, but a much worse tail than reported.
+cites = tollman2021epaxosrevisited
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 2 | confirms the original claim that EPaxos provides optimal median commit latency in a WAN, but it shows much worse tail latency than previously reported
+
+[claim cft.epaxos.crit.01#2]
+says  = Many conflicting operations were more than four times slower than with Multi-Paxos; EPaxos had the better p99 only below 1 % conflicts.
+cites = tollman2021epaxosrevisited
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 2 | many conflicting operations experience latency that is more than 4x worse
+        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 10 | For EPaxos P99 latency to be better than Multi-Paxos, less than 1% of operations must encounter conflicts
+
+[claim cft.epaxos.crit.01#3]
+says  = Under highly skewed workloads the chains grew without bound: tail latencies above 5 s, or livelock, until the authors bounded them.
+cites = tollman2021epaxosrevisited
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 2 | dependency chains can grow without bound, resulting in tail latencies above 5 seconds or even livelock
+        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 11 | when we removed the cap on outstanding operations
+review = PDF p. 11 limits the livelock to a pathological 100 % conflict workload with the cap on outstanding operations removed.
+
+[claim cft.epaxos.crit.01#4]
+says  = EPaxos kept the better mean latency for almost all workloads.
+cites = tollman2021epaxosrevisited
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 10 | EPaxos has better mean latency for almost all of the workloads
+review = The source adds an exception that the chapter omits: clients in California, which reach the Multi-Paxos leader without a WAN round trip.
+
+[block cft.epaxos.crit.02]
+hash   = d349446f7867
+gist   = Per unit of CPU, Multi-Paxos is about twice as efficient as EPaxos, although EPaxos has more raw throughput.
+serves = RQ1 RQ4 E1
+
+[claim cft.epaxos.crit.02#1]
+says  = Matte et al. divide the throughput by the CPU utilization summed over all nodes, and explain why they chose a per-resource metric over a cost metric.
+cites = matte2021wasteful
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 4 | sum up these utilizations to get an aggregate CPU utilization value
+        supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 4 | we chose to focus on a per-resource efficiency instead of the cost measurement
+
+[claim cft.epaxos.crit.02#2]
+says  = On five virtual machines EPaxos had about 20 % more raw throughput, but Multi-Paxos was nearly twice as efficient.
+cites = matte2021wasteful
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 3 | EPaxos outperforms Multi-Paxos by about 20%
+        supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 5 | Multi-Paxos is nearly twice as efficient than EPaxos
+
+[claim cft.epaxos.crit.02#3]
+says  = With five instances of each protocol on five shared machines, Multi-Paxos gave almost twice the aggregate throughput.
+cites = matte2021wasteful
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 6 | almost twice the aggregate throughput
+
+[claim cft.epaxos.crit.02#4]
+says  = The authors attribute the extra processing to the check of each operation against the dependency graph.
+cites = matte2021wasteful
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 5 | needs to check each operation against the dependency graph for possible conflicts
+
+[block cft.epaxos.impl.01]
+hash   = 35d6dbd1458b
+gist   = Paxi's EPaxos differs from the paper in three ways; its fast quorum is not one of them, because it has the paper's size for every odd n.
+serves = RQ3 E4
+
+[claim cft.epaxos.impl.01#1]
+says  = Paxi's fast quorum is floor(3n/4) replicas, the command leader included: the paper's size for every odd n, two at n = 3.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/quorum.go | FastQuorum, lines 65-67 | return q.size >= config.n*3/4
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | lines 129-130 | r.log[id][s].quorum.ACK(id)
+review = Computed for n = 3, 5, 7, 9, 11: both formulas give 2, 3, 5, 6, 8. The division is Go integer division.
+
+[claim cft.epaxos.impl.01#2]
+says  = n = 3 is the only size at which this thesis runs EPaxos.
+ev    = supports repo | repo:campaign/matrix.yaml | E4 | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5
+        supports repo | repo:campaign/matrix.yaml | E1 | exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 100, reps: 6
+
+[block cft.epaxos.impl.fast]
+hash   = 25a81276d5fe
+gist   = First difference: Paxi sends PreAccept to every replica, so at n = 3 a conflicting command can take the slow path.
+serves = RQ3 E4
+
+[claim cft.epaxos.impl.fast#1]
+says  = Paxi always sends PreAccept to every replica and has no mode for the fast quorum only.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | line 134 | r.Broadcast(PreAccept{
+review = The missing mode is an absence: the Thrifty setting is read only in paxos/paxos.go:126 (search of the tree, 22 Dec 2026).
+
+[claim cft.epaxos.impl.fast#2]
+says  = It takes the fast path only when no reply changes seq or deps and every dependency has committed; otherwise it runs the accept phase on a majority.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | line 220 | if !i.changed && committed {
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | lines 209-216 | if r.committed[id] >= 0 && r.committed[id] < i.dep[id] {
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/quorum.go | Majority, lines 60-62 | return q.size > config.n/2
+review = r.committed[id] is the end of a contiguous prefix, so the code asks a little more: every earlier instance of the dependency's leader must have committed too.
+
+[claim cft.epaxos.impl.fast#3]
+says  = The implementation of the EPaxos authors also requires that every dependency has committed.
+cites = epaxos791b115
+ev    = supports epaxos791b115 | web:https://raw.githubusercontent.com/efficient/epaxos/791b115/src/epaxos/epaxos.go | line 1050 | inst.lb.preAcceptOKs >= r.N/2 && inst.lb.allEqual && allCommitted
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | at least one acceptor has recorded it as committed
+review = The paper gives this condition too (Section 4.4, PDF p. 8, one of two alternatives). The chapter names only the implementation, and its header comment says that the condition is not in the paper's text, which is wrong.
+
+[block cft.epaxos.impl.02]
+hash   = 78ed0f2b0824
+gist   = Second and third difference: Paxi executes in each leader's slot order, without the dependency graph, and has no recovery, so the results describe this implementation, not the protocol.
+serves = RQ3 E4
+
+[claim cft.epaxos.impl.02#1]
+says  = Paxi executes the committed commands of each command leader in slot order and never waits for the dependencies.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | execute(), lines 356-384 | for s := r.executed[id] + 1; s <= r.slot[id]; s++ {
+
+[claim cft.epaxos.impl.02#2]
+says  = Paxi implements no recovery phase.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/msg.go | init(), all message types | gob.Register(PreAccept{}) gob.Register(PreAcceptReply{}) gob.Register(Accept{}) gob.Register(AcceptReply{}) gob.Register(Commit{})
+
+[claim cft.epaxos.impl.02#3]
+says  = Paxi's EPaxos replies to the client only after execution.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | line 12 | flag.Bool("ReplyWhenCommit", false
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | execute(), lines 372-378 | v := r.Execute(i.cmd) if i.request != nil { i.request.Reply
+
+[block cft.epaxos.impl.03]
+hash   = 92f606dd7e37
+gist   = The harness makes every replica a command leader; EPaxos has no kill test and no CPU experiment, only CPU-normalized throughput as a supporting metric.
+serves = RQ4 E1 E4 E5
+
+[claim cft.epaxos.impl.03#1]
+says  = The harness spreads the EPaxos writes over all replicas in turn.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/PaxiDriver.java | endpointIndexFor | EPAXOS = round-robin (leaderless)
+
+[claim cft.epaxos.impl.03#2]
+says  = E5 does not test EPaxos.
+ev    = supports repo | repo:scripts/gen_plan.py | lines 131-133 | epaxos has no leader to kill
+
+[claim cft.epaxos.impl.03#3]
+says  = The CPU use of every node is recorded in every run, and CPU-normalized throughput is a supporting metric.
+ev    = supports repo | repo:docs/DATA_ANALYSIS_METHODOLOGY.md | CPU-normalized throughput | aggregate CPU % of the cluster's consensus nodes over the measured window
+
+[block cft.epaxos.pred.01]
+hash   = f74fd50d2cd7
+gist   = H-CFT-5: EPaxos is at least as fast as Multi-Paxos at 0 % conflict and falls behind at 50 %, because conflicts cause slow paths and slot-order waits.
+serves = RQ4 E4
+
+[claim cft.epaxos.pred.01#1]
+says  = At 0 % key conflict, EPaxos has a median and a p99 latency at least as low as those of Multi-Paxos.
+ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-5, Statement | EPaxos is expected to have a median and a p99 latency at least as low as those of Multi-Paxos
+        contradicts ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 10 | EPaxos performing the worst in Paxi LAN experiments
+review = Fig. 9 of the Paxi paper (page image) has EPaxos with a lower maximum throughput than Paxos and a higher latency near it: 9 replicas, 1000 uniform keys, 50 % reads. The prediction is for n = 3 with writes only, so it is not refuted, but the chapter does not disclose this result.
+
+[claim cft.epaxos.pred.01#2]
+says  = At 0 % the harness draws every key uniformly from a fixed set; at 50 %, half of the writes go to one shared key.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/WorkloadEngine.java | keyFor | with probability c -> key 0, the DESIGNATED conflict key
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/ConsensusDriver.java | KEY_SPACE | int KEY_SPACE = 1000
+
+[claim cft.epaxos.pred.01#3]
+says  = At 50 % conflict, EPaxos falls behind Multi-Paxos in median and p99 latency, because of slow paths and of the wait for earlier slots of the same leader.
+ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-5, Statement | EPaxos is then expected to fall behind Multi-Paxos in median and p99 latency
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | execute(), lines 367-369 | if i.status != COMMITTED { break }
+        supports repo | repo:campaign/matrix.yaml | E4 | exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5
+
+[claim cft.epaxos.pred.01#4]
+says  = EPaxos has the lower CPU-normalized throughput, as Matte et al. found, although they attribute the cost to the dependency graph, which Paxi does not build.
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 5 | Multi-Paxos is nearly twice as efficient than EPaxos
+        supports repo | repo:docs/PREDICTIONS.md | H-CFT-5, Statement | the dependency graph, which Paxi does not build
