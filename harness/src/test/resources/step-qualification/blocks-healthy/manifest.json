@@ -1,0 +1,13 @@
+{
+  "system": "tendermint",
+  "scenario": "baseline",
+  "cluster_size": 4,
+  "run_id": "tendermint-n4-step-r100",
+  "environment": "hetzner",
+  "rate_ops_s": 100,
+  "warmup_secs": 60,
+  "duration_secs": 180,
+  "errors": 0,
+  "omitted_by_schedule": 0,
+  "status": "complete"
+}

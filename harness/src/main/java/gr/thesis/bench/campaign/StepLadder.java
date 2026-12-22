@@ -2,6 +2,7 @@ package gr.thesis.bench.campaign;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import gr.thesis.bench.validity.ValidityChecker;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -149,8 +150,11 @@ final class StepLadder {
      * the whole-run count, which is stricter), omitted_by_schedule 0, and
      * the mean committed ops/s over [warmup, duration) >= 95 % of
      * rate_ops_s, a missing second counting as 0 ops (analyse.py's
-     * read_throughput). scripts/step_test.py judge() is the same rule; both
-     * are tested on the shared cases in src/test/resources/step-qualification.
+     * read_throughput), and a PASS of the campaign's rate_adherence gate
+     * (D46, CR-32), so r_max is a rate that passes it; a gate that could not
+     * judge the step is not a PASS. scripts/step_test.py judge() is the same
+     * rule; both are tested on the shared cases in
+     * src/test/resources/step-qualification.
      *
      * @return why the step does not qualify; empty when it qualifies
      */
@@ -190,6 +194,17 @@ final class StepLadder {
         } else if (achieved < QUALIFY_SHARE * rate) {
             why.add(String.format(java.util.Locale.ROOT, "achieved %.1f %% < %.0f %%",
                     100 * achieved / rate, 100 * QUALIFY_SHARE));
+        }
+        if (rate > 0) {
+            ValidityChecker.GateResult held;
+            try {
+                held = ValidityChecker.rateAdherence(runDir, m);
+            } catch (RuntimeException e) {   // throughput.csv parsed above: only outcomes.csv is left
+                throw malformed(runDir.resolve("outcomes.csv"), e);
+            }
+            if (held.state() != ValidityChecker.State.PASS) {
+                why.add("rate_adherence " + held.state() + ": " + held.detail());
+            }
         }
         return why;
     }

@@ -284,6 +284,12 @@ public final class ValidityChecker {
 
     // ---- gates evaluable from the harness's OWN output (work today) ----
 
+    /** rate_adherence alone, for the pilot's step rule (StepLadder, CR-32):
+     *  r_max must be a rate at which a campaign run passes this gate. */
+    public static GateResult rateAdherence(Path runDir, JsonNode manifest) throws IOException {
+        return gateRateAdherence(runDir, manifest, manifest.path("system").asText(""));
+    }
+
     /** HotStuff's run dir carries summary.txt + raw logs, no per-second
      *  throughput.csv or latency.csv — its client SUMMARY is the metrics
      *  source (P2.5, methodology §2). The throughput-derived gates have no

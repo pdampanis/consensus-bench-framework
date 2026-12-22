@@ -1,0 +1,13 @@
+{
+  "system": "hotstuff",
+  "scenario": "baseline",
+  "cluster_size": 3,
+  "run_id": "etcd-n3-step-r1000",
+  "environment": "hetzner",
+  "rate_ops_s": 1000,
+  "warmup_secs": 2,
+  "duration_secs": 6,
+  "errors": 0,
+  "omitted_by_schedule": 0,
+  "status": "complete"
+}
