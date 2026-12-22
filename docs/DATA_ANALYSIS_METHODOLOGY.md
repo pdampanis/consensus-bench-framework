@@ -212,19 +212,49 @@ does not by itself exclude a run. Failover results are
 reported as full ECDFs with median and p95 annotated. Both are read off the
 ECDF over all n trials as its inverse: the ⌈q·n⌉-th smallest time. For an
 even n the median is therefore the lower of the two middle trials, not their
-mean. A trial that never recovered, or whose recovery was censored by the
-client's 5 s bound (`failover_censored`), counts as +∞, so a quantile that
-lands on it is reported as `inf`, never as a time. The median has its
+mean. A trial that never recovered, or whose recovery was censored
+(`failover_censored`: the client's window was full at some time between the
+mark and the first commit, so the client could not send), counts as +∞. The two are counted
+apart: a trial with no `failover_ms` never committed again before the end of
+the run, so it never recovered, whatever its `failover_censored` flag says.
+A quantile that lands on either is reported as `inf` in the tables and as
+"unknown" in the thesis, never as a time. The median has its
 order-statistic CI (`failover_ci_lo_ms`, `failover_ci_hi_ms`; at 30 trials
 the 10th and the 21st time, coverage 95.7 %). Every fault run also
-reports every zero-commit gap in the measured window (in time order, with
+reports every zero-commit gap of the fault in the measured window (start
+and length, in time order, with
 the longest and their count) and, from `outcomes.csv`, its rejected and
-indeterminate operations after the fault mark. Per fault cell the whole
+indeterminate operations after the fault mark. The mark is the return of
+`docker kill`, which came up to 3.8 s after the kill in the rehearsals, so the
+gaps count from the second of the docker kill event (`events/`; not before the
+planned fault time, because the event has whole seconds, and not after the
+mark). A gap that ends before that second is a stall from before the kill: it
+is listed in a column of its own and enters neither the longest gap nor the
+count. A gap that reaches it counts with its whole length. Without the event
+the planned fault time stands in, else the mark, with a warning. `runs.csv`
+has the lag from the event to the mark (`kill_to_mark_ms`): `failover_ms` is
+short by it, "later than 5 s after the mark" is later than 5 s plus the lag
+after the kill, and the commits between the kill and the mark are in no count
+after the mark. The gaps
+count whole seconds without a commit, so a gap of k s stands for a stall of
+more than k and less than k + 2 s, and the longest gap can be below
+`failover_ms`, which is exact to the millisecond: `zero_gap_note` says both
+beside the number. The commits
+after the mark are counted in whole seconds too. With s the second that
+contains the mark, the commits of second s can be from before the kill, so
+they stand apart; those of second s + 5, which contains mark + 5 s, are
+undecided for H-CFT-1 (b), unless `failover_ms` places the only one before
+the limit; those of second s + 6 and later are more than 5 s
+after the mark. A trial whose only commits come within the 5 s counts as no
+recovery. `failover_ms`, exact to the millisecond, decides more: a
+trial without one has no commit after the mark, and one above 5000 is a
+first commit later than 5 s. Per fault cell the whole
 gap distribution (every gap of every trial) stands beside the summary
 below. Per fault cell the gap is the median over trials of each
 trial's longest gap (the ⌈n/2⌉-th smallest), with its order-statistic CI
-where R allows and the raw points; a gap that reaches the end of the
-window is censored, and a median that lands on censored trials is reported
+where R allows and the raw points; a gap still open at the end of the
+window ends at the first second of the drain tail with a commit, and only
+a gap that no commit follows is censored, and a median that lands on censored trials is reported
 as a lower bound with the censored count (E5 Paxos, 3 trials and no
 failure detector, gives three censored values; its fixed trial count has
 no R ≥ 6 rule).
@@ -337,7 +367,13 @@ at all SKIPs those gates, with the reason.)
    `packet_loss`, `network_partition` and `slow_node` kill no container: for
    these systems nothing in the run shows them, so the gate SKIPs (D48). A
    "leader_kill" whose witness did not move is reclassified, not averaged
-   in. The witness must move in [mark, mark + 60 s] (F-S8): a move before
+   in, with one exception (`docs/PREDICTIONS.md` 1.1): a cluster that never
+   recovers can leave the witness still for that reason alone. When this gate
+   is the only one that failed, no write commits from the kill to the end of
+   the run, and the docker events show that the target node's container died,
+   the analysis counts the run as a trial that never recovered, in the
+   failover values and gaps only, and names it. The verdict in
+   `validity.json` does not change. The witness must move in [mark, mark + 60 s] (F-S8): a move before
    the mark is not evidence of the fault. Every witness is compared, within
    one series, with its last sample before the mark (without one, with its
    first sample after it), so a value that was already there is no evidence
@@ -389,24 +425,29 @@ CSVs so it is versioned and regenerable.
 
 ## 6. Drawing conclusions — the claim framework
 
-A comparative claim enters the conclusions chapter only if it clears four
-gates. It must be **estimated**, not just significant (pending the author's
-confirmation at the predictions freeze, 23–24 Dec): a directional claim ("A
+A comparative claim enters the conclusions chapter only if it clears three
+gates. It must be **estimated**, not just significant (the claim rule,
+confirmed by the author on 22 Dec 2026; `docs/PREDICTIONS.md` 1.2): a
+directional claim ("A
 is faster than B") only when the 95 % order-statistic CIs of the two
 medians do not overlap, with Cliff's δ beside it; otherwise the text says
-"no clear difference at R = 6". For E4 the gate is the Holm-adjusted
-Mann–Whitney p < 0.05, again with δ. It must be **mechanistically
+"no clear difference at R = 6". In E4 the claim also needs a Holm-adjusted
+Mann–Whitney p < 0.05. It must be **mechanistically
 consistent**: explainable by protocol structure — message pattern
 (CometBFT's all-to-all voting rounds against the single leader's appends in
 Raft and Multi-Paxos), critical-path length (PaxiBFT Table I), quorum
 sizes, batching design — and corroborated by the Prometheus explanation
 layer where it can be (e.g., a leader-CPU ceiling for single-leader
-protocols, which the Paxi paper predicts). It must be **directionally
-consistent with published results** where any exist (Paxi/PaxiBFT figures
-serve as sanity anchors for direction and order of magnitude, never
-absolute comparison — environments differ). And it must **survive its
+protocols, which the Paxi paper predicts). And it must **survive its
 caveats**: any claim touching CometBFT latency or Paxi durability carries
 its caveat in the same sentence, not in a footnote.
+
+Published results are a context check, not a gate (the author, 22 Dec 2026;
+`docs/PREDICTIONS.md` 1.2): where a published measurement of the same system
+exists, the text reports beside the claim whether its direction agrees, and
+explains a disagreement. It never decides the claim (Paxi/PaxiBFT figures
+serve as sanity anchors for direction and order of magnitude, never
+absolute comparison — environments differ).
 
 Claims that clear fewer gates are reported as observations, not conclusions.
 
@@ -427,8 +468,9 @@ mitigation; what is left stays in the thesis's validity section.
 - The client's 5 s bound. A write that does not complete within it ends
   indeterminate, and its latency enters the all-outcomes histogram as a lower
   bound; the timed-out share is printed beside every percentile. A recovery
-  longer than the bound is censored (`failover_censored`) and counts as +∞
-  in the failover ECDF, never as a time.
+  during which the hung writes filled the client's window is censored
+  (`failover_censored`) and counts as +∞ in the failover ECDF, never as a
+  time.
 - `r_max` is a pilot estimate (D22). The 100 % cells run at the edge of
   sustainable load, so their spread is larger; the 75 % cells are the
   comparison point (E1 and E2 share that load; E4 runs both Paxi systems at
@@ -483,7 +525,7 @@ Paxos protocol — the contrast with etcd's Raft re-election (election timeout
 1 s, randomized over [1, 2) s) is itself a result. Consequence for reporting: Paxi
 contributes no point to the failover ECDF (F4) — a documented absence,
 never a fabricated recovery time — and its zero-commit gap, censored at
-the end of the window, shows the wedge. (Rejected alternatives, recorded: `-ephemeral_leader`
+the end of the window because no commit follows it, shows the wedge. (Rejected alternatives, recorded: `-ephemeral_leader`
 would give a comparable failover but changes the *baseline* semantics too,
 so every Paxi cell would run non-default; Paxi's own `/crash?t=` primitive
 is a socket pause, not process death, a different fault class from the

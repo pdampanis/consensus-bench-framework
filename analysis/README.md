@@ -19,8 +19,11 @@ python3 analyse.py ~/thesis-archives/campaign/<UTC>/results --out analysis-out \
 `--rates FILE` is the pilot's `rates.json` (`scripts/step_test.py rates`),
 the file `gen_plan.py` made the campaign plan from. Without the flag the
 analysis uses `<results_root>/rates.json` when that file exists (where the
-archive keeps it) and says so in a NOTE. When `SHA256SUMS` lists the file,
-its sha256 must match, or the analysis refuses. It is tied to the archive by the r_max cells: every included
+archive keeps it) and says so in a NOTE. When `SHA256SUMS` lists the
+archive's `rates.json`, the file given with `--rates`, wherever it lies,
+must have the same sha256, or the analysis refuses; when it lists none, a
+WARNING says that nothing shows the file is unchanged. It is tied to the
+archive by the r_max cells: every included
 run at `rate_pct` 100 must have run at exactly the `r_max` of its system
 and size, or the analysis refuses (exit, nothing about capacity written).
 A malformed file (an entry without `r_max`, `window`, `p99_us`, `run_id`,
@@ -37,10 +40,35 @@ both .hlog files, `metrics/node_cpu.csv`, `metrics/cmt_height.csv`,
 `events/`) with a
 matching sha256. A `plan.tsv` without a `run_id`
 column is an error.
+
+One exception (`docs/PREDICTIONS.md` 1.1, "a trial without recovery is not
+lost"): a cluster that never recovers can fail the gate `fault_ground_truth`
+for that reason alone. A fault run with `"valid": false` counts as a trial
+that never recovered when all three hold: `fault_ground_truth` is its only
+failed gate; no write commits from the kill to the end of the run
+(`failover_ms` is null, and `outcomes.csv` has no commit in a whole second
+that begins after the kill); and `events/` has a `die` event of the target
+node's container (CometBFT: the node that `plan.tsv` names; etcd, where the
+plan says `leader`: the container of the `docker kill` event). Every other
+condition above still applies. The trial is in n and in the failover values
+and gaps of its cell, and in no throughput, latency or CPU value. It is
+never silent: `failover_only` in `runs.csv`, `failover_gate_n` and the
+`warning` in `cells.csv`, and the source of every failover value in
+`meas.csv` name it. The other excluded fault runs that have a fault mark
+stay out: `excluded_fault_runs` in `cells.csv` lists each with its failed
+gates, its `failover_ms` and the kill and die events, and the `warning`
+names those that show no recovery. The `warning` also names a trial whose
+`failover_ms` is absent from the manifest, or null although writes commit
+after the mark, or set although no write commits later than 5 s after the
+mark.
 `plan.tsv` and `SHA256SUMS` are read from the results root, else from its
 parent (the archive directory). `--include-env ENV` (repeatable) also admits
 runs of another environment, e.g. `compose` for the dress rehearsal. Never
 use it for thesis figures.
+
+A run first deletes its own output files (the ones listed below) from
+`--out`, so the same command can run again and an old table or figure never
+looks new. Every other file in the folder stays.
 
 Outputs in `--out` (statistics per D28):
 - `runs.csv` — one row per included run: identity, throughput mean + CoV,
@@ -49,15 +77,40 @@ Outputs in `--out` (statistics per D28):
   (`committed`, `rejected`, `indeterminate`, `omitted_by_schedule`,
   `timed_out_after_warmup`, `p99_success`, `p99_all`, `non_committed_rate`,
   `first_cause_*`, `failover_censored`; blank = not measured), failover_ms,
-  and for fault runs the longest zero-commit gap, the gap count in
-  [warmup, duration), `zero_gap_censored` (the window ends inside a
-  zero run, so the longest gap is only a lower bound), `zero_gaps_s`
-  (every gap in time order, a censored last one marked `>=`) and, from
-  `outcomes.csv` with the manifest's `fault_injected_at_ms`,
-  `post_mark_committed` / `_rejected` / `_indeterminate` (completion
-  seconds from the mark's second to the end of the file, drain tail
-  included: the complement of R7's pre-mark window; blank without
-  `outcomes.csv`). `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
+  and for fault runs `fault_injected_at_ms` (the mark: the return of
+  `docker kill`), `kill_to_mark_ms` (the lag: the mark minus the docker kill
+  event of `events/`. The event has whole seconds, so the true lag is up to
+  1 s smaller. `failover_ms` starts at the mark, so it is short by the lag,
+  and commits between the kill and the mark are in no `post_*` column), the longest
+  zero-commit gap of the fault and the count of such gaps in
+  [warmup, duration), `zero_gap_censored` (no commit follows the last
+  gap, so the longest gap is only a lower bound; a gap still open at the
+  end of the window ends at the first drain-tail second with a commit),
+  `zero_gaps_s`
+  (every gap of the fault in time order as `start:length` in seconds, a
+  censored last one marked `>=`), `zero_gaps_premark_s` (the gaps that end
+  before the second of the kill: they are not gaps of the fault
+  and enter none of the other gap columns; a gap that reaches the kill's
+  second does, with its whole length. The second of the kill is that of the
+  docker kill event, not before the manifest's `fault_at_secs` and not after
+  the mark. Without the event it is `fault_at_secs`, else the mark, and the
+  cell's `warning` names the run), `zero_gap_note` (the resolution:
+  the gaps count whole seconds without a commit, so k s stand for a stall
+  of more than k and less than k + 2 s, and a lower bound `>=k` for one of
+  more than k s; it says when the longest gap is
+  below `failover_ms`, which is exact to the ms) and, from
+  `outcomes.csv` with the manifest's `fault_injected_at_ms`, the outcome
+  classes after the mark, to the end of the file, drain tail included
+  (blank without `outcomes.csv`). The file has whole seconds; with s the
+  second that contains the mark: `post_mark_rejected` /
+  `_indeterminate` count from second s on (the complement of R7's
+  pre-mark window), `mark_second_committed` is second s alone (its commits
+  can be from before the kill), `post_mark_committed` counts from second
+  s + 1 on, `post_5s_second_committed` is second s + 5 alone (it contains
+  mark + 5 s, so its commits can be on either side of it) and
+  `post_5s_committed` counts from second s + 6 on: every one of these is
+  more than 5 s after the mark (H-CFT-1b).
+  `cpu_agg_pct` and `tpcpu` (plan 3.4, a supporting
   metric): the aggregate CPU % of the cluster's consensus nodes from
   `metrics/node_cpu.csv` (per node the busy fraction averaged over its own
   vCPUs, so 100 % = one whole node; summed over nodes), using only the
@@ -76,8 +129,9 @@ Outputs in `--out` (statistics per D28):
   why not. Only Paxos's leader is known: node 1 (the probe write makes
   endpoint 0 the leader; D33), and node k is the k-th lowest private IP
   (infra/main.tf); a `thesis-<sys><k>` container name in `events/` that
-  contradicts that order leaves it unknown. etcd's leader is in neither
-  the manifest nor the exported metrics, EPaxos has none, CometBFT's
+  contradicts that order leaves it unknown. etcd's leader is
+  in `metrics/etcd_is_leader.csv` (exported since 17 Dec), which the
+  analysis does not read, EPaxos has none, CometBFT's
   proposer rotates: for them only the busiest node is reported.
   `block_interval_ms` (H-BFT-1, CometBFT steady runs): the mean block
   interval over the measured window, from `metrics/cmt_height.csv`. Per
@@ -95,7 +149,8 @@ Outputs in `--out` (statistics per D28):
   environment or another experiment (plan.tsv's `exp`) is never pooled
   with the default. E4's runs at Paxos's E1 rate are therefore their own
   cell. Columns: n
-  and a `warning` when R < 6; for throughput, per-run p50, per-run
+  and a `warning` when R < 6, when planned runs are missing or when builds
+  are mixed; for throughput, per-run p50, per-run
   `p99_success` (latency.csv) and, when every run has them, per-run
   `p50_all` and `p99_all` (R4's all-outcomes values: the manifest's, else
   from the run's two .hlog files) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
@@ -107,19 +162,47 @@ Outputs in `--out` (statistics per D28):
   `cpu_busiest_*` when every run has per-node CPU, and `cpu_leader_*` /
   `cpu_follower_max_*` when every run also names its leader;
   `block_interval_*_ms` when every run has a block interval; failover
-  counts (`failover_reported_n`, `failover_censored_n`,
-  `failover_unreported_n`), median and p95 (the ⌈q·n⌉-th smallest over
+  counts (`failover_reported_n`: recovered; `failover_censored_n`: a
+  recovery time that the client's full window set; `failover_unreported_n`:
+  never recovered, i.e. `failover_ms` is null because no write committed
+  from the mark to the end of the run, whatever `failover_censored` says),
+  median and p95 (the ⌈q·n⌉-th smallest over
   all trials, so the median of an even n is the lower middle one; `inf`
-  when that trial never recovered). A censored failover
-  (`failover_censored`: no commit within the bound) is never shown as a
-  recovery time. The longest zero-commit gap over trials:
+  when that trial never recovered), and `failover_ci_lo_ms` /
+  `failover_ci_hi_ms`, the order-statistic 95 % CI of the median (at 30
+  trials the 10th and the 21st time, coverage 95.7 %; an end that lands on
+  a trial without a recovery time is `inf`; blank with fewer than 6
+  trials). A censored failover
+  (`failover_censored` with a time) is never shown as a
+  recovery time. The longest zero-commit gap of the fault over trials:
   `zero_gap_median_s` (the ⌈n/2⌉-th smallest), `zero_gap_ci_lo_s` /
   `_hi_s` (the order-statistic 95 % CI, blank when R gives none),
-  `zero_gap_points_s` and `zero_gap_censored_n`; a value that is only a
+  `zero_gap_points_s`, `zero_gap_censored_n` and `zero_gap_note` (the
+  resolution, and how many trials have a longest gap below their
+  `failover_ms`); a value that is only a
   lower bound is marked `>=`. `zero_gaps_all_s` / `zero_gaps_all_n`: the
-  whole gap distribution, every gap of every trial, sorted (CometBFT stalls
-  at each turn of the dead proposer, not once). A fault cell has its planned trial count
-  (E5 Paxos: 3), so it gets no R < 6 warning.
+  whole gap distribution, every gap of the fault of every trial, sorted (CometBFT stalls
+  at each turn of the dead proposer, not once). H-CFT-1b:
+  `post_5s_trials_n`, the trials that commit a write more than 5 s after
+  the mark (`post_5s_committed` > 0, or `failover_ms` > 5000);
+  `post_5s_undecided_n`, the trials that the files cannot decide (their
+  only later commits are in second s + 5 and `failover_ms` does not place
+  them, or no `outcomes.csv`); every other trial counts as no recovery,
+  also when writes commit within the 5 s; `post_5s_committed_points`, the count per trial (`?` =
+  unknown). A trial with no `failover_ms` has no commit after the mark, so
+  it is in neither. A fault cell has its planned trial count
+  (E5 Paxos: 3), so it gets no R < 6 warning. Every cell with fewer
+  analysed runs than `plan.tsv` schedules for it says so in `warning`
+  (`n=7 of 20 planned runs`), and a fault cell below the minimum of
+  `docs/PREDICTIONS.md` 1.1 (20 trials for etcd and CometBFT, 3 for Paxos)
+  adds "a limit on the median is Not testable". Beside it stands every
+  trial that refutes a threshold "any valid trial ...", because one is
+  enough below the minimum too: "k of n trials never recovered" (etcd,
+  CometBFT) or "commit later than 5 s after the mark" (Paxos). Runs of one cell that differ in `harness_version`,
+  `image` or `config_hash` are pooled, with a `warning` that names the
+  values and counts ("mixed image: ..."); `runs.csv` has the three fields
+  of each run. (Two builds of the harness with one version string look the
+  same here.)
 - `comparisons.csv` — every pair of cells that differs in exactly one of
   system, conflict, durability, client_routing: Cliff's delta and the raw
   points of per-run p50 and p99. Two systems pair at equal tolerated
@@ -246,18 +329,28 @@ no value is NA; `e2.flushshare.<m>` (H-CFT-2b) the share, in %, of the gap betwe
 and Paxos (E1, 75 %) that E2's no-fsync etcd closes, (etcd - no-fsync) /
 (etcd - Paxos) on the medians of the per-run values (all outcomes when
 every run of the three cells has them, else committed), and `.lo` /
-`.hi` its interval: the extremes of the share over the order-statistic
-CIs of the three medians, which hold together with probability at least
+`.hi` its interval: the extremes of the share when each of the three
+medians moves within its order-statistic CI (etcd's median takes one value
+at a time in both gaps); the three CIs hold together with probability at least
 1 - 3 x 2/64 = 90.6 % at R = 6 (Bonferroni; not a 95 % interval). The
 share is pending when etcd's median is not above Paxos's, and `.lo` /
 `.hi` when the CI of that gap reaches 0 (the share is unbounded).
 Each key reads the cell of its own experiment (plan.tsv's `exp`). A key stays
 pending, with its reason in `meas.csv`, when no cell or several cells
-match, R < 6 (not for `failover.gap`: E5's planned trial counts, Paxos 3),
-or a percentile lands on an unrecovered trial (`inf`). `failover.gap`
+match, or R < 6 (not for `failover.gap`: E5's planned trial counts, Paxos 3).
+`<sys>.failover.p50` and `.p95` are the median and the 95th percentile of
+the failover time over all trials, in ms, and `<sys>.failover.p50.lo` /
+`.hi` the median's order-statistic 95 % CI (`failover_ci_*_ms` of
+`cells.csv`). One of them that lands on a trial
+that never recovered or was censored (`inf` in `cells.csv`) is a result:
+it prints `unknown`, and its source in `meas.csv` counts those trials.
+`failover.gap`
 keys carry their unit: `3\,s`, or `\ensuremath{\geq}120\,s (3 of 3
-censored)` when the median is only a lower bound. It refuses `--include-env` (only
-hetzner runs are thesis data) and needs hdrhistogram.
+censored)` when the median is only a lower bound, or `\ensuremath{<}2\,s`
+when it is 0 (every whole second from the kill on has a commit, so the stall
+is shorter than 2 s; the CSV tables and the source keep the counted 0). It refuses `--include-env` (only
+hetzner runs are thesis data) and a results tree from which no run was
+included (the wrong folder would reset every key), and needs hdrhistogram.
 
 The committed sample (`../docs/examples/sample-results`) is a laptop run
 with no `validity.json`, `plan.tsv` or `SHA256SUMS`, so the rules above
