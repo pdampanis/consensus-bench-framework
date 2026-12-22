@@ -265,6 +265,19 @@ class WorkloadEngineTest {
         }
     }
 
+    @Test
+    void configRejectsAWindowThatLetsNoOpThrough() {
+        // CR-14: a semaphore with no permits blocks the first op forever.
+        for (int bad : new int[]{0, -1}) {
+            var e = assertThrows(IllegalArgumentException.class,
+                    () -> new WorkloadEngine.Config(1, 0, 100, bad, 8, 0.0),
+                    "maxInFlight=" + bad + " must be rejected");
+            assertTrue(e.getMessage().contains("maxInFlight") && e.getMessage().endsWith("got " + bad),
+                    e.getMessage());
+        }
+        new WorkloadEngine.Config(1, 0, 100, 1, 8, 0.0);
+    }
+
     // ---- Lane K: one key sequence for every system, op for op ----
 
     @Test
