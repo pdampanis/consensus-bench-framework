@@ -26,6 +26,11 @@ serves = ch2.job
 
 # ================================================================ §2.1 SMR, consensus, atomic broadcast
 
+[block background.smr.roadmap]
+hash   = 684857076c3e
+gist   = The section goes from the replicated service to agreement on one order, and ends with a difference in counting that confuses readers.
+serves = ch2.job
+
 [block background.smr.01]
 hash   = 9998c1f0e31b
 gist   = One server is a single point of failure, so the service is replicated on n nodes with SMR.
@@ -119,7 +124,7 @@ ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf
 review = Buchman's reference [19] is Chandra and Toueg (PDF p. 101).
 
 [block background.smr.consensus.list]
-hash   = bab96ab35556
+hash   = 9d8d1aae544c
 gist   = The four properties of consensus: termination, integrity, agreement, validity (or external validity in Byzantine settings).
 serves = ch2.job RQ2
 
@@ -128,7 +133,7 @@ says  = Termination, integrity, agreement and validity as listed.
 ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 20 | termination - every correct process eventually decides
         supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 20 | integrity - every correct process decides at most once
         supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 20 | validity - if a correct process decides v, at least one process proposed v
-review = Integrity and validity are stated here for every process; Buchman states them for a correct process (Chandra and Toueg give the uniform versions, PDF p. 15). With Byzantine processes only the "correct process" form makes sense.
+review = Chandra and Toueg give uniform versions of integrity and validity (PDF p. 15); the text follows Buchman, whose form also fits Byzantine processes.
 
 [claim background.smr.consensus.list#2]
 says  = External validity: the decided value satisfies a predicate that the application defines.
@@ -275,7 +280,7 @@ ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/paper
 review = The five columns were read from the page image of PDF p. 4 (printed p. 291).
 
 [block background.synchrony.models]
-hash   = b7217e7e45da
+hash   = 1b12b8c7acec
 gist   = The three models, and what a timeout means in each.
 serves = ch2.job RQ2
 
@@ -284,12 +289,18 @@ says  = In the synchronous model the bound exists and is known, for messages and
 ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 2 (printed p. 289) | and that these bounds are known a priori
 
 [claim background.synchrony.models#2]
+says  = In rounds long enough for every message of the round, a missing message proves that its sender is faulty.
+ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 7 | upper bound on message
+        supports lamport1982byzantine | web:https://lamport.azurewebsites.net/pubs/byz.pdf | PDF p. 17 | can only be detected by its failure to arrive within some fixed length of time
+review = The step from the bound to the rounds is the thesis's own reasoning; the bound covers one message, not a request and its reply.
+
+[claim background.synchrony.models#3]
 says  = Byzantine agreement without signatures is solvable in the synchronous model with n >= 3f+1.
 cites = pease1980reaching
 ev    = supports pease1980reaching | web:https://lamport.azurewebsites.net/pubs/reaching.pdf | PDF p. 2 (printed p. 229) | algorithms can be devised to guarantee interactive consistency for and only for
 review = The page image of p. 229 reads "for and only for n, m such that n >= 3m + 1"; Dwork et al. PDF p. 2 repeat it and name the synchronous model.
 
-[claim background.synchrony.models#3]
+[claim background.synchrony.models#4]
 says  = Asynchronous: messages are eventually delivered, no bound on delay or step time, so no timeout tells a crashed replica from a slow one.
 ev    = supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 2 | impossible for one process to tell whether another has died
         supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 3 | arbitrarily long, and delivered out of order
@@ -401,8 +412,8 @@ ev    = supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impos
         supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 7 (printed p. 380) | The resulting run is admissible, and no decision is ever reached
 
 [block background.bounds.02]
-hash   = 31445aad34ae
-gist   = FLP rests on two assumptions, full asynchrony and determinism; the second is a way out, but the protocols of this thesis are deterministic.
+hash   = fbfbda0ca35d
+gist   = FLP rests on two assumptions, full asynchrony and determinism; each is a way out; the protocols of this thesis are deterministic, so they relax the first.
 serves = ch2.job RQ2
 
 [claim background.bounds.02#1]
@@ -410,7 +421,6 @@ says  = The paper states full asynchrony and determinism explicitly, and points 
 ev    = supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 2 | Crucial to our proof is that processing is completely asynchronous
         supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 3 | acts deterministically according to a transition function
         supports fischer1985impossibility | corpus:Fischer et al. - 1985 - Impossibility of Distributed Consensus with One Faulty Process.pdf | PDF p. 8 | termination might be required only with probability 1
-review = Paragraph point: "the second assumption is the way out" stands beside Section 2.2.4, which gives three ways out.
 
 [block background.bounds.03]
 hash   = e3e7a3cff2bf
@@ -430,7 +440,7 @@ gist   = Practical systems relax one assumption of FLP, and three mechanisms do 
 serves = ch2.job RQ2
 
 [block background.escape.list]
-hash   = f3e1893e5d43
+hash   = aa23045eeb6a
 gist   = The three ways: partial synchrony, unreliable failure detectors, randomization.
 serves = ch2.job RQ1 RQ2 E5
 
@@ -466,12 +476,13 @@ says  = A randomized protocol is not covered by FLP and terminates with probabil
 ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 19 | the probability of coming to consensus tends to 1
 
 [claim background.escape.list#6]
-says  = Ben-Or: a process with no majority for one value changes its vote at random; rounds exponential in the number of processes when asynchronous. Rabin: a common coin from Shamir's secret sharing, a fixed number of rounds (footnote).
-cites = buchman2016masc
+says  = Ben-Or: a process with no majority for one value changes its vote at random; rounds exponential in the number of processes when asynchronous. Rabin: a common coin from Shamir's secret sharing; later shared-coin protocols need constant expected rounds (footnote).
+cites = buchman2016masc yin2019hotstuff
 ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 89 | it randomly changes the value it votes for the next round
         supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 89 | the algorithm requires a number of rounds exponential in the number of validators
         supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 89 | common coin could be constructed using secret sharing
-        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 89 | to achieve consensus in a fixed number of rounds
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | share an unpredictable coin and drive complexities down to constant expected rounds
+review = Buchman writes "a fixed number of rounds" for Rabin; Yin et al. give the expected form, which FLP requires.
 
 [claim background.escape.list#7]
 says  = Raft election timeouts are random, for example 150-300 ms, so that repeated split votes are unlikely.
@@ -558,14 +569,14 @@ gist   = Figure 2.3: a crash gives less information, equivocation gives contradi
 serves = ch2.job RQ2
 
 [figure fig-equivocation]
-fighash    = d9e2f374fd53
+fighash    = c95ebe07ee38
 structural = equivocation.crash.title equivocation.byzantine.title quote.open quote.close
 
 [claim background.faults.fig.equivocation#1]
-says  = Left: C stops, so A and B have less but not contradictory information.
+says  = Left: C stops and sends no contradictory message, so A and B have less but not contradictory information.
 covers = equivocation.crash.note
-ev    = supports schneider1990implementing | web:https://www.cs.cornell.edu/fbs/publications/SMSurvey.pdf | PDF p. 4 | permits other components to detect that a failure has occurred and then stops
-review = A definition; the source shown is Schneider's fail-stop, the stronger form.
+ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 6 | executes correctly, but can stop at any time
+review = The node can stop between two sends, so one receiver may have a message that the other lacks.
 
 [claim background.faults.fig.equivocation#2]
 says  = Right: C sends a different value to each and continues to work, and neither A nor B can detect it alone.
@@ -612,7 +623,7 @@ says  = A polka is more than two thirds of pre-votes for one block in a round.
 ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 34 | more than two-thirds of pre-votes for a single block at a given round is known as a polka
 
 [block background.faults.viewchange]
-hash   = 19603f22561e
+hash   = 14ceec6dc35b
 gist   = View change costs: PBFT relays n-f reports (cubic), Tendermint waits instead, HotStuff adds a phase and threshold signatures, Fast-HotStuff aggregates.
 serves = RQ1 RQ2
 
@@ -722,8 +733,8 @@ ev    = supports lamport1982byzantine | web:https://lamport.azurewebsites.net/pu
 review = Pease et al. abstract (page image): "solvable for arbitrary n >= m >= 0".
 
 [block background.bounds.07]
-hash   = 7bb29f3bdafe
-gist   = The 3f+1 of this thesis comes from partial synchrony, not from missing signatures.
+hash   = a5f2c18f24c0
+gist   = The 3f+1 of the Byzantine protocols comes from partial synchrony, not from missing signatures.
 serves = ch2.job RQ2
 
 [claim background.bounds.07#1]
@@ -743,24 +754,33 @@ gist   = Signatures are enough only in the synchronous model.
 serves = ch2.job RQ2
 
 [block background.bounds.08]
-hash   = 95b1fa9fda74
+hash   = 3bb18f817e8c
 gist   = Agreement has a minimum message cost: quadratic in f for every deterministic algorithm.
 serves = ch2.job RQ2
 
 [claim background.bounds.08#1]
-says  = Every deterministic Byzantine agreement algorithm, with or without signatures, has an execution in which the correct nodes send quadratically many messages in f.
-cites = dolev1985bounds
-ev    = supports dolev1985bounds | web:https://research.ibm.com/publications/bounds-on-information-exchange-for-byzantine-agreement | abstract of the 1982 PODC version | The lower bound for the number of messages is
-review = The 1985 journal article was NOT read. The 1982 abstract gives a bound of order n + t^2 (its sign is garbled) and does not say "deterministic" or "correct nodes send". The bib note records an earlier reading of the 1982 conference version (max{(n-1)/2, (1+t/2)^2}, no randomization mentioned); this lane could not open that copy (the site refused the request). Secondary support: arXiv 1805.03391, PDF p. 5 ("Dolev and Reischuk [12] proved that quadratic communication is necessary for any deterministic BA protocol") and p. 7.
+says  = Dolev and Reischuk, as Abraham et al. restate them: every deterministic protocol that tolerates f Byzantine faults has an execution in which correct nodes send order f^2 messages.
+cites = abraham2019ccba
+ev    = supports abraham2019ccba | web:https://arxiv.org/pdf/1805.03391v4 | PDF p. 7 | deterministic Byzantine Broadcast protocol honest nodes need to send at least
+        supports abraham2019ccba | web:https://arxiv.org/pdf/1805.03391v4 | PDF p. 3 | any deterministic BA protocol must incur
+review = Read in arXiv:1805.03391v4; the bib entry is the PODC 2019 version, not compared. The 1985 article itself is still unread.
 
 [claim background.bounds.08#2]
+says  = Signatures do not remove the bound: the faulty nodes in the proof only ignore or withhold messages.
+cites = abraham2019ccba
+ev    = supports abraham2019ccba | web:https://arxiv.org/pdf/1805.03391v4 | PDF p. 8 | they ignore the first
+        supports abraham2019ccba | web:https://arxiv.org/pdf/1805.03391v4 | PDF p. 8 | prevents them from sending any messages to
+        supports abraham2019ccba | web:https://arxiv.org/pdf/1805.03391v4 | PDF p. 6 | We assume a trusted PKI
+review = The source does not say "forge nothing"; it follows from the two adversaries of the proof, which otherwise behave honestly.
+
+[claim background.bounds.08#3]
 says  = All Byzantine protocols of the thesis are deterministic.
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | progress can be ensured deterministically only after GST
 review = The source says it of the model, not of each protocol; that all of them are deterministic follows from the algorithms of Chapter 4 and has no citation.
 
 [block background.bounds.10]
-hash   = a6bfaf618811
-gist   = HotStuff's linear view change does not beat the lower bound: the quadratic cost moves to the worst case.
+hash   = aef4bdcf5194
+gist   = HotStuff's linear view change does not beat the lower bound: the bound concerns the worst execution, where HotStuff is not linear.
 serves = RQ1 RQ2
 
 [claim background.bounds.10#1]
@@ -817,7 +837,7 @@ ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | two phas
         supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | new two-round BFT protocol called Fast-HotStuff
 
 [block background.bounds.tab.bounds]
-hash   = cc2f4f308b25
+hash   = 266166af0c96
 gist   = Table 2.2: the five bounds with their sources.
 serves = ch2.job RQ2
 
@@ -845,10 +865,9 @@ ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/paper
 review = Values read from the page image.
 
 [claim background.bounds.tab.bounds#5]
-says  = Omega(f^2) messages, deterministic: Dolev and Reischuk.
-cites = dolev1985bounds
-ev    = supports dolev1985bounds | web:https://research.ibm.com/publications/bounds-on-information-exchange-for-byzantine-agreement | abstract of the 1982 PODC version | The lower bound for the number of messages is
-review = The 1985 article was not read; see bounds.08#1.
+says  = Omega(f^2) messages, deterministic: Dolev and Reischuk, as restated by Abraham et al.
+cites = abraham2019ccba
+ev    = supports abraham2019ccba | web:https://arxiv.org/pdf/1805.03391v4 | PDF p. 7 | deterministic Byzantine Broadcast protocol honest nodes need to send at least
 
 [block background.bounds.16]
 hash   = 43abd0de9df7
@@ -858,7 +877,7 @@ serves = ch2.job
 # ================================================================ §2.5 Quorums
 
 [block background.quorums.01]
-hash   = 2cb2c52acee0
+hash   = 24b9a82c99cc
 gist   = Intersection is the only property a quorum needs; liveness gives Q <= n-f, safety needs an overlap, at least 2Q-n.
 serves = ch2.job RQ2 RQ5
 
@@ -917,14 +936,15 @@ ev    = supports repo | repo:thesis/content/en/ch2.tex | eq:bftquorum | \;\Longr
 review = Arithmetic of the chapter, recomputed; the figure's values are right.
 
 [block background.quorums.quote]
-hash   = 8c8b1635bb48
+hash   = 6890ec456c4a
 gist   = The derivation is about quorum design, not the general impossibility proof.
 serves = ch2.job RQ2
 
 [claim background.quorums.quote#1]
-says  = The general impossibility belongs to Pease, Shostak and Lamport.
-cites = pease1980reaching
-ev    = supports pease1980reaching | web:https://lamport.azurewebsites.net/pubs/reaching.pdf | PDF p. 2 (printed p. 229) | algorithms can be devised to guarantee interactive consistency for and only for
+says  = The general proof: Pease, Shostak and Lamport for synchronous systems without signatures; Dwork, Lynch and Stockmeyer for partial synchrony even with signatures.
+cites = pease1980reaching dwork1988consensus
+ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 19 (Theorem 4.4) | Assume the model with Byzantine faults and authentication, in which the processors are synchronous and communication is partially synchronous
+        supports pease1980reaching | web:https://lamport.azurewebsites.net/pubs/reaching.pdf | PDF p. 2 (printed p. 229) | algorithms can be devised to guarantee interactive consistency for and only for
 
 [block background.quorums.04]
 hash   = 77da5e4474ec
@@ -1015,13 +1035,14 @@ ev    = supports alpern1985defining | web:https://www.cs.cornell.edu/fbs/publica
         supports alpern1985defining | web:https://www.cs.cornell.edu/fbs/publications/DefLiveness.pdf | PDF p. 2 | no partial execution is irremediable
 
 [block background.correctness.02]
-hash   = 8fb8a28b73d8
-gist   = Safety holds always and liveness waits for the GST; E5 measures the price as time to the first new commit.
+hash   = 148d656ba568
+gist   = Safety holds always and liveness waits for the GST; E5 measures the price as the time to the first new commit and the longest gap.
 serves = RQ4 E5
 
 [claim background.correctness.02#1]
-says  = E5 measures the time from a node kill to the first new commit.
+says  = E5 measures the time from a node kill to the first new commit, and the longest gap without a commit.
 ev    = supports repo | repo:campaign/matrix.yaml | E5 | {exp: E5, system: tendermint, size: 4, scenario: leader_kill
+        supports repo | repo:thesis/content/en/ch5.tex | lines 780-785 | \emph{longest gap} is the longest stretch of one-second intervals
 
 [block background.correctness.03]
 hash   = 06d2948ade9d
@@ -1035,8 +1056,8 @@ ev    = supports herlihy1990linearizability | web:https://cs.brown.edu/people/mp
         supports herlihy1990linearizability | web:https://cs.brown.edu/people/mph/HerlihyW90/p463-herlihy.pdf | PDF p. 7 | respects the real-time precedence ordering
 
 [block background.correctness.04]
-hash   = 165aa988acd3
-gist   = The real-time constraint is what makes linearizability cost coordination.
+hash   = 1232711b57f3
+gist   = The real-time constraint separates linearizability from sequential consistency and makes it cost coordination.
 serves = ch2.job RQ2
 
 [block background.correctness.seq]
@@ -1212,7 +1233,7 @@ ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/paper
 review = The delay count follows from the all-to-all multicast; the paper does not count delays.
 
 [block background.performance.tab.delays]
-hash   = bcd1fff3e3f7
+hash   = f39b44fff140
 gist   = Table 2.5: phases on the happy path, 1 for crash protocols, 2 or 3 for Byzantine ones.
 serves = RQ1 RQ2
 
@@ -1324,9 +1345,17 @@ cites = berger2023simulation
 ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 3 | is based on elliptic curves and does not feature signature aggregation
 
 [block background.lmin.example]
-hash   = 7999fdf52f39
-gist   = etcd and CometBFT read through the model; Paxi Paxos is etcd without the flush, hence E2.
+hash   = c73ce0725237
+gist   = etcd and CometBFT read through the model; CometBFT flushes more than once; Paxi Paxos is etcd without the flush, hence E2.
 serves = RQ1 E2
+
+[claim background.lmin.example#1]
+says  = Each CometBFT validator flushes its own prevote and its own precommit before it sends them.
+cites = cometbft0381store
+ev    = supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | consensus/state.go line 839, receiveRoutine | err := cs.wal.WriteSync(mi) // NOTE: fsync
+        supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | consensus/state.go line 2469, signAddVote | cs.sendInternalMessage(msgInfo{&VoteMessage{vote}, ""})
+        supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/wal.go | consensus/wal.go lines 199-200 | so that we write to disk before sending signed messages
+review = Line 1757 flushes once more at the end of a height, and store.go flushes the block.
 
 [block background.durability.01]
 hash   = c46804e14004
@@ -1334,8 +1363,8 @@ gist   = Where a replica puts an entry before it replies decides what a power cu
 serves = RQ3
 
 [block background.durability.list]
-hash   = 454f0642c369
-gist   = Synchronous flush, page cache, memory only: what an acknowledged write survives in each.
+hash   = e1acff32674a
+gist   = Synchronous flush, page cache, memory only: what an acknowledged write survives in each, if no replica rejoins after it has lost its log.
 serves = RQ3 E2
 
 [claim background.durability.list#1]
@@ -1387,7 +1416,7 @@ cites = etcd34changelog
 ev    = supports etcd34changelog | web:https://raw.githubusercontent.com/etcd-io/etcd/main/CHANGELOG/CHANGELOG-3.4.md | v3.4.16 | to still write-out data avoiding corruption (most of the time)
 
 [block background.sim.01]
-hash   = 11a21b7806ae
+hash   = 162959af01d8
 gist   = Consensus is evaluated by simulation or by deployment; two examples of simulation.
 serves = ch2.job RQ3
 
@@ -1399,9 +1428,10 @@ ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Re
         supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 1 | Statecall Policy Language
 
 [claim background.sim.01#2]
-says  = Berger et al.: PBFT, HotStuff and Kauri as Linux processes on Phantom, up to 256 replicas; the network dominates from about 32; CPU time of signatures ignored.
+says  = Berger et al.: PBFT, HotStuff and Kauri as Linux processes on Phantom, up to 256 replicas; the network dominates beyond a certain size, often from 32; CPU time of signatures ignored.
 cites = berger2023simulation
 ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 5 | execute as normal processes on Linux and are hooked into the simulation through a system call interface
+        supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | at a certain number of replicas
         supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | the overall system performance is mostly dictated by the underlying network
         supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | neglects the impact of processing time due to CPU-intensive tasks
 
@@ -1411,7 +1441,7 @@ gist   = Simulation gives scale and safety traces, live runs give real disks and
 serves = ch2.job RQ3
 
 [block background.sim.tab.livesim]
-hash   = 0285b3bcf485
+hash   = 83c28fa8e0c7
 gist   = Table 2.6: size, storage, faults and role of simulation against live measurement.
 serves = ch2.job RQ3
 
@@ -1423,10 +1453,10 @@ ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 2 | 256
 review = "n = 256" is on PDF p. 2.
 
 [claim background.sim.tab.livesim#2]
-says  = Simulation often idealizes the storage; Howard et al. assume persistent storage that cannot be corrupted.
-cites = howard2015raftrefloated
-ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 2 | persistent storage that cannot be corrupted
-review = Phantom runs the real programs (berger2023simulation, PDF p. 5), hence "often".
+says  = How a simulation treats storage and kernel depends on the tool; Phantom runs unmodified programs as Linux processes over a simulated network.
+cites = berger2023simulation
+ev    = supports berger2023simulation | corpus:2309.17245v1.pdf | PDF p. 5 | execute as normal processes on Linux and are hooked into the simulation through a system call interface
+review = Berger et al. say nothing about disk flushes or storage (word search over the whole paper).
 
 [claim background.sim.tab.livesim#3]
 says  = Live faults are an abrupt SIGKILL.
@@ -1435,8 +1465,8 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/SshF
 # ================================================================ §2.8 Timeline
 
 [block background.timeline.01]
-hash   = 785464a18e19
-gist   = The results span almost five decades in four eras, each answering a limit of the one before.
+hash   = 71bd85686b02
+gist   = The results span almost five decades in four eras; most later work answers a limit of the era before.
 serves = ch2.job
 
 [block background.timeline.era1]
@@ -1528,7 +1558,7 @@ cites = junqueira2011zab
 ev    = supports junqueira2011zab | web:https://www.cs.cornell.edu/courses/cs6452/2012sp/papers/zab-ieee.pdf | PDF p. 1 | atomic broadcast algorithm we designed for the ZooKeeper coordination service
 
 [block background.timeline.era3]
-hash   = 5decc7d1f3e2
+hash   = bed88ba84687
 gist   = 2013-2018: EPaxos without a leader, Raft for understandability, blockchains revive BFT.
 serves = ch2.job RQ1
 
@@ -1564,8 +1594,13 @@ ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 4 | the role of proposer rotates
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 2 | Application BlockChain Interface
 
+[claim background.timeline.era3#6]
+says  = CometBFT is a fork of the implementation of Tendermint.
+ev    = supports repo | repo:thesis/content/en/ch4.tex | line 310 | CometBFT is a fork of Tendermint Core and implements the same
+review = The source is cited in Chapter 4 (cometbft0381spec).
+
 [block background.timeline.era4]
-hash   = 2bd0d760ca43
+hash   = 991b595f1ca0
 gist   = 2019-2025: linear responsive BFT, and empirical studies that test older assumptions.
 serves = ch2.job RQ1 RQ3
 
@@ -1596,9 +1631,10 @@ cites = tollman2021epaxosrevisited
 ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 2 | When EPaxos runs on highly skewed workloads, dependency chains can grow without bound
 
 [claim background.timeline.era4#5]
-says  = EPaxos about 20% faster on dedicated VMs; Multi-Paxos almost twice the throughput on a fixed budget.
+says  = EPaxos nearly 20% more throughput on dedicated VMs; Multi-Paxos almost twice the throughput on a fixed budget.
 cites = matte2021wasteful
-ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 2 | EPaxos outperforms Multi-Paxos by nearly 20% on a set of dedicated VMs
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 1 | increase the throughput
+        supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 2 | EPaxos outperforms Multi-Paxos by nearly 20% on a set of dedicated VMs
         supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 2 | almost twice the throughput
 
 [claim background.timeline.era4#6]
