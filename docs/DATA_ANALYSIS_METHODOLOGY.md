@@ -304,7 +304,7 @@ at all SKIPs those gates, with the reason.)
    completion rate in the gate's detail: a stall that began before the kill
    is part of that failover time.
    The step test that sets `r_max` applies the same two conditions (D49).
-   They need at least 90 s of measurement on CometBFT; over 30 s, block timing
+   The pilot's 60 s + 120 s suits CometBFT; over 10 s + 30 s, block timing
    alone can fail a healthy run.
    Also: the in-flight window not pinned at its
    ceiling, judged from the warmup's end (D47: a baseline to the end of the

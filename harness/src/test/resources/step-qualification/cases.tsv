@@ -24,3 +24,4 @@ lag-1.5-percent	no	60+120 s, 98.5 % achieved and every op within 5 s: the lag of
 due-committed-absent	no	outcomes.csv of a harness before D46: an uncounted op is not an op on schedule	outcomes.csv has no due_committed column
 outcomes-absent	no	no outcomes.csv: the ops on schedule are not counted	outcomes.csv has no due_committed column
 hotstuff	no	rate_adherence is SKIP for HotStuff: not judged is not qualified	rate_adherence SKIP: hotstuff has no throughput.csv
+backlog-trough-10s	yes	the last 7 s run 20 ops/s short: the lowest backlog of the last 10 s is 0, of the last 5 s 60 ops (2 %)	-

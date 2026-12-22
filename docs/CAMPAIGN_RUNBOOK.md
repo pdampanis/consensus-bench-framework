@@ -358,8 +358,8 @@ scripts/gen_plan.py --matrix campaign/canary.yaml --rates campaign/canary-rates.
     --seed <N> --out canary.tsv --inventory deploy/inventory.env
 #   7 runs in 1 blocks
 scripts/preflight.sh deploy/inventory.env canary.tsv
-scripts/disk_guard.sh deploy/inventory.env                  # every VM has 20 GiB free
-launch canary.tsv canary
+scripts/disk_guard.sh deploy/inventory.env \
+  && launch canary.tsv canary
 REMOTE_RESULTS=canary scripts/collect.sh deploy/inventory.env ~/thesis-archives/canary
 C=~/thesis-archives/canary/<UTC>
 scripts/verify.sh $C                          # SAFE
@@ -400,8 +400,8 @@ scripts/step_test.py plan --only etcd:3 --only paxos:3 --only epaxos:3 --only te
     --out step-plan-e1.tsv
 #   56 runs in 4 ladders; at most ~3.7 h, ~2.1 h if r_max is step 6 of 14
 scripts/preflight.sh deploy/inventory.env step-plan-e1.tsv     # includes the dry run
-scripts/disk_guard.sh deploy/inventory.env                  # every VM has 20 GiB free
-launch step-plan-e1.tsv pilot-step
+scripts/disk_guard.sh deploy/inventory.env \
+  && launch step-plan-e1.tsv pilot-step
 REMOTE_RESULTS=pilot-step scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-step
 E1=~/thesis-archives/pilot-step/<UTC>
 scripts/verify.sh $E1                         # SAFE (a step that threw: see below)
@@ -413,8 +413,8 @@ scripts/gen_plan.py --matrix campaign/pilot-baselines.yaml --rates $E1/rates-e1.
     --seed <N> --out pilot-baselines.tsv --inventory deploy/inventory.env
 #   9 runs in 2 blocks; <N> is any integer, written into every row
 scripts/preflight.sh deploy/inventory.env pilot-baselines.tsv
-scripts/disk_guard.sh deploy/inventory.env                  # every VM has 20 GiB free
-launch pilot-baselines.tsv pilot-baselines $E1/rates-e1.json   # verify.sh needs it (E1/E5 rows)
+scripts/disk_guard.sh deploy/inventory.env \
+  && launch pilot-baselines.tsv pilot-baselines $E1/rates-e1.json   # verify.sh needs it (E1/E5 rows)
 REMOTE_RESULTS=pilot-baselines scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-baselines
 B=~/thesis-archives/pilot-baselines/<UTC>
 scripts/verify.sh $B
@@ -427,8 +427,8 @@ jq -s '[.[] | select(.outcome != "skipped" and .outcome != "started") | .duratio
 scripts/step_test.py plan --only etcd:5 --only etcd:7 --only tendermint:7 --out step-plan-e3.tsv
 #   42 runs in 3 ladders; at most ~2.8 h, ~1.6 h if r_max is step 6 of 14
 scripts/preflight.sh deploy/inventory.env step-plan-e3.tsv
-scripts/disk_guard.sh deploy/inventory.env                  # every VM has 20 GiB free
-launch step-plan-e3.tsv pilot-step-e3
+scripts/disk_guard.sh deploy/inventory.env \
+  && launch step-plan-e3.tsv pilot-step-e3
 REMOTE_RESULTS=pilot-step-e3 scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-step-e3
 E3=~/thesis-archives/pilot-step-e3/<UTC>
 scripts/verify.sh $E3
@@ -481,8 +481,8 @@ it, or without an `r_max` for each (system, size) of the plan.
 scripts/gen_plan.py --matrix campaign/matrix.yaml --rates rates.json --seed <logged> \
     --out plan.tsv --inventory deploy/inventory.env
 scripts/preflight.sh deploy/inventory.env plan.tsv
-scripts/disk_guard.sh deploy/inventory.env                  # every VM has 20 GiB free
-launch plan.tsv results rates.json
+scripts/disk_guard.sh deploy/inventory.env \
+  && launch plan.tsv results rates.json
 # in a second terminal, while the plan runs (it collects after each block):
 REMOTE_RESULTS=results COLLECT_DEST=~/thesis-archives/campaign \
     scripts/campaign_watchdog.sh deploy/inventory.env
