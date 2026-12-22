@@ -72,7 +72,7 @@ serves = ch4.job
 
 [block bft.pbft.hist.01]
 hash   = 44e244ce096f
-gist   = PBFT was the first design that did not need synchrony for safety, which earlier practical systems such as Rampart and SecureRing did.
+gist   = PBFT needs synchrony only for liveness, while most earlier designs were too slow or, as Rampart and SecureRing, needed it for correctness.
 serves = RQ1 ch4.job
 
 [claim bft.pbft.hist.01#1]
