@@ -1,7 +1,7 @@
 # Git Workflow — Consensus Bench Framework
 
 Repo: `https://github.com/pdampanis/consensus-bench-framework.git`
-Local: `/home/pdampani/Downloads/consensus-bench-thesis`
+Local: `/home/pdampani/consensus-bench-framework`
 
 ## Current: HTTPS (active)
 
@@ -17,7 +17,7 @@ The helper uses your existing `gh auth` session (logged in as `pdampanis`).
 Your OpenBet `id_rsa` key and `~/.ssh/config` were left untouched.
 
 ```bash
-cd /home/pdampani/Downloads/consensus-bench-thesis
+cd /home/pdampani/consensus-bench-framework
 
 # Stage & commit
 git add .

@@ -34,10 +34,11 @@ class StepLadderTest {
         List<String> wrong = new ArrayList<>();
         for (String line : lines.subList(1, lines.size())) {
             String[] f = line.split("\t");
-            boolean qualifies = StepLadder.notQualifying(CASES.resolve(f[0])).isEmpty();
-            if (qualifies != f[1].equals("yes")) {
-                wrong.add(f[0] + ": expected " + f[1] + " (" + f[2] + "), got "
-                        + StepLadder.notQualifying(CASES.resolve(f[0])));
+            List<String> got = StepLadder.notQualifying(CASES.resolve(f[0]));
+            // f[3]: what the reason says, so a case cannot fail for another one
+            if (got.isEmpty() != f[1].equals("yes")
+                    || f[1].equals("no") && !String.join(", ", got).contains(f[3])) {
+                wrong.add(f[0] + ": expected " + f[1] + " (" + f[2] + "; " + f[3] + "), got " + got);
             }
         }
         assertEquals(List.of(), wrong);
@@ -71,6 +72,31 @@ class StepLadderTest {
             assertTrue(e.getMessage().contains(f.toString()), e.getMessage());
             Files.write(f, good);
         }
+        // CR-32: a due count that is no number, or a line cut before it.
+        Path f = dir.resolve("outcomes.csv");
+        for (String line : List.of("3,1000,0,0,x\n", "3,1000,0,0\n")) {
+            Files.writeString(f, "t_off,committed,rejected,indeterminate,due_committed\n" + line);
+            e = assertThrows(IOException.class, () -> StepLadder.notQualifying(dir), line);
+            assertTrue(e.getMessage().contains(f.toString()), e.getMessage());
+        }
+    }
+
+    @Test
+    void aTreeWithoutDueCommittedStopsItsLadderAndSaysWhy(@TempDir Path out) throws Exception {
+        // CR-32: steps of a harness before D46 are data that cannot be judged.
+        // A resume neither crashes nor counts them as qualifying.
+        List<Plan.Row> rows = plan(out, step("etcd", 100, 1, 1), step("etcd", 200, 1, 2),
+                step("etcd", 300, 1, 3));
+        runPlan(rows.subList(0, 2), out, spec -> {
+            finish(spec, true);
+            Files.writeString(spec.identity().dir(out).resolve("outcomes.csv"),
+                    "t_off,committed,rejected,indeterminate\n");
+        });
+        List<String> executed = new ArrayList<>();
+        runPlan(rows, out, failingAt(Set.of(), executed));
+        assertEquals(List.of(), executed);
+        assertTrue(Files.readString(out.resolve("skipped.tsv"))
+                .contains("outcomes.csv has no due_committed column"));
     }
 
     // ---- the step test in campaign-run --plan: no retry, early stop, ledger ----
@@ -95,15 +121,19 @@ class StepLadderTest {
         Path dir = spec.identity().dir(spec.out());
         Files.createDirectories(dir);
         Files.writeString(dir.resolve("manifest.json"), "{\n  \"run_id\": \"" + spec.runId()
-                + "\",\n  \"rate_ops_s\": " + spec.ratePerSec()
+                + "\",\n  \"system\": \"" + spec.system().name().toLowerCase()
+                + "\",\n  \"scenario\": \"baseline\",\n  \"rate_ops_s\": " + spec.ratePerSec()
                 + ",\n  \"warmup_secs\": 2,\n  \"duration_secs\": 6,\n  \"errors\": "
                 + (qualifies ? 0 : 40) + ",\n  \"omitted_by_schedule\": 0,\n  \"status\": \""
                 + (qualifies ? "complete" : "failed") + "\"\n}\n");
         StringBuilder tp = new StringBuilder();
+        StringBuilder oc = new StringBuilder("t_off,committed,rejected,indeterminate,due_committed\n");
         for (int t = 0; t < 6; t++) {
-            tp.append(t).append(',').append(qualifies ? spec.ratePerSec() : spec.ratePerSec() * 8 / 10)
-              .append('\n');
+            long ops = qualifies ? spec.ratePerSec() : spec.ratePerSec() * 8 / 10;
+            tp.append(t).append(',').append(ops).append('\n');
+            oc.append(t + "," + ops + ",0,0," + ops + "\n");
         }
+        Files.writeString(dir.resolve("outcomes.csv"), oc.toString());
         Files.writeString(dir.resolve("throughput.csv"), tp.toString());
     }
 

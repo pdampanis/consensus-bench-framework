@@ -1,17 +1,27 @@
-case	qualifies	why
-clean	yes	complete, 0 errors, 0 unsent, 100 % achieved
-exactly-95	yes	achieved 950.0 of 1000 = 95 % exactly: >= 95 % qualifies
-below-95	no	mean of 950, 950, 950, 949 = 949.75 < 950
-errors-1	no	1 error and no outcomes.csv: the whole-run count is judged (stricter)
-unsent-1	no	1 op never sent (omitted_by_schedule)
-status-failed	no	status failed, every count clean
-missing-second	no	second 5 is missing: it counts as 0 ops, mean 750 (analyse.read_throughput)
-warmup-excluded	yes	seconds 0-1 (warmup) are not judged
-drain-tail-excluded	no	second 6 (>= duration) is not judged: mean 900
-counts-absent	no	no errors / omitted_by_schedule in the manifest: absent is not 0
-rate-absent	no	no rate_ops_s: nothing to judge against
-above-offered	yes	achieved above offered qualifies
-error-in-warmup-only	yes	the only error completed in second 1, the last warmup second: the status window [warmup, end) holds none
-error-in-window	no	1 error completed in second 2, the first second of [warmup, end)
-error-in-drain-tail	no	1 error completed in second 6, after duration: [warmup, end) includes the drain tail
-outcomes-disagree	no	outcomes.csv has a warmup error the manifest does not count: inconsistent, fail closed
+case	qualifies	why	reason
+clean	yes	complete, 0 errors, 0 unsent, 100 % achieved	-
+exactly-95	yes	achieved 950.0 of 1000 = 95 % exactly: >= 95 % qualifies	-
+below-95	no	mean of 1000, 1000, 1000, 799 = 949.75 < 950	achieved 95.0 % < 95 %
+errors-1	no	1 error and no outcomes.csv: the whole-run count is judged (stricter)	1 errors
+unsent-1	no	1 op never sent (omitted_by_schedule)	1 unsent
+status-failed	no	status failed, every count clean	status failed
+missing-second	no	second 5 is missing: it counts as 0 ops, mean 750 (analyse.read_throughput)	throughput.csv has 5 of the 6 seconds [0, 6)
+warmup-excluded	yes	second 0 (warmup) committed nothing and is not judged	-
+drain-tail-excluded	no	second 6 (>= duration) is not judged: mean 900	achieved 90.0 % < 95 %
+counts-absent	no	no errors / omitted_by_schedule in the manifest: absent is not 0	the manifest has no errors or omitted_by_schedule count
+rate-absent	no	no rate_ops_s: nothing to judge against	the manifest has no rate_ops_s
+above-offered	yes	achieved above offered qualifies	-
+error-in-warmup-only	yes	the only error completed in second 1, the last warmup second: the status window [warmup, end) holds none	-
+error-in-window	no	1 error completed in second 2, the first second of [warmup, end)	1 errors
+error-in-drain-tail	no	1 error completed in second 6, after duration: [warmup, end) includes the drain tail	1 errors
+outcomes-disagree	no	outcomes.csv has a warmup error the manifest does not count: inconsistent, fail closed	outcomes.csv counts more warmup errors than the manifest has
+on-schedule-exactly-99	yes	3960 of the 4000 ops due in the window committed within 5 s (D46): >= 99 % qualifies	-
+on-schedule-below-99	no	3959 of 4000 = 98.975 % < 99 %, although 100 % is achieved	3959 of the 4000 ops due in [2, 6) s
+backlog-exactly-1	yes	the backlog grew by 40 ops = 1 % of the 4000 planned (D46): <= 1 % qualifies	-
+backlog-above-1	no	the backlog grew by 41 ops = 1.025 % > 1 %, with every op on schedule	the backlog grew by 41 ops in [2, 6) s
+blocks-healthy	yes	60+120 s, a block about every 3 s: the last block of the window falls outside it, the backlog's troughs do not grow	-
+lag-1.5-percent	no	60+120 s, 98.5 % achieved and every op within 5 s: the lag of 1.5 % shows only in the backlog	the backlog grew by 180 ops in [60, 180) s (1.50% of the planned ops)
+due-committed-absent	no	outcomes.csv of a harness before D46: an uncounted op is not an op on schedule	outcomes.csv has no due_committed column
+outcomes-absent	no	no outcomes.csv: the ops on schedule are not counted	outcomes.csv has no due_committed column
+hotstuff	no	rate_adherence is SKIP for HotStuff: not judged is not qualified	rate_adherence SKIP: hotstuff has no throughput.csv
+backlog-trough-10s	yes	the last 7 s run 20 ops/s short: the lowest backlog of the last 10 s is 0, of the last 5 s 60 ops (2 %)	-

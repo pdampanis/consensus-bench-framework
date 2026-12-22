@@ -159,10 +159,20 @@ public final class RemoteSshProvider implements ClusterProvider {
         // peer traffic at the new cluster. Same semantics as
         // LocalDockerProvider.removeLeftovers(). Empty match ⇒ xargs -r
         // runs nothing ⇒ exit 0; a real removal failure surfaces as a
-        // non-zero exit (fail closed, never `|| true`).
+        // non-zero exit (fail closed, never `|| true`). Every node is tried
+        // before the start fails (CR-29): one stuck node must not keep the
+        // leftovers of the others running.
+        List<Exception> failures = new ArrayList<>();
         for (String ip : nodeIps) {
-            ssh.execOrThrow(ip, SSH_PORT, PRECLEAN_CMD);
+            try {
+                ssh.execOrThrow(ip, SSH_PORT, PRECLEAN_CMD);
+            } catch (Exception e) {
+                log.warn("pre-clean failed on {}: {}", ip, e.toString());
+                if (isInterrupt(e)) throw e; // asked to stop: no further node
+                failures.add(e);
+            }
         }
+        throwFirst(failures);
         sweepHostFaultState();
 
         if (system == SystemUnderTest.ETCD) {
@@ -877,6 +887,11 @@ public final class RemoteSshProvider implements ClusterProvider {
         if (interrupted || failures.stream().anyMatch(RemoteSshProvider::isInterrupt)) {
             Thread.currentThread().interrupt();
         }
+        throwFirst(failures);
+    }
+
+    /** Throws the first failure with the later ones suppressed; none, no throw. */
+    private static void throwFirst(List<Exception> failures) throws Exception {
         if (!failures.isEmpty()) {
             Exception first = failures.get(0);
             // sshj can throw ONE stored exception twice; suppressing itself is illegal.

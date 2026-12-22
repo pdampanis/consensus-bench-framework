@@ -279,6 +279,12 @@ public final class Main {
     static void remoteRun(Map<String, String> a) throws Exception {   // package-private: tested
         var spec = remoteSpec(a);
         try (var cluster = lockCluster(spec.inventoryFile())) {
+            // review CR-D S2: in a plan's tree this run could stand in for a
+            // row whose attempts are spent (D41).
+            if (Files.exists(spec.out().resolve("plan.tsv"))) {
+                throw new IllegalStateException(spec.out() + " is a plan's tree (it holds a"
+                        + " plan.tsv). Nothing started. Give this run another --out");
+            }
             // CR-11: the rate is not in the path and --run has a default, so
             // two different runs can name one directory.
             if (gr.thesis.bench.campaign.MatrixRunner.manifestComplete(spec)) {
@@ -286,6 +292,7 @@ public final class Main {
                         + " already holds a complete run. Nothing started. Give this run"
                         + " another --run or --out");
             }
+            gr.thesis.bench.campaign.MatrixRunner.setAsideEarlierAttempt(spec, spec.out());
             gr.thesis.bench.campaign.RemoteRunner.run(spec);
         }
     }

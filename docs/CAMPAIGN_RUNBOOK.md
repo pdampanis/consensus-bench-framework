@@ -271,14 +271,19 @@ rules that differ from campaign rows (`StepLadder.java`):
   0 errors in the status window [warmup, end) (the manifest's `errors` less
   those that completed in a warmup second, from `outcomes.csv`; without
   `outcomes.csv` the whole-run count), `omitted_by_schedule` = 0, and the
-  mean committed ops/s over [warmup, duration) is ≥ 95 % of `rate_ops_s`.
+  mean committed ops/s over [warmup, duration) is ≥ 95 % of `rate_ops_s`,
+  and the step meets `rate_adherence`'s two conditions (D49: ≥ 99 % of the
+  planned ops committed within 5 s of their planned send time, backlog
+  growth ≤ 1 %). A step without `due_committed` in `outcomes.csv` does not
+  qualify.
   `r_max` = the highest qualifying step. `window` = ⌈2 × `r_max` [ops/s] ×
   p99 [s]⌉, in ops in flight, where p99 is the largest `latency.csv` p99
   (µs) over every run of every qualifying step (all ≤ `r_max`; a dip never
   counts); `rates.json` keeps it as `p99_us` and its step as `p99_step`. It
   writes nothing and exits 2 when a pair has no qualifying step, when the
   top step qualified (the ladder never saturated, so `r_max` is only a
-  lower bound), or when the step above `r_max` has no run. A failed step
+  lower bound), when the step above `r_max` has no run, or when a step lacks
+  only `due_committed` (a harness before D46: run the step test again). A failed step
   below `r_max` (a dip) is a warning only. The rule is the same in Java (the
   runner's stop) and Python (`rates`): both test it on the same cases,
   `harness/src/test/resources/step-qualification/`. `rates` also checks
@@ -332,8 +337,8 @@ launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-
 }
 # Each plan is done when /root/<out>.log on the loadgen has a line "plan done" AFTER its
 # last "== launch" line (a relaunch, e.g. after an ABORTED plan, keeps the old "plan done"
-# line above the new marker; B-R7 L2). rc 0 = done:
-#   on "$PUBLIC_LOADGEN" "awk '/^== launch /{d=0} /plan done/{d=1} END{exit !d}' /root/<out>.log"
+# line above the new marker; B-R7 L2). rc 0 = done and not aborted:
+#   on "$PUBLIC_LOADGEN" "awk '/^== launch /{d=0} /plan done/{d=1} /plan done.*ABORTED/{d=0} END{exit 1-d}' /root/<out>.log"
 # Loadgen JVM killed or rebooted mid-plan: run the same launch again. Rows with a
 # complete manifest and a validity.json are skipped (resume; a STEP row is never
 # rerun: see "NOT SAFE for a step" below); the killed row's partial directory
@@ -353,7 +358,8 @@ scripts/gen_plan.py --matrix campaign/canary.yaml --rates campaign/canary-rates.
     --seed <N> --out canary.tsv --inventory deploy/inventory.env
 #   7 runs in 1 blocks
 scripts/preflight.sh deploy/inventory.env canary.tsv
-launch canary.tsv canary
+scripts/disk_guard.sh deploy/inventory.env \
+  && launch canary.tsv canary
 REMOTE_RESULTS=canary scripts/collect.sh deploy/inventory.env ~/thesis-archives/canary
 C=~/thesis-archives/canary/<UTC>
 scripts/verify.sh $C                          # SAFE
@@ -394,7 +400,8 @@ scripts/step_test.py plan --only etcd:3 --only paxos:3 --only epaxos:3 --only te
     --out step-plan-e1.tsv
 #   56 runs in 4 ladders; at most ~3.7 h, ~2.1 h if r_max is step 6 of 14
 scripts/preflight.sh deploy/inventory.env step-plan-e1.tsv     # includes the dry run
-launch step-plan-e1.tsv pilot-step
+scripts/disk_guard.sh deploy/inventory.env \
+  && launch step-plan-e1.tsv pilot-step
 REMOTE_RESULTS=pilot-step scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-step
 E1=~/thesis-archives/pilot-step/<UTC>
 scripts/verify.sh $E1                         # SAFE (a step that threw: see below)
@@ -406,7 +413,8 @@ scripts/gen_plan.py --matrix campaign/pilot-baselines.yaml --rates $E1/rates-e1.
     --seed <N> --out pilot-baselines.tsv --inventory deploy/inventory.env
 #   9 runs in 2 blocks; <N> is any integer, written into every row
 scripts/preflight.sh deploy/inventory.env pilot-baselines.tsv
-launch pilot-baselines.tsv pilot-baselines $E1/rates-e1.json   # verify.sh needs it (E1/E5 rows)
+scripts/disk_guard.sh deploy/inventory.env \
+  && launch pilot-baselines.tsv pilot-baselines $E1/rates-e1.json   # verify.sh needs it (E1/E5 rows)
 REMOTE_RESULTS=pilot-baselines scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-baselines
 B=~/thesis-archives/pilot-baselines/<UTC>
 scripts/verify.sh $B
@@ -419,7 +427,8 @@ jq -s '[.[] | select(.outcome != "skipped" and .outcome != "started") | .duratio
 scripts/step_test.py plan --only etcd:5 --only etcd:7 --only tendermint:7 --out step-plan-e3.tsv
 #   42 runs in 3 ladders; at most ~2.8 h, ~1.6 h if r_max is step 6 of 14
 scripts/preflight.sh deploy/inventory.env step-plan-e3.tsv
-launch step-plan-e3.tsv pilot-step-e3
+scripts/disk_guard.sh deploy/inventory.env \
+  && launch step-plan-e3.tsv pilot-step-e3
 REMOTE_RESULTS=pilot-step-e3 scripts/collect.sh deploy/inventory.env ~/thesis-archives/pilot-step-e3
 E3=~/thesis-archives/pilot-step-e3/<UTC>
 scripts/verify.sh $E3
@@ -472,7 +481,8 @@ it, or without an `r_max` for each (system, size) of the plan.
 scripts/gen_plan.py --matrix campaign/matrix.yaml --rates rates.json --seed <logged> \
     --out plan.tsv --inventory deploy/inventory.env
 scripts/preflight.sh deploy/inventory.env plan.tsv
-launch plan.tsv results rates.json
+scripts/disk_guard.sh deploy/inventory.env \
+  && launch plan.tsv results rates.json
 # in a second terminal, while the plan runs (it collects after each block):
 REMOTE_RESULTS=results COLLECT_DEST=~/thesis-archives/campaign \
     scripts/campaign_watchdog.sh deploy/inventory.env
@@ -649,9 +659,9 @@ pilot session.
 ```bash
 scripts/step_test.py plan --only etcd:3 --only paxos:3 --only epaxos:3 --only tendermint:4 \
     --start etcd=50 --start paxos=50 --start epaxos=50 --start tendermint=25 \
-    --factor 2 --steps 5 --warmup 10 --measure 30 \
+    --factor 2 --steps 5 --warmup 10 --measure 90 \
     --inventory deploy/inventory.compose.env --out step-plan-compose.tsv
-#   20 runs in 4 ladders; at most ~0.6 h
+#   20 runs in 4 ladders; at most ~0.9 h (30 s of measurement is too short for CometBFT's blocks, D49)
 ```
 
 Run it as above with `deploy/inventory.compose.env`, then

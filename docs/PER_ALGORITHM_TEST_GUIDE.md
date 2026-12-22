@@ -106,7 +106,7 @@ $MVN -Dtest='KafkaDriverTest,KafkaPerfTestParityTest,KraftMultiBrokerFormationTe
 
 **Checklist — tests**:
 1. `KafkaDriverTest` — acks=all commit in the send callback; dead broker →
-   asynchronous failure < 8 s (delivery.timeout 5 s, F18); partition-0
+   asynchronous failure < 8 s (delivery.timeout 6 s, F18, CR-18); partition-0
    leader mapped by endpoint or THROWS (never kills the wrong node).
 2. `KafkaPerfTestParityTest` — order-of-magnitude band vs
    `kafka-producer-perf-test` (the G1 flaw-B tripwire); its javadoc carries
@@ -257,13 +257,17 @@ addresses) — regenerate, never hand-edit. Committee addresses are IPs ONLY
 2. `--rate` is REQUIRED (the upstream client is fixed-rate; sweep it).
 3. Output = `summary.txt` (validated) + `logs/` (raw evidence) +
    `manifest.json`; NO throughput.csv/hlog — its logs ARE its metrics,
-   every figure carries the caveat.
+   every figure carries the caveat. The logs are written before the
+   analysis, so a run that the analyzer refuses keeps `logs/` and has no
+   manifest.
 4. First VM run must confirm the live -vv lines match logs.py's regexes at
    dc01ac8 (config lines, `Start `, sample tx, Committed) — the analyzer
    fails closed naming whatever is missing.
 5. `rate too high` in the client log = the offered rate exceeded what the
    client could push — lower it or the run undercounts (logs.py warns the
-   same way).
+   same way). The manifest counts these bursts in `client_rate_misses`, and
+   the harness logs a warning. The run stays complete: it is a record, not
+   a gate.
 
 ## 7. SSH layer + campaign plumbing (system-independent)
 

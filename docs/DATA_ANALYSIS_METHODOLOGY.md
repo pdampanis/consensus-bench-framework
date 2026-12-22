@@ -33,7 +33,8 @@ in-flight window drives every driver, and latency is recorded against the
 where a blocked closed-loop client stops sampling exactly while the system
 stalls. `r_max` per system and cluster size is the highest rate in the
 pilot's step test whose achieved rate is ≥ 95 % of the offered rate with 0
-errors. A cell's rate is a percentage of its own system's `r_max`
+errors, and that passes the campaign's `rate_adherence` gate (§4 item 1, D49).
+A cell's rate is a percentage of its own system's `r_max`
 (`rate_pct` in the plan and the manifest), so systems are compared at equal
 relative load; the "saturation" cells run at `r_max` itself.
 
@@ -302,6 +303,9 @@ at all SKIPs those gates, with the reason.)
    planned send time. For an E5 run with a long failover, read the
    completion rate in the gate's detail: a stall that began before the kill
    is part of that failover time.
+   The step test that sets `r_max` applies the same two conditions (D49).
+   The pilot's 60 s + 120 s suits CometBFT; over 10 s + 30 s, block timing
+   alone can fail a healthy run.
    Also: the in-flight window not pinned at its
    ceiling, judged from the warmup's end (D47: a baseline to the end of the
    exported series, because a sample is up to 5 s old and a stall in the last
@@ -329,7 +333,9 @@ at all SKIPs those gates, with the reason.)
    by itself in 6 of 243 rehearsal and smoke runs. A missing witness series fails the
    gate as broken retrieval. Paxi and
    HotStuff expose no server metrics (§2): their witness is the
-   docker-events audit (P4.5), a die/kill of the container in the run. A
+   docker-events audit (P4.5), a die/kill of the container in the run.
+   `packet_loss`, `network_partition` and `slow_node` kill no container: for
+   these systems nothing in the run shows them, so the gate SKIPs (D48). A
    "leader_kill" whose witness did not move is reclassified, not averaged
    in. The witness must move in [mark, mark + 60 s] (F-S8): a move before
    the mark is not evidence of the fault. Every witness is compared, within
@@ -346,7 +352,8 @@ at all SKIPs those gates, with the reason.)
    no unexpected container restarts (`docker events` audit). A kill run
    holds exactly its own deaths (`leader_kill` 1, `double_kill` 2, in
    different containers), and the audit needs one file per node: a node that
-   could not be read is not a quiet one (D47).
+   could not be read is not a quiet one (D47). The other faults must show no
+   death at all (D48).
 5. **Convergence**: warmup-tail vs measurement-head throughput agreement
    within the pilot-derived threshold. For a fault run the head is
    [warmup, mark) (R8, F-S7), as for rate and error rate in item 1: what

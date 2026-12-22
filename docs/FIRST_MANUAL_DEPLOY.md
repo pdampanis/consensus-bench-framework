@@ -296,7 +296,8 @@ java -jar bench.jar remote-run \
 
 240 s = 60 warmup + 180 measured. The campaign default is 480; this is
 shorter on purpose — it is a first look, not data. To repeat a complete run,
-use a new `--run`: `remote-run` refuses a directory that holds one.
+use a new `--run`: `remote-run` refuses a directory that holds one. It also
+refuses an `--out` that holds a `plan.tsv`: a plan's tree is only the plan's.
 
 **Watch for, in order** — this is the whole orchestration, visible:
 
@@ -363,7 +364,8 @@ scripts/verify.sh ~/thesis-archives/first-deploy/<UTC timestamp>
 `collect.sh` freezes a copy of `results/` on the loadgen, seals it with
 `SHA256SUMS` there, takes a Prometheus TSDB snapshot and the provenance
 files, then **checks `SHA256SUMS` and the manifest counts on the laptop**. It
-exits non-zero on a mismatch. If a retry moved failed attempts aside
+exits non-zero on a mismatch. If a retry, a block resume or a
+repeated `remote-run` moved failed attempts aside
 (`failed-attempts/results/` beside `results/` on the loadgen: one folder
 per tree), they go to `failed-attempts/` beside `results/` in the
 archive, and another tree's stay out. They have their own

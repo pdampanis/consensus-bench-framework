@@ -136,6 +136,22 @@ class HotStuffLogAnalyzerTest {
     }
 
     @Test
+    void noEndToEndSampleRefusesToSynthesizeAZeroLatency() {
+        // CR-19, the same deviation as for zero commits: logs.py prints
+        // "End-to-end latency: 0 ms", which reads as a measured 0. The
+        // client sends one sample per 50 ms burst, so a run that measured
+        // something has samples in its window.
+        String noSample = NODE0.lines()
+                .filter(l -> !l.contains("contains sample tx"))
+                .reduce("", (a, b) -> a + b + "\n");
+        for (int warmup : new int[]{0, 4}) {
+            var e = assertThrows(IllegalStateException.class, () -> HotStuffLogAnalyzer.summarize(
+                    List.of(CLIENT), List.of(noSample, NODE1), 0, warmup));
+            assertTrue(e.getMessage().contains("no end-to-end sample"), e.getMessage());
+        }
+    }
+
+    @Test
     void clientErrorAndNodePanicFailClosed() {
         assertThrows(IllegalStateException.class, () -> HotStuffLogAnalyzer.summarize(
                 List.of(CLIENT + "[t Z x] Error: connection refused\n"), List.of(NODE0), 0));

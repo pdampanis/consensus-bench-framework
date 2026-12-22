@@ -310,10 +310,7 @@ public final class MatrixRunner {
     public static Summary runPlan(List<Plan.Row> rows, CellRunner cellRunner, boolean dryRun,
                                   Path out, Path inventory, String sshUser) {
         log.info("plan: {} runs{}", rows.size(), dryRun ? " — DRY RUN, executing nothing" : "");
-        CellRunner runner = spec -> {
-            setAsideEarlierAttempt(spec, out);   // inside the attempt: a failed move is a failure
-            cellRunner.run(spec);
-        };
+        CellRunner runner = afterSettingAside(cellRunner, out);
         Tally t = new Tally();
         List<RemoteRunner.Spec> retries = new ArrayList<>();
         StepLadder steps = null;
@@ -498,22 +495,42 @@ public final class MatrixRunner {
      * evidence. A complete run is never here: it is skipped before.
      * review B-R7 L6: one folder per tree, so collect.sh archives only the
      * collected tree's attempts and each attempt traces to its tree.
+     * CR-28: block mode and a repeated remote-run do the same. Their run ids
+     * repeat across cells (rate300r01), so outside a plan the name is the
+     * run's whole path, joined by dashes: etcd-baseline-size3-rate300r01-<n>.
      */
-    static void setAsideEarlierAttempt(RemoteRunner.Spec spec, Path out) throws IOException {
+    public static void setAsideEarlierAttempt(RemoteRunner.Spec spec, Path out) throws IOException {
         Path dir = spec.identity().dir(spec.out());
         if (!Files.exists(dir)) {
             return;
         }
+        // review CR-D S1: --run c10 names the folder of a conflict cell's runs.
+        try (var files = Files.walk(dir)) {
+            if (files.anyMatch(f -> f.endsWith("manifest.json") && !f.getParent().equals(dir))) {
+                throw new IllegalStateException(dir + " holds other runs, not an earlier attempt of "
+                        + spec.runId() + ". Nothing moved. Give this run another run id");
+            }
+        }
         Path tree = out.toAbsolutePath().normalize();
         Path aside = tree.resolveSibling("failed-attempts").resolve(tree.getFileName());
         Files.createDirectories(aside);
+        String name = spec.plan() != null ? spec.runId()
+                : spec.out().relativize(dir).toString().replace('/', '-');
         int n = 1;
-        while (Files.exists(aside.resolve(spec.runId() + "-" + n))) {
+        while (Files.exists(aside.resolve(name + "-" + n))) {
             n++;
         }
-        Path target = aside.resolve(spec.runId() + "-" + n);
+        Path target = aside.resolve(name + "-" + n);
         Files.move(dir, target);
         log.info("earlier attempt of {} moved out of the results tree to {}", spec.runId(), target);
+    }
+
+    /** Inside the attempt, so that a failed move is a failed attempt. */
+    private static CellRunner afterSettingAside(CellRunner runner, Path out) {
+        return spec -> {
+            setAsideEarlierAttempt(spec, out);
+            runner.run(spec);
+        };
     }
 
     /** The counters the breaker and the heartbeat read, in either mode. */
@@ -720,7 +737,8 @@ public final class MatrixRunner {
                 writeHeartbeat(b.out(), spec, null, specs.size(), t, cell, null);
                 continue;
             }
-            attempt(spec, runner, t, b.out(), "", null, specs.size(), false);
+            attempt(spec, afterSettingAside(runner, b.out()), t, b.out(), "", null, specs.size(),
+                    false);
             if (t.abortReason != null) {
                 break;
             }

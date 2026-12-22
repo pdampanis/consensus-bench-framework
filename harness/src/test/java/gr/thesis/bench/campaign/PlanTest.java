@@ -332,4 +332,16 @@ class PlanTest {
                     HEADER + row(SystemUnderTest.ETCD, 3, "leader_kill", 60, ok))).size(), ok);
         }
     }
+
+    @Test
+    void aRowNeedsAPositiveRate(@TempDir Path dir) throws Exception {
+        // CR-31: the engine reads a rate of 0 or less as a saturation run, and
+        // HotStuff throws on it at every attempt. A plan row has a fixed rate.
+        for (String bad : List.of("0", "-300")) {
+            var e = assertThrows(IllegalArgumentException.class, () -> Plan.parse(write(dir,
+                    HEADER + ROWS.replaceFirst("\t2000\t", "\t" + bad + "\t"))), bad);
+            assertTrue(e.getMessage().contains("line 5")
+                    && e.getMessage().contains("rate_ops_s"), e.getMessage());
+        }
+    }
 }

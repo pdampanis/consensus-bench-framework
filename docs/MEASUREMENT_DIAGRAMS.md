@@ -143,7 +143,7 @@ Resolution: per completion (bounded by op rate), 30 trials for etcd and CometBFT
 ### 1.5 Case: dead / quorum-less cluster — fail closed
 
 ```
- write() ──► completes exceptionally (driver bound ≤5 s: jetcd orTimeout,
+ write() ──► completes exceptionally (engine bound 5 s, driver backstop 6 s: jetcd orTimeout,
              HTTP request timeout, Kafka delivery.timeout — F18 contract)
         ──► errors++, firstError kept, ZERO latency samples, ZERO commits
         ──► manifest: status=failed when ops==0 or error_rate>0.5
@@ -341,7 +341,7 @@ stage completes**.
 ```
 
 - **Driver**: `KafkaDriver` — real kafka-clients producer, `acks=all`,
-  commit timed in the send callback; `delivery.timeout.ms=5000` (F18);
+  commit timed in the send callback; `delivery.timeout.ms=6000` (F18, CR-18);
   metadata warmed at `connect()` so `send()` never blocks the issue loop.
   Key = UTF-8 integer string → murmur2 → same keyId, same partition —
   contention deterministic. Topic `bench`, 6 partitions (the retired

@@ -14,7 +14,7 @@ Conventions used below:
 ```bash
 # run once per shell
 export JAVA=/usr/lib/jvm/amazon-corretto-21.0.7.6.1/bin/java
-export REPO=~/Downloads/consensus-bench-thesis
+export REPO=~/consensus-bench-framework
 export JAR=$REPO/harness/target/consensus-bench-0.1.0-SNAPSHOT.jar
 # mvn21 = your existing alias (Maven 3.9.11 on Corretto 21).
 # If the alias is unavailable (non-interactive shell): ~/tools/maven/mvn21.sh
@@ -32,7 +32,7 @@ mvn21 clean verify
 **Expect** (counts as of 2026-12-22 — counts only grow):
 
 ```
-Tests run: 524, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 541, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
@@ -110,7 +110,7 @@ shuffle; the F31 pkill self-match fix and the F32 fail-closed CLI keys):
 - `KafkaDriverTest` (2, integration) — the production Kafka driver (P2.2b):
   committed acks=all write timed in the callback; the single broker maps to
   leader index 0; **dead broker → the write fails within delivery.timeout
-  (5 s) + slack, asynchronously** (metadata warmed at connect, so `send()`
+  (6 s) + slack, asynchronously** (metadata warmed at connect, so `send()`
   never blocks the issue loop).
 - `KafkaPerfTestParityTest` (1, integration, ~70 s) — the G1 flaw-B
   regression: harness saturation vs `kafka-producer-perf-test` exec'd
@@ -162,7 +162,8 @@ shuffle; the F31 pkill self-match fix and the F32 fail-closed CLI keys):
   (F20) and host-networked endpoints; unsupported systems and oversized
   clusters fail closed; the health gate fails closed NAMING the node.
 - `RemoteSshProviderTest` also: `stop()` tries every removal, throws once,
-  and a second `stop()` retries only what is left (CR-24).
+  and a second `stop()` retries only what is left (CR-24); a failed pre-clean
+  still cleans the other nodes, then fails the start (CR-29).
 - `ValidityJsonTest` (1): `validity.json` parses and keeps the gate text
   whatever a gate quotes (CR-25).
 - `MatrixRunnerHeartbeatTest` (8): every abort path writes the heartbeat, and

@@ -9,14 +9,39 @@ wins (see §8).
 
 ## 0. State on 2026-12-22 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
 
-**Last verified: 2026-12-22.** `mvn21 clean verify` on `6bf1a75` (the Java
-review fixes, D47), 17:07–17:16 UK: **`Tests run: 524, Failures: 0, Errors: 0,
-Skipped: 0`**, BUILD SUCCESS, 08:51, 52 test classes, shaded jar built; all
-nine goldens unchanged and matching `.goldens.sha256`. **The loadgen jar for
-Hetzner must be built from this commit or later** (D47). Not run since these
-fixes: the fake cloud. They are proven by tests, by a replay of 243 recorded
-runs through the validity gates and by two independent reviews, not by a new
-end-to-end rehearsal.
+**Last verified: 2026-12-22.** `mvn21 clean verify` on `ac24fcc` (all Java
+review fixes, D47–D49), 17:56–18:04 UK: **`Tests run: 541, Failures: 0,
+Errors: 0, Skipped: 0`**, BUILD SUCCESS, 08:10, 53 test classes, shaded jar
+built; all nine goldens unchanged and matching `.goldens.sha256`. **The
+loadgen jar for Hetzner must be built from `ac24fcc` or later.** Four
+independent reviews (CR-A to CR-D); their MUST and SHOULD points are fixed.
+
+**Rehearsed on the fake cloud with that jar** (22 Dec, 18:04–18:42 UK;
+functional evidence only; `/space/cbt-rehearsal-out/d47/`):
+- A plan of 5 runs in 2 blocks, all complete, 4 valid; the etcd kill run
+  FAILs only `clock_discipline` (6.0 ms, the laptop's clock).
+- `remote-run` beside the live plan was refused (cluster lock). The JVM was
+  killed in the etcd `leader_kill` run; the relaunch skipped the finished
+  run and repeated the cut one (retry, attempt 2 of 2). The kill came before
+  the attempt had written files, so nothing moved to `failed-attempts/`.
+- The watchdog collected each block once, at its end, with no false alarm.
+- CometBFT ladder at the pilot's window (60 + 120 s): 80 ops/s qualifies
+  (100 % on schedule, backlog growth 0.00 %), 200 does not (129 errors), 250
+  does not (47 % achieved); `r_max` 80. One healthy step, not a rate of false
+  refusals (D49).
+- `packet_loss` 5 % on etcd: `container_restarts` passes (D48), and
+  `fault_ground_truth` FAILs, because no leader changed. HotStuff n = 4 at
+  1000 tx/s: a summary, `client_rate_misses` 0, logs kept.
+- `verify.sh`: SAFE for the ladder; NOT SAFE for the plan, only for its
+  check 3: this plan was written by hand, without a `rates.json`. The files,
+  the 5 rows and the Prometheus snapshot are ok.
+
+The E5 median failover time has an order-statistic 95 % interval (10th to
+21st of 30 trials), the author's decision of 22 Dec; the reviewed thesis
+chapters 1–5, 7 and 8 were merged at `fc4ee25`.
+
+The gate before it: `mvn21 clean verify` on `6bf1a75` (D47 alone), 22 Dec:
+`Tests run: 524`, 0 failures, 08:51.
 
 The gate before it: `mvn21 clean verify` on `1fe04c0` (the rate
 gate, D46), 13:14–13:21 UK: **`Tests run: 465, Failures: 0, Errors: 0,
@@ -43,7 +68,7 @@ and 23 cells, `test_ops.sh` all cases pass, and all nine goldens match
 `.goldens.sha256`. (The run before the cut, on `main` at `7c54fbf`: 432
 tests, the one skip being that calibration test.)
 
-Decisions taken since 14 Dec are D34–D47 in §4. Open issues are in §5.0.
+Decisions taken since 14 Dec are D34–D49 in §4. Open issues are in §5.0.
 
 **Merged since 14 Dec** (`git log --first-parent --oneline 35e3480..main`):
 - `7388aee` `collect.sh` keeps failed attempts as evidence beside
@@ -155,9 +180,11 @@ Laptop numbers are functional evidence only, never thesis data:
   gate or analysis step reads it. Not known: the same figures on Hetzner.
   Evidence for both bullets: `/space/cbt-rehearsal-out/followup/`.
 
-**Left before the Hetzner canary, pilot and campaign (21–26 Dec):**
+**Left before the Hetzner canary, pilot and campaign.** The order and the
+gates are fixed; the planned dates are not deadlines (author, 22 Dec: each
+step as soon as the one before it is done).
 1. **G2, the author's read-through** of the four new or changed goldens
-   (D18), due 19–20 Dec:
+   (D18):
    - `etcd-size3-start-stop.txt`, changed: N-20 quota and compaction
      (`5db7011`);
    - `etcd-size3-nofsync-start-stop.txt`, new (`0c88301`);
@@ -168,7 +195,7 @@ Laptop numbers are functional evidence only, never thesis data:
      `2b46879`.
 
    The kraft, kafka_zk and hotstuff goldens are not used (D19).
-2. **The author's Hetzner setup**, by 21 Dec: a project with a Read & Write
+2. **The author's Hetzner setup**: a project with a Read & Write
    API token, and the SSH key `~/.ssh/hetzner_thesis`
    (`ssh-keygen -t ed25519 -f ~/.ssh/hetzner_thesis -N ""`: no passphrase.
    The scripts' SSH runs with `BatchMode=yes` (`scripts/inv.sh`) and cannot
@@ -194,9 +221,9 @@ Laptop numbers are functional evidence only, never thesis data:
    canary and the pilot, read the gate's detail of every CometBFT run (the
    command is in runbook §8): the share on schedule and the growth of the
    backlog are judged, the completion rate is not.
-6. The predictions freeze, 23–24 Dec: `docs/PREDICTIONS.md` must be on
+6. The predictions freeze, after the pilot: `docs/PREDICTIONS.md` must be on
    `main` before the first campaign run.
-7. The campaign on 26 Dec.
+7. The campaign, after the freeze.
 
 **Known red check:** `check_alignment.sh --strict` still fails at the
 bilingual parity step only (33 parity problems, 252 untranslated blocks;
@@ -484,7 +511,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D19** | Measure etcd, Paxos, EPaxos and CometBFT. Kafka (KRaft, ZK) and HotStuff are covered from the literature: Kafka `acks=all` measures ISR replication, not Raft/ZAB; HotStuff runs its own client. Their code and goldens stay, unused |
 | **D20** | R = 6. A base cell runs once in each of 6 blocks, in a seeded order across systems. Extra runs (E4, failover trials) are spread over the blocks |
 | **D21** | One cloud shape: 7 × ccx13 + loadgen ccx13 + obs. CFT uses nodes 1–3, CometBFT 1–4, scaling cells 5 or 7 |
-| **D22** | Every run is open loop. `r_max` per system and size = the highest pilot step-test rate with achieved ≥ 95 % of offered and 0 errors. Steady run: warmup 60 s, measure `max(120 s, 15000 / rate)`. Failover run: warmup 60, fault at 120, duration 240 |
+| **D22** | Every run is open loop. `r_max` per system and size = the highest pilot step-test rate with status complete, 0 errors, 0 unsent, achieved ≥ 95 % of offered, and both D46 conditions over its measurement window (D49). Steady run: warmup 60 s, measure `max(120 s, 15000 / rate)`. Failover run: warmup 60, fault at 120, duration 240 |
 | **D23** | Only `baseline` and `leader_kill` are run; the other faults stay in the code |
 | **D24** | A Docker Compose fake cloud runs every deploy script before any apply |
 | **D25** | A dead-man switch on every VM deletes the cluster through the Hetzner API at a deadline; the watchdog only alerts |
@@ -499,7 +526,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D34** | Gate 3 (fault witness): a metric witness counts only when it moves in [mark, mark + 60 s] (F-S8, `484f574`). A counter is compared with its last sample before the mark. Since D47 every witness is compared that way, and `node_up` is none. CometBFT passes on a rise of `cmt_rounds` in that window, or of `cmt_missing_vals` for at least 3 consecutive samples (15 s at the 5 s scrape; `0ba9936`). Paxos and EPaxos have no server metric: the run's docker-events audit stays their witness (`ValidityChecker.gateFaultGroundTruth`) |
 | **D35** | Every run exports the kernel clock-sync flag: `clock_sync` = `node_timex_sync_status`, 1 = synchronised (F-S6, `cfb64c4`). It is not a gate. Gate 6 requires `clock_sync` = 1 only after the Hetzner canary shows that chrony sets it (runbook §5 item 7; the gate change is test-first, before the pilot) |
 | **D36** | Seeded key stream (`dec8bc9`): op i's key = `keyFor(keySeed, i, c)` (`WorkloadEngine`). A plan row's key seed = `keySeedFor(planSeed, block, rep)`; rep is the row's replicate index among the block's rows of the same system and cell (`Plan.parse`). So the k-th replicates of the systems' cells in a block share keys, and the replicates of one cell do not. The manifest records `key_seed` and `rep`; `key_seed` is not in `config_hash`. A run without a plan uses key seed 0. HotStuff's upstream client makes its own keys |
-| **D37** | Pilot step test (`512a3d8`): step rows (exp STEP) are never retried. A ladder stops after 2 consecutive non-qualifying steps; its remaining steps go to the `skipped.tsv` ledger, and `verify.sh` accepts them as skipped by design. A step's errors are counted on [warmup, end). The D22 qualifying rule is one rule in Java (`StepLadder.notQualifying`) and Python (`step_test.py`), pinned by the shared cases in `harness/src/test/resources/step-qualification/cases.tsv` |
+| **D37** | Pilot step test (`512a3d8`): step rows (exp STEP) are never retried. A ladder stops after 2 consecutive non-qualifying steps; its remaining steps go to the `skipped.tsv` ledger, and `verify.sh` accepts them as skipped by design. A step's errors are counted on [warmup, end). The D22 qualifying rule is one rule in Java (`StepLadder.notQualifying`) and Python (`step_test.py`), pinned by the shared cases in `harness/src/test/resources/step-qualification/cases.tsv`. Since D49 the rule includes `rate_adherence` |
 | **D38** | Capacity is judged on the pilot `r_max` with the one-step rule: "higher" only when one `r_max` reaches the step at which the other ladder failed (its `next_rate`; ladders rise ×1.25), else "within one step" (`analyse.py capacity_verdict`, `84601b5`). `rates.json` is archived as `results/rates.json`, and `verify.sh` check 3 requires it for a plan with E1–E5 rows (`a5e38fa`). The analysis pairs systems at equal f (CFT n = 2f + 1, BFT n = 3f + 1) at every load level (`pairing`) |
 | **D39** | Warm-up drift: \|head − tail\| / head ≤ 0.10, where tail and head are the p50 of the last 30 s of warmup and of the first 30 s of measurement. They come from two edge histograms (committed and timed-out ops, by intended send time; manifest `p50_warmup_last30_us`, `p50_measure_first30_us`). `step_test.py readout` reports the drift; it is not a gate. The 0.10 is PROVISIONAL until the pilot (`3d02294`) |
 | **D40** | Window = ⌈2 × `r_max` × p99⌉, with p99 the largest over every replicate of every qualifying step ≤ `r_max`, across all step trees given to `rates` (a dip never counts). `rates.json` and `capacity.csv` record `p99_step` (`92960da`, `9c2906d`). A rerun cannot lower the window. Open: an outlier window (§5.0) |
@@ -508,8 +535,10 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D43** | CometBFT containers run `--user root` on the VMs (F-S2, `2b46879`; golden change in `tendermint-size4` and `tendermint-size7`). SUT logs are dumped detached and gzip'd on the node, as `logs/<container>.log.gz` (F-S3, `959df3f`) |
 | **D44** | Open-loop schedule (`6351650`, `9ea5b7e`; reviews B-R8 and its re-check): a run plans exactly R·D slots, slot i due at t0 + ⌊i·10⁹/R⌋ ns; the loop runs by slot index and parks again after an early wake. A slot whose wake comes after the end is still sent only within `END_GRACE_NANOS` = 10 ms, charged from its intended time; every other slot not sent is unsent (`omitted_by_schedule` = planned − issued). So D22's and D37's "0 unsent" means: the window was not full at the end and the generator was never more than 10 ms behind at the end. Until 18 Dec a rate that does not divide 10⁹ (225, 781, 1562, 156 ...) planned one slot too many and usually lost it, so such a step could not qualify and a ladder could stop early with a false low `r_max`. The fake-cloud step rehearsal used only divisor rates and missed it. Saturation mode is unchanged |
 | **D45** | G3, harness against the native tools (`53bd58f`, `421b1f6`; PLAN 5.4): `oracle-run` starts a fresh formation with remote-run's provider and runs one command on the loadgen; `scripts/g3.sh` runs etcd n = 3 (etcd v3.4.30 `benchmark put --precise`) and Paxos n = 3 (the Paxi client) at 225 ops/s after the canary, and `scripts/g3.py` prints harness/native for throughput and p50. Both native tools are rate-limited closed loops; a median is compared only when both sides reach ≥ 95 % of the rate. Band: 15 % (IMPLEMENTATION_PLAN M6.1), with 0.8–1.25× (PLAN 5.4) beside it, PROVISIONAL until the author confirms at G3. Exit 0 within, 1 outside, 2 no comparison (a harness run not complete or not valid, a missing pass), 3 a run failed. The output lies outside every results tree. Kafka has no G3 run (D19) |
-| **D46** | `rate_adherence` no longer uses the plain completion count (approved by the author, 19 Dec; tightened after review D46). Two conditions, 1 % each: (1) ≥ 99 % of the ops planned in the window commit within 5 s (the per-op bound) of their planned send time, counted by the second an op was **due** (new column `due_committed` in `outcomes.csv`; a run without it FAILs); failed, later and unsent ops count against the run. (2) The backlog (ops due minus ops committed) grows by ≤ 1 % of the planned ops, read at each end of the window as its lowest value in the last 10 s. **Why:** CometBFT completes ops in blocks; on 19 Dec the old count read 98.1 % on a kill run that lost no op before the kill, and the measured blocks alone would exclude about 22 % of the E5 CometBFT trials (review R2). **Why (2):** with (1) alone the gate was looser: a run 3 % too slow passes for as long as it is under 5 s behind (review D46). **Evidence** (`rule-compare`, simulated, 60 s windows, blocks of 1.0 to 2.5 s): good runs excluded 0 to 2.5 % (old gate 9 to 31 %); runs that fall 2 % behind caught 91 to 100 % (old gate 68 to 91 %). A 60 s window slid over the 5 measured E5 CometBFT attempts fails (2) at 1 % of its positions (old gate 24 %). With the new jar on the fake cloud (19 Dec, 13:24–13:53 UK; functional evidence only): 4 of 4 CometBFT kill runs and 2 baselines at 125 and 200 ops/s valid, with 100 % on schedule; the first attempts of 2 of them, which timed out 11 and 16 % of their ops, FAILed both conditions. No run there failed (2) alone, so only the tests show that. On a fault run the window ends at the planned fault time (manifest `fault_at_secs`; the mark came up to 2.1 s later), and for (1) 5 s earlier: 34 to 58 ops per CometBFT run were in flight at 120 s, the kill failed 5 to 14 of them, and the gate allows 18 in 60 s. **Weak point:** a stall made good inside the window (as before), a stall of up to about 5 s at its end (the old gate saw that one) and a constant lag under 5 s pass; the latency, charged from the planned send time, shows all three. In E5 a CometBFT run that stalls just before the kill passes, and its failover time includes the stall: read the completion rate in the gate's detail for a long failover. The step test keeps its own rule (D22: completions ≥ 95 %). Rejected: a kill at 180 s (about 1 h more, still 4–7 % excluded, no help for the baselines); a least-squares rate (fails more good runs) |
+| **D46** | `rate_adherence` no longer uses the plain completion count (approved by the author, 19 Dec; tightened after review D46). Two conditions, 1 % each: (1) ≥ 99 % of the ops planned in the window commit within 5 s (the per-op bound) of their planned send time, counted by the second an op was **due** (new column `due_committed` in `outcomes.csv`; a run without it FAILs); failed, later and unsent ops count against the run. (2) The backlog (ops due minus ops committed) grows by ≤ 1 % of the planned ops, read at each end of the window as its lowest value in the last 10 s. **Why:** CometBFT completes ops in blocks; on 19 Dec the old count read 98.1 % on a kill run that lost no op before the kill, and the measured blocks alone would exclude about 22 % of the E5 CometBFT trials (review R2). **Why (2):** with (1) alone the gate was looser: a run 3 % too slow passes for as long as it is under 5 s behind (review D46). **Evidence** (`rule-compare`, simulated, 60 s windows, blocks of 1.0 to 2.5 s): good runs excluded 0 to 2.5 % (old gate 9 to 31 %); runs that fall 2 % behind caught 91 to 100 % (old gate 68 to 91 %). A 60 s window slid over the 5 measured E5 CometBFT attempts fails (2) at 1 % of its positions (old gate 24 %). With the new jar on the fake cloud (19 Dec, 13:24–13:53 UK; functional evidence only): 4 of 4 CometBFT kill runs and 2 baselines at 125 and 200 ops/s valid, with 100 % on schedule; the first attempts of 2 of them, which timed out 11 and 16 % of their ops, FAILed both conditions. No run there failed (2) alone, so only the tests show that. On a fault run the window ends at the planned fault time (manifest `fault_at_secs`; the mark came up to 2.1 s later), and for (1) 5 s earlier: 34 to 58 ops per CometBFT run were in flight at 120 s, the kill failed 5 to 14 of them, and the gate allows 18 in 60 s. **Weak point:** a stall made good inside the window (as before), a stall of up to about 5 s at its end (the old gate saw that one) and a constant lag under 5 s pass; the latency, charged from the planned send time, shows all three. In E5 a CometBFT run that stalls just before the kill passes, and its failover time includes the stall: read the completion rate in the gate's detail for a long failover. The pilot's steps are judged by the same two conditions since D49, so `r_max` is a rate that passes the gate. Rejected: a kill at 180 s (about 1 h more, still 4–7 % excluded, no help for the baselines); a least-squares rate (fails more good runs) |
 | **D47** | Java review of 22 Dec (findings CR-1 to CR-14, CR-17 for the driver path, CR-21 to CR-27; approved by the author). **Gates:** a fault witness must change against its last sample before the mark; `node_up` is no witness; a kill run holds exactly its planned container deaths; the docker-events audit needs one file per node (a failed read is tried 3 times); `window_headroom` ignores the warmup of a baseline too, and `step_test.py readout` follows it. `packet_loss` and `network_partition`, not in the campaign (D23), have no witness of their own if they return. Evidence: on 243 distinct rehearsal and smoke runs, old and new checker differ in one gate state (`window_headroom` of one etcd baseline pinned only in its warmup) and in no verdict. That alone is weak, because 235 of them predate D46's `due_committed` and fail `rate_adherence` under both; with that gate left out, both find the same 115 runs valid (review CR-A). **Runs:** a resume repeats a run without `validity.json` (its evidence was cut); a histogram cut by a write error fails the run; a load that throws still leaves its logs and docker events; the connect probes of CometBFT and Paxi are bounded; a window below 1 is refused. **CLI:** one harness process per cluster (OS lock `<inventory>.lock`, before D42's); `remote-run` refuses a directory that holds a complete run; an option without its value is refused; `--simulation` refuses the flags it fixes; a plan row that can never be valid is refused (size, HotStuff fault, `fault_at` ≤ warmup + 5 s). **Grades:** a cell needs max(6, planned) runs, and cells are keyed by `exp` and `rate_pct` too. **Watchdog:** `cells_done` leaves out rows whose retry is pending; every abort writes the heartbeat and raises its own alert. **Teardown** tries every container |
+| **D48** | The findings that D47 left open, approved by the author on 22 Dec ("do all"). **Gates:** `packet_loss`, `network_partition` and `slow_node` need zero container deaths (before, a clean run failed for want of one); for Paxos and EPaxos `fault_ground_truth` SKIPs there, because the run holds no evidence that the fault was applied (to add before such a run is measured: `tc -s qdisc`, `iptables -L -v -n` and `pgrep -a stress-ng` on the target, before the heal); `baseline_error_rate` SKIPs for HotStuff, whose client counts no failed operation. **HotStuff:** its logs are on disk before the analysis can fail; a window with no end-to-end sample throws, not 0 ms; the manifest counts the bursts the client sent late (`client_rate_misses`, a record, not a gate). **Reruns:** block mode and a repeated `remote-run` move a failed attempt to `failed-attempts/` first, as plan mode does; `remote-run` refuses a plan's tree and a run id that names a folder of other runs. On the 243 recorded runs (baselines and leader kills) no gate changed. **Kafka:** `delivery.timeout.ms` is the 6 s driver backstop; it counts from the batch's creation, so at 5 s nearly all timed-out writes missed `latency_timedout.hlog` (single laptop runs: 6 % counted before, 100 % now at 1000 ops/s; still only about two thirds at 50 ops/s). **Teardown:** the pre-clean tries every node, then fails the start. **Watchdog:** one disk alert per VM. **Plan:** a rate of 0 or below is refused |
+| **D49** | A pilot step qualifies only if it also passes the campaign's `rate_adherence` gate (D46); approved by the author, 22 Dec. **Why:** a step more than 1 % too slow could set an `r_max` at which the 100 % cells then fail the gate. Java calls the gate itself, `step_test.py` has the same calculation, and the shared cases pin both; no threshold changed. `rates` refuses a tree without `due_committed` (a harness before D46). **Evidence:** the backlog condition changes no verdict and no `r_max` on the 67 recorded steps (10 + 30 s, 8 of them 10 + 50 s); none has `due_committed`, so the on-schedule condition is tested on synthetic steps only. Simulated healthy CometBFT steps (blocks of 1 to 2.5 s) are rejected 1.4 to 19.6 % of the time at 10 + 30 s and 0.0 % at 10 + 90 s and at the pilot's 60 + 120 s, where a true lag of 1.5 % is caught at least 94 % of the time. With a commit lag of 1.5 s on top, 10 + 90 s still refuses about 13 % (review CR-C); 60 + 120 s refuses at most 0.1 %. So a short rehearsal uses `--measure 90` and may still lose a step. On the fake cloud (22 Dec) one real healthy step at 60 + 120 s and 80 ops/s passed with a backlog growth of 0.00 % |
 
 ---
 
@@ -527,7 +556,7 @@ update.
 | # | Issue | Next |
 |---|---|---|
 | **Outlier window** | One outlier p99 at any qualifying step sets the campaign window (D40), for example a first step that hits JIT or a leader election. No tool path lowers it: `rates` keeps the largest p99 over all trees, so a rerun does not help (runbook §8, `a3d5d6c`). For CometBFT a large window can trip `gen_plan.py`'s T12 refusal (window per live node ≥ 900; a `leader_kill` row has n − 1 live nodes). The refusal is loud, not silent | Read `p99_step` before `gen_plan`. Decide only if the T12 refusal trips in the pilot, for example with a named, recorded run exclusion in `rates` |
-| **Java review 22 Dec, left open** | Not approved, and outside the measured campaign (D19, D23): the other faults always fail `container_restarts`; every HotStuff run fails `baseline_error_rate` and a failed one loses its logs; Kafka's 5 s delivery timeout; two HotStuff analyzer gaps. Small: the start-up pre-clean stops at the first failing node (the start still fails closed); the disk alert has one key for all VMs; block mode reuses a failed run's folder | After the campaign |
+| **Java review 22 Dec, left open** | Outside the measured campaign (D19, D23): Paxos and EPaxos runs with a fault that kills nothing carry no evidence of it (D48); a timed-out Kafka write at a low rate can still miss `latency_timedout.hlog` (D48). HotStuff keeps no logs when its client does not start, and no docker events. Small: the host-fault sweep at start-up stops at the first node that SSH cannot reach (the start still fails closed) | After the campaign |
 | **`loadgen_cpu` judges the warmup** | As `window_headroom` did before D47. On the laptop 6 of its 32 FAILs come from the warmup alone, and all 6 runs fail another gate too (review CR-A). A change relaxes the gate | The author decides at the pilot read-out |
 | **CometBFT T12 at E5** | If CometBFT's `r_max` at n = 4 is 900 ops/s or more, its E5 cell at 50 % fails T12 after the kill (open since 14 Dec) | Decide at the pilot: lower that cell's rate, or raise CometBFT's RPC connection limit (a golden change, read again at G2) |
 | **PROVISIONAL thresholds** | `baseline_error_rate` 0.01, `window_headroom` 0.95, `convergence` 0.20, and the warm-up drift limit 0.10 (D39) are not yet set from measured data | The author sets each from the pilot read-out (§0); a constant change is test-first, before the campaign |
@@ -793,7 +822,7 @@ Only now, with real numbers in hand.
 | # | Step |
 |---|---|
 | **4.1** | Per-system remote smokes, one short cell each |
-| **4.2** | **G3** — harness vs `kafka-producer-perf-test`, `etcd benchmark`, Paxi's benchmarker. A ratio table with an explanation for every value outside 0.8–1.25× |
+| **4.2** | **G3** — harness vs `kafka-producer-perf-test`, `etcd benchmark`, Paxi's benchmarker. A ratio table with an explanation for every value outside 15 % (band confirmed by the author, 22 Dec); 0.8–1.25× is printed beside it |
 | **4.3** | **M6.2 pilot** — n=2 baseline per system; fix **every** `PROVISIONAL` threshold numerically from pilot variance |
 | **4.4** | Decide **D-11** (`ccx23` vs `ccx33`) on the pilot's evidence, not on taste |
 | **4.5** | Re-check **N1** — does `error_rate > 0.5 ⇒ failed` delete the preregistered paxi wedge? |
