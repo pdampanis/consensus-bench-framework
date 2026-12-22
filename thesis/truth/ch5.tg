@@ -1250,7 +1250,7 @@ gist   = A claim also needs a mechanism in the protocol and its caveat in the sa
 serves = RQ3 RQ1
 
 [block method.claim.03]
-hash   = f94594dcd967
+hash   = 0caab72b1008
 gist   = The predictions were registered in a commit before the pilot, each with experiment, metric and refuting result; a test has four outcomes.
 serves = ch5 RQ4 RQ5
 
@@ -1267,7 +1267,7 @@ ev    = supports repo | repo:docs/PREDICTIONS.md | line 10 | what result would r
 says  = A prediction or a part of one ends as supported, refuted, no clear difference, or not testable.
 ev    = supports repo | repo:docs/PREDICTIONS.md | line 33 | Each prediction ends in exactly one of these outcomes
         supports repo | repo:docs/PREDICTIONS.md | line 38 | The opposite direction meets the claim rule, or a threshold of the prediction is violated
-        supports repo | repo:docs/PREDICTIONS.md | line 39 | Neither direction meets the claim rule
+        supports repo | repo:docs/PREDICTIONS.md | line 39 | None of the other outcomes applies
 
 [claim method.claim.03#4]
 says  = One E5 trial can refute, also below the minimum number of valid trials: one that never recovers (etcd, CometBFT), or a Paxos trial with a commit more than 5 s after the mark.

@@ -1306,10 +1306,13 @@ Each prediction, or each part of one, ends in one of four outcomes. It is
 registered thresholds hold. It is \emph{refuted} when the opposite
 direction meets the rule, or when a result violates a threshold. A
 threshold on a difference between two cells needs a result that meets the
-rule. If neither direction meets the rule, there is \emph{no clear
-difference}. If too few runs are valid, or the metric has no value, the
-prediction is \emph{not testable}. There is one exception: in E5, a single
-trial can refute a prediction, however few trials are valid. A trial of
+rule. If the predicted direction does not meet the rule in every
+comparison that the prediction needs, and nothing refutes the prediction,
+there is \emph{no clear difference}. If too few runs are valid, or the metric has no value, the
+prediction is \emph{not testable}. There are two exceptions. The verdict
+on the capacity comes from the pilot, so it can refute a prediction also
+when a cell of the campaign has too few valid runs. In E5, a single trial
+can refute a prediction, however few trials are valid. A trial of
 etcd or CometBFT that never recovers refutes the recovery. A trial of Paxos
 that commits a write more than 5~s after the kill command returned refutes
 the stall. Some predictions state a bound and

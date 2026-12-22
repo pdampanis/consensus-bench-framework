@@ -1,8 +1,8 @@
 # Predictions registered before the pilot and the campaign
 
 > **DRAFT — to be committed as frozen by the author before the pilot.**
-> Until the freeze commit, which replaces this note with the word FROZEN,
-> nothing here is registered. After the freeze the file is append-only
+> Until the freeze commit, nothing here is registered. That commit replaces
+> these two sentences with "FROZEN by the author before the pilot." After the freeze the file is append-only
 > (PROJECT_STATE task 3.8): a later change is a dated addendum, and it never
 > edits a frozen line. Only the empty fields of the freeze record are filled in later.
 
@@ -30,13 +30,13 @@ chapters on 22 Dec 2026 (branch `w/thesis-int`).
 
 ### 1.1 Outcome of a test
 
-Each prediction ends in exactly one of these outcomes:
+Each prediction, or each part of one, ends in exactly one of these outcomes:
 
 | Outcome | Meaning |
 |---|---|
 | **Supported** | The predicted direction meets the claim rule (1.2), and every threshold of the prediction is met. |
 | **Refuted** | The opposite direction meets the claim rule, or a threshold of the prediction is violated. A threshold on a difference between two cells is violated only by a result that meets the claim rule. A threshold that is tested on one value (the share of H-CFT-2 (b), the medians of E5, the mechanism check of H-BFT-1, the number of pilot steps) is violated by that value alone. |
-| **No clear difference** (at six runs; at 20 in E4) | Neither direction meets the claim rule. The prediction is not supported, and it is not refuted. |
+| **No clear difference** (at six runs; at 20 in E4) | None of the other outcomes applies: the predicted direction does not meet the claim rule in every comparison that the prediction needs, and nothing refutes it. The prediction is not supported, and it is not refuted. |
 | **Not testable** | Too few valid runs (a cell with fewer than six valid runs is reported with its lower coverage), or fewer valid E5 trials than **20 of 30** for etcd and for CometBFT (the cut-order minimum) or than **3 of 3** for Paxos (set by the author, 22 Dec 2026), or the metric has no value (for example, no all-outcomes percentile for E4). |
 
 The outcomes are tested in this order, and the first that applies is the
@@ -375,7 +375,7 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
 - Supported (strong form): EPaxos lower for both p50 and p99 with Holm
   p < 0.05 and the claim rule met.
 - Otherwise: **No clear difference**. The text adds that this is consistent
-  with "at least as low", but that no difference is shown. No equivalence
+  with "at least as low", but that EPaxos is not shown to be lower in both. No equivalence
   margin is used, because no source gives one (author, 22 Dec 2026).
 
 **Part (b) — c = 50 %: EPaxos falls behind.**
@@ -385,8 +385,9 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   met.
 - Otherwise: no clear difference.
 
-**Crossover as a whole:** supported only if (a) is not refuted and (b) is
-supported.
+**Crossover as a whole:** supported if (b) is supported and (a) is supported
+or ends in No clear difference. If (a) is Not testable, there is no outcome
+for the whole.
 
 **Supporting observation (not a test):** CPU-normalized throughput at r_max
 in E1 (`epaxos.tpcpu.n3.rmax` against `paxos.tpcpu.n3.rmax`), direction only,
@@ -435,13 +436,16 @@ as in Matte, Charapko and Aghayev.
   the claim rule, or the mechanism check fails.
 - Otherwise: **No clear difference**. The text names the pairs that meet the
   rule and those that do not.
-- Mechanism check ("follows the block interval"): at each of the three load
-  levels, the median of the per-run p50 of CometBFT lies between **0.5 and
+- Mechanism check ("follows the block interval"): at 25 % and at 75 %
+  of r_max, the median of the per-run p50 of CometBFT (1.3) lies between **0.5 and
   1.5 times** the measured block interval, bounds included. The block interval
   of a cell is the median over its runs of the mean over the measured window,
   from the chain height that every validator exports
-  (`metrics/cmt_height.csv`). If a cell has no block interval, the check has no
-  value. The band is a deduction, not a value from a
+  (`metrics/cmt_height.csv`). At 100 %, the ratio is reported and decides
+  nothing, because writes can queue there for more than one block. The check
+  fails if the median is outside the band at either level that has a block
+  interval and at least six valid runs. If it does not fail and one of the two
+  cells has no block interval, it has no value. The band is a deduction, not a value from a
   source: a write waits half an interval on average, plus the votes. At 75 %:
   `tendermint.blockintvl.n4`;
   at 25 % and 100 %: `cells.csv` `block_interval_median_ms`.
@@ -479,8 +483,8 @@ as in Matte, Charapko and Aghayev.
   slightly more than 1 (244 / 195 gives 1.005); that is one step (author,
   22 Dec 2026). The verdict comes first: if it is "within one pilot step",
   the number of steps is 0.
-- Supported: r_max at n = 7 is lower than at n = 4, and by at most **one**
-  pilot step, a factor of 1.25 ("small"; set by the author on 22 Dec 2026), the
+- Supported: `pilot.verdict.tendermint.n4n7` is "lower by at least one pilot
+  step", and the fall is at most **one** pilot step, a factor of about 1.25 ("small"; set by the author on 22 Dec 2026), the
   campaign's 100 % cells at both sizes are valid, and p50 at r_max is higher
   at n = 7 under the claim rule.
 - Refuted: r_max at n = 7 is higher than at n = 4 by at least one step, the
@@ -572,7 +576,8 @@ campaign (author, 22 Dec 2026). Two steps are left:
 1. Check that the wording of each "Statement" still matches its chapter
    block.
 2. The author reads the file and gives the word for the freeze commit. It
-   replaces the note at the top with FROZEN and deletes these two steps. Its
+   changes the note at the top as the note says, and deletes the sentence
+   "Two steps are left" and these two steps. Its
    own hash goes into the freeze record with the next commit.
 
 ---
@@ -585,5 +590,5 @@ campaign (author, 22 Dec 2026). Two steps are left:
 | Date (Europe/London) | _(to fill)_ |
 | Commit of this file | _(the hash of the freeze commit; filled in by the next commit)_ |
 | Chapter 5 commit, the method frozen after the pilot | _(to fill)_ |
-| Pilot started | _(to fill; must be after the commit above)_ |
+| Pilot started | _(to fill; must be after the commit of this file)_ |
 | First campaign run started | _(to fill; must be after the commits of this file and of Chapter 5)_ |
