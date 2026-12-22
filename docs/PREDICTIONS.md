@@ -35,7 +35,7 @@ Each prediction ends in exactly one of these outcomes:
 | Outcome | Meaning |
 |---|---|
 | **Supported** | The predicted direction meets the claim rule (1.2), and every threshold of the prediction is met. |
-| **Refuted** | The opposite direction meets the claim rule, or a threshold of the prediction is violated. A threshold on a difference between two cells is violated only by a result that meets the claim rule. A threshold that is tested on one value (the share of H-CFT-2 (b), the medians of E5, the number of pilot steps) is violated by that value alone. |
+| **Refuted** | The opposite direction meets the claim rule, or a threshold of the prediction is violated. A threshold on a difference between two cells is violated only by a result that meets the claim rule. A threshold that is tested on one value (the share of H-CFT-2 (b), the medians of E5, the mechanism check of H-BFT-1, the number of pilot steps) is violated by that value alone. |
 | **No clear difference** (at six runs; at 20 in E4) | Neither direction meets the claim rule. The prediction is not supported, and it is not refuted. |
 | **Not testable** | Too few valid runs (a cell with fewer than six valid runs is reported with its lower coverage), or fewer valid E5 trials than **20 of 30** for etcd and for CometBFT (the cut-order minimum) or than **3 of 3** for Paxos (set by the author, 22 Dec 2026), or the metric has no value (for example, no all-outcomes percentile for E4). |
 
@@ -45,8 +45,11 @@ verdict comes from the pilot, so it can refute a prediction also when a
 campaign cell has fewer than six valid runs. A comparison of two cells, or a
 median, cannot refute below its minimum number of runs or trials.
 
-A prediction with several parts (H-CFT-1, H-CFT-2, H-CFT-5, H-BFT-3) gets one
-outcome per part, and is supported as a whole only if every part is.
+A prediction with several parts (H-CFT-1, H-CFT-2, H-CFT-5) gets one outcome
+per part. As a whole it is refuted if any part is refuted, and supported only
+if every part is supported. H-CFT-5 has its own rule for "supported"
+(section 3). In every other case the text gives the outcomes of the parts and
+no outcome for the whole.
 
 Two rules for the E5 trials (author, 22 Dec 2026):
 
@@ -294,6 +297,11 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   trials that never recovered (`failover_unreported_n`, of which
   `failover_gate_n` failed the check of 1.1) and number of censored trials
   (`failover_censored_n`).
+- Failover time: from the return of the kill command to the first commit after
+  it (`failover_ms`). The command can return seconds after the kill, and the
+  value does not include this delay; `runs.csv` gives it per run as
+  `kill_to_mark_ms`. The bound below is tested on `failover_ms`, and the text
+  reports the delays beside it.
 - Supported: every valid trial recovers (no unrecovered trial), and the
   median failover time lies between **0.5 s and 3 s** (0.5 to 3 times the
   configured election timeout of 1,000 ms).
@@ -302,7 +310,8 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   bound. A trial that never recovers counts against the prediction; a
   censored trial measures the client's window, not etcd, and makes the
   prediction **Not testable** if the median lands on it.
-- Paxos part: tested as H-CFT-1 (b).
+- Paxos part: tested and reported as H-CFT-1 (b) only. It does not enter the
+  outcome of H-CFT-3.
 
 ### H-CFT-4 — cluster size (etcd)
 
@@ -420,18 +429,22 @@ as in Matte, Charapko and Aghayev.
   `comparisons.csv` `factor=system` rows (`size_a` 3, `size_b` 4; 1.3), with
   the medians and CIs of `cells.csv`.
 - Supported: at each of the three load levels, the CometBFT p50 is above the
-  p50 of each of the other three systems under the claim rule (9 pairs).
+  p50 of each of the other three systems under the claim rule (9 pairs), and
+  the mechanism check holds.
 - Refuted: at any load level, another system's p50 is above CometBFT's under
-  the claim rule.
+  the claim rule, or the mechanism check fails.
 - Otherwise: **No clear difference**. The text names the pairs that meet the
   rule and those that do not.
-- Mechanism check ("follows the block interval"): the CometBFT median lies
-  between **0.5 and 1.5 times** the measured block interval: the mean
-  over the measured window, from the chain height that every validator
-  exports (`metrics/cmt_height.csv`). The band is a deduction, not a value from a
+- Mechanism check ("follows the block interval"): at each of the three load
+  levels, the median of the per-run p50 of CometBFT lies between **0.5 and
+  1.5 times** the measured block interval, bounds included. The block interval
+  of a cell is the median over its runs of the mean over the measured window,
+  from the chain height that every validator exports
+  (`metrics/cmt_height.csv`). If a cell has no block interval, the check has no
+  value. The band is a deduction, not a value from a
   source: a write waits half an interval on average, plus the votes. At 75 %:
   `tendermint.blockintvl.n4`;
-  at 25 % and 100 %: `cells.csv` `block_interval_*_ms`.
+  at 25 % and 100 %: `cells.csv` `block_interval_median_ms`.
 - Caveat in the claim: the block interval, a configuration choice
   (`timeout_commit`), not the vote exchange.
 
@@ -514,6 +527,9 @@ as in Matte, Charapko and Aghayev.
   is the author's choice, not a value from a source).
 - Refuted: any valid trial never commits again after the kill (1.1), or the median
   longest gap above the bound.
+- A median longest gap that is only a lower bound (printed with ≥) refutes the
+  prediction if it is 8 s or more. If it is 7 s or less, the limit on the
+  median is **Not testable**.
 - Resolution: the gap is counted in whole seconds without a commit, and the
   test uses this counted value, so a median of 7 s is within the bound and a
   median of 8 s is above it. The stall itself can be almost 2 s longer than
