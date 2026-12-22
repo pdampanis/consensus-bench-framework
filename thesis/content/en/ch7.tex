@@ -886,7 +886,9 @@ this thesis measures only etcd. Its p99 is compared with the 50~ms of the
 requirement. E1 gives the p99 with the flush, which this service does not
 require, and E2a (Table~\ref{tab:rese2}) gives it without the flush:
 \mbox{\PENDING}. Both cells run at 75\% of \(r_{\max}\). If that rate is far
-above 1,000 writes per second, a p99 above 50~ms does not rule etcd out.
+above 1,000 writes per second, a p99 above 50~ms does not rule etcd out. If
+it is below 1,000, a p99 under 50~ms does not show that etcd meets the
+requirement.
 % FILL AFTER CAMPAIGN: \meas{etcd.p99.n3} and \meas{etcd.p99.nofsync} against
 % the 50 ms; the choice for Example C, from the outcomes of
 % H-CFT-5 and H-CFT-1 (a) and the M cells of steps 3-4. State only what

@@ -29,10 +29,10 @@ This chapter reports the measurements of the campaign and tests each
 prediction of Chapters~\ref{ch:cft} and~\ref{ch:bft} against them. Every
 value comes from the sealed archive of the campaign, through one command
 of the analysis script (Section~\ref{sec:repro}). Each section first
-restates a prediction as it was registered before the campaign. It then
+restates a prediction as it was registered before the pilot. It then
 gives the measurements and states the outcome under the claim rule of
-Section~\ref{sec:claimrule}: supported, refuted, no clear difference at
-six runs, or not testable. Section~\ref{sec:respilot} reports the pilot,
+Section~\ref{sec:claimrule}: supported, refuted, no clear difference
+(at six runs, or at 20 in E4), or not testable. Section~\ref{sec:respilot} reports the pilot,
 Sections~\ref{sec:rese1} to~\ref{sec:rese5} report the experiments E1 to
 E5, and Section~\ref{sec:resverdicts} collects the outcomes.
 
@@ -505,12 +505,15 @@ Outcomes: H-CFT-1~(b)~\PENDING, H-CFT-3~\PENDING, H-BFT-3~\PENDING.
 \begin{table}[tbp]
 \centering
 \caption[E5: failover time and longest gap.]%
-{E5: the failover time, from the kill to the first commit, in ms
+{E5: the failover time, from the return of the kill command to the first
+commit, in ms
 (median with its 95\% confidence interval, and 95th percentile, over the
 trials), and the median over the
 trials of the longest gap without a commit. The gap counts whole seconds,
-so the stall itself can be almost 2~s longer. A gap marked \(\geq\) is a
-lower bound.}
+so the stall itself can be almost 2~s longer, and a median of 0 is printed
+as \enquote{\(<\)~2~s}. A gap marked \(\geq\) is a lower bound.
+\enquote{Unknown} marks a value that falls on a trial without a usable
+failover time.}
 \label{tab:rese5}
 \small
 \setlength{\tabcolsep}{3.5pt}
@@ -535,8 +538,8 @@ Paxos, \(n = 3\) & -- & -- & -- & \meas{paxos.failover.gap} \\
 % SLOT: analyse.py <out>/figures/fig-failover-ecdf.pdf.
 \dgfigure{fig:rese5ecdf}%
 {E5: the failover times as an ECDF.}%
-{E5: the empirical cumulative distribution of the time from the kill to
-the first commit, over all trials of each system; the legend gives the
+{E5: the empirical cumulative distribution of the time from the return
+of the kill command to the first commit, over all trials of each system; the legend gives the
 number of trials that recovered.}%
 {\fbox{\parbox{0.8\linewidth}{\centering\small\PENDING\par
 Figure from the campaign archive.}}}

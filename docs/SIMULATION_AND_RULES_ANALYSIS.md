@@ -8,7 +8,9 @@ claim was checked, not assumed.
 
 Authority: this document is a PLAN. Per `CLAUDE.md`, live code wins over it,
 and `IMPLEMENTATION_PLAN.md` + `DATA_ANALYSIS_METHODOLOGY.md` win on
-acceptance criteria and methodology. Where this plan proposes changing those,
+acceptance criteria and methodology. (Note, 22 Dec 2026: methodology §6 now
+has three claim gates; published results are a context check. The "four
+gates" in §1 and C6 below are the August text.) Where this plan proposes changing those,
 it says so explicitly and marks it an author decision.
 
 ---

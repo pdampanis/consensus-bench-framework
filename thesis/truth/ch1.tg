@@ -533,7 +533,7 @@ gist   = Contribution 2: a Java harness with one open-loop load model for all sy
 serves = ch1.plan RQ3 RQ4 ch5
 
 [block intro.contrib.comparison]
-hash   = f107b0e3d758
+hash   = 8e6c7ac8598e
 gist   = Contribution 3: a controlled comparison of four implementations, randomized blocks, nonparametric statistics, predictions registered first; Chapter 7 discusses the results and gives the decision framework.
 serves = ch1.plan RQ3 RQ4 RQ5 ch6 ch7
 
@@ -566,7 +566,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/Loca
 # ================================================================ §1.6
 
 [block intro.structure.body]
-hash   = fbc8660b2b58
+hash   = 3126840f91d5
 gist   = The structure: background, two fault-model paths, method, results, discussion and decision framework, conclusions.
 serves = ch1.plan ch2 ch3 ch4 ch5 ch6 ch7 ch8
 

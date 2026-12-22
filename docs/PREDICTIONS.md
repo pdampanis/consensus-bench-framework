@@ -1,10 +1,10 @@
 # Predictions registered before the pilot and the campaign
 
 > **DRAFT — to be committed as frozen by the author before the pilot.**
-> Until the freeze record at the end of this file is filled in and committed,
-> nothing here is registered. After the freeze the file is append-only
-> (PROJECT_STATE task 3.8): a later change is a dated addendum that says
-> what changed and why, and it never edits a frozen line.
+> Until the freeze commit, nothing here is registered. That commit replaces
+> these two sentences with "FROZEN by the author before the pilot." After the freeze the file is append-only
+> (PROJECT_STATE task 3.8): a later change is a dated addendum, and it never
+> edits a frozen line. Only the empty fields of the freeze record are filled in later.
 
 This file states, for each research question and each measured system, what
 the thesis expects **before** the pilot and any campaign run, and what result would refute
@@ -30,31 +30,59 @@ chapters on 22 Dec 2026 (branch `w/thesis-int`).
 
 ### 1.1 Outcome of a test
 
-Each prediction ends in exactly one of these outcomes:
+Each prediction, or each part of one, ends in exactly one of these outcomes:
 
 | Outcome | Meaning |
 |---|---|
 | **Supported** | The predicted direction meets the claim rule (1.2), and every threshold of the prediction is met. |
-| **Refuted** | The opposite direction meets the claim rule, or a threshold of the prediction is violated by a result that meets the claim rule. |
-| **No clear difference at six runs** | Neither direction meets the claim rule. The prediction is not supported, and it is not refuted. |
+| **Refuted** | The opposite direction meets the claim rule, or a threshold of the prediction is violated. A threshold on a difference between two cells is violated only by a result that meets the claim rule. A threshold that is tested on one value (the share of H-CFT-2 (b), the medians of E5, the mechanism check of H-BFT-1, the number of pilot steps) is violated by that value alone. |
+| **No clear difference** (at six runs; at 20 in E4) | None of the other outcomes applies: the predicted direction does not meet the claim rule in every comparison that the prediction needs, and nothing refutes it. The prediction is not supported, and it is not refuted. |
 | **Not testable** | Too few valid runs (a cell with fewer than six valid runs is reported with its lower coverage), or fewer valid E5 trials than **20 of 30** for etcd and for CometBFT (the cut-order minimum) or than **3 of 3** for Paxos (set by the author, 22 Dec 2026), or the metric has no value (for example, no all-outcomes percentile for E4). |
 
-A prediction with several parts (H-CFT-1, H-CFT-2, H-CFT-5, H-BFT-3) gets one
-outcome per part, and is supported as a whole only if every part is.
+The outcomes are tested in this order, and the first that applies is the
+outcome: Refuted, Not testable, Supported, No clear difference. A capacity
+verdict comes from the pilot, so it can refute a prediction also when a
+campaign cell has fewer than six valid runs. At least one valid run at r_max
+must exist for each of the two sizes that the verdict compares, because it ties the pilot's file to the archive;
+with none, the prediction is Not testable. A comparison of two cells, or a
+median, cannot refute below its minimum number of runs or trials.
 
-Two rules for the E5 trials (author, 22 Dec 2026):
+A prediction with several parts (H-CFT-1, H-CFT-2, H-CFT-5) gets one outcome
+per part. As a whole it is refuted if any part is refuted, and supported only
+if every part is supported. H-CFT-5 has its own rule for "supported"
+(section 3). In every other case the text gives the outcomes of the parts and
+no outcome for the whole.
+
+Three rules for the E5 trials (author, 22 Dec 2026):
 
 - **One counterexample is enough.** A threshold of the form "any valid trial
   ..." refutes its prediction also when the cell has fewer valid trials than
-  the minimum above. A threshold on a median still needs the minimum.
+  the minimum above. A threshold on a median still needs the minimum. The
+  text then reports both facts: the limit on the median is Not testable, and
+  the named trial refutes the prediction.
 - **A trial without recovery is not lost.** In etcd and CometBFT, the check
   "fault ground truth" needs a server metric that moves within 60 s after the
   kill (for etcd, a leader change). A cluster that never recovers can fail
   this check for that reason alone. Such a trial counts as a valid trial that
   never recovered when three conditions hold: this check is the only one that
-  failed, no write commits from the kill to the end of the run, and the Docker
-  events show that the container of the target node died. The text names each
-  such trial.
+  failed, no write commits later than 5 s after the mark (next rule), and the
+  Docker events show that the container of the target node died. The text
+  names each such trial. In etcd, the target node is the one that the Docker
+  kill event names. The trial counts in the failover times, the gaps and the
+  minimum number of trials, and in no other statistic.
+- **Commits only within 5 s are not a recovery.** In etcd and CometBFT, as in
+  H-CFT-1 (b), a trial whose only commits after the kill come no later than
+  5 s after the mark counts as a trial that never recovered: these writes can
+  have been in flight at the kill. The mark is the return of the kill command,
+  and a commit between the kill and the mark is one of these commits. In the
+  failover times, such a trial stands after every measured time. Commits are
+  counted in whole seconds. If the last commits fall in the second that
+  contains the limit, and the exact failover time does not show on which side
+  of the limit they fall, the trial is undecided: it does not refute the
+  prediction, and it does not count towards the minimum number of trials. It
+  enters no failover time and no gap, and "every valid trial" in H-CFT-3 and
+  H-BFT-3 means every trial that is not undecided. The text names each
+  undecided trial.
 
 ### 1.2 Claim rule
 
@@ -73,13 +101,14 @@ and the published-results context check (review T4 H1, M4). -->
   below 0.05 (two-sided; Holm family = the p50 and p99 tests of one conflict
   ratio).
 - Capacity: a difference in r_max (for example its fall with the cluster size
-  in E3) is claimed only when the two pilot values of r_max differ by at
-  least one step of the pilot's ladder (a factor of 1.25,
-  `scripts/step_test.py`). The campaign's 100 % cells do not re-measure
+  in E3) is claimed only when the larger r_max reaches the step at which the
+  other ladder failed (`next_rate` in the pilot's `rates.json`). On one
+  ladder this is a difference of at least one step, a factor of about 1.25,
+  because the rates are whole numbers (`scripts/step_test.py`). The campaign's 100 % cells do not re-measure
   capacity, because the load generator never offers more than r_max. The
   rate check (at least 99 % of the planned operations commit within 5 s of
   their planned send time, and the backlog grows by at most 1 % of them)
-  shows that r_max was sustained in every block, and the cells give the
+  shows whether r_max was sustained in each block, and the cells give the
   latency at saturation.
 - The capacity verdict is computed, not judged by eye: `analysis/analyse.py
   --rates` writes `capacity.csv` and `capacity_pairs.csv` (column `verdict`),
@@ -93,8 +122,7 @@ and the published-results context check (review T4 H1, M4). -->
 - Context check, not a gate: where a published measurement of the same system
   exists, the text reports beside the claim whether its direction agrees, and
   explains a disagreement (Chapter 5, Table 5.5, level 4). This does not
-  decide the claim. (DATA_ANALYSIS_METHODOLOGY §6 lists it as a gate; §6 must
-  follow the author's choice.)
+  decide the claim.
 
 ### 1.3 Metrics
 
@@ -195,7 +223,9 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
 
 **Part (b) — no recovery after a leader kill.**
 - Metric: commits after the kill mark; failover time; longest gap
-  (`paxos.failover.gap`).
+  (`paxos.failover.gap`); in `cells.csv`, `failover_unreported_n`,
+  `post_5s_trials_n` and `post_5s_undecided_n`. The mark is the return of the
+  kill command, which can come seconds after the kill.
 - Supported: in every valid trial, no write commits from the kill mark to
   the end of the run (failover "unknown", gap reaching the end of the
   window, a lower bound), apart from commits within the first 5 s (below).
@@ -276,8 +306,15 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   expected to recover without help. The Multi-Paxos of Paxi is expected to
   stall with no recovery (H-CFT-1).
 - Metric: failover time ECDF, median with its 95 % interval, and p95
-  (`etcd.failover.p50` with `.lo` and `.hi`, `etcd.failover.p95`); longest gap (`etcd.failover.gap`); share of
-  unrecovered or censored trials.
+  (`etcd.failover.p50` with `.lo` and `.hi`, `etcd.failover.p95`); longest gap (`etcd.failover.gap`); number of
+  trials that never recovered (`failover_unreported_n`, of which
+  `failover_gate_n` failed the check of 1.1) and number of censored trials
+  (`failover_censored_n`).
+- Failover time: from the return of the kill command to the first commit after
+  it (`failover_ms`). The command can return seconds after the kill, and the
+  value does not include this delay; `runs.csv` gives it per run as
+  `kill_to_mark_ms`. The bound below is tested on `failover_ms`, and the text
+  reports the delays beside it.
 - Supported: every valid trial recovers (no unrecovered trial), and the
   median failover time lies between **0.5 s and 3 s** (0.5 to 3 times the
   configured election timeout of 1,000 ms).
@@ -286,7 +323,8 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   bound. A trial that never recovers counts against the prediction; a
   censored trial measures the client's window, not etcd, and makes the
   prediction **Not testable** if the median lands on it.
-- Paxos part: tested as H-CFT-1 (b).
+- Paxos part: tested and reported as H-CFT-1 (b) only. It does not enter the
+  outcome of H-CFT-3.
 
 ### H-CFT-4 — cluster size (etcd)
 
@@ -311,7 +349,9 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   descriptive.
 - Refuted: `pilot.verdict.etcd.n3n7` is "higher by at least one pilot step",
   or the p50 comparison meets the claim rule in the opposite direction.
-- Otherwise ("within one pilot step"): no clear difference in capacity.
+- Otherwise: **No clear difference**. This covers a verdict "within one pilot
+  step" and also a p50 comparison that does not meet the claim rule. The text
+  reports the capacity verdict and the p50 comparison separately.
 - Note: each size runs at its own r_max, so the latencies are compared at
   different absolute rates by design.
 
@@ -347,9 +387,9 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   rule met.
 - Supported (strong form): EPaxos lower for both p50 and p99 with Holm
   p < 0.05 and the claim rule met.
-- Otherwise: consistent with "at least as low", but no difference is shown.
-  No equivalence margin is used, because no source gives one; this outcome
-  is reported with these words and not as "supported" (author, 22 Dec 2026).
+- Otherwise: **No clear difference**. The text adds that this is consistent
+  with "at least as low", but that EPaxos is not shown to be lower in both. No equivalence
+  margin is used, because no source gives one (author, 22 Dec 2026).
 
 **Part (b) — c = 50 %: EPaxos falls behind.**
 - Supported: for both p50 and p99, EPaxos higher with Holm p < 0.05 and the
@@ -358,8 +398,9 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   met.
 - Otherwise: no clear difference.
 
-**Crossover as a whole:** supported only if (a) is not refuted and (b) is
-supported.
+**Crossover as a whole:** supported if (b) is supported and (a) is supported
+or ends in No clear difference. If (a) is Not testable, there is no outcome
+for the whole.
 
 **Supporting observation (not a test):** CPU-normalized throughput at r_max
 in E1 (`epaxos.tpcpu.n3.rmax` against `paxos.tpcpu.n3.rmax`), direction only,
@@ -402,18 +443,25 @@ as in Matte, Charapko and Aghayev.
   `comparisons.csv` `factor=system` rows (`size_a` 3, `size_b` 4; 1.3), with
   the medians and CIs of `cells.csv`.
 - Supported: at each of the three load levels, the CometBFT p50 is above the
-  p50 of each of the other three systems under the claim rule (9 pairs).
+  p50 of each of the other three systems under the claim rule (9 pairs), and
+  the mechanism check holds.
 - Refuted: at any load level, another system's p50 is above CometBFT's under
-  the claim rule.
-- Otherwise: supported for the pairs that meet the rule; "no clear
-  difference at six runs" for the others.
-- Mechanism check ("follows the block interval"): the CometBFT median lies
-  between **0.5 and 1.5 times** the measured block interval: the mean
-  over the measured window, from the chain height that every validator
-  exports (`metrics/cmt_height.csv`). The band is a deduction, not a value from a
+  the claim rule, or the mechanism check fails.
+- Otherwise: **No clear difference**. The text names the pairs that meet the
+  rule and those that do not.
+- Mechanism check ("follows the block interval"): at 25 % and at 75 %
+  of r_max, the median of the per-run p50 of CometBFT (1.3) lies between **0.5 and
+  1.5 times** the measured block interval, bounds included. The block interval
+  of a cell is the median over its runs of the mean over the measured window,
+  from the chain height that every validator exports
+  (`metrics/cmt_height.csv`). At 100 %, the ratio is reported and decides
+  nothing, because writes can queue there for more than one block. The check
+  fails if the median is outside the band at either level that has a block
+  interval and at least six valid runs. If it does not fail and one of the two
+  cells has no block interval, it has no value. The band is a deduction, not a value from a
   source: a write waits half an interval on average, plus the votes. At 75 %:
   `tendermint.blockintvl.n4`;
-  at 25 % and 100 %: `cells.csv` `block_interval_*_ms`.
+  at 25 % and 100 %: `cells.csv` `block_interval_median_ms`.
 - Caveat in the claim: the block interval, a configuration choice
   (`timeout_commit`), not the vote exchange.
 
@@ -446,16 +494,18 @@ as in Matte, Charapko and Aghayev.
   values, as log_1.25(r_max n=4 / r_max n=7), rounded to the nearest whole
   number. The ladder is in whole ops/s, so two neighbouring steps can give
   slightly more than 1 (244 / 195 gives 1.005); that is one step (author,
-  22 Dec 2026).
-- Supported: r_max at n = 7 is lower than at n = 4, and by at most **one**
-  pilot step, a factor of 1.25 ("small"; set by the author on 22 Dec 2026), the
+  22 Dec 2026). The verdict comes first: if it is "within one pilot step",
+  the number of steps is 0.
+- Supported: `pilot.verdict.tendermint.n4n7` is "lower by at least one pilot
+  step", and the fall is at most **one** pilot step, a factor of about 1.25 ("small"; set by the author on 22 Dec 2026), the
   campaign's 100 % cells at both sizes are valid, and p50 at r_max is higher
   at n = 7 under the claim rule.
 - Refuted: r_max at n = 7 is higher than at n = 4 by at least one step, the
   fall exceeds the threshold, or the p50 comparison meets the claim rule in the
   opposite direction.
-- Otherwise (the same r_max step at both sizes): the "fall" part is not
-  supported and the "small" part is not refuted.
+- Otherwise: **No clear difference**. This covers the same r_max step at both
+  sizes and also a p50 comparison that does not meet the claim rule. The text
+  reports the capacity verdict and the p50 comparison separately.
 - Pair at equal tolerated faults: f = 2 is etcd n = 5 against CometBFT n = 7
   (level-3 comparison, read next to H-CFT-4): latency in `comparisons.csv`
   (E3, `factor=system`), capacity in `capacity_pairs.csv` (`kind` "equal f").
@@ -486,13 +536,17 @@ as in Matte, Charapko and Aghayev.
 - Metric: failover time ECDF, median with its 95 % interval, and p95
   (`tendermint.failover.p50` with `.lo` and `.hi`, `tendermint.failover.p95`); longest gap (`tendermint.failover.gap`); every
   gap of every trial; writes after the kill that ended rejected or
-  indeterminate.
-- Supported: every valid trial commits again after the kill (no unrecovered
-  trial), and the median longest gap is at most **7.5 s**
+  indeterminate; `failover_unreported_n`, of which `failover_gate_n` failed
+  the check of 1.1.
+- Supported: every valid trial recovers (1.1: it commits a write later than
+  5 s after the mark), and the median longest gap is at most **7.5 s**
   (1.5 times the sum of the three defaults, 1 s + 3 s + 1 s = 5 s; the factor
   is the author's choice, not a value from a source).
-- Refuted: any valid trial never commits again after the kill (1.1), or the median
+- Refuted: any valid trial never recovers (1.1), or the median
   longest gap above the bound.
+- A median longest gap that is only a lower bound (printed with ≥) refutes the
+  prediction if it is 8 s or more. If it is 7 s or less, the limit on the
+  median is **Not testable**.
 - Resolution: the gap is counted in whole seconds without a commit, and the
   test uses this counted value, so a median of 7 s is within the bound and a
   median of 8 s is above it. The stall itself can be almost 2 s longer than
@@ -534,8 +588,10 @@ campaign (author, 22 Dec 2026). Two steps are left:
 
 1. Check that the wording of each "Statement" still matches its chapter
    block.
-2. The author reads the file, commits it as frozen and fills in the freeze
-   record.
+2. The author reads the file and gives the word for the freeze commit. It
+   changes the note at the top as the note says, and deletes the sentence
+   "Two steps are left" and these two steps. Its
+   own hash goes into the freeze record with the next commit.
 
 ---
 
@@ -545,7 +601,7 @@ campaign (author, 22 Dec 2026). Two steps are left:
 |---|---|
 | Frozen by | _(author)_ |
 | Date (Europe/London) | _(to fill)_ |
-| Commit of this file | _(to fill after commit)_ |
+| Commit of this file | _(the hash of the freeze commit; filled in by the next commit)_ |
 | Chapter 5 commit, the method frozen after the pilot | _(to fill)_ |
-| Pilot started | _(to fill; must be after the commit above)_ |
+| Pilot started | _(to fill; must be after the commit of this file)_ |
 | First campaign run started | _(to fill; must be after the commits of this file and of Chapter 5)_ |
