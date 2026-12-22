@@ -186,15 +186,19 @@ Outputs in `--out` (statistics per D28):
   `post_5s_trials_n`, the trials that commit a write more than 5 s after
   the mark (`post_5s_committed` > 0, or `failover_ms` > 5000);
   `post_5s_undecided_n`, the trials that the files cannot decide (their
-  only candidate commits are in second s + 5, or they have no
-  `outcomes.csv`); `post_5s_committed_points`, the count per trial (`?` =
+  only later commits are in second s + 5 and `failover_ms` does not place
+  them, or no `outcomes.csv`); every other trial counts as no recovery,
+  also when writes commit within the 5 s; `post_5s_committed_points`, the count per trial (`?` =
   unknown). A trial with no `failover_ms` has no commit after the mark, so
   it is in neither. A fault cell has its planned trial count
   (E5 Paxos: 3), so it gets no R < 6 warning. Every cell with fewer
   analysed runs than `plan.tsv` schedules for it says so in `warning`
   (`n=7 of 20 planned runs`), and a fault cell below the minimum of
   `docs/PREDICTIONS.md` 1.1 (20 trials for etcd and CometBFT, 3 for Paxos)
-  adds "Not testable". Runs of one cell that differ in `harness_version`,
+  adds "a limit on the median is Not testable". Beside it stands every
+  trial that refutes a threshold "any valid trial ...", because one is
+  enough below the minimum too: "k of n trials never recovered" (etcd,
+  CometBFT) or "commit later than 5 s after the mark" (Paxos). Runs of one cell that differ in `harness_version`,
   `image` or `config_hash` are pooled, with a `warning` that names the
   values and counts ("mixed image: ..."); `runs.csv` has the three fields
   of each run. (Two builds of the harness with one version string look the

@@ -243,8 +243,10 @@ beside the number. The commits
 after the mark are counted in whole seconds too. With s the second that
 contains the mark, the commits of second s can be from before the kill, so
 they stand apart; those of second s + 5, which contains mark + 5 s, are
-undecided for H-CFT-1 (b); those of second s + 6 and later are more than 5 s
-after the mark. `failover_ms`, exact to the millisecond, decides more: a
+undecided for H-CFT-1 (b), unless `failover_ms` places the only one before
+the limit; those of second s + 6 and later are more than 5 s
+after the mark. A trial whose only commits come within the 5 s counts as no
+recovery. `failover_ms`, exact to the millisecond, decides more: a
 trial without one has no commit after the mark, and one above 5000 is a
 first commit later than 5 s. Per fault cell the whole
 gap distribution (every gap of every trial) stands beside the summary
