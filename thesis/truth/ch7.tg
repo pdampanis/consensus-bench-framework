@@ -1,0 +1,645 @@
+# ch7.tg — the claim graph of Chapter 7 (discussion and decision framework).
+#
+# Built from content/en/ch7.tex on branch w/graph-ch7, 22 Dec 2026, after the
+# corrections of that day. The chapter is a draft from before the campaign:
+# every measured cell prints [PENDING] and no claim here is a result.
+# This file records what the chapter says, what supports it, and what is
+# missing. Format: see the header of ch1.tg.
+# Check it: python3 tools/truth-check.py ch7
+
+[block decision.lead]
+hash   = 768b101d0da0
+gist   = Chapter 7 reads the results together: synthesis, then the caveats that only the measurements revealed, then a framework from requirements to protocol families.
+serves = ch7
+
+[block decision.synth.01]
+hash   = d22c0d233f00
+gist   = Signpost: the five experiments are read together at the level of comparability that each pair allows (text waits for the results).
+serves = ch7 RQ3 RQ4 RQ5
+
+[block decision.caveats.01]
+hash   = 65b37e0251dd
+gist   = Signpost: this section adds only the caveats that the measurements revealed (text waits for the results).
+serves = ch7 RQ3
+
+[block decision.framework.01]
+hash   = 2349ee10ca69
+gist   = The choice starts from the requirements of a service: one question per requirement, the evidence that answers it, and three worked examples.
+serves = ch7 RQ4 RQ5
+
+[claim decision.framework.01#1]
+says  = The matrix answers for eight of the ten protocols of Chapters 3 and 4.
+ev    = supports repo | repo:thesis/content/en/ch4.tex | bft.summary.01 | described ten protocols
+review = Ten rows in Table tab:cftbft; Fast-HotStuff and HotStuff-2 are left out (decision.framework.matrix.01).
+
+[block decision.framework.tab]
+hash   = 6e2649c02764
+gist   = Table 7.1: seven requirements, the question that each one asks, and where the thesis finds the evidence.
+serves = ch7 E1 E2 E3 E4 E5
+
+[claim decision.framework.tab#1]
+says  = E1, E3 and E5 give pairs at equal f: E1 and E5 at f = 1 (3 against 4), E3 at f = 2 (5 against 7).
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
+
+[claim decision.framework.tab#2]
+says  = Durability is tested by E2, latency by E1 and E2, conflicts by E4, cluster size by E3 for n <= 7.
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+
+[block decision.framework.matrix.01]
+hash   = 281c341b0963
+gist   = Three tables form the matrix: the rows are the requirements and the columns eight protocols, four of them measured and four from the literature.
+serves = ch7 RQ4
+
+[claim decision.framework.matrix.01#1]
+says  = Four systems are measured: etcd (Raft), Paxi (Multi-Paxos, EPaxos) and CometBFT (Tendermint).
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6
+
+[claim decision.framework.matrix.01#2]
+says  = Chapter 4 reports the commit path and the change of view of Fast-HotStuff and HotStuff-2, and no measurement of them.
+ev    = supports repo | repo:thesis/content/en/ch4.tex | bft.hs.succ | HotStuff-2 has two phases per view
+review = Absence claim: ch4.tex was searched for both names on 22 Dec 2026. The Fast-HotStuff paper itself does contain measurements.
+
+[block decision.framework.matrix.tabcft]
+hash   = 34f88e9ee580
+gist   = Table 7.2: what Raft, Multi-Paxos and EPaxos offer for each requirement, from the literature and the code, with an open cell for each measurement.
+serves = ch7 RQ4 RQ5 E1 E2 E3 E4 E5
+
+[claim decision.framework.matrix.tabcft#1]
+says  = Fault model: crash faults only, n = 2f + 1, quorum f + 1.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | eq:cftquorum | At the minimum size \(n = 2f + 1\), the quorum is \(Q = f + 1\)
+
+[claim decision.framework.matrix.tabcft#2]
+says  = Raft in etcd flushes the log synchronously before each reply.
+cites = etcd3430source
+ev    = supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/wal/wal.go | sync() | err := fileutil.Fdatasync(w.tail().File)
+        supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/etcdserver/raft.go | comment of shouldWaitWALSync | not commit & apply the data before it being replicated to majority members
+review = The comment in etcdserver/raft.go also describes a possible loss after a reply, but only for a cluster with one member. All cells here have three or more.
+
+[claim decision.framework.matrix.tabcft#3]
+says  = The paper of Multi-Paxos requires stable storage before each reply.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 11 | An acceptor records its intended response in stable storage before actually sending the response
+
+[claim decision.framework.matrix.tabcft#4]
+says  = The Multi-Paxos and the EPaxos of Paxi keep their state in memory only.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/db.go | NewDatabase | make(map[Key]Value)
+
+[claim decision.framework.matrix.tabcft#5]
+says  = EPaxos paper: to resume after a crash, a replica logs each state change persistently before a reply.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 13 | To resume immediately after a crash, a replica must preserve the contents of its memory intact
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 13 | persistently logging every state change before acting upon or replying to any message
+review = The paper adds that the overhead is avoidable if a power failure of all replicas is not a threat. Until 22 Dec 2026 the cell dropped the condition.
+
+[claim decision.framework.matrix.tabcft#6]
+says  = Raft commits after one round trip to a majority, plus the flush in etcd.
+cites = ongaro2014raft etcd3430source
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 9 | can be replicated with a single round of RPCs to a majority of the cluster
+        supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/wal/wal.go | sync() | err := fileutil.Fdatasync(w.tail().File)
+
+[claim decision.framework.matrix.tabcft#7]
+says  = Multi-Paxos in the steady state runs Phase 2 only: one round trip from the leader to a majority.
+cites = lamport2001simple
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 13 | Using the same proposal number for all instances
+        supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 12 | a single server is elected to be the leader
+
+[claim decision.framework.matrix.tabcft#8]
+says  = EPaxos takes one round trip on the fast path and two on the slow path.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 4 | commit commands after one round trip
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | all the updated attributes are the same, it commits the command
+review = The two paths are drawn in the paper (Fig. 2).
+
+[claim decision.framework.matrix.tabcft#9]
+says  = Paxi sends PreAccept to every replica, so its EPaxos has no unconditional one-reply fast path at n = 3.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | handleRequest | r.Broadcast(PreAccept{
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | handlePreAcceptReply | if !i.changed && committed {
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 9 | When not sending redundant PreAccepts, a three-replica system will always be able to commit on the fast path
+
+[claim decision.framework.matrix.tabcft#10]
+says  = Every write of Raft and of Multi-Paxos passes through one leader.
+cites = ongaro2014raft moraru2013epaxos
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 6 | The leader handles all client requests
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | must process more messages than the other replicas
+
+[claim decision.framework.matrix.tabcft#11]
+says  = In EPaxos every replica leads its own commands.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | has no designated leader process
+
+[claim decision.framework.matrix.tabcft#12]
+says  = On five VMs EPaxos had about 20% more raw throughput, and Multi-Paxos was nearly twice as CPU-efficient.
+cites = matte2021wasteful
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 3 | EPaxos outperforms Multi-Paxos by about 20%
+        supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 5 | Multi-Paxos is nearly twice as efficient than EPaxos
+review = The EPaxos workload had a conflict ratio of up to 10% (PDF p. 3).
+
+[claim decision.framework.matrix.tabcft#13]
+says  = By default, an etcd follower starts an election about 1 to 1.9 s after the last message from the leader.
+cites = etcd34tuning etcd3430raft
+ev    = supports etcd34tuning | web:https://etcd.io/docs/v3.4/tuning/ | Time parameters | By default, etcd uses a 1000ms election timeout
+        supports etcd3430raft | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/raft/raft.go | lines 311-312 | randomizedElectionTimeout is a random number between
+review = The draw is from 10 to 19 ticks of 100 ms.
+
+[claim decision.framework.matrix.tabcft#14]
+says  = The Multi-Paxos paper elects a new leader, for example with timeouts; Paxi has no failure detector.
+cites = lamport2001simple paxi6823d0b
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | must use either randomness or real time—for example, by using timeouts
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | handleRequest | go r.Forward(r.Paxos.Leader(), m)
+review = No timer in paxos/ of Paxi (evidence by absence; lane ch3 searched the source).
+
+[claim decision.framework.matrix.tabcft#15]
+says  = EPaxos recovers with Explicit Prepare; Paxi implements no recovery, and E5 has no EPaxos cell.
+cites = moraru2013epaxos paxi6823d0b
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | is run only on failure recovery
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/msg.go | init(), all message types | gob.Register(PreAccept{}) gob.Register(PreAcceptReply{}) gob.Register(Accept{}) gob.Register(AcceptReply{}) gob.Register(Commit{})
+        supports repo | repo:scripts/gen_plan.py | leader_kill check | epaxos has no leader to kill
+
+[claim decision.framework.matrix.tabcft#16]
+says  = In Raft and Multi-Paxos the leader orders every write, so conflicts do not change the path (derived).
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | log entries only flow from the leader to other servers
+review = Letter D: derived in this thesis, no source states it in these words.
+
+[claim decision.framework.matrix.tabcft#17]
+says  = A conflict can force the slow path of EPaxos; with five WAN replicas its p99 beats Multi-Paxos only if fewer than 1% of the operations conflict in PreAccept.
+cites = moraru2013epaxos tollman2021epaxosrevisited
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | slow-path quorum size is always F + 1
+        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 10 | For EPaxos P99 latency to be better than Multi-Paxos, less than 1% of operations must encounter conflicts
+        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 10 | decided to only include measurements for 5 replicas
+
+[claim decision.framework.matrix.tabcft#18]
+says  = Raft and EPaxos need O(n) messages per decision (derived).
+ev    = supports repo | repo:thesis/content/en/ch4.tex | Table tab:cftbft, note a | Each decision costs a constant number of messages between the leader
+
+[claim decision.framework.matrix.tabcft#19]
+says  = Multi-Paxos needs O(n) messages per decision.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 5 | Paxos, Tendermint*, and HotStuff all have linear message complexity
+
+[claim decision.framework.matrix.tabcft#20]
+says  = In the local network of PaxiBFT, the throughput of Paxos fell from about 4900 to 1500 transactions per second from 4 to 16 nodes.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | approximately 4900 tx/s
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | the system can only handle 1500 tx/s
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+review = Until 22 Dec 2026 the cell said "scaled like HotStuff". Figure 7 shows a much steeper fall for Paxos (about 70%) than for HotStuff (about 48%).
+
+[claim decision.framework.matrix.tabcft#21]
+says  = The optimized fast quorum of EPaxos has f + floor((f + 1)/2) replicas.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | For three and five replicas, this fast path quorum is optimal (two and three replicas respectively)
+
+[claim decision.framework.matrix.tabcft#22]
+says  = E1 and E2a are read at 75% of r_max, E3 at the r_max of each size, E4 at one shared rate and E5 at 50%.
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
+
+[block decision.framework.matrix.tablit]
+hash   = de397d9f1e2e
+gist   = Table 7.3: Zab and KRaft from the literature; both are durable, but KRaft orders only the metadata of Kafka.
+serves = ch7 RQ1 RQ4
+
+[claim decision.framework.matrix.tablit#1]
+says  = Fault model: crash faults only, n = 2f + 1, quorum f + 1.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | eq:cftquorum | At the minimum size \(n = 2f + 1\), the quorum is \(Q = f + 1\)
+        supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Quorums | By default, ZooKeeper uses majority quorums
+
+[claim decision.framework.matrix.tablit#2]
+says  = ZooKeeper stores a proposal on disk before the reply, and forceSync is on by default.
+cites = zookeeper384internals zookeeper384source
+ev    = supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | Acknowledgement means the server has recorded the proposal to persistent storage
+        supports zookeeper384source | web:https://raw.githubusercontent.com/apache/zookeeper/release-3.8.4/zookeeper-server/src/main/java/org/apache/zookeeper/server/persistence/FileTxnLog.java | line 155 | System.getProperty("zookeeper.forceSync", "yes")
+
+[claim decision.framework.matrix.tablit#3]
+says  = KRaft flushes the metadata log; the data path of Kafka stays in the page cache by default.
+cites = kafka391raftsource kafka39flush
+ev    = supports kafka391raftsource | web:https://raw.githubusercontent.com/apache/kafka/3.9.1/raft/src/main/java/org/apache/kafka/raft/KafkaRaftClient.java | appendAsFollower | the leader only requires that voters have flushed their log before sending a Fetch
+        supports kafka39flush | web:https://kafka.apache.org/39/configuration/broker-configs/ | log.flush.interval.messages, default | 9223372036854775807
+
+[claim decision.framework.matrix.tablit#4]
+says  = Zab commits when a majority has stored the proposal.
+cites = zookeeper384internals
+ev    = supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | committed when a quorum of them acknowledge the proposal
+        supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | Acknowledgement means the server has recorded the proposal to persistent storage
+
+[claim decision.framework.matrix.tablit#5]
+says  = KRaft runs Raft on the metadata log only, and producer writes do not pass through it.
+cites = kafka39design
+ev    = supports kafka39design | web:https://kafka.apache.org/39/design/design/ | The Producer | The producer sends data directly to the broker that is the leader for the partition
+
+[claim decision.framework.matrix.tablit#6]
+says  = Every ZooKeeper write passes through the leader, which stamps it with a zxid.
+cites = zookeeper384internals
+ev    = supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | a leader accepts messages to propose and coordinates message delivery
+        supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | the leader simply increments the zxid to obtain a unique zxid for each proposal
+
+[claim decision.framework.matrix.tablit#7]
+says  = Producer throughput does not measure the KRaft quorum (derived).
+ev    = supports repo | repo:thesis/content/en/ch3.tex | cft.zk.absence.02 | measures the replication of a partition, not the metadata quorum
+
+[claim decision.framework.matrix.tablit#8]
+says  = After an election, the ZooKeeper leader brings the followers up to date.
+cites = zookeeper384internals
+ev    = supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Leader Activation | sending any proposals they are missing
+
+[claim decision.framework.matrix.tablit#9]
+says  = KRaft holds a Raft election among hot-standby controllers.
+cites = kafka2019kip500
+ev    = supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | The Controller Quorum | The controller nodes comprise a Raft quorum which manages the metadata log
+        supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | The Controller Quorum | serve as hot standbys if the active controller should fail
+
+[claim decision.framework.matrix.tablit#10]
+says  = Conflicts do not change the path of either protocol, and both need O(n) messages (derived).
+ev    = supports repo | repo:thesis/content/en/ch4.tex | Table tab:cftbft, note a | Each decision costs a constant number of messages between the leader
+
+[claim decision.framework.matrix.tablit#11]
+says  = Three controllers survive one failure, and five survive two.
+cites = kafka2019kip500
+ev    = supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | The Controller Quorum | a three-node controller cluster can survive one failure. A five-node controller cluster can survive two failures
+
+[block decision.framework.matrix.tabbft]
+hash   = 63933b6ef5d9
+gist   = Table 7.4: PBFT, Tendermint and HotStuff; the order of PBFT and HotStuff in throughput depends on the network, and only CometBFT is measured.
+serves = ch7 RQ4 RQ5 E1 E3 E5
+
+[claim decision.framework.matrix.tabbft#1]
+says  = Fault model: Byzantine faults, n = 3f + 1, quorum 2f + 1.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | eq:bftquorum | At the minimum size \(n = 3f + 1\), the quorum is \(Q = 2f + 1\)
+
+[claim decision.framework.matrix.tabbft#2]
+says  = CometBFT syncs blocks and its consensus log to disk; the kvstore state stays in memory.
+cites = cometbft0381store cometbft0381kvstore
+ev    = supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/store/store.go | line 600 | err := batch.WriteSync()
+        supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/wal.go | lines 198-200 | calls fsync()
+        supports cometbft0381kvstore | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/abci/example/kvstore/kvstore.go | lines 73-74 | Nothing will be persisted
+
+[claim decision.framework.matrix.tabbft#3]
+says  = PBFT: pre-prepare, then two all-to-all voting phases, 3 message delays.
+cites = castro1999pbft
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | prepares from different backups that match the pre-prepare
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 2 | Tendermint decides in three communication steps (the same as PBFT)
+
+[claim decision.framework.matrix.tabbft#4]
+says  = Tendermint decides in 3 steps, and CometBFT then waits the commit timeout of 1 s.
+cites = buchman2018gossip cometbft0381config
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 2 | Tendermint decides in three communication steps (the same as PBFT)
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | DefaultConsensusConfig | TimeoutCommit: 1000 * time.Millisecond
+
+[claim decision.framework.matrix.tabbft#5]
+says  = HotStuff: 3 phases through the leader, 2 message delays each.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | employs a threshold signature scheme to generate a representation of (n − f ) signed votes as a single authenticator
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 6 | with the help of the three-phase paradigm
+review = Two delays per phase: the proposal of the leader and the votes back (Table tab:delays).
+
+[claim decision.framework.matrix.tabbft#6]
+says  = Local network or one datacenter: the throughput of PBFT is below that of HotStuff in PaxiBFT (4 to 16 nodes) and in Bedrock (HotStuff 48% higher at n = 64).
+cites = alqahtani2021bottlenecks amiri2024bedrock
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | HotStuff shows better throughput (e.g., 48% higher when n = 64)
+
+[claim decision.framework.matrix.tabbft#7]
+says  = Four AWS regions: PBFT is above HotStuff in Bedrock, where HotStuff is very low, and in PaxiBFT at 4 and 8 nodes; HotStuff is above it from 12.
+cites = alqahtani2021bottlenecks amiri2024bedrock
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
+review = PBFT above HotStuff at every size: Bedrock Figure 26, read as an image. The conclusion of Alqahtani and Demirbas says that HotStuff is best in both figures, which their Figure 8 does not show at 4 and 8 nodes.
+
+[claim decision.framework.matrix.tabbft#8]
+says  = Local network: HotStuff has more throughput than PBFT and Tendermint in PaxiBFT, 4 to 16 nodes.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | HotStuff achieves the best throughput compared to the other protocols
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+review = Above PBFT and Tendermint at each of the four sizes. Paxos is slightly higher at 4 nodes. The LAN curve stops at 16 nodes, the WAN curve at 20.
+
+[claim decision.framework.matrix.tabbft#9]
+says  = PBFT changes the view on a timer, at a cost of O(n^3) authenticators.
+cites = castro1999pbft yin2019hotstuff
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | starts a view change to move the system to view
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | has a communication footprint of O(n 3 ) authenticators in PBFT
+
+[claim decision.framework.matrix.tabbft#10]
+says  = Tendermint has no view change but a new round after the timeouts: 3 s to propose, 1 s each to prevote and precommit.
+cites = buchman2018gossip cometbft0381config
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | the process starts the next round
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | DefaultConsensusConfig | TimeoutPropose: 3000 * time.Millisecond
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | DefaultConsensusConfig | TimeoutPrevote: 1000 * time.Millisecond
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | DefaultConsensusConfig | TimeoutPrecommit: 1000 * time.Millisecond
+review = Enough messages of a later round also start that round (Chapter 4, bft.tm.alg.resp). With a crashed proposer the timeouts decide.
+
+[claim decision.framework.matrix.tabbft#11]
+says  = HotStuff: after a view timeout the new leader extends the highest QC, with linear cost and responsiveness under a correct leader after GST.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 6 | the replica doubles the interval and calls nextView to advance the view
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | simply pick the highest QC it knows of
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | drive the protocol to consensus at the pace of actual (vs. maximum) network delay
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | here, after GST is reached
+
+[claim decision.framework.matrix.tabbft#12]
+says  = Conflicts do not change the path of the three protocols, because one node orders every request or block (derived).
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | even when the primary, which proposes the ordering of requests, is faulty
+review = Letter D: derived in this thesis.
+
+[claim decision.framework.matrix.tabbft#13]
+says  = PBFT and Tendermint need O(n^2) messages per decision, HotStuff O(n).
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 5 | PBFT normal execution has a quadratic complexity
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 5 | the protocol uses O(N 2 ) messages
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 5 | Paxos, Tendermint*, and HotStuff all have linear message complexity
+
+[claim decision.framework.matrix.tabbft#14]
+says  = Bedrock, 4 to 100 replicas: PBFT lost 65% in one datacenter and 84% over four regions; HotStuff lost 45% in one datacenter.
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | PBFT and FaB (65% and 63% reduction, respectively)
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | in PBFT as well (84% throughput reduction when n increases to 100)
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | (39%, 55% and 45% respectively)
+
+[claim decision.framework.matrix.tabbft#15]
+says  = PaxiBFT, four AWS regions: the throughput of HotStuff rose from 4 to 16 nodes.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
+review = About 350 to 900 transactions per second, read from the curve; flat from 16 to 20 nodes.
+
+[claim decision.framework.matrix.tabbft#16]
+says  = Tendermint 0.33.8 over 16 AWS regions lost 18% of its throughput from 16 to 128 validators.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput drops, respectively, by 3%, 11%, and 18%
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 (printed p. 28) | evenly spread among 16 AWS regions
+
+[claim decision.framework.matrix.tabbft#17]
+says  = The experiments stop validators and inject no Byzantine behavior.
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
+        supports repo | repo:thesis/content/en/ch1.tex | intro.scope.bft | not under active Byzantine attacks
+
+[block decision.framework.matrix.letters]
+hash   = edd0b25a8bd2
+gist   = L marks a statement from the literature, D one derived in this thesis, M a measurement of this thesis.
+serves = ch7 RQ3
+
+[block decision.framework.matrix.order]
+hash   = 8718ced9e5bd
+gist   = The matrix is read from the top down: the fault model picks the table, durability removes systems, then latency, capacity and failure compare the rest.
+serves = ch7 RQ2 RQ3
+
+[block decision.framework.matrix.rows]
+hash   = fea55cb27c7f
+gist   = What each row of the matrix holds, what the experiments add to it, and which comparisons it allows.
+serves = ch7 RQ3 RQ4 RQ5 E1 E2 E3 E4 E5
+
+[claim decision.framework.matrix.rows#1]
+says  = In E1 and E5 etcd at n = 3 meets CometBFT at n = 4, and in E3 etcd at n = 5 meets CometBFT at n = 7.
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+
+[claim decision.framework.matrix.rows#2]
+says  = Only etcd has a no-flush variant, E2a, at 75% of r_max.
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
+review = No other cell of matrix.yaml sets durability.
+
+[claim decision.framework.matrix.rows#3]
+says  = Values in different columns are a level-3 comparison, Multi-Paxos against EPaxos is level 2, and the literature is level 4.
+ev    = supports repo | repo:thesis/content/en/ch5.tex | Table tab:comparability | Two protocols in one framework, with the same durability class
+        supports repo | repo:thesis/content/en/ch5.tex | Table tab:comparability | Two systems of different durability classes, code bases or fault
+        supports repo | repo:thesis/content/en/ch5.tex | Table tab:comparability | A measurement of this thesis against a published one
+
+[claim decision.framework.matrix.rows#4]
+says  = Published directions can differ between one datacenter and a wide-area network.
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | HotStuff shows better throughput (e.g., 48% higher when n = 64)
+
+[claim decision.framework.matrix.rows#5]
+says  = E5 injects one clean crash of a process.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/SshFaultInjector.java | line 87 | docker kill
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
+
+[claim decision.framework.matrix.rows#6]
+says  = The conflict rate of Tollman et al. counts operations that met a conflict in the protocol; it can be much lower than the share of writes to a hot key.
+cites = tollman2021epaxosrevisited
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 7 | the actual conflict rate is considerably less than the fraction of references to the hot key
+
+[claim decision.framework.matrix.rows#7]
+says  = E4 sets the share of writes to one hot key, at 0 and 50%.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/WorkloadEngine.java | keyFor | the DESIGNATED conflict key
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20
+
+[claim decision.framework.matrix.rows#8]
+says  = One RTT is two message delays, but a phase is not a fixed number of delays.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | Table tab:delays, note | In HotStuff each phase corresponds to
+
+[block decision.framework.ex.01]
+hash   = 13196f8ff697
+gist   = Three example services take the rows of the matrix in order; literature steps narrow the list and measured steps read an M cell.
+serves = ch7
+
+[block decision.framework.ex.a]
+hash   = c16f0939e0d1
+gist   = Example A, a configuration store that must survive a power cut: durability narrows the choice to Raft and Zab, and the measurements of etcd decide whether it fits (open).
+serves = ch7 RQ4 RQ5 E1 E2 E3 E5
+
+[claim decision.framework.ex.a#1]
+says  = Only the synchronous-flush class keeps an acknowledged write through a power cut of all nodes, if the disks honor the flush.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | background.durability.list | It also survives a power loss of all nodes at the same time, if the disks honor the flush
+
+[claim decision.framework.ex.a#2]
+says  = etcd and, with its default setting, ZooKeeper belong to the synchronous-flush class.
+ev    = supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/wal/wal.go | sync() | err := fileutil.Fdatasync(w.tail().File)
+        supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | Acknowledgement means the server has recorded the proposal to persistent storage
+        supports zookeeper384source | web:https://raw.githubusercontent.com/apache/zookeeper/release-3.8.4/zookeeper-server/src/main/java/org/apache/zookeeper/server/persistence/FileTxnLog.java | line 155 | System.getProperty("zookeeper.forceSync", "yes")
+
+[claim decision.framework.ex.a#3]
+says  = The Multi-Paxos paper calls for stable storage, the EPaxos paper for a persistent log if a replica must resume after a crash; Paxi keeps both in memory.
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 11 | An acceptor records its intended response in stable storage before actually sending the response
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 13 | To resume immediately after a crash, a replica must preserve the contents of its memory intact
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/db.go | NewDatabase | make(map[Key]Value)
+
+[claim decision.framework.ex.a#4]
+says  = KRaft flushes its log but holds only the metadata of Kafka.
+ev    = supports kafka391raftsource | web:https://raw.githubusercontent.com/apache/kafka/3.9.1/raft/src/main/java/org/apache/kafka/raft/KafkaRaftClient.java | appendAsFollower | the leader only requires that voters have flushed their log before sending a Fetch
+        supports kafka2019kip500 | web:https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum | The Controller Quorum | comprise a Raft quorum which manages the metadata log
+
+[claim decision.framework.ex.a#5]
+says  = With the defaults, an etcd follower starts an election about 1 to 1.9 s after the last message from the leader.
+ev    = supports etcd34tuning | web:https://etcd.io/docs/v3.4/tuning/ | Time parameters | By default, etcd uses a 1000ms election timeout
+        supports etcd3430raft | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/raft/raft.go | lines 311-312 | randomizedElectionTimeout is a random number between
+
+[claim decision.framework.ex.a#6]
+says  = Both candidates commit after one round trip to a majority and a flush.
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 9 | can be replicated with a single round of RPCs to a majority of the cluster
+        supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/wal/wal.go | sync() | err := fileutil.Fdatasync(w.tail().File)
+        supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | committed when a quorum of them acknowledge the proposal
+        supports zookeeper384internals | web:https://zookeeper.apache.org/doc/r3.8.4/zookeeperInternals.html | Guarantees | Acknowledgement means the server has recorded the proposal to persistent storage
+
+[claim decision.framework.ex.a#7]
+says  = Three replicas tolerate one crash and five tolerate two; E3 runs etcd at five and seven.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | eq:cftquorum | At the minimum size \(n = 2f + 1\), the quorum is \(Q = f + 1\)
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+review = (3 - 1)/2 = 1 and (5 - 1)/2 = 2.
+
+[block decision.framework.ex.b]
+hash   = 893ae69598bd
+gist   = Example B, a ledger between organizations: the Byzantine table applies, the measurements of CometBFT decide for a small group (open), and the literature favors HotStuff in throughput inside one datacenter but disagrees over wide-area links.
+serves = ch7 RQ4 RQ5 E1 E3 E5
+
+[claim decision.framework.ex.b#1]
+says  = Tolerating f faulty replicas needs at least 3f + 1: four for one fault, seven for two.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | eq:bftquorum | At the minimum size \(n = 3f + 1\), the quorum is \(Q = 2f + 1\)
+review = 3*1 + 1 = 4 and 3*2 + 1 = 7.
+
+[claim decision.framework.ex.b#2]
+says  = CometBFT saves each block with a synchronous write and flushes its consensus log before it sends a signed message; the kvstore state stays in memory.
+ev    = supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/store/store.go | line 600 | err := batch.WriteSync()
+        supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/wal.go | lines 198-200 | calls fsync()
+        supports cometbft0381kvstore | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/abci/example/kvstore/kvstore.go | lines 73-74 | Nothing will be persisted
+
+[claim decision.framework.ex.b#3]
+says  = Tendermint needs three steps plus a commit timeout of 1 s, PBFT three delays and HotStuff six.
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 2 | Tendermint decides in three communication steps (the same as PBFT)
+        supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | DefaultConsensusConfig | TimeoutCommit: 1000 * time.Millisecond
+        supports repo | repo:thesis/content/en/ch2.tex | Table tab:delays, note | so its three phases are six delays
+
+[claim decision.framework.ex.b#4]
+says  = In HotStuff a view timer replaces a silent leader; a correct new leader extends the highest QC at the pace of a synchronous network.
+cites = yin2019hotstuff
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 6 | the replica doubles the interval and calls nextView to advance the view
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | simply pick the highest QC it knows of
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | drive the protocol to consensus at the pace of actual (vs. maximum) network delay
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | here, after GST is reached
+review = Yin et al. offer the timer as "a possible solution for nextView".
+
+[claim decision.framework.ex.b#5]
+says  = A PBFT view change costs O(n^3) authenticators.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | has a communication footprint of O(n 3 ) authenticators in PBFT
+
+[claim decision.framework.ex.b#6]
+says  = Cason et al. crashed 42 of 128 validators; a block with a crashed first proposer needed two to six rounds and between 8.4 and 39 s.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | we killed 42 validators
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | with latencies around 8.4s
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | 4% required 5 and 6 rounds, latencies around 30s and 39s
+
+[claim decision.framework.ex.b#7]
+says  = In the local network of PaxiBFT, 4 to 16 nodes, HotStuff had more throughput than PBFT and Tendermint at every size.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | HotStuff achieves the best throughput compared to the other protocols
+
+[claim decision.framework.ex.b#8]
+says  = In one datacenter with Bedrock, 4 to 100 replicas, PBFT lost 65% and HotStuff 45%; at 64 replicas PBFT had 32% lower latency.
+cites = amiri2024bedrock
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | PBFT and FaB (65% and 63% reduction, respectively)
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | (39%, 55% and 45% respectively)
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | the latency of PBFT is lower (e.g., 32% lower when
+
+[claim decision.framework.ex.b#9]
+says  = Over four AWS regions the studies disagree: HotStuff is very low and far below PBFT in Bedrock; in PaxiBFT PBFT leads at 4 and 8 nodes and HotStuff from 12.
+cites = amiri2024bedrock alqahtani2021bottlenecks
+ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
+review = The curves were read as images: Bedrock Figure 26, PaxiBFT Figure 8.
+
+[claim decision.framework.ex.b#10]
+says  = For tens of organizations the published results favor HotStuff for throughput inside one datacenter or local network, and neither protocol over a wide-area network.
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 7, curves read as an image) | Throughput comparison in LAN
+        supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 11 (printed p. 380) | HotStuff shows better throughput (e.g., 48% higher when n = 64)
+        contradicts amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of Byzantine Fault Tolerance.pdf | PDF p. 29 (printed p. 398) | Interestingly, HotStuff shows very low throughput
+        contradicts alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
+review = The two contradicting lines bound the first half to the local scope, as the sentence now says. The wording is with the author: organizations that run their own replicas are usually spread over a wide area.
+
+[claim decision.framework.ex.b#11]
+says  = E1 and E5 measure CometBFT with four validators and E3 with seven.
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+
+[block decision.framework.ex.c]
+hash   = 04fbcfbafa59
+gist   = Example C, a session store in one datacenter: all durability classes qualify, the text compares the two Paxi prototypes on conflicts and cost (open), and neither handles a failed node.
+serves = ch7 RQ4 E1 E4 E5
+
+[claim decision.framework.ex.c#1]
+says  = An acknowledged write of the memory-only class survives the crash of f nodes while the others run.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | background.durability.list | nodes while the other nodes keep running, but nothing survives a restart of all nodes
+review = etcd and ZooKeeper pass steps 1 and 2 as well. The text names "the two candidates" in step 3 without saying why they drop out: reported to the author.
+
+[claim decision.framework.ex.c#2]
+says  = Tollman et al., five replicas in five wide-area regions: EPaxos had the better p99 only when fewer than 1% of the operations met a conflict in PreAccept.
+cites = tollman2021epaxosrevisited
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 10 | For EPaxos P99 latency to be better than Multi-Paxos, less than 1% of operations must encounter conflicts
+        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 10 | decided to only include measurements for 5 replicas
+
+[claim decision.framework.ex.c#3]
+says  = That rate is not the share of writes to one key.
+cites = tollman2021epaxosrevisited
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 7 | the actual conflict rate is considerably less than the fraction of references to the hot key
+
+[claim decision.framework.ex.c#4]
+says  = They measured each command up to its execution; Paxi does not use the dependency graph.
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 7 | EPaxos latency should be measured with execution time, not commit time
+        supports repo | repo:thesis/content/en/ch3.tex | cft.epaxos.impl.02 | Paxi records the dependencies but never waits for them at execution
+
+[claim decision.framework.ex.c#5]
+says  = Tollman et al. state that conflicts do not occur with three replicas, because the originator can agree with the first replica to respond.
+cites = tollman2021epaxosrevisited
+ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 10 | conflicts do not occur with a quorum size of 2 (the originator can simply agree with the first replica to respond)
+
+[claim decision.framework.ex.c#6]
+says  = With PreAccept to every replica, the rule of the EPaxos paper compares the reply with the proposed attributes, and the code of its authors does the same.
+cites = epaxos791b115
+ev    = supports epaxos791b115 | web:https://raw.githubusercontent.com/efficient/epaxos/791b115/src/epaxos/epaxos.go | line 1029 | if (r.N <= 3 && !r.Thrifty) || inst.lb.preAcceptOKs > 1 {
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 9 | that match its initial ordering attributes
+
+[claim decision.framework.ex.c#7]
+says  = The EPaxos of Paxi sends PreAccept to all and takes the fast path only when no reply changes the attributes and every dependency has committed.
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | handleRequest | r.Broadcast(PreAccept{
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | handlePreAcceptReply | if !i.changed && committed {
+
+[claim decision.framework.ex.c#8]
+says  = E4 measures c = 0 and c = 50% with one hot key, and no rate between them.
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20
+
+[claim decision.framework.ex.c#9]
+says  = On five VMs EPaxos had about 20% more raw throughput, but Multi-Paxos was nearly twice as efficient per unit of CPU.
+cites = matte2021wasteful
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 3 | EPaxos outperforms Multi-Paxos by about 20%
+        supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 5 | Multi-Paxos is nearly twice as efficient than EPaxos
+
+[claim decision.framework.ex.c#10]
+says  = In the local-network experiments of Ailijiang et al. with Paxi, EPaxos performed worst of the protocols tested, with half of the operations reads.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 10 (printed p. 1705) | EPaxos performing the worst in Paxi LAN experiments
+        supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 (printed p. 1704) | with 50% read operations
+review = Chapter 3 discloses the same result before H-CFT-5.
+
+[claim decision.framework.ex.c#11]
+says  = The Multi-Paxos of Paxi has no failure detector and its EPaxos no recovery; E5 kills only the Paxos leader.
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | handleRequest | go r.Forward(r.Paxos.Leader(), m)
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/msg.go | init(), all message types | gob.Register(PreAccept{}) gob.Register(PreAcceptReply{}) gob.Register(Accept{}) gob.Register(AcceptReply{}) gob.Register(Commit{})
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3
+
+[claim decision.framework.ex.c#12]
+says  = The papers name an election for Multi-Paxos, with the details left open, and Explicit Prepare for EPaxos.
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | must use either randomness or real time
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | is run only on failure recovery

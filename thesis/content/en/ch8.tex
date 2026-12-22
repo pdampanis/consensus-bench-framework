@@ -90,8 +90,9 @@ threats to validity:
   measurements, but no value from this thesis. A published value gives
   a direction only (level~4 of Table~\ref{tab:comparability}).
   \item \emph{One workload.} The harness issues only writes, each of
-  1,024 bytes, to 1,000 keys (Section~\ref{sec:workload}). Reads, other
-  sizes of value and other key distributions are not measured.
+  1,024 bytes, to 1,000 keys (Section~\ref{sec:workload}). Reads and other
+  sizes of value are not measured. The keys are drawn uniformly, except
+  for the one hot key of E4, and no other distribution is measured.
   \item \emph{Few runs.} E1 to E3 have six runs per cell, which give
   wide intervals by design. A comparison can therefore end with no clear
   difference at six runs, and this is a valid outcome
