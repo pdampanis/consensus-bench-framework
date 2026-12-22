@@ -133,7 +133,11 @@ Outputs in `--out` (statistics per D28):
   from the mark to the end of the run, whatever `failover_censored` says),
   median and p95 (the ⌈q·n⌉-th smallest over
   all trials, so the median of an even n is the lower middle one; `inf`
-  when that trial never recovered). A censored failover
+  when that trial never recovered), and `failover_ci_lo_ms` /
+  `failover_ci_hi_ms`, the order-statistic 95 % CI of the median (at 30
+  trials the 10th and the 21st time, coverage 95.7 %; an end that lands on
+  a trial without a recovery time is `inf`; blank with fewer than 6
+  trials). A censored failover
   (`failover_censored` with a time) is never shown as a
   recovery time. The longest zero-commit gap of the fault over trials:
   `zero_gap_median_s` (the ⌈n/2⌉-th smallest), `zero_gap_ci_lo_s` /
@@ -293,7 +297,10 @@ share is pending when etcd's median is not above Paxos's, and `.lo` /
 Each key reads the cell of its own experiment (plan.tsv's `exp`). A key stays
 pending, with its reason in `meas.csv`, when no cell or several cells
 match, or R < 6 (not for `failover.gap`: E5's planned trial counts, Paxos 3).
-A `failover.p50` / `.p95` or an end of its interval that lands on a trial
+`<sys>.failover.p50` and `.p95` are the median and the 95th percentile of
+the failover time over all trials, in ms, and `<sys>.failover.p50.lo` /
+`.hi` the median's order-statistic 95 % CI (`failover_ci_*_ms` of
+`cells.csv`). One of them that lands on a trial
 that never recovered or was censored (`inf` in `cells.csv`) is a result:
 it prints `unknown`, and its source in `meas.csv` counts those trials.
 `failover.gap`
