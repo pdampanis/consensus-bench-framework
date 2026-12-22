@@ -57,7 +57,10 @@ never silent: `failover_only` in `runs.csv`, `failover_gate_n` and the
 `meas.csv` name it. The other excluded fault runs that have a fault mark
 stay out: `excluded_fault_runs` in `cells.csv` lists each with its failed
 gates, its `failover_ms` and the kill and die events, and the `warning`
-names those that show no recovery.
+names those that show no recovery. The `warning` also names a trial whose
+`failover_ms` is absent from the manifest, or null although writes commit
+after the mark, or set although no write commits later than 5 s after the
+mark.
 `plan.tsv` and `SHA256SUMS` are read from the results root, else from its
 parent (the archive directory). `--include-env ENV` (repeatable) also admits
 runs of another environment, e.g. `compose` for the dress rehearsal. Never

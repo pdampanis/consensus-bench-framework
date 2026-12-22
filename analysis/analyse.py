@@ -202,6 +202,7 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             "status": m.get("status"),
             "error_rate": m.get("error_rate"),
             "failover_ms": m.get("failover_ms"),
+            "failover_absent": "failover_ms" not in m,          # not the same as null
             # ms from the engine's origin, the origin of the per-second buckets
             "fault_injected_at_ms": m.get("fault_injected_at_ms"),
             "fault_at_secs": m.get("fault_at_secs"),        # the planned fault time
@@ -666,6 +667,26 @@ def kill_doubt(fault_runs):
         f"{r['run_id']} (gaps from "
         + ("the mark: a stall that ended before it is not counted)"
            if r.get("fault_at_secs") is None else "fault_at_secs)") for r in blind) if blind else ""
+
+
+def failover_doubt(fault_runs):
+    """The warning of a fault cell whose failover_ms cannot be read as it
+    stands; "" when all can. Absent: the manifest does not say, and it
+    counts as never recovered. Null although commits follow the mark: the
+    two files contradict each other. Set, but no commit later than 5 s after
+    the mark: writes in flight at the kill can do that, so the trial counts
+    as recovered in the failover values although nothing shows that it
+    did (H-CFT-1b counts it as no recovery)."""
+    first = {r["run_id"]: r.get("failover_ms") for r in fault_runs}
+    kinds = (("failover_ms absent from the manifest, read as never recovered",
+              [r["run_id"] for r in fault_runs if r.get("failover_absent")]),
+             ("failover_ms null although writes commit after the mark",
+              [r["run_id"] for r in fault_runs if first[r["run_id"]] is None
+               and r.get("post_mark", {}).get("post_mark_committed")]),
+             ("failover_ms set, but no commit later than 5 s after the mark",
+              [r["run_id"] for r in fault_runs if first[r["run_id"]] is not None
+               and late_commit(r) is False]))
+    return "; ".join(f"{what}: {', '.join(ids)}" for what, ids in kinds if ids)
 
 
 WRITE_BOUND_S = 5      # the client's per-write bound (R3); H-CFT-1b's limit after the mark
@@ -2257,8 +2278,8 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
         if fault_runs:
             row["excluded_fault_runs"] = "|".join(entry for entry, _ in entries)
         row["warning"] = "; ".join(w for w in (
-            row["warning"], lost, build_mix(runs), kill_doubt(fault_runs), gate_trials(fault_runs),
-            no_recovery_shown(entries)) if w)
+            row["warning"], lost, build_mix(runs), kill_doubt(fault_runs),
+            failover_doubt(fault_runs), gate_trials(fault_runs), no_recovery_shown(entries)) if w)
         notes[key] = row["warning"]
         if row["warning"]:
             warnings.append("/".join(str(v) for v in key) + ": " + row["warning"])
@@ -2981,6 +3002,7 @@ def selftest_stats(td: Path):
 
     # A fault cell under the registered minimum of trials warns (E5: 20).
     assert "n=6 trials, under the minimum of 20: Not testable" in kill["warning"], kill
+    assert "no commit later than 5 s after the mark: k0, k1, k3, k4" in kill["warning"], kill
     # Failover: ECDF over all trials; the unrecovered and the censored ones
     # count at +inf, and a censored value is never shown as a recovery time.
     # A null failover_ms is a trial that never recovered, whatever the
@@ -3040,6 +3062,22 @@ def selftest_stats(td: Path):
     # failover_ms says that no commit followed the mark.
     assert (kill["post_5s_trials_n"], kill["post_5s_undecided_n"],
             kill["post_5s_committed_points"]) == ("1", "0", "0|0|0|0|5|?"), kill
+    # failover_ms against the counts after the mark: absent is not null, a
+    # null one with commits after the mark contradicts itself, and one with
+    # no commit later than 5 s after the mark is no lasting recovery.
+    def after(within, later):
+        return {"post_mark_committed": within + later, "post_5s_second_committed": 0,
+                "post_5s_committed": later}
+    trials = [{"run_id": "ok", "failover_ms": 800, "post_mark": after(1, 2)},
+              {"run_id": "absent", "failover_ms": None, "failover_absent": True},
+              {"run_id": "null", "failover_ms": None, "post_mark": after(0, 1)},
+              {"run_id": "never", "failover_ms": None, "post_mark": after(0, 0)},
+              {"run_id": "brief", "failover_ms": 90, "post_mark": after(3, 0)}]
+    assert failover_doubt(trials) == (
+        "failover_ms absent from the manifest, read as never recovered: absent; failover_ms null "
+        "although writes commit after the mark: null; failover_ms set, but no commit later than "
+        "5 s after the mark: brief"), failover_doubt(trials)
+    assert failover_doubt(trials[:1] + trials[3:4]) == ""
     # Per cell: the lower median (failover's ECDF rule), its order-statistic
     # CI, the raw points (a censored one marked >=) and the censored count;
     # and the whole gap distribution, every gap of every trial.
