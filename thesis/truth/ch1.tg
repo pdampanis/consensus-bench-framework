@@ -73,7 +73,7 @@ serves = ch1.why RQ1 E5
 [claim intro.context.psync#1]
 says  = Dwork, Lynch and Stockmeyer formalized partial synchrony: from an unknown Global Stabilization Time on, every message arrives within a bound.
 cites = dwork1988consensus
-ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 2 | stabilization time (GST), unknown to the processors
+ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 3 (printed p. 290) | stabilization time (GST), unknown to the processors, such that the message system respects the upper bound
 review = Safety at all times and liveness after GST is the thesis's summary of the model; Chapter 2 gives the argument.
 
 [block intro.context.03]
@@ -149,14 +149,14 @@ serves = ch1.why RQ1 RQ2 RQ5
 [claim intro.context.04#1]
 says  = Without message authentication, Byzantine agreement needs at least n = 3f + 1 replicas.
 cites = pease1980reaching lamport1982byzantine
-ev    = supports lamport1982byzantine | web:https://lamport.azurewebsites.net/pubs/byz.pdf | Sec. 3, p. 385 | no solution with fewer than 3m+1 generals can cope with m traitors
-        supports pease1980reaching | web:https://lamport.azurewebsites.net/pubs/reaching.pdf | abstract | Byzantine
-review = pease1980reaching: the bib note says the OCR of the only copy is damaged and the inequality "is not read reliably". The claim rests on Lamport 1982; Pease is cited as the first statement without a readable source.
+ev    = supports lamport1982byzantine | web:https://lamport.azurewebsites.net/pubs/byz.pdf | Sec. 2, p. 385 (PDF p. 4) | no solution with fewer than 3m+1 generals can cope with m traitors
+        supports pease1980reaching | web:https://lamport.azurewebsites.net/pubs/reaching.pdf | abstract, p. 228 (PDF p. 1) | the problem is solvable for, and only for, n >= 3m + 1
+review = Both sources state the bound. In Pease et al. quote the abstract, not the theorem line on p. 232, which prints n >= 3m against its own proof. "Without message authentication" means without unforgeable signatures: in both papers the receiver can identify the sender.
 
 [claim intro.context.04#2]
 says  = The partially synchronous protocols of this thesis need n = 3f + 1 even with signatures.
 cites = dwork1988consensus
-ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 2 | For Byzantine faults with authentication, we show that t-resilient consensus is possible iff
+ev    = supports dwork1988consensus | web:https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf | PDF p. 3 (printed p. 290) | For Byzantine faults with authentication, we show that t-resilient consensus is possible iff N >= 3t + 1
 
 [claim intro.context.04#3]
 says  = PBFT showed that BFT state machine replication is practical in partial synchrony.
@@ -290,7 +290,8 @@ serves = ch1.gap RQ3 E1
 [claim intro.confounds.bias2#1]
 says  = Maricq et al. documented substantial performance variability across nominally identical servers of a research testbed.
 cites = maricq2018taming
-ev    = supports maricq2018taming | web:https://www.usenix.org/system/files/osdi18-maricq.pdf | PDF p. 1 | (or a different server with supposedly identical parts) can produce performance results that differ with each execution
+ev    = supports maricq2018taming | web:https://www.usenix.org/system/files/osdi18-maricq.pdf | PDF p. 2 (abstract, printed p. 409) | (or a different server with supposedly identical parts) can produce performance results that differ with each execution
+        supports maricq2018taming | web:https://www.usenix.org/system/files/osdi18-maricq.pdf | PDF p. 11 (Sec. 6, printed p. 418) | even those that are supposedly identical—exhibit performance differences that can be detected reliably through statistical tests
 
 [claim intro.confounds.bias2#2]
 says  = Duplyakin et al. collected nearly 2.3 million measurements; run order could bias performance by 50% or more and change the conclusion in 72% of the configurations.
