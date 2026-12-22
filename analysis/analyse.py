@@ -12,7 +12,7 @@ whatever their routing, durability, size and run length; E2's variants
 pair with E1's cell), and Mann-Whitney U with Holm correction ONLY for the E4
 cells of Paxos vs EPaxos (D17), one Holm family per cell pair; a missing
 E4 pair is a warning. Failover: an ECDF over all trials (an
-unrecovered or censored trial counts as +inf) with its median and p95. Fault runs: the longest
+unrecovered or censored trial counts as +inf) with its median (and its order-statistic CI) and p95. Fault runs: the longest
 zero-commit gap and the gap count in the measured window.
 
 HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
@@ -2267,6 +2267,8 @@ def selftest_stats(td: Path):
     assert failover_ci(list(range(1, 31)), 30) == (10, 21, 0.957)
     assert failover_ci(list(range(1, 21)), 30) == (10, None, 0.957)
     assert failover_ci([1, 2, 3, 4, 5], 5) is None
+    assert failover_ci(list(range(1, 8)), 7) == (1, 7, 0.984)       # odd counts
+    assert failover_ci(list(range(1, 30)), 29) == (9, 21, 0.976)
     assert zero_gaps([5, 0, 0, 5, 0]) == ([2, 1], True)
     assert zero_gaps([5, 0, 0, 5, 0, 0, 0, 5]) == ([2, 3], False)
     assert zero_gaps([5, 5]) == ([], False)

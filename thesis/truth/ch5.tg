@@ -445,7 +445,7 @@ serves = RQ3 RQ4 RQ5
 says  = Crash-fault systems use 3 nodes, CometBFT 4, the scaling cells 5 or 7, on one machine type.
 ev    = supports repo | repo:campaign/matrix.yaml | line 11 | 4 systems x {25, 75, 100} % of r_max (CFT n=3, CometBFT n=4)
         supports repo | repo:campaign/matrix.yaml | line 32 | {exp: E3, system: tendermint, size: 7
-        supports repo | repo:analysis/analyse.py | line 923 | Two systems pair at equal tolerated faults f (etcd n = 3 with CometBFT n = 4; etcd n = 5 with CometBFT n = 7)
+        supports repo | repo:analysis/analyse.py | line 938 | Two systems pair at equal tolerated faults f (etcd n = 3 with CometBFT n = 4; etcd n = 5 with CometBFT n = 7)
 
 [block method.testbed.config]
 hash   = 1679f4b7ce2f
@@ -553,7 +553,7 @@ review = The code also needs status complete, which the two conditions of the te
 [claim method.pilot.01#3]
 says  = r_max is the highest qualifying step, measured once per system and size.
 ev    = supports repo | repo:scripts/step_test.py | line 53 | r_max = the highest qualifying step (D22)
-        supports repo | repo:analysis/analyse.py | line 1056 | Capacity comes from the pilot's step test, once per system and size, with the resolution of one ladder step
+        supports repo | repo:analysis/analyse.py | line 1071 | Capacity comes from the pilot's step test, once per system and size, with the resolution of one ladder step
 review = Recomputed: 3,990/4,000 = 99.75 % qualifies, 4,600/5,000 = 92 % does not; 25, 75 and 100 % of 4,000 are 1,000, 3,000 and 4,000; 5,000 is one step (x 1.25) above 4,000.
 
 [block method.pilot.stages]
@@ -571,7 +571,7 @@ review = The rules "deployment deleted, new one for the campaign" and "a changed
 
 [claim method.pilot.stages#2]
 says  = The rate check of the 100 % cells shows whether each system sustains r_max on the new machines, not whether they would sustain more.
-ev    = supports repo | repo:analysis/analyse.py | line 1056 | they show that r_max held
+ev    = supports repo | repo:analysis/analyse.py | line 1071 | they show that r_max held
 
 [block method.pilot.03]
 hash   = e5d7d79041a1
@@ -744,7 +744,7 @@ ev    = supports repo | repo:docs/PREDICTIONS.md | line 143 | E1, E2, E3, E5 | H
 
 [claim method.exp.list#2]
 says  = The 100 % cells are not a second estimate of capacity; capacity comes from the pilot.
-ev    = supports repo | repo:analysis/analyse.py | line 1055 | the campaign's r_max cells cannot compare capacities: they show that r_max held
+ev    = supports repo | repo:analysis/analyse.py | line 1070 | the campaign's r_max cells cannot compare capacities: they show that r_max held
 
 [claim method.exp.list#3]
 says  = Each E4 run records its true share of the system's own r_max.
@@ -1033,8 +1033,8 @@ review = The value is that of its histogram bucket (three digits).
 
 [claim method.stats.pool#2]
 says  = A percentile plot shows the pooled distribution, for the E1 cells at 75 %.
-ev    = supports repo | repo:analysis/analyse.py | line 1756 | E1 at 75 % of r_max: the pooled distribution
-        supports repo | repo:analysis/analyse.py | line 1754 | qs = (50, 75, 90, 95, 99, 99.5, 99.9, 99.95, 99.99)
+ev    = supports repo | repo:analysis/analyse.py | line 1780 | E1 at 75 % of r_max: the pooled distribution
+        supports repo | repo:analysis/analyse.py | line 1778 | qs = (50, 75, 90, 95, 99, 99.5, 99.9, 99.95, 99.99)
 review = write_figures draws this figure for E1 at 75 % only.
 
 [claim method.stats.pool#3]
@@ -1064,23 +1064,23 @@ serves = RQ3 RQ4 RQ5
 
 [claim method.stats.deltapairs#1]
 says  = Two systems pair at equal f, within E1 at each load level, in E3 and in E4.
-ev    = supports repo | repo:analysis/analyse.py | line 924 | within E1 or E3, each at the same % of its own r_max at every load level
-        supports repo | repo:analysis/analyse.py | line 926 | or within E4, at one absolute rate
+ev    = supports repo | repo:analysis/analyse.py | line 939 | within E1 or E3, each at the same % of its own r_max at every load level
+        supports repo | repo:analysis/analyse.py | line 941 | or within E4, at one absolute rate
 
 [claim method.stats.deltapairs#2]
 says  = The E2 variants pair with the E1 cell of etcd, and the larger sizes of E3 with the smallest size.
-ev    = supports repo | repo:analysis/analyse.py | line 911 | A variant pairs with its baseline of another experiment (E2 with E1)
-        supports repo | repo:analysis/analyse.py | line 1418 | return delta(at_rmax(m[2], int(m[4])), at_rmax(m[2], int(m[3])), m[1]) # large vs small
+ev    = supports repo | repo:analysis/analyse.py | line 926 | A variant pairs with its baseline of another experiment (E2 with E1)
+        supports repo | repo:analysis/analyse.py | line 1433 | return delta(at_rmax(m[2], int(m[4])), at_rmax(m[2], int(m[3])), m[1]) # large vs small
 
 [claim method.stats.deltapairs#3]
 says  = etcd without the flush (E2a) also pairs with Paxos (E1) at 75 %, for the p50.
 ev    = supports repo | repo:thesis/data/measurements.tex | line 302 | e2.delta.p50.nofsync.paxos
-        supports repo | repo:analysis/analyse.py | line 1404 | the variant against E1's system
+        supports repo | repo:analysis/analyse.py | line 1419 | the variant against E1's system
 review = H-CFT-2 uses this pair (docs/PREDICTIONS.md) and Chapter 6 prints it.
 
 [claim method.stats.deltapairs#4]
 says  = The all-outcomes percentiles are used when every run of both cells has them; one comparison never mixes the two.
-ev    = supports repo | repo:analysis/analyse.py | line 974 | One comparison never mixes the two
+ev    = supports repo | repo:analysis/analyse.py | line 989 | One comparison never mixes the two
 
 [block method.stats.e4]
 hash   = acb1eb4cafdb
@@ -1101,12 +1101,12 @@ ev    = supports repo | repo:analysis/analyse.py | line 740 | Exact null distrib
 [claim method.stats.e4#3]
 says  = The Holm correction, one family per conflict ratio with two p-values.
 cites = holm1979simple
-ev    = supports repo | repo:analysis/analyse.py | line 991 | the Holm family is that pair's 2 tests
+ev    = supports repo | repo:analysis/analyse.py | line 1006 | the Holm family is that pair's 2 tests
 review = No copy of the paper was found, so the graph has no evidence line for it; the text marks it with \unver and the warning stays.
 
 [claim method.stats.e4#4]
 says  = The test uses the all-outcomes values only and is refused without them.
-ev    = supports repo | repo:analysis/analyse.py | line 1020 | and the test never uses committed-only values
+ev    = supports repo | repo:analysis/analyse.py | line 1035 | and the test never uses committed-only values
 
 [block method.stats.failover]
 hash   = 089575f59a95
@@ -1116,7 +1116,7 @@ serves = RQ4 E5
 [claim method.stats.failover#1]
 says  = A quantile is the ceil(qR)-th smallest trial; an unrecovered or censored trial comes after every measured time, and a quantile on it is unknown.
 ev    = supports repo | repo:analysis/analyse.py | line 787 | the ceil(q * n)-th smallest, or None when that trial never recovered
-        supports repo | repo:analysis/analyse.py | line 827 | it counts as +inf in the ECDF
+        supports repo | repo:analysis/analyse.py | line 839 | it counts as +inf in the ECDF
 review = Recomputed: ceil(0.5 x 30) = 15.
 
 [claim method.stats.failover#2]
@@ -1223,7 +1223,7 @@ review = Recomputed: with six runs, intervals that do not overlap mean complete 
 
 [claim method.claim.01#2]
 says  = A capacity difference is claimed only when the larger r_max reaches the step at which the other ladder failed.
-ev    = supports repo | repo:analysis/analyse.py | line 1108 | the larger r_max is at or above the step at which the other ladder failed
+ev    = supports repo | repo:analysis/analyse.py | line 1123 | the larger r_max is at or above the step at which the other ladder failed
 
 [claim method.claim.01#3]
 says  = The capacity rule has no known error probability, because each ladder runs once.
@@ -1403,7 +1403,7 @@ serves = RQ4 RQ5 E3 E5
 
 [claim method.threats.external#1]
 says  = The clusters have 3 to 7 nodes, so they tolerate at most three crashes or two faulty validators.
-ev    = supports repo | repo:analysis/analyse.py | line 916 | n = 3f + 1 for the Byzantine systems, n = 2f + 1 for the crash-fault ones
+ev    = supports repo | repo:analysis/analyse.py | line 931 | n = 3f + 1 for the Byzantine systems, n = 2f + 1 for the crash-fault ones
 review = Recomputed: (7-1)/2 = 3; (7-1)/3 = 2.
 
 [claim method.threats.external#2]

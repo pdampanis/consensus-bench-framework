@@ -632,8 +632,12 @@ Writes are rare, at most 100 per second. As an illustration, suppose that
   election about 1 to 1.9~s after the last message from the leader,
   with the defaults. ZooKeeper runs a leader election
   (Table~\ref{tab:dismatrixlit}). E5 measures how long the writes of
-  etcd stop: \mbox{\PENDING}.
-  % FILL AFTER CAMPAIGN: the median failover time
+  etcd stop: \mbox{\PENDING}. The limit of 10~s is read against the longest gap of
+  every trial, plus up to 2~s, because the gap counts whole seconds only
+  (Section~\ref{sec:statistics}). The median failover time does not test
+  it.
+  % FILL AFTER CAMPAIGN: the longest gap of every trial (cells.csv,
+  % zero_gap_points_s) against the 10 s; the median failover time
   % \meas{etcd.failover.p50} ms and the longest gap
   % \meas{etcd.failover.gap} (Section sec:rese5), with the outcome of
   % H-CFT-3.
@@ -641,8 +645,11 @@ Writes are rare, at most 100 per second. As an illustration, suppose that
   round trip to a majority and a flush, but the literature gives no
   time that transfers to this testbed. For etcd, E1 gives the latency
   at 75\% of \(r_{\max}\), the pilot gives \(r_{\max}\), and E2a gives
-  the latency without the flush: \mbox{\PENDING}.
-  % FILL AFTER CAMPAIGN: E1 p50 \meas{etcd.p50.n3} and p99
+  the latency without the flush: \mbox{\PENDING}. The service needs at most
+  100 writes per second. If \(r_{\max}\) is much higher, the cell at 25\%
+  of \(r_{\max}\) is the closest to its load, and a p99 above 100~ms at
+  75\% does not rule etcd out.
+  % FILL AFTER CAMPAIGN: the p99 at 25 % (cells.csv; no register key); E1 p50 \meas{etcd.p50.n3} and p99
   % \meas{etcd.p99.n3} ms, r_max \meas{pilot.rmax.etcd.n3} writes/s, E2a
   % p50 \meas{etcd.p50.nofsync} ms, with the outcome of H-CFT-2 (a).
   \item \emph{Conflicts and cluster size.} Every write passes through
@@ -656,8 +663,9 @@ Writes are rare, at most 100 per second. As an illustration, suppose that
 \end{enumerate}
 The literature narrows the choice to Raft and Zab, and this thesis
 measures only etcd among them. If the values of steps~3 to~5 meet the
-requirements, the framework selects etcd. If they do not, ZooKeeper stays
-a candidate, but it must first be measured: \mbox{\PENDING}.
+requirements, the framework selects etcd: \mbox{\PENDING}. If etcd misses
+one at the load of the service, ZooKeeper stays a candidate, but this
+thesis does not measure it.
 % FILL AFTER CAMPAIGN: the choice for Example A, from the M cells of
 % steps 3-5 and the outcomes of H-CFT-2, H-CFT-3 and H-CFT-4. Add no
 % claim that Chapter 6 does not support.
@@ -710,8 +718,11 @@ from four to tens of organizations.
   42 of 128 validators in a wide-area study. A block whose first
   proposer had crashed then needed between two and six rounds, and its latency rose to between
   8.4~s and 39~s~\cite[p.~30]{cason2021tendermint}. E5 measures CometBFT
-  after one validator of four is killed: \mbox{\PENDING}.
-  % FILL AFTER CAMPAIGN: failover p50 \meas{tendermint.failover.p50} ms,
+  after one validator of four is killed: \mbox{\PENDING}. As in Example~A,
+  the limit of 10~s is read against the longest gap of every trial, plus
+  up to 2~s.
+  % FILL AFTER CAMPAIGN: the longest gap of every trial (cells.csv,
+  % zero_gap_points_s) against the 10 s; failover p50 \meas{tendermint.failover.p50} ms,
   % p95 \meas{tendermint.failover.p95} ms, longest gap
   % \meas{tendermint.failover.gap} (Section sec:rese5), with the outcome
   % of H-BFT-3.
@@ -745,8 +756,18 @@ For tens of organizations, the evidence comes from the literature. Over
 Tendermint fell by 18\% from 16 to 128 validators. This is not a measured
 fall of its maximum rate (Section~\ref{sec:bftscale}). At 128 validators,
 a transaction took 3.45~s on average from its submission to the delivery
-of its block~\cite[p.~29]{cason2021tendermint}, which fits a ledger whose
-writes may take seconds. In PaxiBFT, however, Tendermint had less
+of its block. About 40\% of the transactions took between 2 and 3~s, and a
+similar share about 4.5~s~\cite[p.~29]{cason2021tendermint}. Most writes
+therefore committed within the 5~s of the requirement.
+
+In the crash run of the same study, a block that needed one extra round
+took about 8.4~s~\cite[p.~30]{cason2021tendermint}. One crashed validator
+can cost a height only its first round, so this case is the closest to the
+requirement, and it is only just below the limit of 10~s. The longer times
+of step~4 come from several crashed proposers in a row. No study cited
+here measures the crash of one validator at this size.
+
+In PaxiBFT, however, Tendermint had less
 throughput than PBFT and HotStuff at every size and in both
 networks~\cite{alqahtani2021bottlenecks}.
 
@@ -779,7 +800,8 @@ write matters more than its median. As an illustration, suppose that
   \item \emph{Durability.} The service needs only to survive the crash
   of \(f\) replicas while the others run. All three classes of
   Section~\ref{sec:durability} meet this need, the memory-only class
-  included. etcd, ZooKeeper and the two prototypes in Paxi therefore
+  included. In the two classes without a flush, this holds only while no
+  replica that has lost its log rejoins as if nothing had happened. etcd, ZooKeeper and the two prototypes in Paxi therefore
   all stay in the list. KRaft drops out, because it holds only the
   metadata of Kafka (Section~\ref{sec:zabkraft}). Steps~3 and~4 first ask
   a narrower question: does this workload suit one leader or many? The two
@@ -859,10 +881,12 @@ protocol, E4 compares one leader with many at two conflict ratios, and
 E1, the pilot and the CPU metric add the cost: \mbox{\PENDING}. This
 answer holds for the steady state of the two prototypes only. For a
 system that can run today, the failure row leaves etcd and ZooKeeper, and
-this thesis measures only etcd. E1 gives its latency with the flush,
-which this service does not require, and E2a gives it without the flush:
+this thesis measures only etcd. Its p99 is compared with the 50~ms of the
+requirement. E1 gives the p99 with the flush, which this service does not
+require, and E2a (Table~\ref{tab:rese2}) gives it without the flush:
 \mbox{\PENDING}.
-% FILL AFTER CAMPAIGN: the choice for Example C, from the outcomes of
+% FILL AFTER CAMPAIGN: \meas{etcd.p99.n3} and \meas{etcd.p99.nofsync} against
+% the 50 ms; the choice for Example C, from the outcomes of
 % H-CFT-5 and H-CFT-1 (a) and the M cells of steps 3-4. State only what
 % the two ratios c = 0 and c = 50% show: no other ratio is measured.
 

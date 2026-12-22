@@ -427,8 +427,8 @@ as in Matte, Charapko and Aghayev.
   (both sizes start their ladder at the same rate, so the count is
   log_1.25(r_max n=4 / r_max n=7), a whole number unless `--start` was
   changed), or add a step count to `capacity_pairs.csv` before the freeze. -->
-  Supported: r_max at n = 7 is lower than at n = 4 by at most **one** pilot
-  step, a factor of 1.25 ("small"; set by the author on 22 Dec 2026), the
+  Supported: r_max at n = 7 is lower than at n = 4, and by at most **one**
+  pilot step, a factor of 1.25 ("small"; set by the author on 22 Dec 2026), the
   campaign's 100 % cells at both sizes are valid, and p50 at r_max is higher
   at n = 7 under the claim rule.
 - Refuted: r_max at n = 7 is higher than at n = 4 by at least one step, the
@@ -503,8 +503,8 @@ as in Matte, Charapko and Aghayev.
 2. Set every **SET AT FREEZE** threshold: the minimum of valid E5 trials
    (1.1), H-CFT-1 (b) grace, H-CFT-2 (b) share, H-CFT-3 bound and
    unrecovered count, H-CFT-5 (a) equivalence margin (yes or no), H-BFT-1
-   mechanism band, H-BFT-2 drop in pilot steps (and how the steps are
-   counted, H-BFT-2 note), H-BFT-3 gap bound.
+   mechanism band, H-BFT-3 gap bound. H-BFT-2 is set (one step, 22 Dec
+   2026); only the way to count the steps is open (H-BFT-2 note).
 3. Decide the open sentence on Paxi's EPaxos ordering (H-CFT-5 caveat).
 4. Decide whether the H-CFT-2 (b) threshold is tested on the point share or
    on its lower bound `.lo` (joint coverage at least 90.6 %).

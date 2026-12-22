@@ -493,7 +493,7 @@ gist   = Three example services take the fault model and the durability first, t
 serves = ch7
 
 [block decision.framework.ex.a]
-hash   = 96a588095bc6
+hash   = 28d9163a8751
 gist   = Example A, a configuration store that must survive a power cut: durability narrows the choice to Raft and Zab, and the measurements of etcd decide whether it meets the stated values (open); if not, ZooKeeper stays a candidate.
 serves = ch7 RQ4 RQ5 E1 E2 E3 E5
 
@@ -538,7 +538,7 @@ ev    = supports repo | repo:thesis/content/en/ch2.tex | eq:cftquorum | At the m
 review = (3 - 1)/2 = 1 and (5 - 1)/2 = 2.
 
 [block decision.framework.ex.b]
-hash   = f88b900e416d
+hash   = 461a68f35044
 gist   = Example B, a ledger between organizations: over a wide-area network, CometBFT is the first candidate, because only its durability is confirmed; the measurements decide for a small group (open), and PBFT and HotStuff are the alternatives for more throughput.
 serves = ch7 RQ4 RQ5 E1 E3 E5
 
@@ -620,10 +620,19 @@ ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: ten
         supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6
 
 [claim decision.framework.ex.b#13]
-says  = Over 16 AWS regions the throughput of Tendermint fell by 18% from 16 to 128 validators; at 128 a transaction took 3.45 s on average.
+says  = Over 16 AWS regions the throughput of Tendermint fell by 18% from 16 to 128 validators; at 128 a transaction took 3.45 s on average, about 40% took 2 to 3 s and a similar share about 4.5 s.
 cites = cason2021tendermint
 ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | 3.45 ± 0.99s on average
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | About 40% of the latencies were between 2s and 3s
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput drops, respectively, by 3%, 11%, and 18%
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 | 16 AWS regions
         supports repo | repo:thesis/content/en/ch4.tex | bft.scale | is therefore not a measured fall of the maximum rate
+
+[claim decision.framework.ex.b#15]
+says  = In the crash run a block with one extra round took about 8.4 s; the longer times come from several crashed proposers in a row.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | about 17% of the blocks required 2 rounds to be committed
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | with latencies around 8.4s
 
 [claim decision.framework.ex.b#14]
 says  = In PaxiBFT Tendermint had less throughput than PBFT and HotStuff at every size, in the local and in the wide-area network.
@@ -632,13 +641,17 @@ ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (
         supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
 
 [block decision.framework.ex.c]
-hash   = 5d8ed264a411
+hash   = 6906b43d1044
 gist   = Example C, a session store in one datacenter: all durability classes qualify; the Paxi prototypes answer whether one leader or many suits the workload (open), and etcd or ZooKeeper is the system that can run today.
 serves = ch7 RQ4 E1 E4 E5
 
 [claim decision.framework.ex.c#1]
 says  = An acknowledged write of the memory-only class survives the crash of f nodes while the others run.
 ev    = supports repo | repo:thesis/content/en/ch2.tex | background.durability.list | nodes while the other nodes keep running, but nothing survives a restart of all nodes
+
+[claim decision.framework.ex.c#15]
+says  = In the two classes without a flush the guarantee holds only while no replica that lost its log rejoins.
+ev    = supports repo | repo:thesis/content/en/ch2.tex | background.durability.list | that has lost its log rejoins the cluster as if nothing had happened
 
 [claim decision.framework.ex.c#2]
 says  = Three replicas are enough to survive one crash.
@@ -708,7 +721,8 @@ ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.p
 
 [claim decision.framework.ex.c#14]
 says  = Only etcd is measured among the systems that replace a failed leader: E5 for the failure, E1 with the flush and E2a without it.
-ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
         supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
 
 [block decision.summary.01]

@@ -768,8 +768,9 @@ gist   = H-CFT-2 to H-CFT-4: the flush explains a large part, but not all, of th
 serves = RQ3 RQ4 RQ5 E1 E2 E3 E5
 
 [claim cft.raft.pred.01#1]
-says  = H-CFT-2: without the WAL flush etcd has a lower median write latency, and the flush explains a large part, but not all, of the gap to Paxi's Multi-Paxos.
-ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-2, Statement | The flush is expected to explain a large part, but not all, of the latency gap between etcd and the Multi-Paxos of Paxi
+says  = H-CFT-2: without the WAL flush etcd has a lower median write latency, and the flush explains a large part, but not all, of the gap to Paxi's Multi-Paxos; the rest comes from the forwarding hop and implementation costs.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RunOptions.java | defaultsFor | case ETCD -> new RunOptions("fsync", "round_robin")
+        supports repo | repo:docs/PREDICTIONS.md | H-CFT-2, Statement | The flush is expected to explain a large part, but not all, of the latency gap between etcd and the Multi-Paxos of Paxi
         supports repo | repo:campaign/matrix.yaml | E2a | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
 review = The threshold for "a large part" is not set yet (SET AT FREEZE in PREDICTIONS.md).
 review = The author decided on 22 Dec 2026 that the prediction names the forwarding hop as part of the rest (review M2).
