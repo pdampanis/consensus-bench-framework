@@ -790,8 +790,9 @@ datacenter. Each user writes mostly its own keys, so concurrent writes
 rarely touch the same key, but a few shared keys are hot. A lost
 session can be rebuilt, so a write must survive the crash of one
 replica, but not a power cut of all of them. The tail latency of a
-write matters more than its median. As an illustration, suppose that
-99\% of the writes must commit within 50~ms.
+write matters more than its median. As an illustration, suppose that the
+service sends at most 1,000 writes per second and that 99\% of them must
+commit within 50~ms.
 \begin{enumerate}[label=\arabic*.,leftmargin=2.2em]
   \item \emph{Fault model.} One operator runs the replicas, so the
   crash-fault tables apply (Tables~\ref{tab:dismatrixcft}
@@ -884,7 +885,8 @@ system that can run today, the failure row leaves etcd and ZooKeeper, and
 this thesis measures only etcd. Its p99 is compared with the 50~ms of the
 requirement. E1 gives the p99 with the flush, which this service does not
 require, and E2a (Table~\ref{tab:rese2}) gives it without the flush:
-\mbox{\PENDING}.
+\mbox{\PENDING}. Both cells run at 75\% of \(r_{\max}\). If that rate is far
+above 1,000 writes per second, a p99 above 50~ms does not rule etcd out.
 % FILL AFTER CAMPAIGN: \meas{etcd.p99.n3} and \meas{etcd.p99.nofsync} against
 % the 50 ms; the choice for Example C, from the outcomes of
 % H-CFT-5 and H-CFT-1 (a) and the M cells of steps 3-4. State only what

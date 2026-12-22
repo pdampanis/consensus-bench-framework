@@ -574,7 +574,7 @@ says  = The rate check of the 100 % cells shows whether each system sustains r_m
 ev    = supports repo | repo:analysis/analyse.py | line 1071 | they show that r_max held
 
 [block method.pilot.03]
-hash   = e5d7d79041a1
+hash   = d4885494071c
 gist   = The canary (seven runs at fixed low rates) tests the chain, and the calibration compares the harness with two native tools within 15 %.
 serves = RQ3 ch5
 
@@ -592,7 +592,7 @@ ev    = supports repo | repo:scripts/g3.sh | line 6 | a fresh cluster on the sam
 says  = The tools are etcd's benchmark v3.4.30 and Paxi's client at 6823d0b; at one rate the achieved throughput and the median latency are compared, within 15 %.
 ev    = supports repo | repo:scripts/g3.sh | line 11 | benchmark put --rate` (v3.4.30)
         supports repo | repo:scripts/g3.sh | line 13 | Throttle = RATE (6823d0b)
-        supports repo | repo:scripts/g3.py | line 23 | The band is PROVISIONAL
+        supports repo | repo:scripts/g3.py | docstring | The band, confirmed by the author on 22 Dec 2026: within 15 %
 review = The band is provisional: the author confirms it at G3 (0.8-1.25x in other documents).
 
 [claim method.pilot.03#4]

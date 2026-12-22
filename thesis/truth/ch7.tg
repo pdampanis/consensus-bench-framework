@@ -641,7 +641,7 @@ ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (
         supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
 
 [block decision.framework.ex.c]
-hash   = 6906b43d1044
+hash   = e2f13eded93b
 gist   = Example C, a session store in one datacenter: all durability classes qualify; the Paxi prototypes answer whether one leader or many suits the workload (open), and etcd or ZooKeeper is the system that can run today.
 serves = ch7 RQ4 E1 E4 E5
 

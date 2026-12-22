@@ -38,7 +38,7 @@ serves = ch3.job ch6
 [claim cft.intro.pred#1]
 says  = The exact test of each prediction, with its thresholds, will be registered in writing before the campaign starts.
 ev    = supports repo | repo:docs/PREDICTIONS.md | freeze record | must be after the commit above
-review = PREDICTIONS.md is still a draft: the freeze record is empty and several thresholds are "SET AT FREEZE". The statement becomes true only at the freeze.
+review = PREDICTIONS.md is still a draft: the thresholds are set (22 Dec 2026), but the freeze record is empty. The statement becomes true only at the freeze.
 
 [block cft.intro.03]
 hash   = 7b6e7550d389
@@ -772,7 +772,7 @@ says  = H-CFT-2: without the WAL flush etcd has a lower median write latency, an
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RunOptions.java | defaultsFor | case ETCD -> new RunOptions("fsync", "round_robin")
         supports repo | repo:docs/PREDICTIONS.md | H-CFT-2, Statement | The flush is expected to explain a large part, but not all, of the latency gap between etcd and the Multi-Paxos of Paxi
         supports repo | repo:campaign/matrix.yaml | E2a | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
-review = The threshold for "a large part" is not set yet (SET AT FREEZE in PREDICTIONS.md).
+review = The author set the threshold for "a large part" at 50 % on 22 Dec 2026 (PREDICTIONS.md).
 review = The author decided on 22 Dec 2026 that the prediction names the forwarding hop as part of the rest (review M2).
 
 [claim cft.raft.pred.01#2]

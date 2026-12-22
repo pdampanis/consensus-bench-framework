@@ -20,7 +20,7 @@ What is compared, honestly:
   while both sides keep up with the rate: when either achieved less than
   95 % of the offered rate (the D22 qualify threshold), the median row says
   NOT COMPARABLE, never a ratio verdict.
-- The band is PROVISIONAL – the author confirms it at G3: within 15 %
+- The band, confirmed by the author on 22 Dec 2026: within 15 %
   (0.85–1.15x; IMPLEMENTATION_PLAN M6.1, KafkaPerfTestParityTest), the
   higher authority; the 0.8–1.25x band of PLAN 5.4 and PROJECT_STATE 4.2 is
   printed beside it.
@@ -156,8 +156,8 @@ def report(g3: Path) -> int:
         w = csv.DictWriter(f, cols, delimiter="\t")
         w.writeheader()
         w.writerows(rows)
-    print("G3 band: within 15 % (0.85-1.15x, IMPLEMENTATION_PLAN M6.1) -- PROVISIONAL – author"
-          " confirms at G3; the 0.8-1.25x band of PLAN 5.4 is shown beside it")
+    print("G3 band: within 15 % (0.85-1.15x, IMPLEMENTATION_PLAN M6.1), confirmed by"
+          " the author on 22 Dec 2026; the 0.8-1.25x band of PLAN 5.4 is shown beside it")
     print("The native tools are rate-limited CLOSED loops; the harness is open loop.")
     print("Limits: below capacity the throughput ratio is ~1 by construction (it shows only"
           " that both sides kept up), so the verdict rests on the medians; one run per side,"

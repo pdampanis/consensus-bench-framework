@@ -382,7 +382,7 @@ scripts/g3.sh deploy/inventory.env ~/thesis-archives/g3
 #   Exit 0: every ratio within 15 %; 1: a ratio outside it, or a median NOT COMPARABLE:
 #   explain it in the ledger; 2: an input is missing, or a harness run is not complete
 #   or not valid (validity.json); 3: a run failed (read its log there).
-#   The band is PROVISIONAL: the author confirms it at G3.
+#   The author confirmed the band of 15 % on 22 Dec 2026.
 # Before step 1: no native tool may be left on the loadgen. A stray etcd benchmark
 # redials the next cluster on the same IPs and loads the E1 steps (review B-R8 M1).
 # This must print nothing:

@@ -22,7 +22,7 @@ Wording of each prediction is quoted from the chapter block named in its
 this file follows it. Each "Statement" reproduces the text of its
 prediction item word for word, without the LaTeX markup and the citation
 numbers, with cross-references printed as numbers. Last compared with the
-chapters on 18 Dec 2026 (branch `w/thesis-merge`, after review T6).
+chapters on 22 Dec 2026 (branch `w/thesis-int`).
 
 ---
 
@@ -37,14 +37,14 @@ Each prediction ends in exactly one of these outcomes:
 | **Supported** | The predicted direction meets the claim rule (1.2), and every threshold of the prediction is met. |
 | **Refuted** | The opposite direction meets the claim rule, or a threshold of the prediction is violated by a result that meets the claim rule. |
 | **No clear difference at six runs** | Neither direction meets the claim rule. The prediction is not supported, and it is not refuted. |
-| **Not testable** | Too few valid runs (a cell with fewer than six valid runs is reported with its lower coverage), or fewer valid E5 trials than **SET AT FREEZE (author)** (starting point: 20 of 30 for etcd and for CometBFT, the cut-order minimum; Paxos: 3 of 3), or the metric has no value (for example, no all-outcomes percentile for E4). |
+| **Not testable** | Too few valid runs (a cell with fewer than six valid runs is reported with its lower coverage), or fewer valid E5 trials than **20 of 30** for etcd and for CometBFT (the cut-order minimum) or than **3 of 3** for Paxos (set by the author, 22 Dec 2026), or the metric has no value (for example, no all-outcomes percentile for E4). |
 
 A prediction with several parts (H-CFT-1, H-CFT-2, H-CFT-5, H-BFT-3) gets one
 outcome per part, and is supported as a whole only if every part is.
 
 ### 1.2 Claim rule
 
-<!-- AUTHOR CONFIRM AT FREEZE: the claim rule (PROJECT_STATE D32,
+<!-- Confirmed by the author, 22 Dec 2026: the claim rule (PROJECT_STATE D32,
 DATA_ANALYSIS_METHODOLOGY §6, Chapter 5 §5.7.2), with its capacity rule
 and the published-results context check (review T4 H1, M4). -->
 
@@ -89,7 +89,7 @@ and the published-results context check (review T4 H1, M4). -->
 - Comparisons use the all-outcomes percentiles (timed-out writes included as
   lower bounds) when every run of both cells has them, and the committed-only
   percentiles otherwise; one comparison never mixes the two.
-- <!-- AUTHOR CONFIRM AT FREEZE: the E4 metric. --> E4 uses **only** the
+- <!-- Confirmed by the author, 22 Dec 2026: the E4 metric. --> E4 uses **only** the
   per-run all-outcomes p50 and p99; if a run lacks them, the test is not
   computed (PROJECT_STATE D30; `analysis/analyse.py`, `pair_samples`,
   `strict=True`).
@@ -118,9 +118,8 @@ and the published-results context check (review T4 H1, M4). -->
 ### 1.4 Thresholds
 
 Where a prediction says "of the order of", "a large part" or "small", the
-number that decides it is marked **SET AT FREEZE (author)**. Where the
-chapters or a review already point to a value, that value is quoted as the
-starting point; the author fixes the final value at the freeze.
+number that decides it is printed in bold. The author set all of these
+numbers on 22 Dec 2026, before the pilot and before any campaign run.
 
 ---
 
@@ -186,9 +185,9 @@ starting point; the author fixes the final value at the freeze.
 - Supported: in every valid trial, no write commits from the kill mark to
   the end of the run (failover "unknown", gap reaching the end of the
   window, a lower bound).
-- Refuted: any valid trial commits a write more than **SET AT FREEZE
-  (author)** after the mark (starting point: 5 s, the per-write bound: a
-  write already in flight at the kill can only complete within it).
+- Refuted: any valid trial commits a write more than **5 s** after the
+  mark (the per-write bound: a write already in flight at the kill can only
+  complete within it).
 - Caveat in the claim: a property of the Paxi prototype (no failure
   detector), not of Multi-Paxos.
 
@@ -223,20 +222,19 @@ starting point; the author fixes the final value at the freeze.
   the three hold together with probability **at least 90.6 %** at six runs
   (Bonferroni), not 95 %. The "not all" part: `e2.delta.p50.nofsync.paxos`
   (Cliff's δ of E2a etcd against E1 Paxos).
-- <!-- AUTHOR DECISION (review B-A2 C5): the threshold below is tested on
-  the point share `e2.flushshare.p50` or on its lower bound
-  `e2.flushshare.p50.lo`; the claim states the 90.6 % level either way. -->
-  Supported: share ≥ **SET AT FREEZE (author)** (starting point from the
-  Chapter 3 review, S13: at least one half), **and** the E2a etcd median
+- The threshold is tested on the point share `e2.flushshare.p50`; its bounds
+  `.lo` and `.hi` are reported beside it with their 90.6 % level (decided by
+  the author, 22 Dec 2026).
+- Supported: share ≥ **50 %**, **and** the E2a etcd median
   stays above the E1 Paxos median under the claim rule ("not all").
 - Refuted: share below the threshold, or the E2a etcd median at or below the
   Paxos median under the claim rule (the flush explains all of the gap).
 - Notes: a level-3 comparison (Chapter 5, Table 5.5): different durability
   classes (E2a is page-cache, not memory-only) and different code bases.
 - No value, so **Not testable** (1.1): the E1 etcd median is not above the E1
-  Paxos median (no gap to explain; the key stays pending), or, if the author
-  chooses `.lo`, the CI of the etcd–Paxos gap reaches 0 (the share is
-  unbounded and `.lo` stays pending).
+  Paxos median (no gap to explain; the key stays pending). If the CI of the
+  etcd–Paxos gap reaches 0, the share has no bounds and `.lo` stays pending;
+  the outcome then rests on the point share alone, and the text says so.
 
 **Part (c) — leader-pinned is faster.**
 - Metric: per-run p50; keys `etcd.p50.pinned`, `etcd.p50.n3`,
@@ -260,11 +258,10 @@ starting point; the author fixes the final value at the freeze.
   (`etcd.failover.p50` with `.lo` and `.hi`, `etcd.failover.p95`); longest gap (`etcd.failover.gap`); share of
   unrecovered or censored trials.
 - Supported: every valid trial recovers (no unrecovered trial), and the
-  median failover time lies within **SET AT FREEZE (author)** (starting point:
-  the configured election timeout is 1,000 ms; "of the order of" needs a
-  factor, for example 0.5× to 3×).
-- Refuted: more than **SET AT FREEZE (author)** valid trials never recover
-  (starting point: none), or the median failover time lies outside the
+  median failover time lies between **0.5 s and 3 s** (0.5 to 3 times the
+  configured election timeout of 1,000 ms).
+- Refuted: **any** valid trial never recovers, or the median failover time
+  lies outside the
   bound. A trial that never recovers counts against the prediction; a
   censored trial measures the client's window, not etcd, and makes the
   prediction **Not testable** if the median lands on it.
@@ -330,8 +327,8 @@ starting point; the author fixes the final value at the freeze.
 - Supported (strong form): EPaxos lower for both p50 and p99 with Holm
   p < 0.05 and the claim rule met.
 - Otherwise: consistent with "at least as low", but no difference is shown.
-  Whether an equivalence margin is needed to call this "supported" is
-  **SET AT FREEZE (author)**.
+  No equivalence margin is used, because no source gives one; this outcome
+  is reported with these words and not as "supported" (author, 22 Dec 2026).
 
 **Part (b) — c = 50 %: EPaxos falls behind.**
 - Supported: for both p50 and p99, EPaxos higher with Holm p < 0.05 and the
@@ -390,9 +387,11 @@ as in Matte, Charapko and Aghayev.
 - Otherwise: supported for the pairs that meet the rule; "no clear
   difference at six runs" for the others.
 - Mechanism check ("follows the block interval"): the CometBFT median lies
-  within **SET AT FREEZE (author)** of the measured block interval: the mean
+  between **0.5 and 1.5 times** the measured block interval: the mean
   over the measured window, from the chain height that every validator
-  exports (`metrics/cmt_height.csv`). At 75 %: `tendermint.blockintvl.n4`;
+  exports (`metrics/cmt_height.csv`). The band is a deduction, not a value from a
+  source: a write waits half an interval on average, plus the votes. At 75 %:
+  `tendermint.blockintvl.n4`;
   at 25 % and 100 %: `cells.csv` `block_interval_*_ms`.
 - Caveat in the claim: the block interval, a configuration choice
   (`timeout_commit`), not the vote exchange.
@@ -421,13 +420,10 @@ as in Matte, Charapko and Aghayev.
   1.25. A fall smaller than one step cannot be told apart from no fall. Each
   step runs once, so a difference of exactly one step can also arise by chance
   (Chapter 5, claim rule).
-- <!-- OPEN (review B-A2 C6): the analysis
-  gives only the direction ("lower", "higher" or "within one pilot step"),
-  not the number of steps. Count the steps from the two `pilot.rmax` values
-  (both sizes start their ladder at the same rate, so the count is
-  log_1.25(r_max n=4 / r_max n=7), a whole number unless `--start` was
-  changed), or add a step count to `capacity_pairs.csv` before the freeze. -->
-  Supported: r_max at n = 7 is lower than at n = 4, and by at most **one**
+- The analysis gives only the direction ("lower", "higher" or "within
+  one pilot step"). The number of steps is counted from the two `pilot.rmax`
+  values, as log_1.25(r_max n=4 / r_max n=7).
+- Supported: r_max at n = 7 is lower than at n = 4, and by at most **one**
   pilot step, a factor of 1.25 ("small"; set by the author on 22 Dec 2026), the
   campaign's 100 % cells at both sizes are valid, and p50 at r_max is higher
   at n = 7 under the claim rule.
@@ -468,9 +464,9 @@ as in Matte, Charapko and Aghayev.
   gap of every trial; writes after the kill that ended rejected or
   indeterminate.
 - Supported: every valid trial commits again after the kill (no unrecovered
-  trial), and the median longest gap is at most **SET AT FREEZE (author)**
-  (starting point: the sum of the three defaults, 1 s + 3 s + 1 s = 5 s,
-  times a factor for "of the order of").
+  trial), and the median longest gap is at most **7.5 s**
+  (1.5 times the sum of the three defaults, 1 s + 3 s + 1 s = 5 s; the factor
+  is the author's choice, not a value from a source).
 - Refuted: any valid trial never commits again after the kill, or the median
   longest gap above the bound.
 - Described, not tested: the dependence on the place in the rotation, and the
@@ -497,19 +493,17 @@ as in Matte, Charapko and Aghayev.
 
 ---
 
-## 5. Open items for the author at the freeze
+## 5. Before the freeze
 
-1. Confirm the claim rule (1.2) and the E4 metric (1.3).
-2. Set every **SET AT FREEZE** threshold: the minimum of valid E5 trials
-   (1.1), H-CFT-1 (b) grace, H-CFT-2 (b) share, H-CFT-3 bound and
-   unrecovered count, H-CFT-5 (a) equivalence margin (yes or no), H-BFT-1
-   mechanism band, H-BFT-3 gap bound. H-BFT-2 is set (one step, 22 Dec
-   2026); only the way to count the steps is open (H-BFT-2 note).
-3. Decide the open sentence on Paxi's EPaxos ordering (H-CFT-5 caveat).
-4. Decide whether the H-CFT-2 (b) threshold is tested on the point share or
-   on its lower bound `.lo` (joint coverage at least 90.6 %).
-5. Check that the wording of each "Statement" still matches its chapter
-   block, then fill in the freeze record.
+The author decided these points on 22 Dec 2026: the claim rule (1.2), the E4
+metric (1.3) and every threshold (the numbers in bold). The order in which
+Paxi's EPaxos applies conflicting commands was decided on 18 Dec (H-CFT-5
+caveat). Two steps are left:
+
+1. Check that the wording of each "Statement" still matches its chapter
+   block.
+2. The author reads the file, commits it as frozen and fills in the freeze
+   record.
 
 ---
 

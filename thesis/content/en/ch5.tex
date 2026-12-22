@@ -577,12 +577,12 @@ rate. The values have 1,024 bytes for etcd and 10 bytes for Paxos,
 because the client of Paxi writes only values of that size. The
 results of the harness must lie within 15\% of those of the native tool,
 or the difference must be explained before the campaign.
-% AUTHOR CONFIRM AT G3 (review T5 M4): the procedure is scripts/g3.sh and
+% The author confirmed the band of 15 % on 22 Dec 2026. The procedure is scripts/g3.sh and
 % scripts/g3.py (two metrics at one rate, 225 ops/s by default). The
 % band of 15 % is IMPLEMENTATION_PLAN M6.1 ("<=15% or explained", which
 % wins on acceptance criteria) and the KafkaPerfTestParityTest javadoc
 % ("the symmetric 15% comparison runs as M6.1 calibration"). PLAN 5.4 and
-% PROJECT_STATE 4.2 still say 0.8-1.25x.
+% PROJECT_STATE 4.2 said 0.8-1.25x; g3.py prints it beside the 15 %.
 % If the cut order of PLAN.md drops the Paxi oracle (task 1.10), the
 % calibration compares the harness with etcd's tool only: change the
 % sentence on the two tools then.
