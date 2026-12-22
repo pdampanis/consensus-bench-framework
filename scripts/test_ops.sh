@@ -7,6 +7,9 @@
 set -uo pipefail
 S=$(cd "$(dirname "$0")" && pwd)
 FIX=$S/../infra/tests/fixtures/servers.json
+# A shell that sourced inv.sh exports a real cluster's VMs: they must not join the
+# inventories below.
+unset ${!PUBLIC_@} ${!PRIVATE_@} ${!CONSENSUS_NODE_@} SSH_KEY LOCATION ENVIRONMENT
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 fails=0
