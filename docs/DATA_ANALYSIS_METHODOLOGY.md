@@ -236,8 +236,8 @@ contains the mark, the commits of second s can be from before the kill, so
 they stand apart; those of second s + 5, which contains mark + 5 s, are
 undecided for H-CFT-1 (b); those of second s + 6 and later are more than 5 s
 after the mark. `failover_ms`, exact to the millisecond, decides more: a
-trial without one has no commit after the mark, and a trial with more than
-5000 commits later than 5 s. Per fault cell the whole
+trial without one has no commit after the mark, and one above 5000 is a
+first commit later than 5 s. Per fault cell the whole
 gap distribution (every gap of every trial) stands beside the summary
 below. Per fault cell the gap is the median over trials of each
 trial's longest gap (the ⌈n/2⌉-th smallest), with its order-statistic CI
