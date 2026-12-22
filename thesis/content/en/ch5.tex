@@ -80,8 +80,8 @@
 
 %%blk method.lead
 Chapters~\ref{ch:cft} and~\ref{ch:bft} ended with predictions. This
-chapter gives the method that tests them, and the method was fixed in
-writing before the campaign started, together with the predictions
+chapter gives the method that tests them. The predictions were fixed in
+writing before the pilot, and the method before the campaign started
 (Section~\ref{sec:claimrule}).
 % AUTHOR CONFIRM AT FREEZE (review T5 M9): true once the freeze commit
 % exists (PLAN 5.7); its hash and date go into method.claim.03.
@@ -549,8 +549,10 @@ The pilot runs on a deployment of its own, in five stages:
   time of the pilot's deployment, they run on the deployment of the
   campaign, before its first run.
 \end{enumerate}
-The deployment of the pilot is then deleted, and the method and the
-predictions are frozen (Section~\ref{sec:claimrule}). The campaign runs
+The predictions are frozen before the pilot starts, because its
+\(r_{\max}\) decides part of two of them
+(Section~\ref{sec:claimrule}). After the pilot, its deployment is deleted,
+and the method is frozen with its final thresholds. The campaign runs
 on a new deployment of the same configuration, on new machines of the
 same type, with the \(r_{\max}\) and the windows of the pilot. If the
 pilot changes the driver of CometBFT, the ladders of CometBFT run again
@@ -973,6 +975,13 @@ files whose checksums match the sealed archive (Section~\ref{sec:repro}).
 Every other run is listed with its reason in a table of exclusions,
 and so is every planned run that produced no data.
 
+One kind of excluded run still counts in the test of a prediction. If
+etcd or CometBFT never recovers from a kill, the metric that confirms the
+kill may never move, and the run fails that check. Without a rule, the
+clearest evidence against a recovery would be lost. Such a trial counts as
+never recovered when it failed no other check, no write committed after
+the kill, and the Docker audit shows that the stopped node died.
+
 % ---------------------------------------------------------------------
 %%blk method.stats.head
 \section{Statistics and the claim rule}
@@ -1277,8 +1286,10 @@ gives context, and it does not decide the claim.
 
 %%blk method.claim.03
 The predictions of Chapters~\ref{ch:cft} and~\ref{ch:bft} were
-registered in writing together with this chapter, before the campaign,
-in the commit \PENDING{} of the repository of this thesis. For each
+registered in writing before the pilot, in the commit \PENDING{} of the
+repository of this thesis. The capacity parts of H-CFT-4 and H-BFT-2 are
+decided by the \(r_{\max}\) of the pilot, so a later registration would
+come after their result. For each
 prediction, the registration names its experiment, its metric
 and the result that would refute it, and Chapter~\ref{ch:results} tests
 each prediction against it.
@@ -1289,13 +1300,15 @@ registered thresholds hold. It is \emph{refuted} when the opposite
 direction meets the rule, or when a result that meets the rule violates a
 threshold. If neither direction meets the rule, there is \emph{no clear
 difference}. If too few runs are valid, or the metric has no value, the
-prediction is \emph{not testable}. Some predictions state a bound and
+prediction is \emph{not testable}. There is one exception: a single trial
+of E5 that never recovers refutes the prediction of a recovery, however
+few trials are valid. Some predictions state a bound and
 not a direction, such as the recovery of etcd in E5. There, the
 registered threshold decides.
 % Outcomes: docs/PREDICTIONS.md 1.1.
 % AUTHOR CONFIRM AT FREEZE (review T5 M9): replace \PENDING with the hash
-% and date of the commit that freezes docs/PREDICTIONS.md and this
-% chapter (PLAN 5.7), before the first run of the campaign.
+% and date of the commit that freezes docs/PREDICTIONS.md, before the
+% pilot (author, 22 Dec 2026). This chapter is frozen after the pilot.
 
 % ---------------------------------------------------------------------
 %%blk method.repro.head

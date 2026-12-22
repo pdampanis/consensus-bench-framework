@@ -1,13 +1,13 @@
-# Predictions registered before the campaign
+# Predictions registered before the pilot and the campaign
 
-> **DRAFT — to be committed as frozen by the author before the campaign.**
+> **DRAFT — to be committed as frozen by the author before the pilot.**
 > Until the freeze record at the end of this file is filled in and committed,
 > nothing here is registered. After the freeze the file is append-only
 > (PROJECT_STATE task 3.8): a later change is a dated addendum that says
 > what changed and why, and it never edits a frozen line.
 
 This file states, for each research question and each measured system, what
-the thesis expects **before** any campaign run, and what result would refute
+the thesis expects **before** the pilot and any campaign run, and what result would refute
 it. The statements come from the prediction subsections of Chapter 3
 (H-CFT-1 to H-CFT-5) and Chapter 4 (H-BFT-1 to H-BFT-3), and the
 research-question map of Chapter 1 (Table 1.1). Chapter 5 gives the method;
@@ -41,6 +41,20 @@ Each prediction ends in exactly one of these outcomes:
 
 A prediction with several parts (H-CFT-1, H-CFT-2, H-CFT-5, H-BFT-3) gets one
 outcome per part, and is supported as a whole only if every part is.
+
+Two rules for the E5 trials (author, 22 Dec 2026):
+
+- **One counterexample is enough.** A threshold of the form "any valid trial
+  ..." refutes its prediction also when the cell has fewer valid trials than
+  the minimum above. A threshold on a median still needs the minimum.
+- **A trial without recovery is not lost.** In etcd and CometBFT, the check
+  "fault ground truth" needs a server metric that moves within 60 s after the
+  kill (for etcd, a leader change). A cluster that never recovers can fail
+  this check for that reason alone. Such a trial counts as a valid trial that
+  never recovered when three conditions hold: this check is the only one that
+  failed, no write commits from the kill to the end of the run, and the Docker
+  events show that the container of the target node died. The text names each
+  such trial.
 
 ### 1.2 Claim rule
 
@@ -184,10 +198,17 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   (`paxos.failover.gap`).
 - Supported: in every valid trial, no write commits from the kill mark to
   the end of the run (failover "unknown", gap reaching the end of the
-  window, a lower bound).
+  window, a lower bound), apart from commits within the first 5 s (below).
 - Refuted: any valid trial commits a write more than **5 s** after the
   mark (the per-write bound: a write already in flight at the kill can only
   complete within it).
+- Commits only within the 5 s: the trial counts as "no recovery", because
+  these writes can have been in flight at the kill. Commits are counted in
+  whole seconds. If a commit falls in the second that contains the limit, and
+  the exact failover time does not place it, the trial is undecided. An
+  undecided trial does not refute the prediction and is not one of the three
+  trials that it needs, so part (b) is then **Not testable**, unless another
+  trial refutes it (author, 22 Dec 2026).
 - Caveat in the claim: a property of the Paxi prototype (no failure
   detector), not of Multi-Paxos.
 
@@ -260,7 +281,7 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
 - Supported: every valid trial recovers (no unrecovered trial), and the
   median failover time lies between **0.5 s and 3 s** (0.5 to 3 times the
   configured election timeout of 1,000 ms).
-- Refuted: **any** valid trial never recovers, or the median failover time
+- Refuted: **any** valid trial never recovers (1.1), or the median failover time
   lies outside the
   bound. A trial that never recovers counts against the prediction; a
   censored trial measures the client's window, not etcd, and makes the
@@ -470,7 +491,7 @@ as in Matte, Charapko and Aghayev.
   trial), and the median longest gap is at most **7.5 s**
   (1.5 times the sum of the three defaults, 1 s + 3 s + 1 s = 5 s; the factor
   is the author's choice, not a value from a source).
-- Refuted: any valid trial never commits again after the kill, or the median
+- Refuted: any valid trial never commits again after the kill (1.1), or the median
   longest gap above the bound.
 - Resolution: the gap is counted in whole seconds without a commit, and the
   test uses this counted value, so a median of 7 s is within the bound and a
@@ -506,7 +527,10 @@ as in Matte, Charapko and Aghayev.
 The author decided these points on 22 Dec 2026: the claim rule (1.2), the E4
 metric (1.3) and every threshold (the numbers in bold). The order in which
 Paxi's EPaxos applies conflicting commands was decided on 18 Dec (H-CFT-5
-caveat). Two steps are left:
+caveat). The predictions are frozen before the pilot, because the pilot's
+r_max decides part of H-CFT-4 and H-BFT-2. The method (Chapter 5) is frozen
+after the pilot, which sets its provisional check thresholds, and before the
+campaign (author, 22 Dec 2026). Two steps are left:
 
 1. Check that the wording of each "Statement" still matches its chapter
    block.
@@ -522,5 +546,6 @@ caveat). Two steps are left:
 | Frozen by | _(author)_ |
 | Date (Europe/London) | _(to fill)_ |
 | Commit of this file | _(to fill after commit)_ |
-| Chapter 5 commit at freeze | _(to fill)_ |
-| First campaign run started | _(to fill; must be after the commit above)_ |
+| Chapter 5 commit, the method frozen after the pilot | _(to fill)_ |
+| Pilot started | _(to fill; must be after the commit above)_ |
+| First campaign run started | _(to fill; must be after the commits of this file and of Chapter 5)_ |

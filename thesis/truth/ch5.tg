@@ -13,12 +13,12 @@
 # ================================================================ opening
 
 [block method.lead]
-hash   = f6ce4d6a91ef
-gist   = The chapter gives the method, fixed in writing with the predictions before the campaign, that tests the predictions of Chapters 3 and 4.
+hash   = 71085d4fb7c8
+gist   = The chapter gives the method, fixed in writing before the campaign and after the predictions, that tests the predictions of Chapters 3 and 4.
 serves = ch5
 
 [claim method.lead#1]
-says  = The method and the predictions were fixed in writing before the campaign started.
+says  = The predictions were fixed in writing before the pilot, and the method before the campaign.
 ev    = contradicts repo | repo:docs/PREDICTIONS.md | line 5 | nothing here is registered
 review = Not true yet: docs/PREDICTIONS.md is a draft until the author freezes it. The text is written for the state after the freeze (AUTHOR CONFIRM AT FREEZE in ch5.tex). Report only.
 
@@ -559,8 +559,8 @@ ev    = supports repo | repo:scripts/step_test.py | line 53 | r_max = the highes
 review = Recomputed: 3,990/4,000 = 99.75 % qualifies, 4,600/5,000 = 92 % does not; 25, 75 and 100 % of 4,000 are 1,000, 3,000 and 4,000; 5,000 is one step (x 1.25) above 4,000.
 
 [block method.pilot.stages]
-hash   = c4cd62803915
-gist   = The pilot has five stages on its own deployment; then the method is frozen and the campaign runs on new machines of the same type.
+hash   = 9f92a9c11bf8
+gist   = The predictions are frozen before the five stages of the pilot, the method after them; the campaign then runs on new machines of the same type.
 serves = ch5 RQ4
 
 [claim method.pilot.stages#1]
@@ -570,6 +570,10 @@ ev    = supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 298 | the canary (P
         supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 299 | then the step-5 baselines (they need only the E1
         supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 587 | Run the E3 ladders at the start of the campaign session
 review = The rules "deployment deleted, new one for the campaign" and "a changed CometBFT driver reruns its ladders" are in PLAN.md, which is not in the repository; this lane did not see a copy.
+
+[claim method.pilot.stages#3]
+says  = The predictions are frozen before the pilot, because its r_max decides part of H-CFT-4 and H-BFT-2; the method is frozen after it.
+ev    = supports repo | repo:docs/PREDICTIONS.md | The predictions are frozen before the pilot | r_max decides part of H-CFT-4 and H-BFT-2
 
 [claim method.pilot.stages#2]
 says  = The rate check of the 100 % cells shows whether each system sustains r_max on the new machines, not whether they would sustain more.
@@ -985,8 +989,8 @@ says  = Event record: no event lost before the failover was resolved.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 191 | fault run: events_dropped == 0, or a failover resolved before the buffer filled
 
 [block method.validity.03]
-hash   = 1cb5f250ee4f
-gist   = Durability is a label, no run is removed by hand, and every excluded run is listed with its reason.
+hash   = 3fa45a51f894
+gist   = Durability is a label and no run is removed by hand; an excluded kill trial that never recovered still counts against the prediction of a recovery.
 serves = RQ3 RQ4
 
 [claim method.validity.03#1]
@@ -997,6 +1001,10 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/Vali
 says  = A run enters the analysis only if it is from the cloud testbed, complete, valid, planned and sealed; the others are listed.
 ev    = supports repo | repo:analysis/analyse.py | line 29 | a run enters a figure only if environment=hetzner
         supports repo | repo:analysis/analyse.py | line 37 | every exclusion is listed with its reason in excluded.csv, never silent
+
+[claim method.validity.03#3]
+says  = A trial of etcd or CometBFT that failed only the fault check, had no commit after the kill and shows the death of the node counts as never recovered.
+ev    = supports repo | repo:docs/PREDICTIONS.md | A trial without recovery is not lost | never recovered when three conditions hold
 
 # ================================================================ 5.7 Statistics
 
@@ -1238,12 +1246,12 @@ gist   = A claim also needs a mechanism in the protocol and its caveat in the sa
 serves = RQ3 RQ1
 
 [block method.claim.03]
-hash   = 62e51d3eceae
-gist   = The predictions were registered in a commit before the campaign, each with experiment, metric and refuting result; a test has four outcomes.
+hash   = 5f99f03bbe73
+gist   = The predictions were registered in a commit before the pilot, each with experiment, metric and refuting result; a test has four outcomes.
 serves = ch5 RQ4 RQ5
 
 [claim method.claim.03#1]
-says  = The predictions were registered in writing before the campaign.
+says  = The predictions were registered in writing before the pilot.
 ev    = contradicts repo | repo:docs/PREDICTIONS.md | line 5 | nothing here is registered
 review = Pending the freeze by the author; the text prints \PENDING for the commit. Report only.
 
@@ -1256,6 +1264,10 @@ says  = A prediction or a part of one ends as supported, refuted, no clear diffe
 ev    = supports repo | repo:docs/PREDICTIONS.md | line 33 | Each prediction ends in exactly one of these outcomes
         supports repo | repo:docs/PREDICTIONS.md | line 38 | The opposite direction meets the claim rule, or a threshold of the prediction is violated by a result that meets the claim rule
         supports repo | repo:docs/PREDICTIONS.md | line 39 | Neither direction meets the claim rule
+
+[claim method.claim.03#4]
+says  = One E5 trial that never recovers refutes the prediction of a recovery, also below the minimum number of valid trials.
+ev    = supports repo | repo:docs/PREDICTIONS.md | One counterexample is enough | refutes its prediction also when the cell has fewer valid trials than
 
 # ================================================================ 5.8 Reproducibility
 
