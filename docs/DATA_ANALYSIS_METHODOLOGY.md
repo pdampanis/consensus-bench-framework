@@ -364,7 +364,13 @@ at all SKIPs those gates, with the reason.)
    `packet_loss`, `network_partition` and `slow_node` kill no container: for
    these systems nothing in the run shows them, so the gate SKIPs (D48). A
    "leader_kill" whose witness did not move is reclassified, not averaged
-   in. The witness must move in [mark, mark + 60 s] (F-S8): a move before
+   in, with one exception (`docs/PREDICTIONS.md` 1.1): a cluster that never
+   recovers can leave the witness still for that reason alone. When this gate
+   is the only one that failed, no write commits from the kill to the end of
+   the run, and the docker events show that the target node's container died,
+   the analysis counts the run as a trial that never recovered, in the
+   failover values and gaps only, and names it. The verdict in
+   `validity.json` does not change. The witness must move in [mark, mark + 60 s] (F-S8): a move before
    the mark is not evidence of the fault. Every witness is compared, within
    one series, with its last sample before the mark (without one, with its
    first sample after it), so a value that was already there is no evidence

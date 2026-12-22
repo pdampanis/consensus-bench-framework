@@ -51,7 +51,11 @@ HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
    latency.csv, throughput.csv and latency.hlog, and SHA256SUMS lists every
    file read from it with a matching sha256 (plan task 3.1). plan.tsv and
    SHA256SUMS are looked up beside the results tree, then one level up
-   (scripts/collect.sh puts the tree in <archive>/results/).
+   (scripts/collect.sh puts the tree in <archive>/results/). One exception,
+   registered in PREDICTIONS.md 1.1: a fault trial that never recovered and
+   whose only failed gate is fault_ground_truth enters the failover values
+   of its cell, and nothing else (recovery_doubt). It is named in runs.csv,
+   in the cell's warning and in the source of each failover value.
  * every exclusion is listed with its reason in excluded.csv, never silent
    (the no-silent-outlier-removal rule).
  * a cell is (system, scenario, size, conflict, rate, rate_pct, durability,
@@ -213,6 +217,12 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             "hw_fingerprint_record": m.get("hw_fingerprint_record"),
             **{k: m.get(k) for k in (*BUILD_FIELDS, *OUTCOME_FIELDS)},
         }
+        # The experiment that scheduled the run (E1..E5). A cell that two
+        # experiments share holds runs of both (gen_plan.py labels each run
+        # with the one experiment that asked for it). None when plan.tsv has
+        # no exp column or no such run.
+        planned = (plan_ids or {}).get(run["run_id"], {})
+        run["exp"] = planned.get("exp")
         if run["scenario"] != "baseline":
             run["docker_events"] = read_events(d)
             run["kill_event_ms"] = kill_event_ms(run)
@@ -255,11 +265,22 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
             yield run, "no validity.json — the run was never checked against §4"
             continue
         if verdict.get("valid") is not True:
-            failed = [g.get("gate") for g in verdict.get("gates", [])
-                      if g.get("state") == "FAIL"]
-            yield run, (f"validity.json: invalid (valid={verdict.get('valid')!r}; failed: "
-                        + (", ".join(map(str, failed)) or "none") + ")")
-            continue
+            failed = failed_gates(verdict)
+            reason = (f"validity.json: invalid (valid={verdict.get('valid')!r}; failed: "
+                      + (", ".join(failed) or "none") + ")")
+            if (run["scenario"] == "baseline" or verdict.get("valid") is not False
+                    or failed != [FAULT_GATE]):
+                yield run, reason
+                continue
+            # PREDICTIONS.md 1.1: a trial that never recovered can fail this
+            # gate for that reason alone. The checks below still apply to it.
+            why = recovery_doubt(d, run, planned.get("target"))
+            if why:
+                yield run, f"{reason}; not a trial without recovery (PREDICTIONS.md 1.1): {why}"
+                continue
+            run["failover_only"] = (f"failed only {FAULT_GATE}; no commit from the kill on, and the "
+                                    "target container died: a trial that never recovered "
+                                    "(PREDICTIONS.md 1.1), in the failover values only")
         # 3.1: only what the plan scheduled and the seal covers is thesis
         # data. A stray rerun or a hand-copied directory is neither.
         if plan_ids is None:
@@ -268,11 +289,6 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
         if run["run_id"] not in plan_ids:
             yield run, f"run_id {run['run_id']} not in plan.tsv"
             continue
-        # The experiment that scheduled the run (E1..E5). A cell that two
-        # experiments share holds runs of both (gen_plan.py labels each run
-        # with the one experiment that asked for it). None when plan.tsv has
-        # no exp column.
-        run["exp"] = plan_ids[run["run_id"]].get("exp")
         missing = [name for name in RUN_FILES if not (d / name).exists()]
         if missing:
             yield run, "no " + ", ".join(missing) + " — the run's evidence is incomplete"
@@ -321,6 +337,87 @@ def load_runs(root: Path, include_env, plan_ids, sealed):
                                      if m in ALL_OUTCOMES}
         run["timedout_share"] = timed_out([run])[1]
         yield run, None
+
+
+FAULT_GATE = "fault_ground_truth"
+
+
+def failed_gates(verdict):
+    """The names of the gates that failed in a validity.json."""
+    return [str(g.get("gate")) for g in verdict.get("gates", []) if g.get("state") == "FAIL"]
+
+
+def recovery_doubt(run_dir: Path, run, target):
+    """PREDICTIONS.md 1.1: a fault run whose only failed gate is
+    fault_ground_truth is a trial that never recovered when no write commits
+    from the kill to the end of the run and the docker events show that the
+    target node's container died. "" when both hold, else the one that does
+    not.
+    No commit: failover_ms is null (no commit after the mark, the return of
+    docker kill) and outcomes.csv has none in any whole second that begins
+    after the kill, i.e. 1 s after its event or at the mark, whichever is
+    first. Commits in the second of the kill can be from before it, so they
+    do not count against the trial.
+    target: the plan's node number (CometBFT), or "leader" (etcd: the node
+    that the harness found to lead, which only the docker kill event
+    names)."""
+    mark, kill = run["fault_injected_at_ms"], run["kill_event_ms"]
+    if mark is None:
+        return "no fault mark"
+    if run["failover_ms"] is not None:
+        return "a write commits after the kill"
+    f = run_dir / "outcomes.csv"
+    if not f.exists():
+        return "no outcomes.csv to confirm it"
+    after = math.ceil((mark if kill is None else min(mark, kill + 1000)) / 1000)
+    with f.open(newline="") as fh:
+        if any(int(row["t_off"]) >= after and int(row["committed"]) for row in csv.DictReader(fh)):
+            return "a write commits after the kill"
+    killed, died = ([name for _, name, action in run["docker_events"] if action == what]
+                    for what in ("kill", "die"))
+    if (target or "").isdigit():
+        found = any(CONTAINER_NODE.findall(name) == [target] for name in died)
+    else:
+        found = bool(killed) and killed[0] in died
+    return "" if found else "no die event of the target node"
+
+
+def excluded_trial(run, reason):
+    """(entry of cells.csv's excluded_fault_runs, whether the run shows no
+    recovery) for an excluded fault run with a fault mark: its failed gates,
+    its failover_ms and what its docker events show."""
+    d = Path(run["dir"])
+    try:
+        gates = failed_gates(read_validity(d) or {})
+    except ValueError:
+        gates = []
+    try:
+        late = late_commit({**run, "post_mark": read_post_mark(d, run)})
+    except (ValueError, KeyError, TypeError):         # an excluded run's file can be broken
+        late = None
+    first = run["failover_ms"]
+    ends = [f"{name} {action}" for _, name, action in run["docker_events"]
+            if action in ("kill", "die")]
+    entry = (f"{run['run_id']} (" + (f"failed gates: {', '.join(gates)}" if gates else reason) + "; "
+             + ("no failover_ms" if first is None else f"failover_ms {first}")
+             + {True: "", False: "" if first is None else ", no commit later than 5 s after the mark",
+                None: ", a commit later than 5 s after the mark is not shown"}[late]
+             + "; docker events: " + (", ".join(ends) or "no kill, no die") + ")")
+    return entry, first is None or late is not True
+
+
+def gate_trials(fault_runs):
+    """The warning that names the trials that recovery_doubt let in; "" for none."""
+    ids = [r["run_id"] for r in fault_runs if r.get("failover_only")]
+    return (f"{len(ids)} trial{'s' * (len(ids) != 1)} that failed only {FAULT_GATE} "
+            f"count{'s' * (len(ids) == 1)} as never recovered: {', '.join(ids)}" if ids else "")
+
+
+def no_recovery_shown(entries):
+    """The warning that names a cell's excluded fault runs with no recovery
+    after the kill, of excluded_trial's entries; "" for none."""
+    silent = [entry for entry, unrecovered in entries if unrecovered]
+    return "excluded, but without a recovery: " + ", ".join(silent) if silent else ""
 
 
 def unrun_planned(root: Path, plan, runs):
@@ -521,12 +618,12 @@ def read_events(run_dir: Path):
     of the run's window, one "<second> <container> <action>" line each in
     events/<host>.txt (RemoteLogs.dockerEvents). Other lines are skipped."""
     found = []
-    for f in (run_dir / "events").glob("*.txt"):
+    for f in sorted((run_dir / "events").glob("*.txt")):
         for line in f.read_text(errors="replace").splitlines():
             parts = line.split()
             if len(parts) >= 3 and parts[0].isdigit():
                 found.append((int(parts[0]), parts[1], parts[2]))
-    return sorted(found)
+    return sorted(found, key=lambda event: event[0])     # one second: in the file's order
 
 
 def kill_event_ms(run):
@@ -1034,6 +1131,8 @@ def failover_ci(reported, n_total):
 
 
 def median_summary(name, values, fmt, unit="", median_fmt=lambda v: round(v, 1)):
+    if not values:       # a fault cell that has failover_only trials alone
+        return {}
     lo, hi, _ = median_ci(values)
     return {f"{name}_median{unit}": median_fmt(statistics.median(values)),
             f"{name}_ci_lo{unit}": fmt(lo), f"{name}_ci_hi{unit}": fmt(hi),
@@ -1085,22 +1184,25 @@ def censored_n(fault_runs):
 
 
 def summarize_cell(runs):
-    """One results row per cell (D28)."""
+    """One results row per cell (D28). A trial that is there for its missing
+    recovery alone (failover_only) counts in n and in the failover values
+    and gaps, and in no throughput, latency or CPU value."""
     n = len(runs)
+    fault_runs = [r for r in runs if r.get("scenario") != "baseline"]
+    runs = [r for r in runs if not r.get("failover_only")]
     tp = [r["throughput"]["mean_ops_s"] for r in runs if r.get("throughput")]
     p50s = [r["latency_us"]["p50"] for r in runs if r.get("latency_us")]
     p99s = [r["latency_us"]["p99"] for r in runs if r.get("latency_us")]
     # F70's downstream half: a fault run whose failover is null was silently
     # dropped from this list, so an ECDF quietly lost exactly the trials that
     # did not recover — or whose evidence was lost. Count them instead.
-    fault_runs = [r for r in runs if r.get("scenario") != "baseline"]
     failovers = recovered(fault_runs)
     censored = censored_n(fault_runs)
     # The R < 6 warning and the CI coverage count the values, not the runs.
     # A fault cell has its own planned trial count (E5 Paxos: 3): lost_runs.
     k = min(len(tp), len(p50s))
     row = {"n": n, "warning": f"R={k} < {MIN_R}" if k < MIN_R and not fault_runs else "",
-           "ci_coverage": _order_stat(k)[1]}
+           "ci_coverage": _order_stat(k)[1] if k else ""}
     if tp:
         row.update(median_summary("tp", tp, lambda v: round(v, 1)))
     if p50s:
@@ -1128,8 +1230,9 @@ def summarize_cell(runs):
         if all(r.get("cpu_leader_host") for r in runs):
             row.update(median_summary("cpu_leader", [leader_cpu(r)[0] for r in runs], one))
             row.update(median_summary("cpu_follower_max", [leader_cpu(r)[1] for r in runs], one))
-    row.update(pooled_latency(runs))
-    row["timedout_n"], row["timedout_share"] = timed_out(runs)
+    if runs:
+        row.update(pooled_latency(runs))
+        row["timedout_n"], row["timedout_share"] = timed_out(runs)
     if failovers:
         row["failover_ms_all"] = "|".join(str(int(v)) for v in failovers)
     if fault_runs:
@@ -1142,6 +1245,7 @@ def summarize_cell(runs):
         row.update(failover_reported_n=len(failovers),
                    failover_censored_n=censored,
                    failover_unreported_n=len(fault_runs) - len(failovers) - censored,
+                   failover_gate_n=sum(1 for r in fault_runs if r.get("failover_only")),
                    failover_median_ms="inf" if q50 is None else q50,
                    failover_p95_ms="inf" if q95 is None else q95)
         ci = failover_ci(failovers, len(fault_runs))
@@ -1505,6 +1609,10 @@ class Pending(Exception):
     """A key that stays \\pendingmeasurement; the message is the reason."""
 
 
+def cell_key(run):
+    return tuple(run[k] for k in CELL_KEY)
+
+
 def cells_where(cells, exp, **want):
     """[(cell fields, runs)] of the cells of an experiment in `exp` whose
     fields equal `want`."""
@@ -1635,10 +1743,11 @@ def holm_p(comps, metric, conflict):
         f"comparisons: {r['a']} vs {r['b']}, {metric}, n={r['n_a']}/{r['n_b']}")
 
 
-def resolve(key, cells, comps, rates=None, facts=None):
+def resolve(key, cells, comps, rates=None, facts=None, notes=None):
     """(value, source) for one measurements.tex key (names: the header of
     thesis/data/measurements.tex). Raises Pending with the reason; None
-    when no rule covers the key."""
+    when no rule covers the key. notes: {cell key: its warning}, which the
+    source of every failover value repeats."""
     base = {"scenario": "baseline", "conflict_ratio": 0.0}
 
     def e1(system, **size):        # E1 at 75 % of r_max: E1's own cell
@@ -1655,6 +1764,11 @@ def resolve(key, cells, comps, rates=None, facts=None):
     def e4(system, conflict):      # E4's own runs, at the shared rate
         return one_cell(cells, {"E4"}, system=system, scenario="baseline",
                         conflict_ratio=int(conflict) / 100)
+
+    def e5(system, **kw):
+        runs, src = one_cell(cells, {"E5"}, system=system, scenario="leader_kill", **kw)
+        note = (notes or {}).get(cell_key(runs[0]))
+        return runs, src + (f"; WARNING: {note}" if note else "")
 
     if m := re.fullmatch(r"([a-z_]+)\.tput\.n(\d+)", key):
         v, src = tput(cells, m[1], int(m[2]))
@@ -1721,7 +1835,7 @@ def resolve(key, cells, comps, rates=None, facts=None):
         leader, follower = cpu_pairs(runs)
         return tex_num(cliffs_delta(leader, follower)), src + " (leader vs busier follower)"
     if m := re.fullmatch(r"([a-z_]+)\.failover\.p50\.(lo|hi)", key):
-        runs, src = one_cell(cells, {"E5"}, system=m[1], scenario="leader_kill")
+        runs, src = e5(m[1])
         ci = failover_ci(recovered(runs), len(runs))
         if ci is None:
             raise Pending(f"no 95 % interval at R={len(runs)}")
@@ -1730,9 +1844,9 @@ def resolve(key, cells, comps, rates=None, facts=None):
         return failover_tex(v, runs, src)
     if m := re.fullmatch(r"([a-z_]+)\.failover\.(p50|p95|gap)", key):
         if m[2] == "gap":      # E5's planned trial counts (Paxos: 3): no R >= 6 rule
-            runs, src = one_cell(cells, {"E5"}, min_r=1, system=m[1], scenario="leader_kill")
+            runs, src = e5(m[1], min_r=1)
             return gap_tex(runs, src)
-        runs, src = one_cell(cells, {"E5"}, system=m[1], scenario="leader_kill")
+        runs, src = e5(m[1])
         v = ecdf_quantile(recovered(runs), len(runs), 0.5 if m[2] == "p50" else 0.95)
         return failover_tex(v, runs, src)
     if m := re.fullmatch(r"pilot\.(rmax|window)\.([a-z_]+)\.n(\d+)", key):
@@ -1844,7 +1958,7 @@ def parse_register(text):
     return found
 
 
-def write_meas_file(path: Path, cells, comps, out: Path, rates=None, facts=None):
+def write_meas_file(path: Path, cells, comps, out: Path, rates=None, facts=None, notes=None):
     """3.3: rewrite the measurement lines of `path` in place, one per line.
     A key this analysis resolves becomes \\declaremeasurement{k}{v}; a key it
     cannot resolve becomes (or stays) \\pendingmeasurement{k}, the reason in
@@ -1855,7 +1969,7 @@ def write_meas_file(path: Path, cells, comps, out: Path, rates=None, facts=None)
     for i, key, m in parse_register(text):
         rest = lines[i][decl_end(lines[i], m):]
         try:
-            got = resolve(key, cells, comps, rates, facts)
+            got = resolve(key, cells, comps, rates, facts, notes)
         except Pending as e:
             lines[i] = f"\\pendingmeasurement{{{key}}}{rest}"
             rows.append({"key": key, "status": "pending", "value": "", "reason": str(e)})
@@ -2113,8 +2227,13 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
 
     cells = {}
     for run, _ in included:
-        key = tuple(run[k] for k in CELL_KEY)
-        cells.setdefault(key, []).append(run)
+        cells.setdefault(cell_key(run), []).append(run)
+    # Every excluded fault run that has a fault mark, by its cell.
+    left_out = {}
+    for run, reason in excluded:
+        if (run.get("scenario") not in (None, "baseline")
+                and run["fault_injected_at_ms"] is not None):
+            left_out.setdefault(cell_key(run), []).append(excluded_trial(run, reason))
 
     write_csv(out / "runs.csv",
               [flat_run(r) for r, _ in included])
@@ -2126,6 +2245,7 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
     if absent:
         warnings.append(f"plan.tsv has no {', '.join(absent)} column: the planned run counts "
                         "are not checked")
+    notes = {}                                    # each cell's warning, for meas.csv
     for key, runs in sorted(cells.items(), key=lambda kv: str(kv[0])):
         ident = dict(zip(CELL_COLUMNS, key))
         row = {**ident, **summarize_cell(runs)}
@@ -2133,16 +2253,24 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
         lost = lost_runs(len(runs), planned_n(plan, runs), ident["system"],
                          ident["scenario"] != "baseline")
         fault_runs = [r for r in runs if r["scenario"] != "baseline"]
-        row["warning"] = "; ".join(w for w in (row["warning"], lost, build_mix(runs),
-                                               kill_doubt(fault_runs)) if w)
+        entries = left_out.pop(key, [])
+        if fault_runs:
+            row["excluded_fault_runs"] = "|".join(entry for entry, _ in entries)
+        row["warning"] = "; ".join(w for w in (
+            row["warning"], lost, build_mix(runs), kill_doubt(fault_runs), gate_trials(fault_runs),
+            no_recovery_shown(entries)) if w)
+        notes[key] = row["warning"]
         if row["warning"]:
             warnings.append("/".join(str(v) for v in key) + ": " + row["warning"])
         reported = recovered(fault_runs)
         ecdf_rows += [{**ident, "failover_ms": v, "ecdf": round(k / len(fault_runs), 4)}
                       for k, v in enumerate(reported, 1)]
+    warnings += ["/".join(str(v) for v in key) + ": no analysed run; " + no_recovery_shown(entries)
+                 for key, entries in left_out.items() if no_recovery_shown(entries)]
     write_csv(out / "cells.csv", cell_rows)
     write_csv(out / "failover_ecdf.csv", ecdf_rows)
-    comps = compare_cells(cells)
+    valid = {key: [r for r in runs if not r.get("failover_only")] for key, runs in cells.items()}
+    comps = compare_cells({key: runs for key, runs in valid.items() if runs})
     write_csv(out / "comparisons.csv", comps)
     if pilot is not None:
         capacity, capacity_pairs = capacity_tables(pilot, [r for r, _ in included])
@@ -2176,7 +2304,7 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
         if not included:       # the wrong folder would reset every key to pending
             raise SystemExit(f"error: --write-meas: no run was included from {root} (reasons in "
                              f"{out / 'excluded.csv'}); {write_meas} is unchanged")
-        write_meas_file(write_meas, cells, comps, out, pilot, read_node_facts(root))
+        write_meas_file(write_meas, cells, comps, out, pilot, read_node_facts(root), notes)
     return {"included": len(included), "excluded": len(excluded),
             "cells": len(cell_rows), "warnings": warnings,
             "figures": figures if plt is not None else {}}
@@ -2187,7 +2315,7 @@ def flat_run(r):
             "rate_ops_s", "rate_pct", "durability", "client_routing", "warmup_secs",
             "duration_secs", "run_id", "exp", "environment", "error_rate",
             "fault_injected_at_ms", "failover_ms", "ops_after_warmup",
-            "validity_skipped", *BUILD_FIELDS, *OUTCOME_FIELDS]
+            "validity_skipped", "failover_only", *BUILD_FIELDS, *OUTCOME_FIELDS]
     row = {k: r.get(k) for k in keep}
     if None not in (r.get("kill_event_ms"), r.get("fault_injected_at_ms")):
         row["kill_to_mark_ms"] = r["fault_injected_at_ms"] - r["kill_event_ms"]
@@ -2251,6 +2379,7 @@ def selftest() -> int:
         selftest_planned(Path(td) / "planned")
         selftest_stats(Path(td) / "stats")
         selftest_fault_second(Path(td) / "fault-second")
+        selftest_gate_trials(Path(td) / "gate-trials")
         selftest_outputs(Path(td) / "outputs")
     pinned = selftest_requirements()
     # The message names only what ran: without hdrhistogram only the
@@ -2993,6 +3122,110 @@ def selftest_fault_second(td: Path):
     assert any("no docker kill event" in w for w in stats["warnings"]), stats
 
 
+def selftest_gate_trials(td: Path):
+    """Review of w/analysis-fix, M2, and PREDICTIONS.md 1.1: a cluster that
+    never recovers can fail the gate fault_ground_truth for that reason
+    alone. Such a trial counts as one that never recovered, in the failover
+    values only and never in silence; every other excluded fault run stays
+    out and is listed."""
+    root, out, dirs, target = td / "gate", td / "out-gate", [], {}
+
+    def trial(name, system="etcd", size=3, gates=(), after=0, fo=None, die=1, kill=1, node="leader",
+              mark=10_400, commits=None, outcomes=True):
+        """A 30 s run, killed at 10 s, with `after` commits in each second
+        from 11 on (commits: {second: n} replaces some)."""
+        d = root / name
+        tps = [(commits or {}).get(t, 5 if t <= 10 else after) for t in range(30)]
+        mk_run(d, system=system, scenario="leader_kill", tps=tps, warmup=2, failover=fo,
+               p50=7 if gates else 1, gates=gates,
+               extra={"fault_injected_at_ms": mark, "fault_at_secs": 10, "cluster_size": size})
+        (d / "events").mkdir()
+        name_of = {"etcd": "etcd", "tendermint": "tm"}[system]
+        (d / "events" / "10.0.0.11.txt").write_text("".join(
+            f"{1_798_279_210} thesis-{name_of}{k} {action}\n"
+            for k, action in ((kill, "kill"), (die, "die")) if k))
+        if outcomes:
+            (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n" + "".join(
+                f"{t},{c},0,0\n" for t, c in enumerate(tps)))
+        dirs.append(d)
+        target[name] = node
+
+    for i in range(19):
+        trial(f"ok{i:02}", after=5, fo=1000 + i)
+    gate = ("fault_ground_truth",)
+    trial("never", gates=gate)                                   # all three conditions hold
+    trial("two-gates", gates=(*gate, "loadgen_cpu"))
+    trial("recovered", gates=gate, after=5, fo=700)
+    trial("late-mark", gates=gate, mark=13_400, commits={12: 1})  # after the kill, before the mark
+    trial("in-flight", gates=gate, commits={11: 3}, fo=90)        # and never again
+    trial("no-die", gates=gate, die=None)
+    trial("other-died", gates=gate, die=2)
+    trial("no-outcomes", gates=gate, outcomes=False)
+    # CometBFT: the plan names the node. No valid trial in this cell at all.
+    trial("tm-never", system="tendermint", size=4, gates=gate, node="2", kill=2, die=2)
+    trial("tm-other", system="tendermint", size=4, gates=gate, node="3", kill=2, die=2)
+    seal(root, root, plan=dirs, sums=dirs, exp={d.name: "E5" for d in dirs}, target=target)
+    stats = analyse(root, out, include_env=[])
+    assert (stats["included"], stats["excluded"]) == (21, 8), stats
+    cells = {c["system"]: c for c in csv.DictReader((out / "cells.csv").open())}
+    etcd, tm = cells["etcd"], cells["tendermint"]
+    # 19 valid trials and this one: 20, refuted and not "Not testable".
+    assert (etcd["n"], etcd["failover_reported_n"], etcd["failover_censored_n"],
+            etcd["failover_unreported_n"], etcd["failover_gate_n"]) == ("20", "19", "0", "1", "1"), etcd
+    assert "Not testable" not in etcd["warning"], etcd
+    # The median is the 10th of 20 (of 19 it is the 10th too), p95 the 19th,
+    # its interval the 6th and the 15th; the gap is a lower bound.
+    assert (etcd["failover_median_ms"], etcd["failover_p95_ms"], etcd["failover_ci_lo_ms"],
+            etcd["failover_ci_hi_ms"]) == ("1009", "1018", "1005", "1014"), etcd
+    assert etcd["zero_gap_points_s"] == "|".join(["0"] * 19 + [">=19"]), etcd
+    ecdf = [r["ecdf"] for r in csv.DictReader((out / "failover_ecdf.csv").open())]
+    assert ecdf[-1] == "0.95" and len(ecdf) == 19, ecdf
+    # Nothing else: no throughput, no latency.
+    assert (etcd["tp_points"], etcd["p50_points_us"]) == (
+        "|".join(["5.0"] * 19), "|".join(["1"] * 19)), etcd
+    assert (tm["n"], tm["failover_unreported_n"], tm["failover_gate_n"], tm["failover_median_ms"],
+            tm["tp_points"], tm["p50_points_us"]) == ("1", "1", "1", "inf", "", ""), tm
+    # Visible: runs.csv, the warnings, and the excluded ones by name.
+    runs = {r["run_id"]: r["failover_only"] for r in csv.DictReader((out / "runs.csv").open())}
+    assert {k for k, v in runs.items() if v} == {"never", "tm-never"}, runs
+    assert "fault_ground_truth" in runs["never"], runs
+    for cell, name in ((etcd, "never"), (tm, "tm-never")):
+        assert f"1 trial that failed only fault_ground_truth counts as never recovered: {name}" in \
+            cell["warning"], cell
+        assert any(f"never recovered: {name}" in w for w in stats["warnings"]), stats
+    listed = dict(e.split(" ", 1) for e in etcd["excluded_fault_runs"].split("|"))
+    assert set(listed) == {"two-gates", "recovered", "late-mark", "in-flight", "no-die",
+                           "other-died", "no-outcomes"}, listed
+    assert listed["two-gates"] == ("(failed gates: fault_ground_truth, loadgen_cpu; no failover_ms; "
+                                   "docker events: thesis-etcd1 kill, thesis-etcd1 die)"), listed
+    assert "no commit later than 5 s after the mark" in listed["in-flight"], listed
+    assert "docker events: thesis-etcd1 kill)" in listed["no-die"], listed
+    assert tm["excluded_fault_runs"].startswith("tm-other (failed gates: fault_ground_truth;"), tm
+    # A warning for each that shows no recovery; "recovered" did recover.
+    shown = etcd["warning"].split("excluded, but without a recovery: ")[1]
+    assert {n for n in listed if f"{n} (" in shown} == set(listed) - {"recovered"}, etcd
+    why = {Path(r["dir"]).name: r["reason"] for r in csv.DictReader((out / "excluded.csv").open())}
+    assert {n: r.rsplit("1.1): ", 1)[-1] for n, r in why.items() if n != "two-gates"} == {
+        "recovered": "a write commits after the kill", "late-mark": "a write commits after the kill",
+        "in-flight": "a write commits after the kill",
+        "no-die": "no die event of the target node", "other-died": "no die event of the target node",
+        "tm-other": "no die event of the target node",
+        "no-outcomes": "no outcomes.csv to confirm it"}, why
+    if HdrHistogram is None:
+        return
+    # The number stands beside the values in the register's source text.
+    meas = td / "gate.tex"
+    keys = ("etcd.failover.p50", "etcd.failover.p50.hi", "etcd.failover.p95", "etcd.failover.gap",
+            "tendermint.failover.gap")
+    meas.write_text("".join(f"\\pendingmeasurement{{{k}}}\n" for k in keys))
+    analyse(root, out, include_env=[], write_meas=meas)
+    status = {r["key"]: r for r in csv.DictReader((out / "meas.csv").open())}
+    for key in keys:
+        assert status[key]["status"] == "filled", status[key]
+        assert "never recovered: " + ("tm-" if key[0] == "t" else "") + "never" in \
+            status[key]["source"], status[key]
+
+
 FIXTURE_FP = "9c833e1e9aba"
 # Seven nodes, as node_facts.sh records them: node k's fsync p50 is k ms
 # and its p99 10 k ms; the RTT from node i to node j is 0.05 + 0.01 |i - j|
@@ -3700,11 +3933,12 @@ def write_hlog(path: Path, values):
                     f"0.000,1.000,{h.get_max_value() / 1000:.3f},{h.encode().decode()}\n")
 
 
-def seal(root: Path, sums_dir: Path, plan, sums, exp=None):
-    """Write plan.tsv (run_id, exp columns) in root and SHA256SUMS in sums_dir."""
-    exp = exp or {}
-    rows = "".join(f"{d.name}\t1\tetcd\t{exp.get(d.name, 'E1')}\n" for d in plan)
-    (root / "plan.tsv").write_text("run_id\tblock\tsystem\texp\n" + rows)
+def seal(root: Path, sums_dir: Path, plan, sums, exp=None, target=None):
+    """Write plan.tsv (run_id, exp, target columns) in root and SHA256SUMS in sums_dir."""
+    exp, target = exp or {}, target or {}
+    rows = "".join(f"{d.name}\t1\tetcd\t{exp.get(d.name, 'E1')}\t{target.get(d.name, '-')}\n"
+                   for d in plan)
+    (root / "plan.tsv").write_text("run_id\tblock\tsystem\texp\ttarget\n" + rows)
     lines = []
     for d in sums:
         for f in sorted(f for f in d.rglob("*") if f.is_file()):
@@ -3717,13 +3951,14 @@ def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
            p50=1, avg=1, duration=None, validity="valid", scenario="baseline",
            failover=None, warmup=0, durability=None, client_routing=None,
            manifest_text=None, lat_values=None, timedout_values=None, extra=None,
-           cpu=None, events=None, kill=None):
+           cpu=None, events=None, kill=None, gates=()):
     """cpu: {host: busy fraction} -> metrics/node_cpu.csv, one sample every
     5 s (the export step) over [start, duration], the exporter's format.
     Samples whose 30 s rate window reaches before start + warmup are busy
     1.0, as is one sample after the run: none of them may count. events:
     hosts -> events/<host>.txt. kill: whole seconds from FIXTURE_START to
-    the docker kill and die events of node 1."""
+    the docker kill and die events of node 1. gates: the validity gates
+    that fail (the run is then not valid)."""
     d.mkdir(parents=True)
     if cpu is not None:
         (d / "metrics").mkdir()
@@ -3745,9 +3980,10 @@ def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
         (d / "validity.json").write_text("{broken")
     elif validity is not None:
         (d / "validity.json").write_text(json.dumps({
-            "valid": "yes" if validity == "truthy" else validity == "valid",
+            "valid": "yes" if validity == "truthy" else validity == "valid" and not gates,
             "gates": [{"gate": "rate_adherence", "state":
-                       "PASS" if validity == "valid" else "FAIL"}]}))
+                       "PASS" if validity == "valid" else "FAIL"},
+                      *({"gate": g, "state": "FAIL"} for g in gates)]}))
     variant = {k: v for k, v in (("durability", durability),
                                  ("client_routing", client_routing)) if v is not None}
     (d / "manifest.json").write_text(manifest_text or json.dumps({

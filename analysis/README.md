@@ -40,6 +40,24 @@ both .hlog files, `metrics/node_cpu.csv`, `metrics/cmt_height.csv`,
 `events/`) with a
 matching sha256. A `plan.tsv` without a `run_id`
 column is an error.
+
+One exception (`docs/PREDICTIONS.md` 1.1, "a trial without recovery is not
+lost"): a cluster that never recovers can fail the gate `fault_ground_truth`
+for that reason alone. A fault run with `"valid": false` counts as a trial
+that never recovered when all three hold: `fault_ground_truth` is its only
+failed gate; no write commits from the kill to the end of the run
+(`failover_ms` is null, and `outcomes.csv` has no commit in a whole second
+that begins after the kill); and `events/` has a `die` event of the target
+node's container (CometBFT: the node that `plan.tsv` names; etcd, where the
+plan says `leader`: the container of the `docker kill` event). Every other
+condition above still applies. The trial is in n and in the failover values
+and gaps of its cell, and in no throughput, latency or CPU value. It is
+never silent: `failover_only` in `runs.csv`, `failover_gate_n` and the
+`warning` in `cells.csv`, and the source of every failover value in
+`meas.csv` name it. The other excluded fault runs that have a fault mark
+stay out: `excluded_fault_runs` in `cells.csv` lists each with its failed
+gates, its `failover_ms` and the kill and die events, and the `warning`
+names those that show no recovery.
 `plan.tsv` and `SHA256SUMS` are read from the results root, else from its
 parent (the archive directory). `--include-env ENV` (repeatable) also admits
 runs of another environment, e.g. `compose` for the dress rehearsal. Never
