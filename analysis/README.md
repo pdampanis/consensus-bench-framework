@@ -44,6 +44,10 @@ parent (the archive directory). `--include-env ENV` (repeatable) also admits
 runs of another environment, e.g. `compose` for the dress rehearsal. Never
 use it for thesis figures.
 
+A run first deletes its own output files (the ones listed below) from
+`--out`, so the same command can run again and an old table or figure never
+looks new. Every other file in the folder stays.
+
 Outputs in `--out` (statistics per D28):
 - `runs.csv` — one row per included run: identity, throughput mean + CoV,
   latency.csv percentiles, `timedout_n` and `timedout_share` (from the two

@@ -104,6 +104,13 @@ try:   # optional: without it, the PDF figures are skipped with a note
 except ImportError:
     plt = None
 
+# Every file the analysis writes into --out. A run deletes them first, so a
+# table or a figure of an earlier run never looks new.
+OUTPUTS = ("runs.csv", "excluded.csv", "cells.csv", "failover_ecdf.csv", "comparisons.csv",
+           "capacity.csv", "capacity_pairs.csv", "meas.csv",
+           *(f"figures/fig-{name}.pdf" for name in (
+               "saturation", "failover-ecdf", "e4-conflict", "tput-latency",
+               "latency-percentiles")))
 ADMITTED_ENV = "hetzner"       # the only thesis environment (plan rule)
 MIN_R = 6                      # D20: every base cell runs once in each of 6 blocks
 MAX_LATENCY_US = 3_600_000_000 # pooled-histogram range: one hour
@@ -1955,6 +1962,8 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
             raise SystemExit("error: --write-meas needs hdrhistogram for the pooled "
                              "percentiles: pip install -r analysis/requirements.txt")
     out.mkdir(parents=True, exist_ok=True)
+    for name in OUTPUTS:
+        (out / name).unlink(missing_ok=True)
     included, excluded = [], []
     plan = read_plan(root)
     for run, reason in load_runs(root, include_env, plan, read_sealed(root)):
@@ -3007,6 +3016,24 @@ def selftest_outputs(td: Path):
     else:
         figs |= {"fig-e4-conflict.pdf", "fig-tput-latency.pdf", "fig-latency-percentiles.pdf"}
         stats = selftest_write_meas(root, td, meas, rates)
+    # --out used twice (review 22 Dec, 16): a second run without the pilot's
+    # rates leaves no capacity table of the first, and no figure that it did
+    # not draw; a file that is not the analysis's own stays.
+    again = td / "out-again"
+    analyse(root, again, include_env=[], rates=rates)
+    assert (again / "capacity.csv").exists() and (again / "capacity_pairs.csv").exists()
+    written = {str(p.relative_to(again)) for p in again.rglob("*") if p.is_file()}
+    written |= {str(p.relative_to(td / "out")) for p in (td / "out").rglob("*") if p.is_file()}
+    assert written <= set(OUTPUTS), written - set(OUTPUTS)
+    (again / "figures").mkdir(exist_ok=True)
+    for name in ("meas.csv", "figures/fig-e4-conflict.pdf", "notes.txt"):
+        (again / name).write_text("old")
+    empty = td / "empty-tree"
+    empty.mkdir()
+    analyse(empty, again, include_env=[])
+    left = {str(p.relative_to(again)) for p in again.rglob("*") if p.is_file()}
+    assert left == {"runs.csv", "excluded.csv", "cells.csv", "failover_ecdf.csv",
+                    "comparisons.csv", "notes.txt"}, left
     # 3.4 per run: 1000 ops/s over 100 % and 125 % aggregate CPU; unknown
     # (blank) for every run of the 7-node cell.
     runs = {Path(r["dir"]).name: r for r in csv.DictReader((td / "out" / "runs.csv").open())}
