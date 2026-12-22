@@ -588,17 +588,19 @@ Tendermint that apply these rules.
 Signatures and locks together shape the cost of a \emph{view change},
 the procedure that replaces a leader that has failed or stalled. The new
 leader must learn which value may already have committed, so it
-collects reports from \(n - f\) replicas. In PBFT the new leader must
-relay these reports, each backed by a quorum certificate of signed
-votes, and a view change costs \(O(n^3)\)
+collects reports from \(n - f\) replicas. Each report
+carries a \emph{quorum certificate}, a set of signed votes from
+\(n - f\) replicas for the same proposal. In PBFT the new leader must
+relay these reports, and a view change costs \(O(n^3)\)
 authenticators~\cite{yin2019hotstuff}. Tendermint avoids this relay, but
 then a new proposer may not know the highest lock that an honest
 validator holds. Tendermint therefore builds in a delay that must cover
 the maximum network delay, and so it gives up
 responsiveness~\cite{yin2019hotstuff}. HotStuff adds a third phase so
 that a new leader can simply continue from the highest quorum
-certificate that it knows of. It also uses threshold signatures to
-combine the votes of \(n - f\) replicas in a phase into one quorum
+certificate that it knows of. It also uses \emph{threshold signatures}: the
+partial signatures of \(n - f\) replicas combine into one signature that
+any replica can verify. The votes of a phase then form one quorum
 certificate of constant size. Together, these two steps reduce the
 authenticators of a view change from \(O(n^3)\) in PBFT to \(O(n)\), and
 HotStuff stays responsive~\cite{yin2019hotstuff}. Both properties
@@ -697,16 +699,8 @@ therefore does not come from the absence of signatures. It comes from
 authentication} of Table~\ref{tab:dls} shows: there the requirement is
 \(n \ge 3f+1\) even when the messages are signed. Every Byzantine
 protocol of Chapter~\ref{ch:bft} authenticates its messages and still
-needs \(3f{+}1\) replicas for this reason.
-
-%%blk background.bounds.quote
-\begin{quote}\small
-\textbf{Why signatures do not remove the need for \(3f{+}1\).} The answer
-is the row \enquote{Byzantine with authentication} of
-Table~\ref{tab:dls}. Signatures are enough in the \emph{synchronous}
-model, but not in the partially synchronous model, and
-Section~\ref{sec:quorums} gives the intuition with quorum arithmetic.
-\end{quote}
+needs \(3f{+}1\) replicas for this reason. Section~\ref{sec:quorums} gives
+the intuition with quorum arithmetic.
 
 %%blk background.bounds.sub.messages
 \subsection{The cost in messages}
@@ -935,10 +929,11 @@ time: in the running example, \(A\) may receive \texttt{PUT(x=5)} while
 \(C\) receives \texttt{PUT(x=7)}. The two commands then acquire
 dependencies on each other, which every replica uses to execute them in
 the same order, while a command on another key acquires no such
-dependency~\cite{moraru2013epaxos}. EPaxos uses a larger
-\emph{fast-path quorum} so that a command that does not interfere with
-others commits after one round trip, while recovery can still rebuild
-its dependencies~\cite{moraru2013epaxos}. The basic protocol uses a
+dependency~\cite{moraru2013epaxos}. EPaxos uses a separate
+\emph{fast-path quorum}, which can be larger than a majority. With it, a
+command that does not interfere with others commits after one round trip,
+and recovery can still rebuild its
+dependencies~\cite{moraru2013epaxos}. The basic protocol uses a
 fast-path quorum of \(2f\) nodes. The optimized protocol reduces it to
 \(Q_{\mathrm{fast}}\) nodes, and its slow-path quorum is always
 \(f + 1\)~\cite{moraru2013epaxos}. Equation~\eqref{eq:flexquorum} gives
@@ -953,6 +948,8 @@ EPaxos:
 For \(n = 3\) (\(f = 1\)) the optimized fast-path quorum is
 \(Q_{\mathrm{fast}} = 2\), a simple majority, and for \(n = 5\)
 (\(f = 2\)) it is \(Q_{\mathrm{fast}} = 3\), again a majority.
+It first exceeds a majority at \(n = 7\) (\(f = 3\)), with five replicas
+against four.
 Experiment~E4 (Chapter~\ref{ch:results}) compares EPaxos with Paxos at
 0\% and 50\% command conflict. It measures the EPaxos of Paxi, which
 executes the committed commands of each command leader in slot order
@@ -1677,7 +1674,7 @@ only.}%
 \label{sec:bgsummary}
 
 %%blk background.summary.01
-This chapter gave five results that the rest of the thesis uses:
+This chapter gave seven results that the rest of the thesis uses:
 
 %%blk background.summary.list
 \begin{enumerate}
@@ -1688,6 +1685,11 @@ This chapter gave five results that the rest of the thesis uses:
   \item The quorum bounds that separate crash faults (\(n \ge 2f+1\),
   \(Q = f+1\)) from Byzantine faults (\(n \ge 3f+1\), \(Q = 2f+1\)), so
   that a fair comparison holds \(f\) constant.
+  \item The message bound: deterministic Byzantine agreement costs at
+  least on the order of \(f^2\) messages in the worst execution.
+  \item The phase counts under one convention: one phase for Multi-Paxos
+  and Raft, two for PBFT, Tendermint and HotStuff-2, and three for
+  HotStuff.
   \item Linearizability, and the read path that separates a read through
   consensus from a stale local read.
   \item A first-order model of the commit latency across three

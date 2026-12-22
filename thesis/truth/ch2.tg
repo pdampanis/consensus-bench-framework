@@ -623,7 +623,7 @@ says  = A polka is more than two thirds of pre-votes for one block in a round.
 ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 34 | more than two-thirds of pre-votes for a single block at a given round is known as a polka
 
 [block background.faults.viewchange]
-hash   = 14ceec6dc35b
+hash   = 7b263e7cc13d
 gist   = View change costs: PBFT relays n-f reports (cubic), Tendermint waits instead, HotStuff adds a phase and threshold signatures, Fast-HotStuff aggregates.
 serves = RQ1 RQ2
 
@@ -656,6 +656,12 @@ says  = Fast-HotStuff still sends a quadratic number of view-change messages, bu
 cites = jalalzai2023fasthotstuff
 ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | we are not able to avoid the transfer of quadratic view change messages
         supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | to be verified in Fast-HotStuff during the unhappy path is reduced to only two
+
+[claim background.faults.viewchange#6]
+says  = A quorum certificate is a set of signed votes of n-f replicas for one proposal; with threshold signatures, partial signatures combine into one signature that any replica can verify.
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | is a data type that combines a collection of signatures for the same tuple signed by
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 3 | can be used to produce a digital signature
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 3 | Any other replica can verify the signature using the public
 
 [block background.faults.04]
 hash   = a4dbddd5b977
@@ -733,7 +739,7 @@ ev    = supports lamport1982byzantine | web:https://lamport.azurewebsites.net/pu
 review = Pease et al. abstract (page image): "solvable for arbitrary n >= m >= 0".
 
 [block background.bounds.07]
-hash   = a5f2c18f24c0
+hash   = dc21ad1532fa
 gist   = The 3f+1 of the Byzantine protocols comes from partial synchrony, not from missing signatures.
 serves = ch2.job RQ2
 
@@ -747,11 +753,6 @@ ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Conse
         supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | we present the algorithm for the case
         supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 3 | The resiliency of our algorithm is optimal
 review = The signs of the formulas are garbled in the text layers; read on the pages named.
-
-[block background.bounds.quote]
-hash   = ec1b8a02566a
-gist   = Signatures are enough only in the synchronous model.
-serves = ch2.job RQ2
 
 [block background.bounds.08]
 hash   = 3bb18f817e8c
@@ -968,8 +969,8 @@ says  = Smaller replication quorums, larger election quorums.
 ev    = supports howard2016flexiblepaxos | web:https://drops.dagstuhl.de/storage/00lipics/lipics-vol070-opodis2016/LIPIcs.OPODIS.2016.25/LIPIcs.OPODIS.2016.25.pdf | PDF p. 1 | much smaller phase 2 quorums, while increasing the leader election (phase 1) quorums
 
 [block background.quorums.epaxos]
-hash   = 09041b47df68
-gist   = EPaxos's larger fast-path quorum lets non-interfering commands commit in one round trip; E4 measures Paxi's variant, which has no dependency graph.
+hash   = 9e0989b8cd42
+gist   = EPaxos's separate fast-path quorum (above a majority only from n = 7) lets non-interfering commands commit in one round trip; E4 measures Paxi's variant, which has no dependency graph.
 serves = RQ1 RQ2 E4
 
 [claim background.quorums.epaxos#1]
@@ -989,7 +990,7 @@ cites = moraru2013epaxos
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | The slow-path quorum size is always
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | use a smaller fast-path quorum
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | quorum is optimal (two and three replicas respectively)
-review = Sizes count the command leader. The formula is garbled in the text layer; n = 3 gives 2 and n = 5 gives 3, as the source says.
+review = Sizes count the command leader. The formula is garbled in the text layer; n = 3 gives 2 and n = 5 gives 3, as the source says. n = 7 gives 5 against a majority of 4 by the same formula (own arithmetic).
 
 [claim background.quorums.epaxos#4]
 says  = Paxi's EPaxos executes the committed commands of each leader in slot order and builds no dependency graph.
@@ -1706,13 +1707,13 @@ review = The corpus copy is arXiv v3 of 22 November 2019; its title page prints 
 # ================================================================ Summary
 
 [block background.summary.01]
-hash   = 7fd780942c5b
-gist   = Five results carry over to the rest of the thesis.
+hash   = 68c247773ee6
+gist   = Seven results carry over to the rest of the thesis.
 serves = ch2.job
 
 [block background.summary.list]
-hash   = 6c49f4939d07
-gist   = SMR and equivalence; partial synchrony; quorum bounds; linearizability and the read path; the latency model with durability classes, which motivates E2.
+hash   = 67cdadb6ce24
+gist   = SMR and equivalence; partial synchrony; quorum bounds; message bound; phase counts; linearizability and the read path; the latency model with durability classes, which motivates E2.
 serves = ch2.job RQ1 RQ2 RQ5 E2
 
 [block background.summary.02]
