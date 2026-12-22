@@ -4,8 +4,9 @@
 > issues read `docs/PROJECT_STATE.md` §0 first. Updated 2026-12-22: the
 > test count after the Java review fixes (D47). Updated 2026-12-18: the
 > verified test count and the push state (§2), the golden read-through
-> (§6.1) and the canary (§6.4). The rest of this file, including the
-> worktree table, describes September.
+> (§6.1) and the canary (§6.4). §0 was corrected on 2026-12-22 (the
+> old text sent you to a clone that must not be used). The rest of this file
+> describes September.
 >
 > Written 2026-09-03 at commit `e0de6ae`. If today's date is much later,
 > treat every number here as a claim to re-verify, not a fact. The commands
@@ -15,21 +16,18 @@
 
 ## 0. Orient — 60 seconds, and do not skip it
 
-**You are probably in the wrong directory.** The repo's natural-looking path
-is a stale worktree.
+**The canonical checkout is `~/consensus-bench-framework`, on `main`.**
 
 ```bash
-cd ~/Downloads/cbt-main          # ← THE ONE WITH THE WORK
-git worktree list
-git status --short               # expect: clean
+cd ~/consensus-bench-framework
+git worktree list                # other sessions may work in ~/cbt-* worktrees
+git status --short
 git log --oneline -3
 ```
 
-| Worktree | Branch | Use it? |
-|---|---|---|
-| **`~/Downloads/cbt-main`** | **`ninth-review-handoff`** | **YES — canonical** |
-| `~/Downloads/cbt-eighth` | `eighth-review-tier1` | no — tree-identical to the merge |
-| `~/Downloads/consensus-bench-thesis` | `seventh-review-tier1` | **no — STALE.** Five weeks behind, no `thesis/` at all |
+**Do not work in, or push from, the clones under `~/Downloads`** (`cbt-main`,
+`cbt-eighth`, `consensus-bench-thesis`). They are from August and September
+and hold the history from before the rewrite of 2026-12-13.
 
 If a doc and `git` disagree, **git wins — then fix the doc.**
 
@@ -76,8 +74,9 @@ Merge gate 6 (the golden read-through) blocks everything billed (§6.1).
    reported BUILD SUCCESS having run 90 of 177 tests. A run under 4 minutes is
    a **failed gate** until the count is confirmed. Do not pipe `verify` to
    `tail` — you will throw that line away.
-3. **Not installed here:** `terraform`, `hcloud`, `latexmk`, `xelatex`,
-   `pandoc`. So `cd thesis && make` fails; the Python checks do not need them.
+3. **Not installed here:** `pandoc`, so `make docx` fails. `terraform`,
+   `hcloud`, `promtool`, `latexmk` and `xelatex` are installed (checked
+   2026-12-22).
 4. **Background `mvn verify` was killed twice** in the 2026-09-03 session,
    surfacing as
    `SurefireBooterForkException: The forked VM terminated without properly
@@ -106,7 +105,10 @@ Merge gate 6 (the golden read-through) blocks everything billed (§6.1).
 
 ---
 
-## 5. What to do next — Phase 0, and it is all free
+## 5. The September to-do list — history
+
+**The current list is `PROJECT_STATE.md` §0, "Left before the Hetzner canary,
+pilot and campaign".** Do not start work from the table below.
 
 `PROJECT_STATE` §6 is the full plan with acceptance criteria. Remaining:
 

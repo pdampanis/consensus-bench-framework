@@ -155,9 +155,11 @@ Laptop numbers are functional evidence only, never thesis data:
   gate or analysis step reads it. Not known: the same figures on Hetzner.
   Evidence for both bullets: `/space/cbt-rehearsal-out/followup/`.
 
-**Left before the Hetzner canary, pilot and campaign (21–26 Dec):**
+**Left before the Hetzner canary, pilot and campaign.** The order and the
+gates are fixed; the planned dates are not deadlines (author, 22 Dec: each
+step as soon as the one before it is done).
 1. **G2, the author's read-through** of the four new or changed goldens
-   (D18), due 19–20 Dec:
+   (D18):
    - `etcd-size3-start-stop.txt`, changed: N-20 quota and compaction
      (`5db7011`);
    - `etcd-size3-nofsync-start-stop.txt`, new (`0c88301`);
@@ -168,7 +170,7 @@ Laptop numbers are functional evidence only, never thesis data:
      `2b46879`.
 
    The kraft, kafka_zk and hotstuff goldens are not used (D19).
-2. **The author's Hetzner setup**, by 21 Dec: a project with a Read & Write
+2. **The author's Hetzner setup**: a project with a Read & Write
    API token, and the SSH key `~/.ssh/hetzner_thesis`
    (`ssh-keygen -t ed25519 -f ~/.ssh/hetzner_thesis -N ""`: no passphrase.
    The scripts' SSH runs with `BatchMode=yes` (`scripts/inv.sh`) and cannot
@@ -194,9 +196,9 @@ Laptop numbers are functional evidence only, never thesis data:
    canary and the pilot, read the gate's detail of every CometBFT run (the
    command is in runbook §8): the share on schedule and the growth of the
    backlog are judged, the completion rate is not.
-6. The predictions freeze, 23–24 Dec: `docs/PREDICTIONS.md` must be on
+6. The predictions freeze, after the pilot: `docs/PREDICTIONS.md` must be on
    `main` before the first campaign run.
-7. The campaign on 26 Dec.
+7. The campaign, after the freeze.
 
 **Known red check:** `check_alignment.sh --strict` still fails at the
 bilingual parity step only (33 parity problems, 252 untranslated blocks;

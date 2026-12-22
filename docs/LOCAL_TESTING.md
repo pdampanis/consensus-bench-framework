@@ -14,7 +14,7 @@ Conventions used below:
 ```bash
 # run once per shell
 export JAVA=/usr/lib/jvm/amazon-corretto-21.0.7.6.1/bin/java
-export REPO=~/Downloads/consensus-bench-thesis
+export REPO=~/consensus-bench-framework
 export JAR=$REPO/harness/target/consensus-bench-0.1.0-SNAPSHOT.jar
 # mvn21 = your existing alias (Maven 3.9.11 on Corretto 21).
 # If the alias is unavailable (non-interactive shell): ~/tools/maven/mvn21.sh
