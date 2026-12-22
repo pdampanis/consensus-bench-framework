@@ -114,6 +114,11 @@ public final class RemoteRunner {
 
         public Spec {
             java.util.Objects.requireNonNull(options, "options");
+            // CR-14: no permit in flight, so the first op would wait for ever
+            // on a billed cluster. Here, so the plan's dry run refuses it.
+            if (window < 1) {
+                throw new IllegalArgumentException("window must be at least 1, got " + window);
+            }
             // Fault scenarios only (F48): BASELINE never starts a fault
             // thread, and Main DEFAULTS fault-at to warmup+60 — rejecting a
             // short baseline over an input it never reads is fail-closed on
@@ -177,8 +182,8 @@ public final class RemoteRunner {
     // The six driver-based systems: engine-measured, CSV-contracted.
     // ---------------------------------------------------------------
 
-    private static void runDriverSystem(Spec spec, Inventory inv, SshExecutor ssh,
-                                        RemoteSshProvider provider) throws Exception {
+    static void runDriverSystem(Spec spec, Inventory inv, SshExecutor ssh,
+                                RemoteSshProvider provider) throws Exception {
         List<NodeHandle> nodes = startCluster(provider, spec);
         var cfg = engineConfig(spec);
         var id = spec.identity();
@@ -200,29 +205,43 @@ public final class RemoteRunner {
 
             Instant started = Instant.now();
             WorkloadEngine.Result result;
-            // M5.3: the harness's own :9400 endpoint, live for exactly the
-            // measured window. Opened per cell and closed with it, so the
-            // next cell's registry cannot collide on the port.
-            try (var selfMetrics = HarnessMetrics.start(engine, spec.window())) {
-                if (faultThread != null) faultThread.start();
-                result = engine.run();
-            } finally {
-                if (faultThread != null) {
-                    faultThread.join(FAULT_JOIN_MILLIS);
-                    if (faultThread.isAlive()) {
-                        // F50c: the join's own timeout used to be DISCARDED, so
-                        // a stalled injector produced a silent, unflagged
-                        // "fault run" — the same void cell as a thrown
-                        // injection, minus the exception that would have named
-                        // it. compareAndSet so a real cause already recorded by
-                        // the thread always wins over this generic one.
-                        injectionFailure.compareAndSet(null, new IllegalStateException(
-                                "fault thread still running " + FAULT_JOIN_MILLIS
-                                        + " ms after the load ended — the injection did not"
-                                        + " complete inside the measured run"));
+            try {
+                // M5.3: the harness's own :9400 endpoint, live for exactly the
+                // measured window. Opened per cell and closed with it, so the
+                // next cell's registry cannot collide on the port.
+                try (var selfMetrics = HarnessMetrics.start(engine, spec.window())) {
+                    if (faultThread != null) faultThread.start();
+                    result = engine.run();
+                } finally {
+                    if (faultThread != null) {
+                        faultThread.join(FAULT_JOIN_MILLIS);
+                        if (faultThread.isAlive()) {
+                            // F50c: the join's own timeout used to be DISCARDED, so
+                            // a stalled injector produced a silent, unflagged
+                            // "fault run" — the same void cell as a thrown
+                            // injection, minus the exception that would have named
+                            // it. compareAndSet so a real cause already recorded by
+                            // the thread always wins over this generic one.
+                            injectionFailure.compareAndSet(null, new IllegalStateException(
+                                    "fault thread still running " + FAULT_JOIN_MILLIS
+                                            + " ms after the load ended — the injection did not"
+                                            + " complete inside the measured run"));
+                        }
                     }
+                    injector.heal(); // always — a surviving netem/iptables rule poisons the next run
                 }
-                injector.heal(); // always — a surviving netem/iptables rule poisons the next run
+            } catch (Exception e) {
+                // CR-17: provider.close() removes the containers next, and
+                // their logs say why the load failed. heal() has run.
+                log.error("the run failed; collecting its logs and docker events: {}",
+                        e.toString());
+                try {
+                    collectEvidence(ssh, nodes, provider.auxContainerHandles(),
+                            id.dir(spec.out()), started, Instant.now());
+                } catch (Exception collection) {
+                    e.addSuppressed(collection);
+                }
+                throw e;
             }
             Instant ended = Instant.now();
 
@@ -266,6 +285,9 @@ public final class RemoteRunner {
                           Instant started, Instant ended) throws Exception {
         Path runDir = id.dir(spec.out());
         exportMetrics(inv, runDir, started, ended);
+        // CR-4: validity.json marks a run whose evidence is whole, so an
+        // earlier attempt's must not sit beside this run's manifest.
+        Files.deleteIfExists(runDir.resolve("validity.json"));
         // The measurement first: every collector below is best-effort
         // BECAUSE the numbers are already safe, and that licence has to be
         // true when they run, not merely intended.
@@ -275,6 +297,15 @@ public final class RemoteRunner {
         // 1.9: the run's hardware beside the apply-time record, for gate 12.
         ManifestFields.add(runDir.resolve("manifest.json"), HwFingerprint.manifestFields(ssh,
                 nodes, spec.inventoryFile().resolveSibling(HwFingerprint.RECORD_FILE)));
+        collectEvidence(ssh, nodes, aux, runDir, started, ended);
+        checkAndLog(runDir);
+    }
+
+    /** What the cluster knows about a run, saved before the provider removes
+     *  its containers: after the measurement, or after a load that threw. */
+    private static void collectEvidence(SshExecutor ssh, List<NodeHandle> nodes,
+                                        List<String[]> aux, Path runDir,
+                                        Instant started, Instant ended) throws Exception {
         // Forensics (P4.5) for EVERY run, baseline included (1.6): the
         // provider removes the containers afterwards, so logs not taken now
         // are gone, and a baseline is where an unexpected error would hide.
@@ -288,7 +319,6 @@ public final class RemoteRunner {
         // runs: gate 4 asks whether an UNEXPECTED restart happened, and a
         // baseline is exactly where an unexpected one would hide.
         collectDockerEvents(ssh, nodes, runDir, started, ended);
-        checkAndLog(runDir);
     }
 
     /**
@@ -576,9 +606,8 @@ public final class RemoteRunner {
      * already on disk when the check runs, and a thrown check is logged and
      * swallowed. Losing a measured cell because we could not grade it would
      * be the worst available trade — this is {@code checkTree}'s
-     * record-and-continue rule applied one level down. A cell that could not
-     * be graded simply has no validity.json, which analyse.py treats as
-     * ungraded rather than as valid.
+     * record-and-continue rule applied one level down. A run that could not
+     * be judged gets a validity.json that says so ({@link #checkAndLog}).
      */
     static void writeResultsAndCheck(Path out, CsvResultsWriter.RunIdentity id,
                                      WorkloadEngine.Result result, WorkloadEngine.Config cfg,
@@ -594,6 +623,11 @@ public final class RemoteRunner {
      * collectors between them (M3): the measurement lands first — which is
      * what the forensics collectors' "already on disk" licence depends on —
      * and the judgement lands last, when every artifact a gate reads exists.
+     *
+     * <p>CR-4: a resume reads a run without validity.json as cut and runs it
+     * again. So a checker that throws leaves one too, with valid false and
+     * the cause: the run is kept, never repeated for the checker's fault, and
+     * analyse.py excludes it. The plan's grading judges it once more.
      */
     static void checkAndLog(Path dir) {
         try {
@@ -609,6 +643,14 @@ public final class RemoteRunner {
         } catch (Exception e) {
             log.error("could not evaluate validity for {} — the MEASUREMENT is safe on disk,"
                     + " the verdict is not: {}", dir, e.toString());
+            var verdict = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode()
+                    .put("valid", false).put("error", "not judged: " + e);
+            verdict.putArray("gates");
+            try {
+                Files.writeString(dir.resolve("validity.json"), verdict.toPrettyString() + "\n");
+            } catch (java.io.IOException io) {
+                log.error("could not write validity.json in {}: {}", dir, io.toString());
+            }
         }
     }
 
@@ -660,27 +702,50 @@ public final class RemoteRunner {
         }
     }
 
+    /** CR-3: how often one node's docker events are read before its audit is
+     *  given up, and the pause between two reads. A command that hangs ends
+     *  at the SSH command timeout (30 s, SshjExecutor): 3 x 30 s + 2 x 2 s =
+     *  94 s for such a node. On an open but dead connection sshj also waits
+     *  up to 30 s each to open the channel and to send the command: 274 s. */
+    private static final int EVENTS_ATTEMPTS = 3;
+    private static final long EVENTS_RETRY_MILLIS = 2_000;
+
     /**
      * P4.5's other half — the docker-events audit per node, into
      * {@code events/<container-host>.txt}. Best-effort like the logs: the
      * measurement is already on disk, and an unreachable node costs the
-     * audit, never the run.
+     * audit, never the run. But gate 4 fails a run whose audit lacks a node
+     * (CR-3), so one lost SSH read is tried again over the same window. A
+     * node that never answers leaves no file: an empty one would say that
+     * nothing died.
      */
     private static void collectDockerEvents(SshExecutor ssh, List<NodeHandle> nodes, Path runDir,
-                                            Instant started, Instant ended) {
+                                            Instant started, Instant ended)
+            throws InterruptedException {
         try {
             Path events = runDir.resolve("events");
             Files.createDirectories(events);
             for (NodeHandle n : nodes) {
-                try {
-                    Files.writeString(events.resolve(n.host() + ".txt"),
-                            RemoteLogs.dockerEvents(ssh, n.host(), started, ended));
-                } catch (Exception e) {
-                    log.warn("could not collect docker events from {}: {}", n.host(), e.toString());
+                Path file = events.resolve(n.host() + ".txt");
+                for (int attempt = 1; attempt <= EVENTS_ATTEMPTS; attempt++) {
+                    try {
+                        Files.writeString(file,
+                                RemoteLogs.dockerEvents(ssh, n.host(), started, ended));
+                        break;
+                    } catch (Exception e) {
+                        Files.deleteIfExists(file);   // a cut write
+                        log.warn("could not collect docker events from {} (attempt {} of {}): {}",
+                                n.host(), attempt, EVENTS_ATTEMPTS, e.toString());
+                    }
+                    if (attempt < EVENTS_ATTEMPTS) {
+                        Thread.sleep(EVENTS_RETRY_MILLIS);
+                    }
                 }
             }
+        } catch (InterruptedException e) {
+            throw e;   // the process is being stopped: no more waiting
         } catch (Exception e) {
-            log.warn("could not create the events audit dir for {}: {}", runDir, e.toString());
+            log.warn("could not collect the events audit for {}: {}", runDir, e.toString());
         }
     }
 
@@ -841,18 +906,14 @@ public final class RemoteRunner {
                         spec.durationSecs(), spec.warmupSecs(), spec.ratePerSec(),
                         spec.window(), spec.valueSizeBytes(), spec.conflictRatio()),
                         LocalDockerProvider.HOTSTUFF_IMAGE));
+        Files.deleteIfExists(dir.resolve("validity.json"));   // CR-4, as in finishRun
         Files.writeString(dir.resolve("manifest.json"), manifest);
         ManifestFields.add(dir.resolve("manifest.json"), campaignFields(spec));
         // S3.2 applies here too: HotStuff's gates are mostly honest SKIPs
         // (no throughput.csv BY DESIGN — F42), but "mostly SKIP" is a
         // verdict the run should carry rather than one a reader has to
         // reconstruct.
-        try {
-            ValidityChecker.check(dir);
-        } catch (Exception e) {
-            log.error("could not evaluate validity for {} — the SUMMARY and logs are safe"
-                    + " on disk, the verdict is not: {}", dir, e.toString());
-        }
+        checkAndLog(dir);
         log.info("hotstuff results -> {}", dir);
     }
 }

@@ -122,6 +122,7 @@ class MatrixRunnerBreakerTest {
                     done.clusterSize(), done.conflictRatio(), done.runId()).dir(out);
             Files.createDirectories(dir);
             Files.writeString(dir.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
+            Files.writeString(dir.resolve("validity.json"), "{}");
         }
 
         // 3 of the 8 ATTEMPTED cells fail: 37.5 %. Counting the 4 skipped

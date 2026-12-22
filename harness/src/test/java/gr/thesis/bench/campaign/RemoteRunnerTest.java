@@ -123,6 +123,25 @@ class RemoteRunnerTest {
     }
 
     @Test
+    void aWindowBelowOneIsRefusedAtConstructionAndSoByThePlansDryRun(@TempDir Path dir)
+            throws Exception {
+        // CR-14: a window of 0 is a semaphore with no permits. The cluster
+        // starts, the first op waits for ever, and the bill runs.
+        for (int window : new int[]{0, -1}) {
+            var e = assertThrows(IllegalArgumentException.class, () -> new RemoteRunner.Spec(
+                    SystemUnderTest.ETCD, Scenario.BASELINE, 3, 100, 6, 2, window, 1024, 0.0,
+                    3, 0, 0, Path.of("r"), "r1", Path.of("i"), "root"));
+            assertTrue(e.getMessage().contains("window"), e.getMessage());
+        }
+        Path plan = dir.resolve("plan.tsv");
+        java.nio.file.Files.writeString(plan, PlanTest.HEADER + "a-b1\t42\t1\t1\tE1\tetcd\t3"
+                + "\tbaseline\t75\t7500\t0.0\tfsync\tround_robin\t0\t60\t180\t-\t-\n");
+        var e = assertThrows(IllegalArgumentException.class, () -> Plan.parse(plan));
+        assertTrue(e.getMessage().contains("window") && e.getMessage().contains("line 2"),
+                e.getMessage());
+    }
+
+    @Test
     void engineStartWaitIsBoundedSoAFailedConnectCannotSpinForever() {
         // F50c: the fault thread waits for the engine to start the EventLog
         // (F47's alignment fix). If engine.run() dies inside driver.connect(),
@@ -294,6 +313,58 @@ class RemoteRunnerTest {
         RemoteRunner.writeResultsAndCheck(out, id, result, cfg, "hetzner", null,
                 java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
         assertTrue(java.nio.file.Files.exists(id.dir(out).resolve("manifest.json")));
+    }
+
+    @Test
+    void aRunTheCheckerCannotJudgeSaysSoInItsVerdict(@TempDir Path dir) throws Exception {
+        // CR-4: without validity.json a run reads as cut, and a resume runs
+        // it again. A checker that threw is not a cut run: its evidence is
+        // whole. The verdict file says why there is no verdict, never valid.
+        java.nio.file.Files.writeString(dir.resolve("manifest.json"), "{ cut");
+        RemoteRunner.checkAndLog(dir);
+        var v = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                dir.resolve("validity.json").toFile());
+        assertFalse(v.get("valid").asBoolean(true), v.toString());
+        assertTrue(v.get("gates").isEmpty(), v.toString());
+        assertFalse(v.get("error").asText().isBlank(), v.toString());
+    }
+
+    @Test
+    void anEarlierVerdictIsGoneBeforeTheNewManifestIsWritten(@TempDir Path out) throws Exception {
+        // CR-4: block mode and remote-run write a rerun into the failed run's
+        // directory. Its old validity.json beside the new manifest would make
+        // a run cut during the log dump look finished.
+        var nodes = java.util.List.of(new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"));
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 1,
+                100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r006",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(java.util.List.of("10.0.0.11"), "10.0.0.20",
+                Optional.empty(), Path.of("key"), "hetzner");
+        Path dir = spec.identity().dir(out);
+        java.nio.file.Files.createDirectories(dir);
+        java.nio.file.Files.writeString(dir.resolve("validity.json"), "{\"valid\": false}");
+
+        var staleWhileCollecting = new java.util.concurrent.atomic.AtomicBoolean();
+        var logs = cannedLogs();
+        var ssh = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
+                if (java.nio.file.Files.exists(dir.resolve("manifest.json"))
+                        && java.nio.file.Files.exists(dir.resolve("validity.json"))) {
+                    staleWhileCollecting.set(true);
+                }
+                return logs.exec(host, port, command);
+            }
+            @Override public void close() { }
+        };
+        RemoteRunner.finishRun(ssh, nodes, java.util.List.<String[]>of(), spec, inv,
+                spec.identity(), steadyResult(), RemoteRunner.engineConfig(spec),
+                java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+
+        assertFalse(staleWhileCollecting.get(), "a kill here would leave a finished-looking run");
+        assertTrue(java.nio.file.Files.readString(dir.resolve("validity.json"))
+                .contains("container_restarts"), "the run's own verdict comes last");
     }
 
     /** Canned executor: the docker-events audit answers with a real event
@@ -507,6 +578,153 @@ class RemoteRunnerTest {
                 SystemUnderTest.HOTSTUFF, Scenario.BASELINE, 4, 0.0, "r007");
         String manifest = java.nio.file.Files.readString(id.dir(out).resolve("manifest.json"));
         assertTrue(manifest.contains("\"environment\": \"compose\""), manifest);
+    }
+
+    // ---- CR-17: a run whose load failed keeps its evidence ----
+
+    /** A formed etcd n=1 whose engine throws before it connects (a schedule
+     *  that overflows): what every failure inside engine.run() looks like to
+     *  the runner. Returns every SSH command, teardown included. */
+    private static List<String> runWithAFailingEngine(Path out, boolean sshDiesAfterStart)
+            throws Exception {
+        var commands = new java.util.ArrayList<String>();
+        var logs = cannedEvents("1754229600 thesis-etcd1 oom\n");
+        var health = new Recorder();
+        var formed = new java.util.concurrent.atomic.AtomicBoolean();
+        var ssh = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
+                commands.add(command);
+                if (command.contains(":2379/health")) {
+                    formed.set(true);
+                    return health.exec(host, port, command);
+                }
+                if (formed.get() && sshDiesAfterStart && !command.startsWith("docker rm")) {
+                    throw new java.io.IOException("ssh transport lost");
+                }
+                return logs.exec(host, port, command);
+            }
+            @Override public void close() { }
+        };
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 1,
+                Long.MAX_VALUE / 2, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r017",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(List.of("10.0.0.11"), "10.0.0.20",
+                Optional.empty(), Path.of("key"), "hetzner");
+        try (var provider = new gr.thesis.bench.topology.RemoteSshProvider(ssh,
+                List.of("10.0.0.11"), java.time.Duration.ofSeconds(5))) {
+            var e = assertThrows(IllegalArgumentException.class,
+                    () -> RemoteRunner.runDriverSystem(spec, inv, ssh, provider));
+            assertTrue(e.getMessage().contains("the schedule does not fit"),
+                    "the original cause, never the collection's: " + e.getMessage());
+        }
+        return commands;
+    }
+
+    @Test
+    void aFailedLoadStillLeavesItsLogsAndDockerEvents(@TempDir Path out) throws Exception {
+        List<String> commands = runWithAFailingEngine(out, false);
+
+        Path run = out.resolve("etcd/baseline/size1/r017");
+        assertTrue(java.nio.file.Files.exists(run.resolve("logs/thesis-etcd1.log.gz")),
+                "the containers go with the provider: a log not taken now is gone");
+        assertEquals(NODE_LOG, gunzip(run.resolve("logs/thesis-etcd1.log.gz")));
+        assertTrue(java.nio.file.Files.readString(run.resolve("events/10.0.0.11.txt"))
+                .contains("thesis-etcd1 oom"));
+        assertFalse(java.nio.file.Files.exists(run.resolve("manifest.json")),
+                "evidence of a failure, never a run");
+        int dump = -1, removed = -1;
+        for (int i = 0; i < commands.size(); i++) {
+            if (commands.get(i).contains("docker logs thesis-etcd1")) dump = i;
+            if (commands.get(i).equals("docker rm -f thesis-etcd1")) removed = i;
+        }
+        assertTrue(dump >= 0 && dump < removed, commands.toString());
+    }
+
+    @Test
+    void aFailedCollectionNeverHidesTheLoadsOwnFailure(@TempDir Path out) throws Exception {
+        List<String> commands = runWithAFailingEngine(out, true);
+        assertTrue(commands.stream().anyMatch(c -> c.contains("docker logs thesis-etcd1")),
+                "the collection was tried: " + commands);
+    }
+
+    // ---- CR-3: one lost SSH read must not cost a run its docker-events audit ----
+
+    /** Finishes a two-node baseline whose node 1 fails its first
+     *  {@code failures} docker-events reads. Returns the reads, in order. */
+    private static List<String> finishWithFailingEventReads(Path out, int failures,
+                                                            boolean interrupted) throws Exception {
+        var reads = new java.util.ArrayList<String>();
+        var logs = cannedLogs();
+        var ssh = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command)
+                    throws Exception {
+                if (!command.startsWith("docker events")) {
+                    return logs.exec(host, port, command);
+                }
+                reads.add(host + " " + command);
+                if (host.equals("10.0.0.11") && reads.size() <= failures) {
+                    if (interrupted) Thread.currentThread().interrupt();
+                    throw new java.io.IOException("ssh transport lost");
+                }
+                return new ExecResult(0, "1754229600 thesis-etcd1 oom\n", "");
+            }
+            @Override public void close() { }
+        };
+        var nodes = List.of(
+                new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                        0, "thesis-etcd1", "10.0.0.11", "10.0.0.11"),
+                new gr.thesis.bench.topology.ClusterProvider.NodeHandle(
+                        1, "thesis-etcd2", "10.0.0.12", "10.0.0.12"));
+        var spec = new RemoteRunner.Spec(SystemUnderTest.ETCD, Scenario.BASELINE, 2,
+                100, 6, 2, 64, 1024, 0.0, 3, 0, 0, out, "r003",
+                Path.of("deploy/inventory.env"), "root");
+        var inv = new Inventory(List.of("10.0.0.11", "10.0.0.12"), "10.0.0.20",
+                Optional.empty(), Path.of("key"), "hetzner");
+        try {
+            RemoteRunner.finishRun(ssh, nodes, List.<String[]>of(), spec, inv, spec.identity(),
+                    steadyResult(), RemoteRunner.engineConfig(spec),
+                    java.time.Instant.EPOCH, java.time.Instant.EPOCH.plusSeconds(6));
+            assertFalse(interrupted, "an interrupt ends the run's collection");
+        } catch (InterruptedException e) {
+            assertTrue(interrupted, "nobody interrupted this one");
+        } finally {
+            Thread.interrupted();   // never leak the flag into the next test
+        }
+        return reads;
+    }
+
+    private static Path eventsOf(Path out, String host) {
+        return out.resolve("etcd/baseline/size2/r003/events/" + host + ".txt");
+    }
+
+    @Test
+    void aFailedDockerEventsReadIsTriedAgainOverTheSameWindow(@TempDir Path out) throws Exception {
+        List<String> reads = finishWithFailingEventReads(out, 2, false);
+        assertEquals(4, reads.size(), "node 1 three times, node 2 once: " + reads);
+        assertEquals(1, reads.subList(0, 3).stream().distinct().count(),
+                "the same window, so a late read returns the same events: " + reads);
+        assertTrue(java.nio.file.Files.readString(eventsOf(out, "10.0.0.11")).contains("oom"));
+        assertTrue(java.nio.file.Files.exists(eventsOf(out, "10.0.0.12")));
+    }
+
+    @Test
+    void aNodeThatNeverAnswersLeavesNoEventsFileAndTheOthersAreRead(@TempDir Path out)
+            throws Exception {
+        List<String> reads = finishWithFailingEventReads(out, 3, false);
+        assertEquals(4, reads.size(), "at most 3 attempts on node 1: " + reads);
+        assertFalse(java.nio.file.Files.exists(eventsOf(out, "10.0.0.11")),
+                "an empty file would say that nothing died");
+        assertTrue(java.nio.file.Files.exists(eventsOf(out, "10.0.0.12")));
+    }
+
+    @Test
+    void anInterruptEndsTheWaitForTheNextRead(@TempDir Path out) throws Exception {
+        List<String> reads = finishWithFailingEventReads(out, 3, true);
+        assertEquals(1, reads.size(), "no further attempt, no further node: " + reads);
+        assertFalse(java.nio.file.Files.exists(
+                out.resolve("etcd/baseline/size2/r003/validity.json")),
+                "a cut collection leaves no verdict, so a resume runs it again (CR-4)");
     }
 
     // ---- 1.7: plan rows carry their tags into the manifest, and their target ----

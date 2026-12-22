@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -117,6 +118,21 @@ class CampaignRunTest {
 
     // ---- review B-R7 M2: one campaign-run per results tree ----
 
+    /** A JVM of its own that tries for the OS lock on {@code file}. */
+    private static Process lockHolder(Path file) throws Exception {
+        var pb = new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", System.getProperty("java.class.path"), LockHolder.class.getName(),
+                file.toString()).redirectErrorStream(true);
+        pb.environment().remove("JAVA_TOOL_OPTIONS");   // the JVM would print a line about it
+        return pb.start();
+    }
+
+    private static String firstLine(Process p) throws Exception {
+        return new java.io.BufferedReader(
+                new java.io.InputStreamReader(p.getInputStream())).readLine();
+    }
+
     @Test
     void aSecondCampaignRunOnOneTreeIsRefusedUntilTheFirstProcessIsGone(@TempDir Path dir)
             throws Exception {
@@ -126,14 +142,9 @@ class CampaignRunTest {
         Files.writeString(plan, PLAN.replace("\tetcd\t1\t", "\tetcd\t3\t"));   // fails fast, no SSH
         Path out = dir.resolve("out");
         // Runner 1: another JVM that holds the tree as a live campaign-run does.
-        Process first = new ProcessBuilder(
-                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-cp", System.getProperty("java.class.path"), TreeHolder.class.getName(),
-                out.toString()).redirectErrorStream(true).start();
+        Process first = lockHolder(out.resolve(".lock"));
         try {
-            var stdout = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(first.getInputStream()));
-            assertEquals("holding " + out, stdout.readLine());
+            assertEquals("holding", firstLine(first));
 
             var e = assertThrows(IllegalStateException.class, () -> campaignRun("--plan",
                     plan.toString(), "--inventory", inv.toString(), "--out", out.toString()));
@@ -152,6 +163,159 @@ class CampaignRunTest {
                 "--out", out.toString());
         assertEquals(Files.readString(plan), Files.readString(out.resolve("plan.tsv")));
         assertTrue(Files.readString(out.resolve("journal.jsonl")).contains("\"started\""));
+    }
+
+    // ---- CR-10: one harness process per cluster, whatever its --out ----
+
+    @Test
+    void noSecondHarnessProcessStartsOnABusyCluster(@TempDir Path dir) throws Exception {
+        // The provider's pre-clean removes every thesis-* container of the
+        // nodes: a second process would delete the live run's cluster.
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        Path plan = dir.resolve("plan.tsv");
+        Files.writeString(plan, PLAN.replace("\tetcd\t1\t", "\tetcd\t3\t"));   // fails fast, no SSH
+        Path lock = dir.resolve("inventory.env.lock");
+        String i = inv.toString(), out = dir.resolve("other-out").toString();
+        String[] planArgs = {"--plan", plan.toString(), "--inventory", i, "--out", out};
+        String[] remoteArgs = {"--system", "etcd", "--size", "3", "--inventory", i, "--out", out};
+        String[] oracleArgs = {"--system", "etcd", "--size", "3", "--inventory", i,
+                "--command", "true", "--out", dir.resolve("oracle.txt").toString()};
+        Process first = lockHolder(lock);
+        try {
+            assertEquals("holding", firstLine(first));
+            var calls = new java.util.LinkedHashMap<String, org.junit.jupiter.api.function.Executable>();
+            calls.put("remote-run", () -> Main.remoteRun(Main.parse(remoteArgs)));
+            calls.put("oracle-run", () -> Main.oracleRun(Main.parse(oracleArgs)));
+            calls.put("campaign-run --plan", () -> campaignRun(planArgs));
+            calls.put("campaign-run --system", () -> campaignRun("--system", "etcd", "--size", "3",
+                    "--rates", "300", "--reps", "1", "--inventory", i, "--out", out));
+            for (var call : calls.entrySet()) {
+                var e = assertThrows(IllegalStateException.class, call.getValue(), call.getKey());
+                assertTrue(e.getMessage().contains(lock.toString())
+                                && e.getMessage().contains("(campaign|remote|oracle)-run"),
+                        call.getKey() + ": " + e.getMessage());
+            }
+            assertTrue(Files.notExists(Path.of(out)), "refused before it wrote");
+            assertEquals(0, campaignRun("--plan", plan.toString(), "--inventory", i,
+                    "--out", out, "--dry-run"), "a dry run touches no cluster and takes no lock");
+        } finally {
+            first.destroyForcibly().waitFor();   // kill -9
+        }
+        // The lock went with its process. Each command releases it when it
+        // ends, by an exception too, so the next one (g3.sh) can start.
+        for (int k = 0; k < 2; k++) {
+            var e = assertThrows(Exception.class, () -> Main.remoteRun(Main.parse(remoteArgs)));
+            assertFalse(e.getMessage().contains(".lock"), e.getMessage());
+            e = assertThrows(Exception.class, () -> Main.oracleRun(Main.parse(oracleArgs)));
+            assertFalse(e.getMessage().contains(".lock"), e.getMessage());
+        }
+    }
+
+    @Test
+    void theClusterStaysLockedForTheWholeRunAndIsFreeAfterIt(@TempDir Path dir) throws Exception {
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        Path lock = dir.resolve("inventory.env.lock");
+        Path out = dir.resolve("out");
+        assertEquals(7, Main.underLocks(inv, out, false, () -> {
+            for (Path held : java.util.List.of(out.resolve(".lock"), lock)) {
+                Process other = lockHolder(held);
+                try {
+                    assertEquals("refused", firstLine(other), held.toString());
+                } finally {
+                    other.destroyForcibly().waitFor();
+                }
+            }
+            return 7;
+        }));
+
+        // A busy tree refuses the run after it took the cluster: the cluster
+        // must be free again.
+        Process treeHolder = lockHolder(out.resolve(".lock"));
+        try {
+            assertEquals("holding", firstLine(treeHolder));
+            assertThrows(IllegalStateException.class,
+                    () -> Main.underLocks(inv, out, false, () -> 0));
+            Process next = lockHolder(lock);
+            try {
+                assertEquals("holding", firstLine(next));
+            } finally {
+                next.destroyForcibly().waitFor();
+            }
+        } finally {
+            treeHolder.destroyForcibly().waitFor();
+        }
+    }
+
+    @Test
+    void twoPathsToOneInventoryAreOneCluster(@TempDir Path dir) throws Exception {
+        Path inv = Files.createDirectories(dir.resolve("deploy")).resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        Path link = Files.createSymbolicLink(dir.resolve("current.env"), inv);
+        Process first = lockHolder(dir.resolve("deploy/inventory.env.lock"));
+        try {
+            assertEquals("holding", firstLine(first));
+            assertThrows(IllegalStateException.class,
+                    () -> Main.underLocks(link, dir.resolve("out"), false, () -> 0));
+        } finally {
+            first.destroyForcibly().waitFor();
+        }
+    }
+
+    // ---- CR-11: remote-run never overwrites a finished run ----
+
+    @Test
+    void remoteRunRefusesARunDirectoryThatHoldsACompleteRun(@TempDir Path dir) throws Exception {
+        // The run id defaults to r001 and the rate is not in the path: a
+        // second remote-run at another rate replaced the first one's files.
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        Path run = Files.createDirectories(dir.resolve("out/etcd/baseline/size3/r001"));
+        Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
+        String[] args = {"--system", "etcd", "--size", "3", "--rate", "600",
+                "--inventory", inv.toString(), "--out", dir.resolve("out").toString()};
+        var e = assertThrows(IllegalStateException.class, () -> Main.remoteRun(Main.parse(args)));
+        assertTrue(e.getMessage().contains(run.toString()) && e.getMessage().contains("--run"),
+                e.getMessage());
+
+        // A failed run may be repeated in place: this one gets past the
+        // check, to the provider (1 node in the inventory, size 3).
+        Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"failed\"\n}");
+        var past = assertThrows(IllegalArgumentException.class,
+                () -> Main.remoteRun(Main.parse(args)));
+        assertFalse(past.getMessage().contains("--run"), past.getMessage());
+    }
+
+    // ---- CR-12: --simulation runs what was typed or nothing ----
+
+    @Test
+    void aSimulationRefusesTheFlagsItWouldDrop(@TempDir Path dir) throws Exception {
+        Path inv = dir.resolve("inventory.env");
+        Files.writeString(inv, INVENTORY);
+        String[][] dropped = {   // flag, value, simulation
+                {"--scenarios", "slow_node", "standard"},
+                {"--conflicts", "0.5", "conflict-sweep"},
+                {"--reps", "5", "failover"},
+                {"--rates", "1000,2000", "failover"},   // it runs one rate
+                {"--size", "5", "conflict-sweep"},      // it runs n = 3
+        };
+        for (String[] d : dropped) {
+            var e = assertThrows(IllegalArgumentException.class, () -> campaignRun(
+                    "--system", "epaxos", "--simulation", d[2], d[0], d[1], "--dry-run",
+                    "--inventory", inv.toString()), String.join(" ", d));
+            assertTrue(e.getMessage().contains(d[0]) && e.getMessage().contains(d[2]),
+                    e.getMessage());
+        }
+        String[][] kept = {
+                {"--rates", "1000,2000", "standard"}, {"--size", "5", "standard"},
+                {"--rates", "1000", "failover"}, {"--size", "5", "failover"},
+                {"--rates", "1000,2000", "conflict-sweep"}, {"--size", "3", "conflict-sweep"},
+        };
+        for (String[] k : kept) {
+            assertEquals(0, campaignRun("--system", "epaxos", "--simulation", k[2], k[0], k[1],
+                    "--dry-run", "--inventory", inv.toString()), String.join(" ", k));
+        }
     }
 
     @Test
