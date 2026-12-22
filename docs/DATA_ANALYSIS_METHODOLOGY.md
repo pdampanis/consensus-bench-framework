@@ -219,9 +219,13 @@ the run, so it never recovered, whatever its `failover_censored` flag says.
 A quantile that lands on it is reported as `inf`, never as a time. The median has its
 order-statistic CI (`failover_ci_lo_ms`, `failover_ci_hi_ms`; at 30 trials
 the 10th and the 21st time, coverage 95.7 %). Every fault run also
-reports every zero-commit gap in the measured window (in time order, with
+reports every zero-commit gap of the fault in the measured window (start
+and length, in time order, with
 the longest and their count) and, from `outcomes.csv`, its rejected and
-indeterminate operations after the fault mark. Per fault cell the whole
+indeterminate operations after the fault mark. A gap that ends before the
+second that contains the mark is a stall from before the kill: it is listed
+in a column of its own and enters neither the longest gap nor the count. A
+gap that reaches the mark's second counts with its whole length. Per fault cell the whole
 gap distribution (every gap of every trial) stands beside the summary
 below. Per fault cell the gap is the median over trials of each
 trial's longest gap (the ⌈n/2⌉-th smallest), with its order-statistic CI

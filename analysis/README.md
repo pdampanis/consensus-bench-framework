@@ -49,10 +49,15 @@ Outputs in `--out` (statistics per D28):
   (`committed`, `rejected`, `indeterminate`, `omitted_by_schedule`,
   `timed_out_after_warmup`, `p99_success`, `p99_all`, `non_committed_rate`,
   `first_cause_*`, `failover_censored`; blank = not measured), failover_ms,
-  and for fault runs the longest zero-commit gap, the gap count in
+  and for fault runs `fault_injected_at_ms` (the mark), the longest
+  zero-commit gap of the fault and the count of such gaps in
   [warmup, duration), `zero_gap_censored` (the window ends inside a
   zero run, so the longest gap is only a lower bound), `zero_gaps_s`
-  (every gap in time order, a censored last one marked `>=`) and, from
+  (every gap of the fault in time order as `start:length` in seconds, a
+  censored last one marked `>=`), `zero_gaps_premark_s` (the gaps that end
+  before the second that contains the mark: they are not gaps of the fault
+  and enter none of the other gap columns; a gap that reaches the mark's
+  second does, with its whole length) and, from
   `outcomes.csv` with the manifest's `fault_injected_at_ms`,
   `post_mark_committed` / `_rejected` / `_indeterminate` (completion
   seconds from the mark's second to the end of the file, drain tail
@@ -115,12 +120,12 @@ Outputs in `--out` (statistics per D28):
   all trials, so the median of an even n is the lower middle one; `inf`
   when that trial never recovered). A censored failover
   (`failover_censored` with a time) is never shown as a
-  recovery time. The longest zero-commit gap over trials:
+  recovery time. The longest zero-commit gap of the fault over trials:
   `zero_gap_median_s` (the ⌈n/2⌉-th smallest), `zero_gap_ci_lo_s` /
   `_hi_s` (the order-statistic 95 % CI, blank when R gives none),
   `zero_gap_points_s` and `zero_gap_censored_n`; a value that is only a
   lower bound is marked `>=`. `zero_gaps_all_s` / `zero_gaps_all_n`: the
-  whole gap distribution, every gap of every trial, sorted (CometBFT stalls
+  whole gap distribution, every gap of the fault of every trial, sorted (CometBFT stalls
   at each turn of the dead proposer, not once). A fault cell has its planned trial count
   (E5 Paxos: 3), so it gets no R < 6 warning.
 - `comparisons.csv` — every pair of cells that differs in exactly one of

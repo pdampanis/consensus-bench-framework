@@ -13,7 +13,9 @@ pair with E1's cell), and Mann-Whitney U with Holm correction ONLY for the E4
 cells of Paxos vs EPaxos (D17), one Holm family per cell pair; a missing
 E4 pair is a warning. Failover: an ECDF over all trials (an
 unrecovered or censored trial counts as +inf) with its median (and its order-statistic CI) and p95. Fault runs: the longest
-zero-commit gap and the gap count in the measured window.
+zero-commit gap and the gap count from the kill on, in the measured
+window (a gap that ends before the second of the fault mark is listed
+apart).
 
 HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
  * percentiles are NEVER averaged across runs — per-run percentiles are
@@ -412,7 +414,9 @@ def read_latency(run_dir: Path):
 def read_throughput(run_dir: Path, run):
     """Measured-window [warmup, duration) mean ops/s, CoV and zero-commit
     gaps from throughput.csv; {} when absent. A missing second counts as a
-    zero-commit second (the harness writes every second, zeros included)."""
+    zero-commit second (the harness writes every second, zeros included).
+    In a fault run only the gaps that reach the second of the fault mark
+    count as gaps of the fault (split_gaps); the others are kept apart."""
     f = run_dir / "throughput.csv"
     if not f.exists():
         return {}
@@ -429,10 +433,12 @@ def read_throughput(run_dir: Path, run):
         return {}
     mean = statistics.fmean(vals)
     cov = (statistics.pstdev(vals) / mean) if mean > 0 else float("inf")
-    gaps, censored = zero_gaps(vals)
+    gaps, censored = zero_gaps(per_sec, warmup, run["duration_secs"])
+    before, gaps = split_gaps(gaps, run.get("fault_injected_at_ms"))
     return {"mean_ops_s": mean, "cov": cov, "seconds": len(vals),
-            "zero_gaps_s": gaps, "zero_gap_longest_s": max(gaps, default=0),
-            "zero_gap_count": len(gaps), "zero_gap_censored": censored}
+            "zero_gaps_s": gaps, "zero_gap_longest_s": max((n for _, n in gaps), default=0),
+            "zero_gap_count": len(gaps), "zero_gap_censored": censored,
+            "zero_gaps_premark_s": before}
 
 
 def read_post_mark(run_dir: Path, run):
@@ -581,18 +587,36 @@ def cpu_leader(run, run_dir: Path, hosts):
     return (order[0], "node 1, the lowest private IP (D33)") if order else (None, "no nodes")
 
 
-def zero_gaps(series):
-    """([length of every run of consecutive zero seconds, in time order],
-    censored). Censored: the window ends inside a zero run, so the last gap
-    (and the longest) is only a lower bound."""
-    gaps, current = [], 0
-    for v in series + [1]:          # a sentinel closes a trailing gap
-        if v == 0:
-            current += 1
-        elif current:
-            gaps.append(current)
-            current = 0
-    return gaps, bool(series) and series[-1] == 0
+def zero_gaps(per_sec, lo, hi):
+    """([(first second, length)] of every run of consecutive zero-commit
+    seconds in [lo, hi), in time order, censored). Censored: the window ends
+    inside a zero run, so the last gap (and the longest) is only a lower
+    bound."""
+    gaps, start = [], None
+    for t in range(lo, hi):
+        if per_sec.get(t, 0) == 0:
+            start = t if start is None else start
+        elif start is not None:
+            gaps.append((start, t - start))
+            start = None
+    if start is not None:
+        gaps.append((start, hi - start))
+    return gaps, start is not None
+
+
+def split_gaps(gaps, mark_ms):
+    """(gaps before the fault, gaps of the fault). H-BFT-3 and H-CFT-1b are
+    about the time after the kill, so a gap whose last second is before the
+    second that contains the fault mark is not a gap of the fault. A gap
+    that reaches the mark's second is, and it keeps its whole length: the
+    mark is taken when the kill command returns, so a stall that the kill
+    caused can start before it. Without a mark (a steady run) nothing is
+    left out."""
+    if mark_ms is None:
+        return [], gaps
+    second = mark_ms // 1000
+    return ([(s, n) for s, n in gaps if s + n - 1 < second],
+            [(s, n) for s, n in gaps if s + n - 1 >= second])
 
 
 def censored_order_stat(obs, k):
@@ -605,7 +629,8 @@ def censored_order_stat(obs, k):
 
 
 def gap_summary(fault_runs):
-    """The longest zero-commit gap over trials: the lower median (the
+    """The longest zero-commit gap of the fault over trials (split_gaps: no
+    gap from before the kill): the lower median (the
     ceil(n/2)-th, failover's ECDF rule), its order-statistic 95 % CI when R
     allows one, the raw points and the censored count. A value that is only
     a lower bound is marked '>='."""
@@ -626,7 +651,7 @@ def gap_summary(fault_runs):
                    for gaps, censored in ((r["throughput"]["zero_gaps_s"],
                                            r["throughput"]["zero_gap_censored"])
                                           for r in fault_runs if r.get("throughput"))
-                   for k, g in enumerate(gaps))
+                   for k, (_, g) in enumerate(gaps))
     return {"zero_gap_median_s": show(math.ceil(n / 2)),
             "zero_gap_ci_lo_s": show(j) if ok else "",
             "zero_gap_ci_hi_s": show(n - j + 1) if ok else "",
@@ -1908,8 +1933,8 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
 def flat_run(r):
     keep = ["dir", "system", "scenario", "cluster_size", "conflict_ratio",
             "rate_ops_s", "rate_pct", "durability", "client_routing", "warmup_secs",
-            "duration_secs", "run_id", "exp", "environment", "error_rate", "failover_ms",
-            "ops_after_warmup", "validity_skipped", *OUTCOME_FIELDS]
+            "duration_secs", "run_id", "exp", "environment", "error_rate",
+            "fault_injected_at_ms", "failover_ms", "ops_after_warmup", "validity_skipped", *OUTCOME_FIELDS]
     row = {k: r.get(k) for k in keep}
     if r.get("throughput"):
         row["tp_mean_ops_s"] = round(r["throughput"]["mean_ops_s"], 1)
@@ -1919,9 +1944,11 @@ def flat_run(r):
             row["zero_gap_count"] = r["throughput"]["zero_gap_count"]
             row["zero_gap_censored"] = r["throughput"]["zero_gap_censored"]
             gaps = r["throughput"]["zero_gaps_s"]
-            row["zero_gaps_s"] = "|".join(
-                f">={g}" if r["throughput"]["zero_gap_censored"] and k == len(gaps) - 1
-                else str(g) for k, g in enumerate(gaps))
+            row["zero_gaps_s"] = "|".join(                 # start:length, in seconds
+                f"{s}:>={g}" if r["throughput"]["zero_gap_censored"] and k == len(gaps) - 1
+                else f"{s}:{g}" for k, (s, g) in enumerate(gaps))
+            row["zero_gaps_premark_s"] = "|".join(
+                f"{s}:{g}" for s, g in r["throughput"]["zero_gaps_premark_s"])
     if r["scenario"] != "baseline":
         row.update(r.get("post_mark", {}))
     for m in ("avg", "p50", "p95", "p99", "max"):
@@ -2275,9 +2302,17 @@ def selftest_stats(td: Path):
     assert failover_ci([1, 2, 3, 4, 5], 5) is None
     assert failover_ci(list(range(1, 8)), 7) == (1, 7, 0.984)       # odd counts
     assert failover_ci(list(range(1, 30)), 29) == (9, 21, 0.976)
-    assert zero_gaps([5, 0, 0, 5, 0]) == ([2, 1], True)
-    assert zero_gaps([5, 0, 0, 5, 0, 0, 0, 5]) == ([2, 3], False)
-    assert zero_gaps([5, 5]) == ([], False)
+    # Each gap is (its first second, its length); a second that is not in
+    # the file counts as zero.
+    assert zero_gaps({0: 5, 1: 0, 2: 0, 3: 5, 4: 0}, 0, 5) == ([(1, 2), (4, 1)], True)
+    assert zero_gaps({0: 5, 3: 5, 7: 5}, 0, 8) == ([(1, 2), (4, 3)], False)
+    assert zero_gaps({60: 5, 61: 5}, 60, 62) == ([], False)
+    # A gap belongs to the fault when it reaches the mark's second: with the
+    # mark at 24.803 s (rehearsal 17 Dec, etcd) the 8 s gap of seconds 16-23
+    # ends before the kill; one that spans the mark's second stays whole.
+    assert split_gaps([(16, 8), (25, 1)], 24_803) == ([(16, 8)], [(25, 1)])
+    assert split_gaps([(16, 9), (30, 1)], 24_803) == ([], [(16, 9), (30, 1)])
+    assert split_gaps([(16, 8)], None) == ([], [(16, 8)])       # no mark: nothing left out
     # Two systems pair at equal f (etcd n = 3 and CometBFT n = 4: f = 1),
     # never when a size is unknown (f unknown is not "equal f").
     def key(system, size):
@@ -2354,20 +2389,21 @@ def selftest_stats(td: Path):
     # etcd leader_kill, 6 trials: one never recovered (failover_ms null, and
     # its full window also set failover_censored), one censored at the 5 s
     # bound (its failover_ms is the bound, not a recovery time); two
-    # zero-commit gaps (2 s and 1 s) in the measured window.
-    # E5 after the mark (2.5 s, so from second 2 on): outcomes.csv splits each
+    # zero-commit gaps (2 s and 1 s) after the kill in the measured window.
+    # Run 3 also stalls for 3 s before the kill: not a gap of the fault.
+    # E5 after the mark (4.5 s, so from second 4 on): outcomes.csv splits each
     # second by class. Before it one write is REJECTED (pre-mark, not
     # counted); after it 4 in-flight writes end INDETERMINATE at the kill,
     # 1 + i probes of the dead node end REJECTED, and 1 more INDETERMINATE
-    # lands in the drain tail (t = 7). Run 4 ends inside a gap (censored);
+    # lands in the drain tail (t = 9). Run 4 ends inside a gap (censored);
     # run 5 has no outcomes.csv (an older harness): unknown, never 0.
     for i, fo in enumerate([800, 900, 1000, 1100, 5000, None]):
         d = root / f"etcd/leader_kill/size3/k{i}"
-        tps = [5, 5, 0, 0, 5, 0, 0 if i == 4 else 5]
+        tps = [0 if i == 3 else 5] * 3 + [5, 0, 0, 5, 0, 0 if i == 4 else 5]
         mk_run(d, scenario="leader_kill", tps=tps, failover=fo,
-               extra={"failover_censored": fo in (5000, None), "fault_injected_at_ms": 2500})
+               extra={"failover_censored": fo in (5000, None), "fault_injected_at_ms": 4500})
         if i < 5:
-            rows = [(c, {1: 1, 3: 1, 5: i}.get(t, 0), 4 if t == 2 else 0)
+            rows = [(c, {1: 1, 5: 1, 7: i}.get(t, 0), 4 if t == 4 else 0)
                     for t, c in enumerate(tps)] + [(0, 0, 1)]
             (d / "outcomes.csv").write_text("t_off,committed,rejected,indeterminate\n" + "".join(
                 f"{t},{c},{r},{x}\n" for t, (c, r, x) in enumerate(rows)))
@@ -2477,8 +2513,9 @@ def selftest_stats(td: Path):
     assert [(r["failover_ms"], r["ecdf"]) for r in ecdf] == [
         ("800", "0.1667"), ("900", "0.3333"), ("1000", "0.5"), ("1100", "0.6667")], ecdf
     # Zero-commit gaps, for every fault run and only for fault runs: every
-    # gap in time order (a censored last one marked >=), the longest, the
-    # count; and the outcome classes after the mark.
+    # gap in time order as start:length (a censored last one marked >=), the
+    # longest, the count; a gap that ends before the mark's second stands
+    # apart and is in none of them; and the outcome classes after the mark.
     runs = list(csv.DictReader((out / "runs.csv").open()))
     fault = {Path(r["dir"]).name: r for r in runs if r["scenario"] == "leader_kill"}
     for r in runs:
@@ -2487,8 +2524,11 @@ def selftest_stats(td: Path):
                 "", "", ""), r
     assert {name: (r["zero_gaps_s"], r["zero_gap_longest_s"], r["zero_gap_count"],
                    r["zero_gap_censored"]) for name, r in fault.items()} == {
-        **{f"k{i}": ("2|1", "2", "2", "False") for i in (0, 1, 2, 3, 5)},
-        "k4": ("2|>=2", "2", "2", "True")}, fault
+        **{f"k{i}": ("4:2|7:1", "2", "2", "False") for i in (0, 1, 2, 3, 5)},
+        "k4": ("4:2|7:>=2", "2", "2", "True")}, fault
+    assert {n: r["zero_gaps_premark_s"] for n, r in fault.items() if r["zero_gaps_premark_s"]} == {
+        "k3": "0:3"}, fault
+    assert {r["fault_injected_at_ms"] for r in runs} == {"4500", ""}, runs
     assert [(fault[f"k{i}"]["post_mark_committed"], fault[f"k{i}"]["post_mark_rejected"],
              fault[f"k{i}"]["post_mark_indeterminate"]) for i in range(6)] == [
         ("10", "1", "5"), ("10", "2", "5"), ("10", "3", "5"), ("10", "4", "5"),
