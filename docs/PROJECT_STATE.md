@@ -24,8 +24,7 @@ fixes and the 5 s rule (D51, D52), and the review of the Hetzner steps:
 `install_deadman.sh` names a VM whose SSH call dropped. Checks after a change
 in `analysis/` or `scripts/`: `python3 analysis/analyse.py --selftest` (with
 and without hdrhistogram) and `scripts/test_ops.sh`; the second also covers
-`step_test.py`, which imports `analyse.py`. **Open for the author: the limits
-of the Hetzner account** (9 servers, 16 dedicated vCPUs; FIRST_MANUAL_DEPLOY S2).
+`step_test.py`, which imports `analyse.py`.
 
 **Rehearsed on the fake cloud with that jar** (22 Dec, 18:04–18:42 UK;
 functional evidence only; `/space/cbt-rehearsal-out/d47/`):
@@ -206,7 +205,13 @@ step as soon as the one before it is done).
      `2b46879`.
 
    The kraft, kafka_zk and hotstuff goldens are not used (D19).
-2. **The author's Hetzner setup**: a project with a Read & Write
+2. **The author's Hetzner setup.** **TODO, before the freeze: the account
+   limits** (author, 22 Dec: not known yet). The shape needs 9 servers, 16
+   dedicated vCPUs (8 × ccx13) and 9 primary IPv4 addresses at one time
+   (Console → Limits; FIRST_MANUAL_DEPLOY S2). A lower limit can be raised only
+   after one month as a customer and a first paid invoice. It comes before the
+   freeze because H-CFT-4 and H-BFT-2 need n = 7: a smaller cluster changes
+   them, and D21. The rest: a project with a Read & Write
    API token, and the SSH key `~/.ssh/hetzner_thesis`
    (`ssh-keygen -t ed25519 -f ~/.ssh/hetzner_thesis -N ""`: no passphrase.
    The scripts' SSH runs with `BatchMode=yes` (`scripts/inv.sh`) and cannot
@@ -218,7 +223,7 @@ step as soon as the one before it is done).
    `docs/PREDICTIONS.md`, fills in its freeze record and commits it on
    `main`. H-CFT-4 and H-BFT-2 are judged on the pilot's `r_max`, so a later
    freeze would register a result that is already known. It can go beside
-   G2 and the set-up; it must be on `main` before the first ladder.
+   G2, after the check of the account limits (item 2); it must be on `main` before the first ladder.
 4. **The canary** (7 runs, runbook §8 step 0) with its clock-sync check
    (D35), then G3, then the pilot.
 5. **The pilot read-out settles the PROVISIONAL thresholds.**
