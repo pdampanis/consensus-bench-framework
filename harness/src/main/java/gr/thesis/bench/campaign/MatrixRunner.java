@@ -26,7 +26,8 @@ import java.util.Random;
  * (scenarios x rates x conflicts x n repetitions), shuffles WITHIN the
  * block with a SEEDED Random (methodology §1 randomization — the seed is
  * logged so the order itself is reproducible), skips cells whose
- * manifest already says {@code "status": "complete"} (resume = rerun the
+ * manifest already says {@code "status": "complete"} and that have their
+ * verdict ({@link #alreadyComplete}; resume = rerun the
  * same command; path identity IS run identity), and on a cell failure
  * records it to {@code campaign-log.jsonl} and CONTINUES — an invalid
  * cell is rerun by hand, never silently hidden and never allowed to
@@ -282,7 +283,7 @@ public final class MatrixRunner {
 
     /**
      * campaign-run --plan (1.7): the rows of plan.tsv, in their order. A row
-     * whose manifest is already complete is skipped (resume). A row that is
+     * whose manifest is complete and that has its verdict is skipped (resume). A row that is
      * not complete after its attempt (it threw, or its manifest is not
      * complete) is tried once more at the end of its block: a transient
      * fault does not leave a hole in the design, and the retry stays in the
@@ -323,6 +324,8 @@ public final class MatrixRunner {
         } catch (IOException e) {   // the journal is the budget's record: no guessing past it
             t.abortReason = "journal.jsonl in " + out + " is unreadable: " + e;
             log.error("ABORTED: {}", t.abortReason);
+            RemoteRunner.Spec first = rows.get(0).toSpec(out, inventory, sshUser);
+            writeHeartbeat(out, first, first.plan().block(), rows.size(), t, cellName(first), null);
         }
         for (int i = 0; i < rows.size() && t.abortReason == null; i++) {
             RemoteRunner.Spec spec = rows.get(i).toSpec(out, inventory, sshUser);
@@ -332,7 +335,6 @@ public final class MatrixRunner {
                         cellName(spec));
                 continue;
             }
-            t.done++;
             if (StepLadder.isStep(rows.get(i))) {   // the pilot's step test: see StepLadder
                 String skip;
                 try {
@@ -341,11 +343,13 @@ public final class MatrixRunner {
                 } catch (IOException e) {   // the ledger is the record: no guessing past it
                     t.abortReason = "the step ladder state in " + out + " is unreadable: " + e;
                     log.error("ABORTED: {}", t.abortReason);
+                    writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
                     break;
                 }
+                t.done++;
                 if (skip == null) {
                     try {
-                        attempt(spec, runner, t, out, planTags(spec, false), block, rows.size());
+                        attempt(spec, runner, t, out, planTags(spec, false), block, rows.size(), false);
                     } finally {
                         steps.attempted(spec);
                     }
@@ -356,11 +360,13 @@ public final class MatrixRunner {
                     writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
                 }
             } else if (alreadyComplete(spec)) {
+                t.done++;
                 t.skipped++;
                 journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(),
                         "already complete (resume)");
                 writeHeartbeat(out, spec, block, rows.size(), t, cellName(spec), null);
             } else if (earlier.getOrDefault(spec.runId(), 0) >= MAX_ATTEMPTS_PER_ROW) {
+                t.done++;
                 t.skipped++;
                 journal(out, cellName(spec), planTags(spec, false), "skipped", Instant.now(),
                         "retry budget spent (resume): " + earlier.get(spec.runId()) + " attempts");
@@ -370,13 +376,15 @@ public final class MatrixRunner {
                 if (!journalStarted(out, spec, true, block, rows.size(), t)) {
                     break;
                 }
+                t.done++;
                 t.retries++;
-                attempt(spec, runner, t, out, planTags(spec, true), block, rows.size());
+                attempt(spec, runner, t, out, planTags(spec, true), block, rows.size(), false);
             } else {
                 if (!journalStarted(out, spec, false, block, rows.size(), t)) {
                     break;
                 }
-                if (!attempt(spec, runner, t, out, planTags(spec, false), block, rows.size())) {
+                t.done++;
+                if (!attempt(spec, runner, t, out, planTags(spec, false), block, rows.size(), true)) {
                     retries.add(spec);
                 }
             }
@@ -391,7 +399,8 @@ public final class MatrixRunner {
                         break;
                     }
                     t.retries++;
-                    attempt(r, runner, t, out, planTags(r, true), block, rows.size());
+                    t.retriesPending--;   // this attempt is the row's last
+                    attempt(r, runner, t, out, planTags(r, true), block, rows.size(), false);
                 }
                 retries.clear();
             }
@@ -509,16 +518,20 @@ public final class MatrixRunner {
 
     /** The counters the breaker and the heartbeat read, in either mode. */
     private static final class Tally {
-        int done, ran, skipped, failed, consecutiveFailures, retries;
+        int done, ran, skipped, failed, consecutiveFailures, retries, retriesPending;
         String abortReason;
     }
 
     /**
      * Run one cell and record it: journal, failure log, breaker, heartbeat.
+     * @param retryIfIncomplete the caller tries the cell again later if this
+     *        attempt does not complete it, so the heartbeat must not count it
+     *        as done yet (CR-23)
      * @return whether the cell's manifest is complete afterwards
      */
     private static boolean attempt(RemoteRunner.Spec spec, CellRunner runner, Tally t, Path out,
-                                   String tags, Integer block, int total) {
+                                   String tags, Integer block, int total,
+                                   boolean retryIfIncomplete) {
         String cell = cellName(spec);
         Instant start = Instant.now();
         String error = null;
@@ -527,7 +540,7 @@ public final class MatrixRunner {
             runner.run(spec);
             t.ran++;
             t.consecutiveFailures = 0;
-            complete = alreadyComplete(spec);
+            complete = manifestComplete(spec);   // it returned: nothing was cut (CR-4)
             journal(out, cell, tags, complete || block == null ? "ran" : "incomplete", start,
                     complete || block == null ? "" : "the manifest is not complete");
         } catch (Exception e) {
@@ -538,6 +551,9 @@ public final class MatrixRunner {
                     cell, t.consecutiveFailures, error);
             appendFailure(out, cell, e);
             journal(out, cell, tags, "failed", start, error);
+        }
+        if (retryIfIncomplete && !complete) {
+            t.retriesPending++;
         }
         t.abortReason = breakerReason(t.consecutiveFailures, t.failed, t.ran + t.failed);
         writeHeartbeat(out, spec, block, total, t, cell, error);
@@ -564,8 +580,9 @@ public final class MatrixRunner {
                 + ",\"retry\":" + retry;
     }
 
-    /** The plan's cells: every factor but the repetition, the variant and
-     *  the run length included, as analyse.py keys them. */
+    /** The plan's cells: every factor but the repetition, the variant, the
+     *  run length, rate_pct and the experiment included, as analyse.py's
+     *  CELL_KEY has them (CR-7). */
     private static java.util.Map<String, List<RemoteRunner.Spec>> planCells(
             List<Plan.Row> rows, Path out, Path inventory, String sshUser) {
         var cells = new java.util.LinkedHashMap<String, List<RemoteRunner.Spec>>();
@@ -573,15 +590,27 @@ public final class MatrixRunner {
             RemoteRunner.Spec s = row.toSpec(out, inventory, sshUser);
             String key = s.system().name().toLowerCase() + "|" + s.scenario().name().toLowerCase()
                     + "|" + s.clusterSize() + "|" + s.conflictRatio() + "|" + s.ratePerSec()
-                    + "|" + s.options().durability() + "|" + s.options().routing()
-                    + "|" + s.warmupSecs() + "|" + s.durationSecs();
+                    + "|" + s.plan().ratePct() + "|" + s.options().durability() + "|" + s.options().routing()
+                    + "|" + s.warmupSecs() + "|" + s.durationSecs()
+                    + "|" + row.exp();
             cells.computeIfAbsent(key, k -> new ArrayList<>()).add(s);
         }
         return cells;
     }
 
-    /** A cell is complete when its manifest says so — the resume check. */
+    /**
+     * The resume check: the manifest says complete AND validity.json exists.
+     * CR-4: RemoteRunner writes the manifest before it collects the logs and
+     * the docker events, and the verdict last, so a run without a verdict was
+     * cut while it collected its evidence (the loadgen died). It is run again.
+     */
     static boolean alreadyComplete(RemoteRunner.Spec spec) {
+        return manifestComplete(spec)
+                && Files.exists(spec.identity().dir(spec.out()).resolve("validity.json"));
+    }
+
+    /** Whether the run's directory holds a manifest that says complete. */
+    public static boolean manifestComplete(RemoteRunner.Spec spec) {
         Path manifest = spec.identity().dir(spec.out()).resolve("manifest.json");
         try {
             return Files.exists(manifest)
@@ -691,7 +720,7 @@ public final class MatrixRunner {
                 writeHeartbeat(b.out(), spec, null, specs.size(), t, cell, null);
                 continue;
             }
-            attempt(spec, runner, t, b.out(), "", null, specs.size());
+            attempt(spec, runner, t, b.out(), "", null, specs.size(), false);
             if (t.abortReason != null) {
                 break;
             }
@@ -721,7 +750,9 @@ public final class MatrixRunner {
      * {@code <out>/heartbeat.json}, overwritten after every cell: the
      * campaign's pulse, which the watchdog reads to tell "still working"
      * from "wedged" (a stale heartbeat is itself the alert) and to see that
-     * the breaker tripped. Written to a temp file and moved into place, so
+     * the breaker tripped. cells_done leaves out a row whose retry is still
+     * pending (CR-23): the watchdog collects the last block, once, when it
+     * reaches cells_total. Written to a temp file and moved into place, so
      * a reader never sees half a file. Best-effort like the journal: a
      * heartbeat that cannot be written must not stop a block that is fine.
      */
@@ -735,7 +766,7 @@ public final class MatrixRunner {
                     + "  \"cluster_size\": " + spec.clusterSize() + ",\n"
                     + "  \"block\": " + block + ",\n"
                     + "  \"cells_total\": " + total + ",\n"
-                    + "  \"cells_done\": " + t.done + ",\n"
+                    + "  \"cells_done\": " + (t.done - t.retriesPending) + ",\n"
                     + "  \"ran\": " + t.ran + ",\n"
                     + "  \"skipped\": " + t.skipped + ",\n"
                     + "  \"failed\": " + t.failed + ",\n"
@@ -796,9 +827,10 @@ public final class MatrixRunner {
                     continue; // never ran; imprecision, counted by absence
                 }
                 // A run that could not evidence its own claim is not a
-                // failing measurement, it is an ABSENT one (F50/F70).
-                if (!Files.readString(dir.resolve("manifest.json"))
-                        .contains("\"status\": \"complete\"")) {
+                // failing measurement, it is an ABSENT one (F50/F70). Nor is
+                // a cut run judged here (CR-4): check() writes validity.json,
+                // and with one the run would count as done and as data.
+                if (!alreadyComplete(spec)) {
                     voidRuns++;
                     continue;
                 }
@@ -809,7 +841,8 @@ public final class MatrixRunner {
                     voidRuns++;
                 }
             }
-            var grade = gr.thesis.bench.validity.ConfidenceGrade.of(reports, voidRuns);
+            var grade = gr.thesis.bench.validity.ConfidenceGrade.of(reports, voidRuns,
+                    e.getValue().size());
             csv.append(e.getKey()).append(',').append(grade.level()).append(',')
                .append(reports.size()).append(',').append(voidRuns).append(",\"")
                .append(String.join("; ", grade.reasons()).replace('"', '\'')).append("\"\n");

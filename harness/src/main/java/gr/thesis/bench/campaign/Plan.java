@@ -2,6 +2,7 @@ package gr.thesis.bench.campaign;
 
 import gr.thesis.bench.core.Scenario;
 import gr.thesis.bench.core.SystemUnderTest;
+import gr.thesis.bench.core.WorkloadEngine;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -209,6 +210,39 @@ public final class Plan {
         // review-B2 S2: a variant the harness cannot run is refused here, so
         // the dry run (preflight) refuses it too, not only every attempt.
         RemoteRunner.requireImplemented(spec);
+        requireCanBeValid(spec);
         return new Row(runId, v.apply("exp"), spec);
+    }
+
+    /**
+     * CR-21: refuse a row that can never give a valid run. The first two are
+     * refused on every attempt by RemoteSshProvider.start (PlanTest checks
+     * that the sizes agree) and RemoteRunner.runHotStuff. The third runs, and
+     * then always FAILs ValidityChecker's rate_adherence, which judges
+     * [warmup, fault_at - OP_BOUND) and needs a second there.
+     */
+    private static void requireCanBeValid(RemoteRunner.Spec s) {
+        List<Integer> sizes = switch (s.system()) {
+            case HOTSTUFF -> List.of(4);
+            case TENDERMINT -> List.of(4, 7);
+            case KAFKA_ZK -> List.of(3);
+            default -> List.of();   // any size the inventory has nodes for
+        };
+        if (!sizes.isEmpty() && !sizes.contains(s.clusterSize())) {
+            throw new IllegalArgumentException(s.system() + " runs at size " + sizes
+                    + " only, got " + s.clusterSize());
+        }
+        if (s.scenario() == Scenario.BASELINE) {
+            return;
+        }
+        if (s.system() == SystemUnderTest.HOTSTUFF) {
+            throw new IllegalArgumentException("HOTSTUFF runs baseline only, got " + s.scenario());
+        }
+        long bound = WorkloadEngine.OP_BOUND_MILLIS / 1_000;
+        if (s.faultAtSecs() <= s.warmupSecs() + bound) {
+            throw new IllegalArgumentException("fault_at " + s.faultAtSecs() + " must be more than "
+                    + bound + " s after the warmup ends (" + s.warmupSecs()
+                    + " s): no earlier fault leaves a second for the validity gates to judge");
+        }
     }
 }

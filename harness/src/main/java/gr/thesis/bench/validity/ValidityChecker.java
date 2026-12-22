@@ -1,5 +1,6 @@
 package gr.thesis.bench.validity;
 
+import com.fasterxml.jackson.core.io.JsonStringEncoder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -92,7 +93,7 @@ public final class ValidityChecker {
     static final double CLOCK_OFFSET_MAX_S = 0.005;
     /** Gate 3: the witness must move in [mark, mark + 60 s] (§4.3, F-S8). */
     static final long FAULT_WINDOW_MS = 60_000;
-    /** Gate 3, CometBFT (review B-S M1): consecutive samples > 0 that make
+    /** Gate 3, CometBFT (review B-S M1): consecutive raised samples that make
      *  cmt_missing_vals a witness — 15 s at the 5 s step. The real kill on
      *  the fake cloud gave 7 or more; the noise in no-fault runs gave 1. */
     static final int MISSING_VALIDATOR_MIN_SAMPLES = 3;
@@ -103,7 +104,7 @@ public final class ValidityChecker {
      *  meta-rule with a FALSE "broken retrieval" diagnosis (F40). */
     static final List<String> CONSULTED_METRICS = List.of(
             "loadgen_cpu", "loadgen_cpu_steal", "node_cpu_steal", "clock_offset",
-            "node_up", "etcd_leader_chg", "cmt_rounds", "cmt_missing_vals", "kafka_urp",
+            "etcd_leader_chg", "cmt_rounds", "cmt_missing_vals", "kafka_urp",
             "harness_inflight");
 
     /**
@@ -150,7 +151,8 @@ public final class ValidityChecker {
                     "errors concentrated at the very start are connect-time, not"
                             + " steady-state — check firstError in the run log")),
             java.util.Map.entry("window_headroom", new GateSpec(
-                    "peak occupancy < " + WINDOW_OCCUPANCY_MAX + " of the window"
+                    "peak occupancy after the warmup (fault run: before the mark) < "
+                            + WINDOW_OCCUPANCY_MAX + " of the window"
                             + " (PROVISIONAL until M6.2)", "§4.1 / M5.3",
                     "a window-bound run looks like a slow SYSTEM but is a client ceiling"
                             + " (Little's Law) — compare window/latency against achieved")),
@@ -172,7 +174,9 @@ public final class ValidityChecker {
                     "same as loadgen_steal: a hypervisor-side fact about the hour, so"
                             + " rerun before reading anything into the numbers")),
             java.util.Map.entry("container_restarts", new GateSpec(
-                    "baseline: zero die/restart events; fault run: at least one",
+                    "die/restart/oom events: baseline none; leader_kill one death and"
+                            + " double_kill two, nothing else; other fault runs at least one;"
+                            + " one events/ file per cluster node",
                     "§4.4 / P4.5",
                     "a fault scenario's OWN kill is an expected restart — the audit must"
                             + " be read against the run's scenario, never in isolation")),
@@ -181,10 +185,11 @@ public final class ValidityChecker {
                     "chrony steps hard after a VM resumes; a single spike at boot does"
                             + " not invalidate a window that is otherwise disciplined")),
             java.util.Map.entry("fault_ground_truth", new GateSpec(
-                    "witness moves in [mark, mark + " + (FAULT_WINDOW_MS / 1000) + " s]",
+                    "witness moves from its last sample before the mark, in [mark, mark + "
+                            + (FAULT_WINDOW_MS / 1000) + " s]",
                     "§4.3 / F41",
-                    "node_up cannot witness a `docker kill` — the host node_exporter"
-                            + " survives it. An unmoved witness on paxi/hotstuff is the"
+                    "node_up is no witness: no scenario stops a VM, and it reads 0"
+                            + " in runs without such a fault. An unmoved witness on paxi/hotstuff is the"
                             + " documented no-server-metrics limitation, not a targeting"
                             + " bug; on etcd/kafka/cometbft it IS a reclassify")),
             java.util.Map.entry("event_log", new GateSpec(
@@ -446,7 +451,20 @@ public final class ValidityChecker {
                     "metrics/ present but harness_inflight series empty — the harness's own"
                             + " :9400 endpoint was not scraped (§4 meta-rule)");
         }
-        if (!"baseline".equals(m.path("scenario").asText(""))) {
+        // CR-8: the warmup is discarded, so it is not judged. The end stays
+        // open: a sample shows the last scrape, up to 5 s old, so a stall in
+        // the last seconds of the load is first seen after it.
+        boolean fault = !"baseline".equals(m.path("scenario").asText(""));
+        double startSec;
+        try {
+            startSec = java.time.Instant.parse(m.path("started_at").asText())
+                    .toEpochMilli() / 1000.0;
+        } catch (Exception e) {
+            return GateResult.fail("window_headroom",
+                    "cannot align the warmup: unreadable started_at (" + e.getMessage() + ")");
+        }
+        double to = Double.MAX_VALUE;
+        if (fault) {
             // Coordinator decision 3 (F7): after the kill, hung ops pin the
             // window by design (that is failover_censored); judge [warmup, mark).
             JsonNode mark = m.get("fault_injected_at_ms");
@@ -454,22 +472,15 @@ public final class ValidityChecker {
                 return GateResult.fail("window_headroom",
                         "fault run without a mark — no pre-fault window to judge (R8)");
             }
-            double startSec;
-            try {
-                startSec = java.time.Instant.parse(m.path("started_at").asText())
-                        .toEpochMilli() / 1000.0;
-            } catch (Exception e) {
-                return GateResult.fail("window_headroom",
-                        "cannot align the fault mark: unreadable started_at (" + e.getMessage() + ")");
-            }
-            double from = startSec + m.path("warmup_secs").asInt(0);
-            double to = startSec + mark.asLong() / 1000.0;
-            s = s.stream().filter(v -> v[0] >= from && v[0] < to).toList();
-            if (s.isEmpty()) {
-                return GateResult.fail("window_headroom",
-                        "no harness_inflight sample in [warmup, mark) — nothing to judge the"
-                                + " pre-fault window by (§4 meta-rule)");
-            }
+            to = startSec + mark.asLong() / 1000.0;
+        }
+        double from = startSec + m.path("warmup_secs").asInt(0);
+        double end = to;
+        s = s.stream().filter(v -> v[0] >= from && v[0] < end).toList();
+        if (s.isEmpty()) {
+            return GateResult.fail("window_headroom", "no harness_inflight sample "
+                    + (fault ? "in [warmup, mark)" : "after the warmup")
+                    + " — nothing to judge the window by (§4 meta-rule)");
         }
         double peak = s.stream().mapToDouble(v -> v[1]).max().orElse(0);
         double occupancy = peak / window;
@@ -623,6 +634,9 @@ public final class ValidityChecker {
      * all, while a fault run tolerates them and instead uses their presence
      * as evidence — which is the same audit doing double duty as gate 3's
      * kill witness for the systems that have no server metrics (F41).
+     * A kill run holds exactly its own kills (CR-2): one container dead for
+     * leader_kill, two for double_kill. Anything more is a failure that the
+     * experiment did not cause.
      */
     private static GateResult gateContainerRestarts(Path dir, JsonNode m) throws IOException {
         Path events = dir.resolve("events");
@@ -630,22 +644,40 @@ public final class ValidityChecker {
             return GateResult.skip("container_restarts",
                     "no events/ dir — the docker-events audit did not run for this cell");
         }
+        // CR-3: the collector writes one file per node it could read, empty
+        // when nothing happened there.
+        int nodes = m.path("cluster_size").asInt(0);
+        long audited;
+        try (var files = Files.list(events)) {
+            audited = files.count();
+        }
+        if (nodes < 1 || audited < nodes) {
+            return GateResult.fail("container_restarts", nodes < 1
+                    ? "the manifest has no cluster_size, so the docker-events audit cannot be"
+                            + " checked for missing nodes"
+                    : "the docker-events audit has " + audited + " of " + nodes + " node files —"
+                            + " a node that could not be read is not a quiet one (§4 meta-rule)");
+        }
         List<String> disruptive = new ArrayList<>();
+        List<String> dead = new ArrayList<>();
         try (var walk = Files.list(events)) {
             for (Path f : (Iterable<Path>) walk::iterator) {
                 for (String line : Files.readAllLines(f)) {
                     // `die` covers both a kill and a crash; `restart` is
                     // docker's own restart-policy action. `stop` during
                     // teardown is expected and is outside the run window.
-                    if (line.contains(" die") || line.contains(" restart")
-                            || line.contains(" oom")) {
+                    // A line is "<time> <container> <action>" (RemoteLogs).
+                    String[] event = line.strip().split(" ", 3);
+                    if (event.length < 3) continue;
+                    if (List.of("die", "restart", "oom").contains(event[2])) {
                         disruptive.add(f.getFileName() + ": " + line.strip());
                     }
+                    if (event[2].equals("die")) dead.add(event[1]);
                 }
             }
         }
-        boolean baseline = "baseline".equals(m.path("scenario").asText(""));
-        if (baseline) {
+        String scenario = m.path("scenario").asText("");
+        if ("baseline".equals(scenario)) {
             return disruptive.isEmpty()
                     ? GateResult.pass("container_restarts", "no container died during the run")
                     : GateResult.fail("container_restarts",
@@ -653,13 +685,24 @@ public final class ValidityChecker {
                                     + disruptive.size() + " container event(s) say otherwise: "
                                     + disruptive.get(0));
         }
-        return disruptive.isEmpty()
-                ? GateResult.fail("container_restarts",
-                        "a fault run with NO container event — the audit corroborates no"
-                                + " kill, so what was measured may be an undisturbed cluster")
-                : GateResult.pass("container_restarts",
-                        disruptive.size() + " container event(s), expected for this scenario: "
-                                + disruptive.get(0));
+        if (disruptive.isEmpty()) {
+            return GateResult.fail("container_restarts",
+                    "a fault run with NO container event — the audit corroborates no"
+                            + " kill, so what was measured may be an undisturbed cluster");
+        }
+        int kills = switch (scenario) {
+            case "leader_kill" -> 1;
+            case "double_kill" -> 2;
+            default -> 0;   // the other faults kill nothing: no count to hold them to
+        };
+        String found = String.join("; ", disruptive);
+        if (kills > 0 && (disruptive.size() != kills || dead.stream().distinct().count() != kills)) {
+            return GateResult.fail("container_restarts",
+                    scenario + " kills " + kills + " container(s) and nothing else may die, restart"
+                            + " or run out of memory, but the audit shows: " + found);
+        }
+        return GateResult.pass("container_restarts",
+                disruptive.size() + " container event(s), expected for this scenario: " + found);
     }
 
     /**
@@ -752,26 +795,30 @@ public final class ValidityChecker {
      * Prometheus timestamps and the loadgen's mark. The corroboration source is
      * PER-SYSTEM (F41) — the same window rule, different witness:
      *  - etcd: etcd_leader_chg counter increments (a real re-election);
-     *  - tendermint: cmt_rounds rises above zero (a height needed extra
+     *  - tendermint: cmt_rounds rises (a height needed extra
      *    rounds — a healthy chain sits at round 0). A GAUGE (the current
      *    round, 1.1/M2): a recovered chain reads 0 -> 2 -> 0; OR
-     *    cmt_missing_vals stays above zero in one series for at least
+     *    cmt_missing_vals stays raised in one series for at least
      *    {@value #MISSING_VALIDATOR_MIN_SAMPLES} consecutive samples (a
      *    validator signed no commit). The second is needed (F-S5, PLAN 2.5):
      *    an extra round after a kill lasts less than one 5 s scrape, so no
      *    cmt_rounds sample saw one, while missing_validators stays 1 from
      *    the kill to the end. ONE sample is not enough (review B-S M1): two
      *    no-fault baselines showed single noisy samples of 1;
-     *  - kraft/kafka_zk: kafka_urp rises above zero (replication degraded —
+     *  - kraft/kafka_zk: kafka_urp rises (replication degraded —
      *    the broker-fault signature the F6 dashboards read);
      *  - paxos/epaxos/hotstuff: NO server-side metric exists (documented
      *    §2/§7 limitation; the preregistered F26 wedge changes no leader BY
      *    DESIGN) → honest SKIP naming the future source (docker-events,
      *    P4.5) — an evaluated FAIL would misdiagnose the instrumentation
      *    gap as a fault-targeting bug.
-     * node_up (node_exporter liveness) is kept as a generic extra witness,
-     * but it only moves for VM-level faults — a `docker kill` of the SUT
-     * container never silences the host's node_exporter.
+     * node_up (node_exporter liveness) is NOT a witness (CR-27): no scenario
+     * stops a VM, a `docker kill` never silences the host's node_exporter,
+     * and in 6 of 243 real runs it read 0 with every VM up.
+     * Every witness is a CHANGE at the fault (CR-1, {@link #movesInWindow}):
+     * partitions that were under-replicated before the fault say nothing
+     * about it. A witness series that is missing FAILs as broken retrieval,
+     * unless CometBFT's other one moved.
      * Baseline runs: N/A. A fault run with a present-but-unmoved witness is
      * the run analyse.py must reclassify, never average in.
      */
@@ -845,34 +892,30 @@ public final class ValidityChecker {
             return GateResult.fail("fault_ground_truth",
                     "cannot align fault mark: unreadable started_at (" + e.getMessage() + ")");
         }
-        boolean witnessMoved = witness.equals("kafka_urp") || witness.equals("cmt_rounds")
-                ? seriesExceedsZeroInWindow(dir, witness, faultEpochSec)
-                : counterIncreasesInWindow(dir, witness, faultEpochSec);
-        if (!witnessMoved && system.equals("tendermint")
-                && missingValidatorPersists(dir, faultEpochSec)) {
-            witness = "cmt_missing_vals";
-            witnessMoved = true;
-        }
-        boolean nodeDropped = seriesHitsZeroInWindow(dir, "node_up", faultEpochSec);
-        if (witnessMoved || nodeDropped) {
+        if (movesInWindow(metricSamples(dir, witness), faultEpochSec, 1)) {
             return GateResult.pass("fault_ground_truth",
-                    "corroborated (" + (witnessMoved ? witness + " moved" : "")
-                            + (witnessMoved && nodeDropped ? " + " : "")
-                            + (nodeDropped ? "node_up drop" : "") + " within 60 s after the mark)");
+                    "corroborated (" + witness + " moved within 60 s after the mark)");
         }
-        // If neither witness series is even present, that's the meta-rule
-        // empty-series FAIL; if present but unmoved, it's a real reclassify.
-        boolean anyPresent = !metricValues(dir, witness).isEmpty()
-                || !metricValues(dir, "node_up").isEmpty();
-        String named = system.equals("tendermint")
-                ? "cmt_rounds movement, no cmt_missing_vals above zero for "
+        boolean comet = system.equals("tendermint");
+        if (comet && movesInWindow(metricSamples(dir, "cmt_missing_vals"), faultEpochSec,
+                MISSING_VALIDATOR_MIN_SAMPLES)) {
+            return GateResult.pass("fault_ground_truth",
+                    "corroborated (cmt_missing_vals moved within 60 s after the mark)");
+        }
+        // A series that is not there is the meta-rule's empty-series FAIL; if
+        // it is there but unmoved, it's a real reclassify.
+        for (String series : comet ? List.of(witness, "cmt_missing_vals") : List.of(witness)) {
+            if (metricValues(dir, series).isEmpty()) {
+                return GateResult.fail("fault_ground_truth", "metrics/ present but " + series
+                        + " series empty — broken retrieval (§4 meta-rule)");
+            }
+        }
+        String named = comet
+                ? "cmt_rounds movement and no cmt_missing_vals rise for "
                         + MISSING_VALIDATOR_MIN_SAMPLES + " samples"
                 : witness + " movement";
-        return GateResult.fail("fault_ground_truth", anyPresent
-                ? "no " + named + " and no node_up drop within 60 s after the mark — "
-                        + "reclassify (the fault may not have hit the leader)"
-                : "neither " + witness + " nor node_up present in metrics/ — broken retrieval"
-                        + " (§4 meta-rule)");
+        return GateResult.fail("fault_ground_truth", "no " + named + " within 60 s after the mark — "
+                + "reclassify (the fault may not have hit the leader)");
     }
 
     // ---- IO helpers ----
@@ -922,7 +965,9 @@ public final class ValidityChecker {
     }
 
     /**
-     * A counter increments WITHIN one series or not at all (M1). The
+     * Did one series move after the fault: {@code minSamples} consecutive
+     * samples in [mark, mark + 60 s] above its reference? A series moves
+     * WITHIN itself or not at all (M1). The
      * exporter writes series-major rows — every sample of node1, then every
      * sample of node2 — so comparing the first row to the last row compares
      * node1's earliest value to node3's latest. That is the exporter's
@@ -933,23 +978,26 @@ public final class ValidityChecker {
      * The reference is the series' last sample BEFORE the mark (F-S8): an
      * election ends ~1 s after the kill, so the first sample after the mark
      * may already carry the new value. With no sample before the mark, the
-     * first one inside the window is the reference.
+     * first one inside the window is the reference, so a value that is
+     * already there when the series starts is not a move.
      */
-    private static boolean counterIncreasesInWindow(Path dir, String name, double faultEpochSec)
-            throws IOException {
+    private static boolean movesInWindow(List<Sample> samples, double faultEpochSec,
+                                         int minSamples) {
         Map<String, List<Sample>> bySeries = new LinkedHashMap<>();
-        for (Sample s : metricSamples(dir, name)) {
+        for (Sample s : samples) {
             bySeries.computeIfAbsent(s.series(), k -> new ArrayList<>()).add(s);
         }
         for (List<Sample> series : bySeries.values()) {
             series.sort(java.util.Comparator.comparingDouble(Sample::t));
             Double reference = null;
+            int run = 0;
             for (Sample s : series) {
                 if (s.t() < faultEpochSec) {
                     reference = s.value();
                 } else if (inWindow(s.t(), faultEpochSec)) {
                     if (reference == null) reference = s.value();
-                    else if (s.value() > reference) return true;
+                    run = s.value() > reference ? run + 1 : 0;
+                    if (run >= minSamples) return true;
                 }
             }
         }
@@ -957,8 +1005,8 @@ public final class ValidityChecker {
     }
 
     /** One CSV row with its series identity kept. {@link #metricValues}
-     *  drops it, which is safe for the any-sample gauge checks and fatal for
-     *  the counter check above. */
+     *  drops it, which is safe for the any-sample checks and fatal for
+     *  the per-series check above. */
     private record Sample(double t, String series, double value) { }
 
     /** As {@link #metricValues}, but keeping the label column the exporter
@@ -987,48 +1035,6 @@ public final class ValidityChecker {
         return out;
     }
 
-    private static boolean seriesHitsZeroInWindow(Path dir, String name, double faultEpochSec)
-            throws IOException {
-        return inWindow(metricValues(dir, name), faultEpochSec).stream().anyMatch(v -> v[1] == 0.0);
-    }
-
-    /** Gauge witness (kafka_urp, cmt_rounds): any sample above zero inside
-     *  the window — under-replicated partitions exist only while replication
-     *  is degraded, and a round above 0 only while a height is stuck. */
-    private static boolean seriesExceedsZeroInWindow(Path dir, String name, double faultEpochSec)
-            throws IOException {
-        return inWindow(metricValues(dir, name), faultEpochSec).stream().anyMatch(v -> v[1] > 0.0);
-    }
-
-    /** CometBFT's second witness (F-S5, review B-S M1): one series of
-     *  cmt_missing_vals above zero for {@value #MISSING_VALIDATOR_MIN_SAMPLES}
-     *  consecutive samples inside [mark, mark + 60 s]. */
-    private static boolean missingValidatorPersists(Path dir, double faultEpochSec)
-            throws IOException {
-        Map<String, List<Sample>> bySeries = new LinkedHashMap<>();
-        for (Sample s : metricSamples(dir, "cmt_missing_vals")) {
-            if (inWindow(s.t(), faultEpochSec)) {
-                bySeries.computeIfAbsent(s.series(), k -> new ArrayList<>()).add(s);
-            }
-        }
-        for (List<Sample> series : bySeries.values()) {
-            series.sort(java.util.Comparator.comparingDouble(Sample::t));
-            int run = 0;
-            for (Sample s : series) {
-                run = s.value() > 0 ? run + 1 : 0;
-                if (run >= MISSING_VALIDATOR_MIN_SAMPLES) return true;
-            }
-        }
-        return false;
-    }
-
-    /** Samples whose epoch-second timestamp falls in [mark, mark + 60 s]. */
-    private static List<double[]> inWindow(List<double[]> series, double faultEpochSec) {
-        List<double[]> out = new ArrayList<>();
-        for (double[] v : series) if (inWindow(v[0], faultEpochSec)) out.add(v);
-        return out;
-    }
-
     private static boolean inWindow(double tEpochSec, double faultEpochSec) {
         return tEpochSec >= faultEpochSec && tEpochSec <= faultEpochSec + FAULT_WINDOW_MS / 1000.0;
     }
@@ -1040,12 +1046,11 @@ public final class ValidityChecker {
         return s / xs.length;
     }
 
-    /** Minimal JSON string escaping — the report is assembled by hand like
-     *  the manifest, and a quote in a gate detail would otherwise emit
-     *  broken JSON that every downstream reader then fails on (F21's class). */
+    /** JSON string escaping by Jackson: the report is assembled by hand like
+     *  the manifest, and a quote or a tab in a gate detail would otherwise emit
+     *  broken JSON that every downstream reader then fails on (F21's class, CR-25). */
     private static String json(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", " ").replace("\r", " ");
+        return new String(JsonStringEncoder.getInstance().quoteAsString(s));
     }
 
     private static void writeReport(Path dir, Report r) throws IOException {

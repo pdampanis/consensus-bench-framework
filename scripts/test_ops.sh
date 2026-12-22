@@ -219,15 +219,66 @@ for b in 1 2; do
       "${r%:*}" "${r#*:}" "$b" "$i" > "$W/hb.$i"
   done
 done
-echo 1 > "$W/n"
 printf 'PUBLIC_LOADGEN=192.0.2.20\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=~/.ssh/none\nENVIRONMENT=compose\n' > "$W/inv.env"
-WD=$W PATH="$W/bin:$PATH" COLLECT_DEST=$T/dest "$W/scripts/campaign_watchdog.sh" "$W/inv.env" 0 1800 > "$W/out" 2>&1 &
-wpid=$!
-for _ in $(seq 1 600); do [ -e "$W/done" ] && break; sleep 0.1; done
-kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
-collected=$(tr '\n' ' ' < "$W/collects" 2>/dev/null)
+watch_all() {  # run the watchdog over every $W/hb.<n>; prints the heartbeats it collected at
+  rm -f "$W/done" "$W/collects"; echo 1 > "$W/n"
+  WD=$W PATH="$W/bin:$PATH" COLLECT_DEST=$T/dest "$W/scripts/campaign_watchdog.sh" "$W/inv.env" 0 1800 > "$W/out" 2>&1 &
+  local wpid=$!
+  for _ in $(seq 1 600); do [ -e "$W/done" ] && break; sleep 0.1; done
+  kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+  [ ! -e "$W/collects" ] || tr '\n' ' ' < "$W/collects"
+}
+collected=$(watch_all)
 check "watchdog: plan blocks 1-2 -> 2 collections, at heartbeats 42 and 84 (got: ${collected:-none})" \
   test "$collected" = "42 84 "
+
+# CR-22: a relaunch that stops before its first row (unreadable journal) names
+# the plan's first row, with cells_done 0. That is not the end of block 2.
+rm -f "$W"/hb.*
+i=0
+for h in '1 1 null' '2 2 null' '1 0 "journal.jsonl is unreadable"' '2 3 null'; do
+  i=$((i + 1)); read -r b d a <<<"$h"
+  printf '{"t": "2099-01-01T00:00:00Z", "system": "etcd", "cluster_size": 3, "block": %s, "cells_total": 3, "cells_done": %s, "failed": 0, "abort_reason": %s}\n' \
+    "$b" "$d" "$a" > "$W/hb.$i"
+done
+collected=$(watch_all)
+check "watchdog: a plan that stops before its first row ends no block (got: ${collected:-none})" \
+  test "$collected" = "2 4 "
+check "watchdog: and raises BLOCK ABORTED" grep -q 'BLOCK ABORTED.*unreadable' "$W/out"
+
+# Review CR-B S1: the breaker stops block 3; the relaunch skips blocks 1-2, so
+# the heartbeat names block 2 again while block 3 is retried. Block 3 has not
+# ended there: it is collected once, at its real end (heartbeat 5).
+rm -f "$W"/hb.*
+i=0
+for h in '2 2 null' '3 3 "3 cells in a row failed"' '2 2 null' '3 4 null' '4 5 null'; do
+  i=$((i + 1)); read -r b d a <<<"$h"
+  printf '{"t": "2099-01-01T00:00:00Z", "system": "etcd", "cluster_size": 3, "block": %s, "cells_total": 7, "cells_done": %s, "failed": 0, "abort_reason": %s}\n' \
+    "$b" "$d" "$a" > "$W/hb.$i"
+done
+collected=$(watch_all)
+check "watchdog: a relaunch that skips finished blocks ends no block (got: ${collected:-none})" \
+  test "$collected" = "2 5 "
+
+# CR-26: one BLOCK ABORTED per abort. The runner writes no heartbeat after an
+# abort, so polls of one abort all read one "t"; a relaunch's abort has its own.
+aborts() {  # aborts <second:abort_reason>...: the BLOCK ABORTED count over those heartbeats
+  local i=0 h
+  rm -f "$W"/hb.*
+  for h in "$@"; do
+    i=$((i + 1))
+    printf '{"t": "2099-01-01T00:00:%sZ", "system": "etcd", "cluster_size": 3, "block": 1, "cells_total": 9, "cells_done": 2, "failed": 3, "abort_reason": %s}\n' \
+      "${h%%:*}" "${h#*:}" > "$W/hb.$i"
+  done
+  watch_all >/dev/null
+  grep -c 'BLOCK ABORTED' "$W/out"
+}
+n=$(aborts 01:null 02:'"x"' 02:'"x"' 02:'"x"')
+check "watchdog: one abort over several polls -> 1 BLOCK ABORTED (got $n)" test "$n" = 1
+n=$(aborts 02:'"x"' 03:null 04:'"x"' 04:'"x"')
+check "watchdog: abort, running, abort -> 2 BLOCK ABORTED (got $n)" test "$n" = 2
+n=$(aborts 02:'"x"' 02:'"x"' 04:'"x"' 04:'"x"')
+check "watchdog: a relaunch that aborts between two polls -> 2 BLOCK ABORTED (got $n)" test "$n" = 2
 
 # --- bootstrap_loadgen.sh: every node's first boot before node_facts (B2 S5)
 # Log-only stub ssh: one line "root@<ip> <command>" per call; it answers java

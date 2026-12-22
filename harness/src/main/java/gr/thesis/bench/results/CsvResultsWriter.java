@@ -146,6 +146,9 @@ public final class CsvResultsWriter {
         final int warmupSecs = cfg.warmupSecs();
         Path dir = id.dir(root);
         Files.createDirectories(dir);
+        // The manifest is written last and vouches for every file beside it:
+        // an earlier write's must not survive a write that fails (CR-5).
+        Files.deleteIfExists(dir.resolve("manifest.json"));
 
         // Every second of the configured run window is written, ZEROS
         // INCLUDED — a zero-commit second is stall evidence the fault
@@ -445,11 +448,14 @@ public final class CsvResultsWriter {
         return b.append('"').toString();
     }
 
-    /** One post-warmup histogram in standard .hlog format. */
+    /** One post-warmup histogram in standard .hlog format. A PrintStream
+     *  swallows every write error, so it is asked after the close: a cut
+     *  histogram must fail the run, not hide in a complete one (CR-5). */
     private static void writeHlog(Path file, String comment, org.HdrHistogram.Histogram h,
                                   Instant started, Instant ended, int warmupSecs)
             throws IOException {
-        try (var hlogStream = new java.io.PrintStream(Files.newOutputStream(file))) {
+        var hlogStream = new java.io.PrintStream(Files.newOutputStream(file));
+        try (hlogStream) {
             var w = new org.HdrHistogram.HistogramLogWriter(hlogStream);
             w.outputComment(comment);
             w.outputLogFormatVersion();
@@ -459,6 +465,9 @@ public final class CsvResultsWriter {
                     started.getEpochSecond() + warmupSecs,   // measurement start
                     ended.getEpochSecond(),                  // run end
                     h);
+        }
+        if (hlogStream.checkError()) {
+            throw new IOException("could not write the whole histogram (disk full?): " + file);
         }
     }
 

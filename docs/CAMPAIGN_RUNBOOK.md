@@ -176,10 +176,9 @@ Mechanics, in order:
    retrieval path is broken, precisely when a gate must not wave runs through.
 6. **Fault alignment:** the harness stamps the fault-injection time into the
    manifest (P1.4); gate 3 (fault ground truth) then checks the PER-SYSTEM
-   witness (`etcd_leader_chg` increment / `cmt_rounds` jump or
-   `cmt_missing_vals` above zero (F-S5) / `kafka_urp`
-   above zero; `node_up` as a generic extra — it only moves for VM-level
-   faults) in [mark, mark + 60 s] (F-S8: a move before the mark does not
+   witness (`etcd_leader_chg` / `cmt_rounds` or `cmt_missing_vals` (F-S5) /
+   `kafka_urp`: a rise above its last sample before the mark; `node_up` is
+   not a witness, D47) in [mark, mark + 60 s] (F-S8: a move before the mark does not
    count); paxi/hotstuff
    have no server metrics and SKIP loudly until the P4.5 docker-events
    audit (methodology §4.3, F41).
@@ -317,11 +316,12 @@ launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-
   plan=$(realpath -e "$1") || { echo "launch: $1 does not exist, nothing started" >&2; return 1; }
   [ -z "${3:-}" ] || rates=$(realpath -e "$3") || { echo "launch: $3 does not exist, nothing started" >&2; return 1; }
   ( . scripts/inv.sh "$inv"
-    # One campaign-run at a time (B-R7 M2; campaign-run also locks <out>/.lock itself).
+    # One campaign-run at a time (B-R7 M2; campaign-run also locks <out>/.lock itself,
+    # and every harness command locks its cluster: <inventory>.lock, D47).
     # `^java`: the remote shell's own command line also names the jar.
-    alive=$(on "$PUBLIC_LOADGEN" "pgrep -af '^java -jar consensus-bench.jar campaign-run' || true") \
+    alive=$(on "$PUBLIC_LOADGEN" "pgrep -af '^java -jar consensus-bench.jar (campaign|remote|oracle)-run' || true") \
       || { echo "launch: cannot reach the loadgen, nothing started" >&2; exit 1; }
-    [ -z "$alive" ] || { printf 'launch: a campaign-run is still alive on the loadgen, nothing started:\n%s\n' "$alive" >&2; exit 1; }
+    [ -z "$alive" ] || { printf 'launch: a harness process is still alive on the loadgen, nothing started:\n%s\n' "$alive" >&2; exit 1; }
     put "$plan" "$PUBLIC_LOADGEN:/root/${plan##*/}" \
       || { echo "launch: $plan not on the loadgen, not started" >&2; exit 1; }
     [ -z "$rates" ] || { on "$PUBLIC_LOADGEN" "mkdir -p /root/$2" && put "$rates" "$PUBLIC_LOADGEN:/root/$2/rates.json"; } \
@@ -334,8 +334,9 @@ launch() {  # launch [-i inventory.env] <plan.tsv> <out> [rates.json]: campaign-
 # last "== launch" line (a relaunch, e.g. after an ABORTED plan, keeps the old "plan done"
 # line above the new marker; B-R7 L2). rc 0 = done:
 #   on "$PUBLIC_LOADGEN" "awk '/^== launch /{d=0} /plan done/{d=1} END{exit !d}' /root/<out>.log"
-# Loadgen JVM killed or rebooted mid-plan: run the same launch again. Rows whose
-# manifest says complete are skipped (resume); the killed row's partial directory
+# Loadgen JVM killed or rebooted mid-plan: run the same launch again. Rows with a
+# complete manifest and a validity.json are skipped (resume; a STEP row is never
+# rerun: see "NOT SAFE for a step" below); the killed row's partial directory
 # moves to /root/failed-attempts/<out>/ and the row runs again, at most 2 attempts in all
 # (a row that already had 2 is skipped: "retry budget spent"). Rehearsed in PLAN 4.1.
 # The plan stops with "journal.jsonl in <out> is unreadable" (a write cut inside a
@@ -486,7 +487,8 @@ python3 analysis/analyse.py $A/results --rates $A/results/rates.json --out <dir>
 kept (status `complete` and `validity.json` valid) or EXCLUDED with the
 failed gates, and its value for each PROVISIONAL gate:
 `non_committed_rate` (`baseline_error_rate`), peak window occupancy =
-max of `metrics/harness_inflight.csv` / `window` (`window_headroom`), and
+max of `metrics/harness_inflight.csv` after the warmup / `window`
+(`window_headroom`), and
 |head − tail| / tail of throughput over the last 60 s of warmup and the
 first 60 s of measurement (`convergence`). Also, for PLAN 5.5 step 4 (run
 length; reported, not a gate): `warmup_latency_drift` = |`p50_measure_first30_us`
@@ -516,7 +518,8 @@ followed by the row's last journal line. `skipped: retry budget spent
 one retry, counted across relaunches) and the runner never runs it again,
 by design. The `plan done` line counts such a row under "skipped (resume)",
 so it does not read as a failure there; `analyse.py` lists it in
-`excluded.csv` ("no run directory" or "no manifest.json"). Never rerun it
+`excluded.csv` ("no run directory", "no manifest.json", or "no
+validity.json" for a row cut while it collected its evidence). Never rerun it
 into a new `--out` to fill the gap: a new tree starts the budget from 0,
 which escapes the rule. Accept it as missing with its cause, for example
 `<run_id> retry budget spent (journal.jsonl): 2 attempts, never rerun by design`,
@@ -529,7 +532,10 @@ needs a recorded decision by the author first. The breaker
 attempts, or when more than 25 % of at least 8 attempts failed (retries
 included). Only a thrown exception counts as failed, not a run whose
 manifest says `status: failed`; `campaign-run` then exits 2 and
-`heartbeat.json` carries the `abort_reason`.
+`heartbeat.json` carries the `abort_reason`. An unreadable `journal.jsonl`
+or step-ladder state stops the plan the same way. `cells_done` leaves out
+rows whose retry is pending, so after an abort it can be lower than the
+number of rows tried.
 
 **Run count and cloud time** (default plan: 7 ladders of 14 steps, each
 step 180 s, CometBFT's first step 210 s; overhead per run 60 s, from the

@@ -83,6 +83,7 @@ class MatrixRunnerTest {
                 done.clusterSize(), done.conflictRatio(), done.runId()).dir(out);
         Files.createDirectories(dir);
         Files.writeString(dir.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
+        Files.writeString(dir.resolve("validity.json"), "{}");
 
         List<String> executed = new ArrayList<>();
         MatrixRunner.Summary s = MatrixRunner.run(b,
@@ -286,6 +287,7 @@ class MatrixRunnerTest {
                 done.clusterSize(), done.conflictRatio(), done.runId()).dir(out);
         Files.createDirectories(dir);
         Files.writeString(dir.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
+        Files.writeString(dir.resolve("validity.json"), "{}");
         // …and fail another.
         String failing = MatrixRunner.specs(b).get(1).runId();
         String failingScenario = MatrixRunner.specs(b).get(1).scenario().name();
@@ -353,11 +355,13 @@ class MatrixRunnerTest {
         return Plan.parse(f);
     }
 
-    /** A cell that "succeeds" the way production does: a complete manifest. */
+    /** A cell that "succeeds" the way production does: a complete manifest,
+     *  then its verdict (CR-4). */
     private static void writeComplete(RemoteRunner.Spec spec) throws Exception {
         Path dir = spec.identity().dir(spec.out());
         Files.createDirectories(dir);
         Files.writeString(dir.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
+        Files.writeString(dir.resolve("validity.json"), "{}");
     }
 
     private static MatrixRunner.Summary runPlan(List<Plan.Row> rows, Path out,
@@ -453,7 +457,7 @@ class MatrixRunnerTest {
             boolean first = foundOldFiles.size() == 1;
             Files.writeString(run.resolve("manifest.json"),
                     "{\n  \"status\": \"" + (first ? "failed" : "complete") + "\"\n}");
-            if (first) {   // validity.json is no marker: the plan's grading writes one
+            if (first) {
                 Files.createDirectories(run.resolve("metrics"));
                 Files.writeString(run.resolve("metrics/up.csv"), "attempt 1");
             }
@@ -616,6 +620,77 @@ class MatrixRunnerTest {
                 .contains("retry budget spent (resume): 2 attempts"));
     }
 
+    // ---- CR-4: a run whose evidence collection was cut is not done ----
+
+    /** RemoteRunner writes the manifest before it collects the logs and the
+     *  docker events; validity.json comes last. A kill in between leaves this. */
+    private static void cutAfterItsManifest(RemoteRunner.Spec spec) throws Exception {
+        Path dir = spec.identity().dir(spec.out());
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
+        throw new Killed();
+    }
+
+    @Test
+    void aResumeRunsARowAgainWhoseEvidenceWasCut(@TempDir Path tmp) throws Exception {
+        Path out = tmp.resolve("out");
+        var rows = plan(tmp, planRow("a-b1", 1, 1, "fsync"), planRow("b-b1", 1, 2, "fsync"));
+        assertThrows(Killed.class, () -> runPlan(rows, out, spec -> {
+            if (spec.runId().equals("a-b1")) writeComplete(spec);
+            else cutAfterItsManifest(spec);
+        }));
+
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.CellRunner good = spec -> {
+            executed.add(spec.runId());
+            writeComplete(spec);
+        };
+        runPlan(rows, out, good);
+        assertEquals(List.of("b-b1"), executed, "b has no proof of its run; a is kept");
+        assertTrue(Files.exists(tmp.resolve("failed-attempts/out/b-b1-1/manifest.json")));
+
+        runPlan(rows, out, good);
+        assertEquals(List.of("b-b1"), executed, "both are done now: no loop");
+    }
+
+    @Test
+    void aRowCutTwiceSpendsItsBudgetAndIsNeverGradedAsData(@TempDir Path tmp) throws Exception {
+        Path out = tmp.resolve("out");
+        var rows = plan(tmp, planRow("a-b1", 1, 1, "fsync"));
+        assertThrows(Killed.class, () -> runPlan(rows, out, MatrixRunnerTest::cutAfterItsManifest));
+        assertThrows(Killed.class, () -> runPlan(rows, out, MatrixRunnerTest::cutAfterItsManifest));
+
+        MatrixRunner.Summary s = runPlan(rows, out, spec -> {
+            throw new AssertionError("a third attempt");
+        });
+        assertEquals(1, s.skipped());
+        Path run = rows.get(0).toSpec(out, Path.of("inv"), "root").identity().dir(out);
+        assertFalse(Files.exists(run.resolve("validity.json")),
+                "the grading must not give a cut run a verdict: analyse.py would admit it");
+        String grade = Files.readAllLines(out.resolve("grades.csv")).get(1);
+        assertTrue(grade.contains(",VOID,0,1,"), grade);
+    }
+
+    @Test
+    void aBlockResumeRunsACellAgainWhoseEvidenceWasCut(@TempDir Path out) throws Exception {
+        MatrixRunner.Block b = MatrixRunner.block(SystemUnderTest.ETCD, 3,
+                List.of(Scenario.BASELINE), List.of(300L), List.of(0.0), 2, 42,
+                out, Path.of("inv"), "root");
+        String first = MatrixRunner.specs(b).get(0).runId();
+        assertThrows(Killed.class, () -> MatrixRunner.run(b,
+                MatrixRunnerTest::cutAfterItsManifest, false));
+
+        List<String> executed = new ArrayList<>();
+        MatrixRunner.CellRunner good = spec -> {
+            executed.add(spec.runId());
+            writeComplete(spec);
+        };
+        MatrixRunner.run(b, good, false);
+        assertEquals(2, executed.size(), executed.toString());
+        assertEquals(first, executed.get(0));
+        assertEquals(2, MatrixRunner.run(b, good, false).skipped());
+    }
+
     // ---- review B-R7 M1: the journal is the budget's record, so it fails closed ----
 
     private static final String STARTED_A = "{\"t\":\"2026-12-18T10:31:52Z\",\"cell\":\"x\","
@@ -716,5 +791,54 @@ class MatrixRunnerTest {
         assertEquals(3, grades.size(), "two cells: fsync (2 runs) and no-fsync (1 run)");
         assertTrue(grades.stream().anyMatch(l -> l.contains("no-fsync|round_robin")),
                 grades.toString());
+    }
+
+    /** The grade lines of a plan of which only {@code ran} left a run. */
+    private static List<String> gradesOf(Path out, List<Plan.Row> rows, Set<String> ran)
+            throws Exception {
+        runPlan(rows, out, spec -> {
+            if (ran.contains(spec.runId())) {
+                writeComplete(spec);
+            }
+        });
+        List<String> lines = Files.readAllLines(out.resolve("grades.csv"));
+        return lines.subList(1, lines.size());
+    }
+
+    @Test
+    void aCellThatLostPlannedRunsIsImprecise(@TempDir Path out) throws Exception {
+        // CR-6: 30 trials planned, 6 on disk. Compared with the fixed 6 the
+        // cell had no reason against an A, and the 24 lost runs showed nowhere.
+        String[] rows = new String[30];
+        Set<String> ran = new java.util.HashSet<>();
+        for (int i = 0; i < 30; i++) {
+            rows[i] = planRow("etcd-t" + (i + 1), 1, i + 1, "fsync");
+            if (i < 6) ran.add("etcd-t" + (i + 1));
+        }
+        List<String> grades = gradesOf(out, plan(out, rows), ran);
+        assertEquals(1, grades.size(), grades.toString());
+        assertTrue(grades.get(0).contains("imprecision: 6 of 30 repetitions available"),
+                grades.get(0));
+    }
+
+    @Test
+    void aCellPlannedWithOneRunStillNeedsSix(@TempDir Path out) throws Exception {
+        List<String> grades = gradesOf(out, plan(out, planRow("a-b1", 1, 1, "fsync")),
+                Set.of("a-b1"));
+        assertTrue(grades.get(0).contains("imprecision: 1 of 6 repetitions available"),
+                grades.get(0));
+    }
+
+    @Test
+    void twoExperimentsAtOneAbsoluteRateAreTwoCells(@TempDir Path out) throws Exception {
+        // CR-7: gen_plan can give E1 and E4 the same rate_ops_s. In one line,
+        // E4's runs hid E1's lost ones and E4's failures downgraded E1.
+        String e1 = planRow("a-b1", 1, 1, "fsync");
+        String e4 = planRow("b-b1", 1, 2, "fsync").replace("\tE1\t", "\tE4\t");
+        String otherPct = planRow("c-b1", 1, 3, "fsync").replace("\t75\t", "\t56.3\t");
+        List<String> grades = gradesOf(out, plan(out, e1, e4, otherPct), Set.of());
+        assertEquals(3, grades.size(), grades.toString());
+        assertTrue(grades.stream().anyMatch(l -> l.contains("|7500|56.3|")), grades.toString());
+        assertTrue(grades.stream().anyMatch(l -> l.contains("|E4,")), grades.toString());
     }
 }

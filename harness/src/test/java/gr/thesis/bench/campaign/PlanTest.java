@@ -144,6 +144,7 @@ class PlanTest {
                 Path run = spec.identity().dir(spec.out());
                 Files.createDirectories(run);
                 Files.writeString(run.resolve("manifest.json"), "{\n  \"status\": \"complete\"\n}");
+                Files.writeString(run.resolve("validity.json"), "{}");
             }
         };
         assertThrows(Error.class, () -> MatrixRunner.runPlan(Plan.parse(planFile), runner, false,
@@ -251,5 +252,84 @@ class PlanTest {
                 + step("etcd", 3, 1000, 1, 2).replace("step-r1000", "step-r1000x");
         e = assertThrows(IllegalArgumentException.class, () -> Plan.parse(write(dir, repeated)));
         assertTrue(e.getMessage().contains("does not rise"), e.getMessage());
+    }
+
+    // ---- CR-21: a row that can never give a valid run is refused at load time ----
+
+    /** One row with the system's default variant; fault_at "-" for a baseline. */
+    private static String row(SystemUnderTest system, int size, String scenario, int warmup,
+                              String faultAt) {
+        RunOptions o = RunOptions.defaultsFor(system);
+        String name = system.name().toLowerCase();
+        return name.replace("_", "") + "-n" + size + "-b1\t42\t1\t1\tE1\t" + name + "\t" + size
+                + "\t" + scenario + "\t75\t300\t0.0\t" + o.durability() + "\t" + o.routing()
+                + "\t400\t" + warmup + "\t240\t" + faultAt
+                + (faultAt.equals("-") ? "\t-\n" : "\tleader\n");
+    }
+
+    private static boolean providerStarts(SystemUnderTest system, int size) throws Exception {
+        var ssh = new gr.thesis.bench.topology.SshExecutor() {
+            @Override public ExecResult exec(String host, int port, String command) {
+                throw new IllegalStateException("the first SSH command: the size was accepted");
+            }
+            @Override public void close() { }
+        };
+        List<String> ips = java.util.stream.IntStream.rangeClosed(1, 9)
+                .mapToObj(i -> "10.0.0." + i).toList();
+        var provider = new gr.thesis.bench.topology.RemoteSshProvider(ssh, ips,
+                java.time.Duration.ofSeconds(1));
+        try {
+            provider.start(system, size);
+        } catch (UnsupportedOperationException refused) {
+            return false;
+        } catch (IllegalStateException accepted) {
+            return true;
+        }
+        throw new AssertionError("no SSH command was sent");
+    }
+
+    @Test
+    void aClusterSizeIsAcceptedExactlyWhenTheProviderStartsIt(@TempDir Path dir) throws Exception {
+        List<String> wrong = new java.util.ArrayList<>();
+        for (SystemUnderTest system : SystemUnderTest.values()) {
+            for (int size = 1; size <= 9; size++) {
+                Path f = write(dir, HEADER + row(system, size, "baseline", 60, "-"));
+                boolean parsed;
+                try {
+                    Plan.parse(f);
+                    parsed = true;
+                } catch (IllegalArgumentException e) {
+                    parsed = false;
+                }
+                if (parsed != providerStarts(system, size)) {
+                    wrong.add(system + " n=" + size + (parsed ? " accepted" : " refused"));
+                }
+            }
+        }
+        assertEquals(List.of(), wrong);
+    }
+
+    @Test
+    void hotStuffRunsBaselineOnly(@TempDir Path dir) throws Exception {
+        assertEquals(1, Plan.parse(write(dir,
+                HEADER + row(SystemUnderTest.HOTSTUFF, 4, "baseline", 60, "-"))).size());
+        var e = assertThrows(IllegalArgumentException.class, () -> Plan.parse(write(dir,
+                HEADER + row(SystemUnderTest.HOTSTUFF, 4, "leader_kill", 60, "120"))));
+        assertTrue(e.getMessage().contains("baseline only"), e.getMessage());
+    }
+
+    @Test
+    void aFaultNeedsAJudgedSecondAfterTheWarmup(@TempDir Path dir) throws Exception {
+        // rate_adherence judges [warmup, fault_at - 5 s): with no second there
+        // the run always FAILs, whatever the system did.
+        for (String tooEarly : List.of("30", "60", "65")) {
+            var e = assertThrows(IllegalArgumentException.class, () -> Plan.parse(write(dir,
+                    HEADER + row(SystemUnderTest.ETCD, 3, "leader_kill", 60, tooEarly))), tooEarly);
+            assertTrue(e.getMessage().contains("warmup"), e.getMessage());
+        }
+        for (String ok : List.of("66", "120")) {
+            assertEquals(1, Plan.parse(write(dir,
+                    HEADER + row(SystemUnderTest.ETCD, 3, "leader_kill", 60, ok))).size(), ok);
+        }
     }
 }

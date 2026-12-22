@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -67,6 +68,7 @@ class ValidityCheckerTest {
         return "{\n"
                 + "  \"system\": \"etcd\",\n"
                 + "  \"scenario\": \"" + scenario + "\",\n"
+                + "  \"cluster_size\": 1,\n"
                 + "  \"started_at\": \"2026-08-03T14:00:00Z\",\n"
                 + "  \"rate_ops_s\": " + rate + ",\n"
                 + "  \"warmup_secs\": " + warmup + ",\n"
@@ -422,7 +424,7 @@ class ValidityCheckerTest {
         metric(dir, "node_up", faultEpoch + ",10.0.0.11,1\n");
         Report r = ValidityChecker.check(dir);
         assertEquals(State.FAIL, stateOf(r, "fault_ground_truth"),
-                "flat URP + node_up steady = the fault left no trace — reclassify");
+                "flat URP = the fault left no trace — reclassify");
     }
 
     @Test
@@ -917,7 +919,7 @@ class ValidityCheckerTest {
         StringBuilder tp = new StringBuilder();
         for (int t = 0; t < 6; t++) tp.append(t).append(",100\n");
         Files.writeString(dir.resolve("throughput.csv"), tp.toString());
-        metric(dir, "harness_inflight", "1000,loadgen,20\n1005,loadgen,63\n");
+        metric(dir, "harness_inflight", samples("loadgen", 0, 20, 63));
 
         assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "window_headroom"),
                 "63 of 64 is 98% occupancy — window-bound, not system-bound");
@@ -934,7 +936,7 @@ class ValidityCheckerTest {
         StringBuilder tp = new StringBuilder();
         for (int t = 0; t < 6; t++) tp.append(t).append(",100\n");
         Files.writeString(dir.resolve("throughput.csv"), tp.toString());
-        metric(dir, "harness_inflight", "1000,loadgen,8\n1005,loadgen,12\n");
+        metric(dir, "harness_inflight", samples("loadgen", 0, 8, 12));
         assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "window_headroom"));
 
         // Saturation PINS the window BY METHOD (Paxi's procedure) — gating it
@@ -1198,5 +1200,243 @@ class ValidityCheckerTest {
                 + (f + 8) + ",10.0.0.11,3\n");
         assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "fault_ground_truth"),
                 "2 before the mark, 3 at the first scrape after it: the kill moved the leader");
+    }
+
+    // ---- CR-1: a witness is a CHANGE at the fault, not a state it was already in ----
+
+    private static final long MARK = Instant.parse("2026-08-03T14:00:03Z").getEpochSecond();
+
+    /** Metric rows for one node: one value every 5 s from {@code firstDt}
+     *  seconds after the mark. */
+    private static String samples(String node, int firstDt, int... values) {
+        StringBuilder rows = new StringBuilder();
+        for (int i = 0; i < values.length; i++) {
+            rows.append(MARK + firstDt + 5L * i).append(',').append(node).append(',')
+                    .append(values[i]).append('\n');
+        }
+        return rows.toString();
+    }
+
+    private static State groundTruth(Path dir) throws IOException {
+        return stateOf(ValidityChecker.check(dir), "fault_ground_truth");
+    }
+
+    @Test
+    void anExporterThatWasDownBeforeTheFaultDoesNotCorroborateIt(@TempDir Path dir)
+            throws IOException {
+        faultRun(dir, "etcd");
+        metric(dir, "etcd_leader_chg", samples("10.0.0.11", -10, 2, 2, 2, 2));
+        metric(dir, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1)
+                + samples("10.0.0.17", -10, 0, 0, 0, 0));
+        assertEquals(State.FAIL, groundTruth(dir),
+                "node 7's exporter was down all along: nothing changed at the fault");
+    }
+
+    // ---- CR-27: node_up is no witness; the system's own series must be there ----
+
+    @Test
+    void aNodeThatGoesDownAtTheFaultIsNoWitness(@TempDir Path dir) throws IOException {
+        // No scenario stops a VM, and in 6 of 243 real runs node_up read 0
+        // for a few samples all the same: noise that corroborated any kill.
+        String down = samples("10.0.0.11", -10, 1, 1, 0, 0, 0, 0);
+        for (var flat : java.util.Map.of("etcd", List.of("etcd_leader_chg"),
+                "kraft", List.of("kafka_urp"), "kafka_zk", List.of("kafka_urp"),
+                "tendermint", List.of("cmt_rounds", "cmt_missing_vals")).entrySet()) {
+            Path run = dir.resolve(flat.getKey());
+            faultRun(run, flat.getKey());
+            events(run, "");
+            metric(run, "node_up", down);
+            for (String series : flat.getValue()) {
+                metric(run, series, samples("10.0.0.12", -10, 0, 0, 0, 0, 0, 0));
+            }
+            Report r = ValidityChecker.check(run);
+            assertEquals(State.FAIL, stateOf(r, "fault_ground_truth"), flat.getKey());
+            assertTrue(detailOf(r, "fault_ground_truth").contains("reclassify"), flat.getKey());
+        }
+    }
+
+    @Test
+    void aMissingWitnessSeriesIsABrokenRetrievalWhateverNodeUpShows(@TempDir Path dir)
+            throws IOException {
+        Path etcd = dir.resolve("etcd");
+        faultRun(etcd, "etcd");
+        metric(etcd, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1));
+        assertBrokenRetrieval(etcd, "etcd_leader_chg");
+
+        // CometBFT has two witnesses: a flat one does not speak for the other.
+        Path comet = dir.resolve("tendermint");
+        faultRun(comet, "tendermint");
+        metric(comet, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1));
+        metric(comet, "cmt_rounds", samples("10.0.0.12", -10, 0, 0, 0, 0));
+        assertBrokenRetrieval(comet, "cmt_missing_vals");
+        metric(comet, "cmt_rounds", samples("10.0.0.12", -10, 0, 0, 1, 0));
+        assertEquals(State.PASS, groundTruth(comet), "one that moved is enough");
+    }
+
+    private static void assertBrokenRetrieval(Path dir, String series) throws IOException {
+        Report r = ValidityChecker.check(dir);
+        String detail = detailOf(r, "fault_ground_truth");
+        assertEquals(State.FAIL, stateOf(r, "fault_ground_truth"), detail);
+        assertTrue(detail.contains("broken retrieval") && detail.contains(series), detail);
+    }
+
+    @Test
+    void partitionsUnderReplicatedBeforeTheKillAreNotItsEvidence(@TempDir Path dir)
+            throws IOException {
+        faultRun(dir, "kraft");
+        metric(dir, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1));
+        metric(dir, "kafka_urp", samples("10.0.0.11", -10, 4, 4, 4, 4));
+        assertEquals(State.FAIL, groundTruth(dir), "4 before the kill and 4 after it");
+
+        metric(dir, "kafka_urp", samples("10.0.0.11", -10, 4, 4, 9, 9));
+        assertEquals(State.PASS, groundTruth(dir), "it rose at the kill");
+    }
+
+    @Test
+    void aChainStuckInARoundBeforeTheKillIsNotItsEvidence(@TempDir Path dir) throws IOException {
+        faultRun(dir, "tendermint");
+        metric(dir, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1));
+        metric(dir, "cmt_rounds", samples("10.0.0.12", -10, 1, 1, 1, 0));
+        assertEquals(State.FAIL, groundTruth(dir));
+    }
+
+    @Test
+    void aValidatorMissingSinceBeforeTheKillIsNotItsEvidence(@TempDir Path dir)
+            throws IOException {
+        faultRun(dir, "tendermint");
+        metric(dir, "node_up", samples("10.0.0.11", -10, 1, 1, 1, 1));
+        metric(dir, "cmt_rounds", samples("10.0.0.12", -10, 0, 0, 0, 0, 0, 0));
+        metric(dir, "cmt_missing_vals", samples("10.0.0.12", -10, 1, 1, 1, 1, 1, 1));
+        assertEquals(State.FAIL, groundTruth(dir));
+
+        metric(dir, "cmt_missing_vals", samples("10.0.0.12", -10, 1, 1, 2, 2, 2, 2));
+        assertEquals(State.PASS, groundTruth(dir), "a second validator went missing at the kill");
+    }
+
+    @Test
+    void aSeriesWithNoSampleBeforeTheMarkMustChangeInsideTheWindow(@TempDir Path dir)
+            throws IOException {
+        // With nothing before the mark, the first sample after it is the
+        // reference: a value that is there from the start shows no change.
+        faultRun(dir, "tendermint");
+        metric(dir, "node_up", samples("10.0.0.11", 1, 0, 0, 0, 0));
+        metric(dir, "cmt_missing_vals", samples("10.0.0.12", 1, 1, 1, 1, 1));
+        assertEquals(State.FAIL, groundTruth(dir));
+
+        metric(dir, "cmt_missing_vals", samples("10.0.0.12", 1, 0, 1, 1, 1));
+        assertEquals(State.PASS, groundTruth(dir));
+    }
+
+    // ---- CR-2: a kill run holds the harness's own kills and nothing else ----
+
+    private static void assertRestarts(State expected, Path dir, String named) throws IOException {
+        Report r = ValidityChecker.check(dir);
+        String detail = detailOf(r, "container_restarts");
+        assertEquals(expected, stateOf(r, "container_restarts"), detail);
+        assertTrue(detail.contains(named), detail);
+    }
+
+    @Test
+    void aLeaderKillWithASecondDeathFailsAndNamesIt(@TempDir Path dir) throws IOException {
+        // What docker writes for `docker kill`: kill, then die (seen up to 3 s
+        // later), one container. A crash writes die alone.
+        String kill = "1797532088 thesis-etcd1 kill\n1797532088 thesis-etcd1 die\n";
+        runWithErrorRate(dir, "leader_kill", 0.0, "3000");
+        events(dir, "1797532068 thesis-etcd1 start\n" + kill);
+        assertRestarts(State.PASS, dir, "thesis-etcd1");
+
+        events(dir, kill + "1797532090 thesis-etcd2 oom\n1797532090 thesis-etcd2 die\n");
+        assertRestarts(State.FAIL, dir, "thesis-etcd2 die");
+
+        events(dir, kill + "1797532090 thesis-etcd2 oom\n");
+        assertRestarts(State.FAIL, dir, "thesis-etcd2 oom");
+
+        events(dir, kill + "1797532090 thesis-etcd1 restart\n");
+        assertRestarts(State.FAIL, dir, "thesis-etcd1 restart");
+
+        // A command inside a container is not a container event.
+        events(dir, kill + "1797532090 thesis-etcd2 exec_start: sh -c echo die restart\n");
+        assertRestarts(State.PASS, dir, "thesis-etcd1 die");
+    }
+
+    @Test
+    void aDoubleKillNeedsTheDeathOfTwoContainers(@TempDir Path dir) throws IOException {
+        String one = "1797532088 thesis-etcd1 kill\n1797532088 thesis-etcd1 die\n";
+        String two = "1797532089 thesis-etcd2 kill\n1797532089 thesis-etcd2 die\n";
+        runWithErrorRate(dir, "double_kill", 0.0, "3000");
+        events(dir, one);
+        assertRestarts(State.FAIL, dir, "thesis-etcd1 die");
+
+        events(dir, one + "1797532095 thesis-etcd1 start\n1797532099 thesis-etcd1 die\n");
+        assertRestarts(State.FAIL, dir, "1797532099 thesis-etcd1 die");
+
+        events(dir, one + two + "1797532099 thesis-etcd3 die\n");
+        assertRestarts(State.FAIL, dir, "thesis-etcd3 die");
+
+        events(dir, one + two);
+        assertRestarts(State.PASS, dir, "thesis-etcd2 die");
+    }
+
+    // ---- CR-3: a node the audit could not read is not a quiet node ----
+
+    private static void clusterSize(Path dir, String field) throws IOException {
+        Path f = dir.resolve("manifest.json");
+        Files.writeString(f, Files.readString(f).replace("\"cluster_size\": 1,", field));
+    }
+
+    @Test
+    void anAuditWithoutAFileForEveryNodeFails(@TempDir Path dir) throws IOException {
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        clusterSize(dir, "\"cluster_size\": 3,");
+        Path e = Files.createDirectories(dir.resolve("events"));
+        assertRestarts(State.FAIL, dir, "0 of 3");
+
+        Files.writeString(e.resolve("10.0.0.11.txt"), "");
+        Files.writeString(e.resolve("10.0.0.13.txt"), "");
+        assertRestarts(State.FAIL, dir, "2 of 3");
+
+        // An empty file is a node that was read and had no event.
+        Files.writeString(e.resolve("10.0.0.12.txt"), "");
+        assertRestarts(State.PASS, dir, "no container died");
+    }
+
+    @Test
+    void aKillRunNeedsTheWholeAuditToo(@TempDir Path dir) throws IOException {
+        // The node that is missing is where a second death would hide.
+        runWithErrorRate(dir, "leader_kill", 0.0, "3000");
+        clusterSize(dir, "\"cluster_size\": 3,");
+        events(dir, "1797532088 thesis-etcd1 kill\n1797532088 thesis-etcd1 die\n");
+        assertRestarts(State.FAIL, dir, "1 of 3");
+    }
+
+    @Test
+    void anAuditWithoutAClusterSizeCannotBeCheckedAndFails(@TempDir Path dir)
+            throws IOException {
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        clusterSize(dir, "");
+        events(dir, "");
+        assertRestarts(State.FAIL, dir, "cluster_size");
+    }
+
+    // ---- CR-8: the warmup is discarded, so it cannot pin the window either ----
+
+    @Test
+    void aBaselinesWindowIsJudgedFromTheWarmupsEnd(@TempDir Path dir) throws IOException {
+        // Started 14:00:00 (MARK - 3 s), warmup 2 s, duration 6 s.
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        addField(dir, "window", "64");
+        metric(dir, "harness_inflight", samples("loadgen", -2, 64) + samples("loadgen", 0, 12));
+        assertEquals(State.PASS, stateOf(ValidityChecker.check(dir), "window_headroom"),
+                "pinned at 1 s, in the warmup, and at 12 of 64 afterwards");
+
+        // A sample shows the last scrape, up to 5 s old: a stall in the last
+        // seconds of the load is first visible after the load's end.
+        metric(dir, "harness_inflight", samples("loadgen", 0, 12, 64));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "window_headroom"),
+                "pinned when the load ended");
+
+        metric(dir, "harness_inflight", samples("loadgen", -2, 12));
+        assertEquals(State.FAIL, stateOf(ValidityChecker.check(dir), "window_headroom"),
+                "no sample after the warmup is no evidence");
     }
 }

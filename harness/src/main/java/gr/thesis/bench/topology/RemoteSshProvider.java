@@ -859,19 +859,49 @@ public final class RemoteSshProvider implements ClusterProvider {
         return List.copyOf(endpoints);
     }
 
+    /** Tries EVERY removal, then throws the first failure with the later ones
+     *  suppressed (CR-24): one stuck node must not leave the others running.
+     *  A container leaves its list once it is gone, so another stop() retries
+     *  only what is left. */
     @Override
     public void stop() throws Exception {
-        for (NodeHandle n : nodes) {
-            removeContainer(n.host(), n.containerName());
-        }
+        // A set interrupt flag fails the next SSH wait at once, so take it
+        // off for the removals and give it back afterwards.
+        boolean interrupted = Thread.interrupted();
+        List<Exception> failures = new ArrayList<>();
+        nodes.removeIf(n -> removed(n.host(), n.containerName(), failures));
         // Ensemble/auxiliary containers go AFTER the members that depend
         // on them; a survivor would leak into the next block on these VMs.
-        for (String[] aux : auxContainers) {
-            removeContainer(aux[0], aux[1]);
-        }
-        nodes.clear();
+        auxContainers.removeIf(aux -> removed(aux[0], aux[1], failures));
         endpoints.clear();
-        auxContainers.clear();
+        if (interrupted || failures.stream().anyMatch(RemoteSshProvider::isInterrupt)) {
+            Thread.currentThread().interrupt();
+        }
+        if (!failures.isEmpty()) {
+            Exception first = failures.get(0);
+            // sshj can throw ONE stored exception twice; suppressing itself is illegal.
+            failures.stream().filter(e -> e != first).forEach(first::addSuppressed);
+            throw first;
+        }
+    }
+
+    /** True when the container is gone; a failure is added to {@code failures}
+     *  and logged here, because close() prints only the exception it catches. */
+    private boolean removed(String ip, String name, List<Exception> failures) {
+        try {
+            removeContainer(ip, name);
+            return true;
+        } catch (Exception e) {
+            log.warn("teardown could not remove {} on {}: {}", name, ip, e.toString());
+            failures.add(e);
+            return false;
+        }
+    }
+
+    /** sshj clears the interrupt flag and wraps the exception in its own. */
+    private static boolean isInterrupt(Throwable t) {
+        while (t != null && !(t instanceof InterruptedException)) t = t.getCause();
+        return t != null;
     }
 
     private static String containerName(SystemUnderTest system, int oneBasedIndex) {
