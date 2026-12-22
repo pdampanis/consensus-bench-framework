@@ -301,7 +301,7 @@ ev    = supports maricq2018taming | web:https://www.usenix.org/system/files/osdi
 says  = Duplyakin et al. collected nearly 2.3 million measurements; run order could bias performance by 50% or more and change the conclusion in 72% of the configurations.
 cites = duplyakin2023ordering
 ev    = supports duplyakin2023ordering | note | abstract | 2.3M measurements
-        supports duplyakin2023ordering | web:https://www.usenix.org/system/files/atc23-duplyakin.pdf | PDF p. 1 | the order can bias performance by 50% or more and potentially alters conclusions in 72% of cases
+        supports duplyakin2023ordering | web:https://www.usenix.org/system/files/atc23-duplyakin.pdf | PDF p. 2 | the order can bias performance by 50% or more and potentially alters conclusions in 72% of cases
 review = The paper says "72% of cases", the text says "72% of the configurations".
 
 [claim intro.confounds.bias2#3]
@@ -540,7 +540,7 @@ serves = ch1.plan RQ3 RQ4 RQ5 ch6 ch7
 [claim intro.contrib.comparison#1]
 says  = Runs are ordered in randomized blocks across systems because run order biases results.
 cites = duplyakin2023ordering
-ev    = supports duplyakin2023ordering | web:https://www.usenix.org/system/files/atc23-duplyakin.pdf | PDF p. 1 | experiment order is a factor that cannot be neglected
+ev    = supports duplyakin2023ordering | web:https://www.usenix.org/system/files/atc23-duplyakin.pdf | PDF p. 2 | experiment order is a factor that cannot be neglected
 
 [claim intro.contrib.comparison#2]
 says  = The comparison reports medians with order-statistic confidence intervals.
