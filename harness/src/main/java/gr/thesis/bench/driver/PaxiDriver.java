@@ -210,7 +210,7 @@ public final class PaxiDriver implements ConsensusDriver {
      *  thread (injection time), so one probe write lands inside the
      *  measurement window — a single unrecorded op, stated not hidden. */
     private HttpResponse<Void> probePut(int endpointIdx) throws Exception {
-        return client.send(put(endpointIdx, PROBE_KEY, new byte[8]), HttpResponse.BodyHandlers.discarding());
+        return ConnectProbe.send(client, put(endpointIdx, PROBE_KEY, new byte[8]));
     }
 
     /** Every PUT, measured or probe, carries its own command id (F9). */
@@ -225,9 +225,13 @@ public final class PaxiDriver implements ConsensusDriver {
 
     @Override public void close() {
         log.debug("phase: driver close");
-        // JDK 21 HttpClient.close() releases the client's threads; every
-        // request is bounded by OP_BACKSTOP, so this cannot hang (F17 residual).
-        if (client != null) client.close();
+        // HttpClient.close() waits for every request, and a request whose
+        // reply body stalls has no bound (JDK 21: OP_BACKSTOP ends at the
+        // headers). The run is over, so what is left is dropped (CR-13).
+        if (client != null) {
+            client.shutdownNow();
+            client.close();
+        }
         client = null;
     }
 }
