@@ -17,7 +17,7 @@ this repo, and this guide keeps them separate so you are never fooled:
   Terraform, the remote SSH provider, the fault injector, the campaign
   Prometheus config. It is verified by *golden files and dry runs*, not by
   a real server yet. The first time any of it touches a VM is the **canary**
-  (a tiny, <€0.10 test), and this guide's §7 is the checklist for that day.
+  (7 runs, about 4 h, about 5 USD on AWS), and this guide's §7 is the checklist for that day.
 
 Laptop numbers are **functional evidence only** — proof the machinery
 works, never thesis performance data. The manifest tags them
@@ -191,7 +191,7 @@ the repo is the source of truth, not the browser). Open the menu
 | Panel | What it shows | What "healthy" looks like |
 |-------|---------------|---------------------------|
 | **CPU busy %** | how loaded each node is | on a *consensus node* under load: high is fine. On the **loadgen**: must stay **< 70%** or the instrument itself is the bottleneck (validity gate 1) |
-| **CPU steal %** | time the cloud stole from your VM | **~0** on dedicated vCPUs; any real spike = a noisy neighbour corrupting the measurement (validity gate 4) |
+| **CPU steal %** | time the cloud stole from your VM | **~0** on a fixed-performance type (the nodes and the loadgen); any real spike = a noisy neighbour corrupting the measurement (validity gate 4) |
 | **Memory used %** | RAM in use | flat is good; a steady climb across a long run hints at a leak |
 | **Network rx/tx** | bytes in/out on the real NIC | steady during load; a **drop to zero** on one node during a fault run is what a kill/partition *looks like* |
 
@@ -245,7 +245,7 @@ cat $RUN/latency.csv
 |-------|-----------|
 | `status` | `complete` = trustworthy; `failed` = the run errored out or lost majority — **do not use its numbers** |
 | `error_rate` | fraction of ops that failed; `0.0000` on a clean run |
-| `environment` | `local` = laptop, never thesis data; `hetzner` = the real cluster |
+| `environment` | `local` = laptop, never thesis data; `aws` = the real cluster (D54) |
 | `image` | the exact digest-pinned container that ran (reproducibility) |
 | `config_hash` | same hash = same experiment; changes if any parameter changed |
 | `fault_injected_at_ms` / `failover_ms` | `null` on baseline; on a fault run, when the fault hit and how long recovery took (`null` = never recovered — an honest absence, not a zero) |
@@ -275,14 +275,13 @@ which is gated behind the G2 review — do not run it casually.**
 ### 7.1 BEFORE deploy (laptop, free) — is the plan sane?
 
 ```bash
-cd infra
-terraform plan -input=false -var hcloud_token=$(printf 'x%.0s' {1..64}) \
-  -var ssh_public_key_path=/tmp/dummy_key.pub
+cd infra/aws      # needs the login of CAMPAIGN_RUNBOOK §2
+terraform plan -var expires_at=$(date -d '+12 hours' +%s)
 ```
-**You should see** `Plan: 11 to add` (Phase A) and a cost line
-`≈ €0.292/hour`. Confirm the IP scheme in the plan output: consensus nodes
-`10.0.0.11–13`, loadgen `10.0.0.20`, obs `10.0.0.21`. (Full three-phase
-walk-through with expected numbers: `LOCAL_TESTING.md` §3.) This proves the
+**You should see** `Plan: 30 to add` (9 servers, 1.238 USD/h without VAT).
+Confirm the IP scheme in the plan output: consensus nodes
+`10.0.0.11–17`, loadgen `10.0.0.20`, obs `10.0.0.21`. (The tests that need no
+login: `LOCAL_TESTING.md` §3.) This proves the
 *shape* is right; it cannot prove the VMs boot — that's §7.2.
 
 The golden files are the other half of "before": open
@@ -303,17 +302,17 @@ for ip in 10.0.0.11 10.0.0.12 10.0.0.13; do
 done
 
 # which interface carries the private traffic? (this is what netem must shape)
-ip -o route get 10.0.0.11        # note the "dev <iface>" — must be the PRIVATE nic
+ip -o route get 10.0.0.11        # note the "dev <iface>"; an AWS server has one nic for private and public traffic
 
 # clocks disciplined? (validity gate 6 needs < 5 ms offset)
 chronyc tracking | grep 'System time'
 
 # is every Prometheus target UP?  (open http://obs:9090/targets via SSH tunnel)
 ```
-**You should see** all three `reachable`, a private `dev` (not the public
-one), a sub-5 ms clock offset, and every target green. Any `UNREACHABLE`
-means the private subnet or firewall is wrong — stop and fix before
-spending a euro measuring.
+**You should see** all three `reachable`, a source address in `10.0.0.x`,
+a sub-5 ms clock offset, and every target green. Any `UNREACHABLE`
+means the private subnet or the security group is wrong — stop and fix before
+you pay for measuring.
 
 ### 7.3 AFTER a test — did the fault do what you think?
 

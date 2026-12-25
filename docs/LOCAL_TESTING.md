@@ -5,8 +5,8 @@ Manual verification of everything that can be tested on the laptop, with the
 was executed on 2026-07-08 and the "expect" blocks are real captures — if you
 see something different, that is a finding, not noise.
 
-Safety: nothing here talks to Hetzner or bills anything. `terraform plan`
-runs with a dummy token and cannot create resources; `apply` is gated behind
+Safety: nothing here bills anything. The Terraform tests use mocks and need no
+login; `terraform plan` cannot create resources; `apply` is gated behind
 G2 and is **not** part of this guide.
 
 Conventions used below:
@@ -365,6 +365,29 @@ unzip -o tf.zip terraform && export PATH="$HOME/tools/terraform:$PATH"
 terraform version   # expect: Terraform v1.9.8
 ```
 
+**The cluster is on AWS (D54): `infra/aws/`.** These are the checks that count:
+
+```bash
+# 3.1b AWS: init + validate + the mocked tests. No login, no cost.
+cd $REPO/infra/aws && terraform init && terraform validate && terraform test
+```
+
+**Expect:** `Success! The configuration is valid.`, then a last line of
+`terraform test` that starts with `Success!` and ends with `0 failed.`
+(The first init downloads the aws provider.)
+
+```bash
+# 3.1c AWS: the real plan. Free, but it needs the login of runbook §2
+# (aws login --profile thesis; export AWS_PROFILE=thesis).
+terraform plan -var expires_at=$(date -d '+12 hours' +%s)
+```
+
+**Expect:** `Plan: 30 to add` and 9 servers: 8 × `m8id.large` and
+1 × `t3.medium` (1.238 USD/h without VAT).
+
+**3.2 and 3.3 below test the old Hetzner configuration, `infra/main.tf`. It
+stays in the repo and is not used (D54).**
+
 ```bash
 # 3.2 init + validate (downloads hcloud/local providers from the registry)
 cd $REPO/infra
@@ -471,7 +494,7 @@ verified against live exporters at M5.2 (task P4.3).
 | 5 | Fail-closed | §2.5 | dead etcd ⇒ `status: failed`, `error_rate: 1.0000`, zero fabricated data |
 | 6 | Arg guard | §2.6 | duration ≤ warmup rejected before any work |
 | 7 | No leaks | §2.7 | zero `smoke-etcd` containers |
-| 8 | Terraform | §3 | validate green; plan shows 15 resources, ≈ €0.571/hour; no `expires_at`, `expires_at` +73 h and count=8 rejected |
+| 8 | Terraform (AWS) | §3.1b | validate and `terraform test` green in `infra/aws`; with a login, the plan shows 30 resources |
 | 9 | PromQL | §4 | config SUCCESS + all queries parse |
 
 If all nine are green, the laptop-provable state of the project is healthy;

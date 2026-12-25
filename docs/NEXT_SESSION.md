@@ -46,7 +46,7 @@ Distributed Systems*. One repo holds both halves:
   produce. Chapters 1–2 written in EN and EL; the experimental chapters wait
   on the campaign. Its own checks: `thesis/README.md`.
 
-Measurements will come from Hetzner VMs. **Nothing has been billed yet.**
+Measurements will come from AWS VMs (D54). **Nothing has been billed yet.**
 
 ---
 
@@ -75,8 +75,8 @@ Merge gate 6 (the golden read-through) blocks everything billed (§6.1).
    a **failed gate** until the count is confirmed. Do not pipe `verify` to
    `tail` — you will throw that line away.
 3. **Not installed here:** `pandoc`, so `make docx` fails. `terraform`,
-   `hcloud`, `promtool`, `latexmk` and `xelatex` are installed (checked
-   2026-12-22).
+   `promtool`, `latexmk` and `xelatex` are installed (checked
+   2026-12-22). The AWS CLI (`aws`) is not (checked 2026-12-25).
 4. **Background `mvn verify` was killed twice** in the 2026-09-03 session,
    surfacing as
    `SurefireBooterForkException: The forked VM terminated without properly
@@ -93,8 +93,8 @@ Merge gate 6 (the golden read-through) blocks everything billed (§6.1).
    the output before claiming anything.
 2. **TDD strictly.** Failing test first, watched red *for the right reason*. A
    compile error is a weak red; get a behavioural one.
-3. **Never `terraform apply`**, and never call the Hetzner API. `validate` and
-   dummy-token `plan` are fine. This is the G2 gate.
+3. **Never `terraform apply`**, and never call the AWS API. `validate` and
+   `terraform test` in `infra/aws` are fine. This is the G2 gate.
 4. **Laptop numbers are functional evidence only — never thesis data.**
 5. **§9.7 — thesis alignment.** Every change to `harness/`, `analysis/` or
    `corpus/` requires a thesis review **in the same session**. Run
@@ -107,7 +107,7 @@ Merge gate 6 (the golden read-through) blocks everything billed (§6.1).
 
 ## 5. The September to-do list — history
 
-**The current list is `PROJECT_STATE.md` §0, "Left before the Hetzner canary,
+**The current list is `PROJECT_STATE.md` §0, "Left before the AWS canary,
 pilot and campaign".** Do not start work from the table below.
 
 `PROJECT_STATE` §6 is the full plan with acceptance criteria. Remaining:
@@ -141,27 +141,24 @@ since August (`PROJECT_STATE.md` §0, item 1, lists them with their
 commits); Phase 0.4 (N-20, `5db7011`) has landed. This is merge gate 6,
 and no `terraform apply` happens before it.
 
-### 2. Hetzner account and credentials
-- Create the project; **Security → API tokens → Read & Write**. Shown once.
-- `ssh-keygen -t ed25519 -f ~/.ssh/hetzner_thesis -N ""` — it does not exist yet.
-- Install `terraform` (≥1.6) and `hcloud`. Neither is on this machine;
-  `docs/FIRST_MANUAL_DEPLOY.md` S0 has a sudo-free download into `~/bin`.
+### 2. AWS account and login (D54)
+- The quota is 32 vCPUs and the shape needs 18 (read 25 Dec 2026). The account
+  is on the Paid plan, with a spend limit of 100 USD and the early cost controls off.
+- `ssh-keygen -t ed25519 -C thesis -f ~/.ssh/aws_thesis -N ""`
+- Install the AWS CLI, then `aws login --profile thesis` and
+  `export AWS_PROFILE=thesis` (runbook §2). There is no token.
 
-### 3. The price check — free, and a STOP gate
-```bash
-hcloud server-type list -o json | jq '.[].prices'
-```
-**Every euro in this repo was written down from a web page in July 2026 and
-never read back from Hetzner.** If `ccx13` moved or `cpx21` is gone, edit
-`infra/main.tf` `local.hourly_eur` **before** applying — `main.tf:196` scores
-an unpriced type as **0**, so the cost output would silently under-report.
+### 3. The stock check — free, and a STOP gate
+`m8id.large` and `t3.medium` must both be offered in the chosen zone. The
+command is in runbook §2, "Before the apply". The prices there come from the
+AWS price list of December 2026.
 
 ### 4. The first deployment — the canary
 `docs/CAMPAIGN_RUNBOOK.md` §8 step 0: the 7 runs of `campaign/canary.yaml`
-on the one D21 shape (7 × ccx13 + loadgen ccx13 + obs cx33, ≈ €0.571/h,
-runbook §2). You type `terraform apply -var expires_at=$(date -d '+12 hours'
-+%s)`; no model does. Expect `Plan: 15 to add` (LOCAL_TESTING §3.3).
-Hetzner bills a partial hour as a full one. `docs/FIRST_MANUAL_DEPLOY.md`
+on the one shape (7 × m8id.large + loadgen m8id.large + obs t3.medium,
+1.238 USD/h without VAT, runbook §2). In `infra/aws/` you type
+`terraform apply -var expires_at=$(date -d '+12 hours' +%s)`; no model does.
+Expect `Plan: 30 to add`. AWS bills per second. `docs/FIRST_MANUAL_DEPLOY.md`
 (the September n=3 hand canary) is superseded.
 
 ### 5. Decisions — one closed, one still open
@@ -197,7 +194,7 @@ Hetzner bills a partial hour as a full one. `docs/FIRST_MANUAL_DEPLOY.md`
 |---|---|
 | **`docs/PROJECT_STATE.md`** | **THE DRIVER.** §5 open issues, §6 the six phases, §7 the merge runbook, §9 the working agreement |
 | `docs/CAMPAIGN_RUNBOOK.md` | The canary, pilot and campaign, command by command (§8) |
-| `docs/FIRST_MANUAL_DEPLOY.md` | Superseded: the September n=3 hand canary (S0–S2 still hold) |
+| `docs/FIRST_MANUAL_DEPLOY.md` | Superseded: the September n=3 hand canary on Hetzner (history) |
 | `docs/HANDOFF_REVIEW_2026-09-02.md` | Evidence ledger — §7 says what was *not* verified |
 | `CLAUDE.md` | Session rules, the thesis-alignment rule, the build |
 | `thesis/README.md` | The LaTeX build and its checks |

@@ -86,10 +86,10 @@ java -jar target/consensus-bench-*.jar remote-run --system etcd --scenario basel
 ```
 A second run needs a new `--run`: a directory with a complete run is refused.
 1. Log shows: pre-clean per node → 3 docker runs → 3 health gates → connect.
-2. `manifest.json`: `environment=hetzner` (the inventory's `ENVIRONMENT` key;
+2. `manifest.json`: `environment=aws` (the inventory's `ENVIRONMENT` key;
    `compose` on the fake cloud), image digest present,
    `error_rate 0.0000`, `status complete`.
-3. Sanity magnitudes (LAN, ccx13): p50 in single-digit ms; achieved ≥99% of
+3. Sanity magnitudes (LAN, 2-vCPU nodes): p50 in single-digit ms; achieved ≥99% of
    target rate (validity gate 1).
 4. leader_kill cell: log names the detected leader container; failover_ms
    sub-second-to-seconds in the manifest; throughput.csv shows the gap and
@@ -287,8 +287,8 @@ ordered cell list without executing anything.
 
 ## 8. Canary first-contact checklist (P3.4 — before any full phase)
 
-1. `hcloud server-type list` → sync prices in `main.tf` (P3.5).
-2. `terraform apply` (2 VMs variant) — G2 must be signed off FIRST. Then at
+1. `m8id.large` and `t3.medium` offered in the zone (runbook §2; AWS since D54).
+2. `terraform apply` in `infra/aws` (the full shape, D21) — G2 must be signed off FIRST. Then at
    once `scripts/install_deadman.sh deploy/inventory.env` (D25, D50).
 3. cloud-init done? `cloud-init status --wait`; images pre-pulled
    (`docker images`); chrony synced (`chronyc tracking`). A Kafka run also
@@ -306,5 +306,5 @@ ordered cell list without executing anything.
 6. VERIFY on the VM: `sudo tc qdisc show`, `sudo iptables -L` clean after
    heal; pkill heal WARN noise is EXPECTED once per slow_node (nothing to
    undo after --timeout) but must not appear as a channel error (F31).
-7. rsync results to the laptop, `terraform destroy`, `hcloud server list`
-   empty.
+7. rsync results to the laptop, `terraform destroy`, then
+   `scripts/zero_aws.sh` prints ZERO.

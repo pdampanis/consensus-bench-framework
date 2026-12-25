@@ -9,6 +9,8 @@ conclusions.
 
 ## 1. Decisions (with rationale)
 
+> D54: AWS, see PROJECT_STATE §4.
+
 **D1 — Multi-VM topology on Hetzner, confirmed.** One consensus node per VM,
 real NIC-to-NIC latency (~0.2–0.3 ms), dedicated resources per node. This is
 the environment class every experimental paper in the bundle uses (Paxi:
@@ -219,6 +221,8 @@ code fix and one methodological upgrade:
 
 ## 2. Target architecture
 
+> D54: AWS, see PROJECT_STATE §4.
+
 ```
                         Hetzner private network 10.0.0.0/24
   ┌─────────┐  ┌─────────┐  ┌─────────┐  ┌─────────┐
@@ -291,6 +295,9 @@ plainly in the methodology.
    never had).
 
 ### WS2 — Infrastructure
+
+> D54: AWS, see PROJECT_STATE §4.
+
 1. Revised cloud-init: add stress-ng, chrony, xxd; node_exporter as a host-
    network container on boot.
 2. Provisioning script (hcloud CLI): 4×CCX13 + 2×CPX21, private network,
@@ -336,6 +343,8 @@ time; WS4 ≈ 2 overnights; WS5 ≈ 2–3 days of analysis work before writing.
 ---
 
 ## 4. Honest review of this plan
+
+> D54: AWS, see PROJECT_STATE §4.
 
 Verified this session: Paxi's client-direction claim and the etcd/raftexample
 mechanism (paper text), PaxiBFT's 90-client saturation setup, the in-memory

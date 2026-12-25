@@ -1,20 +1,23 @@
 # First manual deploy — one etcd cell on real VMs, by hand
 
 > **Superseded (18 Dec 2026): do not run this file as written.** It is the
-> September plan for a hand-driven canary at n=3. The current path is
-> `docs/CAMPAIGN_RUNBOOK.md`: one D21 shape (7 × ccx13 + loadgen ccx13 +
-> obs cx33, 15 resources, ≈ €0.571/h, runbook §2), the bring-up of PLAN 5.2
+> September plan for a hand-driven canary at n=3 **on Hetzner. Since D54
+> (25 Dec 2026) every run is on AWS, so no command, price, type, token or
+> key below holds.** The current path is
+> `docs/CAMPAIGN_RUNBOOK.md`: one shape (7 × m8id.large + loadgen m8id.large +
+> obs t3.medium, 30 resources, 1.238 USD/h, runbook §2), the bring-up of PLAN 5.2
 > (apply, `scripts/install_deadman.sh`, `bootstrap_loadgen.sh` with
 > `node_facts.sh`, `ship_images.sh`, `deploy_obs.sh`, `preflight.sh`), and the canary as the 7 runs of
 > `campaign/canary.yaml` (runbook §8 step 0). Stale below: the n=3 shape,
-> the `cpx21` obs and every price (S3: compare with `local.hourly_eur` in
-> `infra/main.tf`), `bench.jar` (the bootstrap ships
+> the `cpx21` obs and every price, `bench.jar` (the bootstrap ships
 > `/root/consensus-bench.jar`), the `~/Downloads/cbt-main` path (use your
 > own checkout), and `terraform plan/apply/destroy` without
 > `-var expires_at=$(date -d '+12 hours' +%s)` (they fail: "The root
 > module input variable "expires_at" is not set").
-> S0 (tools into `~/bin`), S1 (the key, with `-N ""`) and S2 (the token)
-> still hold.
+> S0 to S3 are replaced by runbook §2, "Before the apply": the AWS login, the
+> key `~/.ssh/aws_thesis` and the check that the types are offered. There is no
+> token. S13 is replaced by runbook §7 (`scripts/zero_aws.sh`). The text below
+> is history.
 
 **Purpose.** Do the whole thing once with your own hands, so the automated
 canary later has nothing left to teach you. Every command is typed by you;

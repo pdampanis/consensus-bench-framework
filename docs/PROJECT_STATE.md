@@ -9,13 +9,20 @@ wins (see §8).
 
 ## 0. State on 2026-12-22 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
 
+**Update 2026-12-25: all cloud runs move from Hetzner to AWS (D54, §4).** The
+account limits are no longer an open step: the AWS quota is 32 vCPUs and the
+shape needs 18. Still open before anything is billed: the AWS Terraform and
+scripts on `main`, G2 (the golden read-through) and the predictions freeze
+(the list "Left before the AWS canary" below).
+
 **Last verified: 2026-12-22.** `mvn21 clean verify` on `b6c724f` (D50, the
 infrastructure review), 19:32–19:41 UK: **`Tests run: 540, Failures: 0,
 Errors: 0, Skipped: 0`**, BUILD SUCCESS, 09:25, 53 test classes, shaded jar
 built; all nine goldens unchanged and matching `.goldens.sha256`. D50 removed
 one test (the Kafka agent download); the gate on `ac24fcc` (all Java review
-fixes, D47–D49) had 541. **The loadgen jar for Hetzner must be built from
-`ac24fcc` or later.** Four independent reviews of D47–D49 (CR-A to CR-D);
+fixes, D47–D49) had 541. **The loadgen jar must be built from `b51bd12`
+or later:** an older jar refuses `ENVIRONMENT=aws` (D54).
+Four independent reviews of D47–D49 (CR-A to CR-D);
 their MUST and SHOULD points are fixed.
 
 **Changed after that gate** (scripts and analysis only, no Java): the analysis
@@ -78,7 +85,7 @@ and 23 cells, `test_ops.sh` all cases pass, and all nine goldens match
 `.goldens.sha256`. (The run before the cut, on `main` at `7c54fbf`: 432
 tests, the one skip being that calibration test.)
 
-Decisions taken since 14 Dec are D34–D49 in §4. Open issues are in §5.0.
+Decisions taken since 14 Dec are D34–D52 and D54 in §4. Open issues are in §5.0.
 
 **Merged since 14 Dec** (`git log --first-parent --oneline 35e3480..main`):
 - `7388aee` `collect.sh` keeps failed attempts as evidence beside
@@ -187,14 +194,14 @@ Laptop numbers are functional evidence only, never thesis data:
   104–109 MB, and the log collection takes 6–8 min. The slowest dump took
   274 to 295 s, and the harness stops a dump at 295 s (`LOG_DUMP_DEADLINE`
   5 min, less 5 s). A stopped dump loses that log file, not the run, and no
-  gate or analysis step reads it. Not known: the same figures on Hetzner.
+  gate or analysis step reads it. Not known: the same figures on the cloud VMs.
   Evidence for both bullets: `/space/cbt-rehearsal-out/followup/`.
 
-**Left before the Hetzner canary, pilot and campaign.** The order and the
+**Left before the AWS canary, pilot and campaign.** The order and the
 gates are fixed; the planned dates are not deadlines (author, 22 Dec: each
 step as soon as the one before it is done).
 1. **G2, the author's read-through** of the four new or changed goldens
-   (D18):
+   (D18). **Open on 25 Dec.** D54 changes no golden:
    - `etcd-size3-start-stop.txt`, changed: N-20 quota and compaction
      (`5db7011`);
    - `etcd-size3-nofsync-start-stop.txt`, new (`0c88301`);
@@ -205,27 +212,34 @@ step as soon as the one before it is done).
      `2b46879`.
 
    The kraft, kafka_zk and hotstuff goldens are not used (D19).
-2. **The author's Hetzner setup.** **TODO, before the freeze: the account
-   limits** (author, 22 Dec: not known yet). The shape needs 9 servers, 16
-   dedicated vCPUs (8 × ccx13) and 9 primary IPv4 addresses at one time
-   (Console → Limits; FIRST_MANUAL_DEPLOY S2). A lower limit can be raised only
-   after one month as a customer and a first paid invoice. It comes before the
-   freeze because H-CFT-4 and H-BFT-2 need n = 7: a smaller cluster changes
-   them, and D21. The rest: a project with a Read & Write
-   API token, and the SSH key `~/.ssh/hetzner_thesis`
-   (`ssh-keygen -t ed25519 -f ~/.ssh/hetzner_thesis -N ""`: no passphrase.
-   The scripts' SSH runs with `BatchMode=yes` (`scripts/inv.sh`) and cannot
-   ask for one, and `bootstrap_loadgen.sh` copies the key to the loadgen,
-   where the harness loads it with no password). The prices come from
-   `hcloud server-type list -o json` into `local.hourly_eur`. Only the
-   author runs `terraform apply` and `terraform destroy`.
-3. **The predictions freeze, before the pilot** (D51): the author reads
+2. **The AWS setup (D54).** **Solved: the account limits.** The quota is 32
+   vCPUs (read on the author's screen, 25 Dec) and the shape needs 18
+   (8 × m8id.large and 1 × t3.medium), so H-CFT-4 and H-BFT-2 keep their
+   n = 7. The account is on the Paid plan, with a spend limit of 100 USD (it
+   covers 80.8 h of the full shape) and the early cost controls off.
+   **Open:**
+   - The code: `infra/aws/` and the changed deploy scripts on `main`, with
+     `terraform test`, `scripts/test_ops.sh` and the full gate green, and the
+     deploy scripts run once on the fake cloud (D24).
+   - The author's laptop: the AWS CLI, `aws login --profile thesis`, and the
+     SSH key `~/.ssh/aws_thesis`
+     (`ssh-keygen -t ed25519 -C thesis -f ~/.ssh/aws_thesis -N ""`: no
+     passphrase. The scripts' SSH runs with `BatchMode=yes`
+     (`scripts/inv.sh`) and cannot ask for one, and `bootstrap_loadgen.sh`
+     copies the key to the loadgen, where the harness loads it with no
+     password).
+   - `m8id.large` and `t3.medium` offered in the chosen zone (the command is
+     in runbook §2).
+
+   Only the author runs `terraform apply` and `terraform destroy`.
+3. **The predictions freeze, before the pilot** (D51). **Open on 25 Dec.** The author reads
    `docs/PREDICTIONS.md`, fills in its freeze record and commits it on
    `main`. H-CFT-4 and H-BFT-2 are judged on the pilot's `r_max`, so a later
    freeze would register a result that is already known. It can go beside
-   G2, after the check of the account limits (item 2); it must be on `main` before the first ladder.
+   G2 now, because the account limits are known (item 2); it must be on `main` before the first ladder.
 4. **The canary** (7 runs, runbook §8 step 0) with its clock-sync check
-   (D35), then G3, then the pilot.
+   (D35), then G3, then the pilot. It is also the first test of what D54
+   lists as not verified on real AWS.
 5. **The pilot read-out settles the PROVISIONAL thresholds.**
    `scripts/step_test.py readout` prints, per system, the worst kept value of
    each one next to the threshold in force:
@@ -343,7 +357,7 @@ Distributed Systems*. Theoretical analysis plus an experimental benchmark of
 consensus latency, throughput, fault tolerance, scalability.
 
 The experiment is a **unified Java harness** (`consensus-bench`) driving all
-seven through ONE async load model, on a **multi-VM Hetzner cluster**, with
+seven through ONE async load model, on a **multi-VM AWS cluster** (D54), with
 Prometheus/Grafana as the explanation-and-validity layer.
 
 **Why it was rebuilt, because it explains every rule below.** The previous
@@ -508,9 +522,9 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 
 | # | Decision |
 |---|---|
-| D1 | Multi-VM on Hetzner; one consensus node per VM |
+| D1 | Multi-VM on Hetzner (AWS since D54); one consensus node per VM |
 | D2 | Docker is per-VM *packaging*, not topology (host networking, pinned digests) |
-| D3 | Dedicated vCPU (CCX13) for consensus nodes — shared vCPU is a validity threat |
+| D3 | Dedicated vCPU (CCX13; since D54 a fixed-performance type, m8id.large) for consensus nodes — shared vCPU is a validity threat |
 | D4 | The Java harness is the load generator; Paxi is a system under test **and** a cross-validation oracle, never the harness |
 | D5 | Harness = primary instrument; Prometheus = explanation + validity |
 | D6 | Paxi's in-memory commit vs fsync-backed etcd is **documented, not equalized**. Kafka does not fsync per write by default (`log.flush.interval.messages` = Long.MAX_VALUE in 3.9.1); D19 leaves Kafka to the literature |
@@ -518,7 +532,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | D8 | Raft scalability {3,5,7} on 7 provisioned VMs |
 | D9 | BFT nodes upsized (CCX23/33) — the CFT/BFT hardware seam is an accepted, documented threat |
 | D10 | Kafka+ZK runs ZooKeeper **colocated** on the broker nodes, so F6 holds hardware constant |
-| D11 | Loadgen on dedicated vCPU — the instrument must not sit on shared cores |
+| D11 | Loadgen on dedicated vCPU (since D54 a fixed-performance type) — the instrument must not sit on shared cores |
 | — | **No Ansible** — Terraform owns infra, cloud-init owns first boot, the harness owns dynamic orchestration |
 | **D12** | A simulation is a **typed Java record**, published as `simulation.json`. **No framework adopted** — Gatling, Drools, Jepsen and Chaos Toolkit surveyed and refused with reasons; four *artifacts* copied instead |
 | **D13** | Result confidence is an **ordinal grade adapted from GRADE** (Guyatt et al., BMJ 2008), never a numeric score. Grades a **CELL** (n=5), not a run. `VOID` is our addition — GRADE has no level for "cannot evidence its own claim" |
@@ -529,11 +543,11 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D18** | **Any change to golden text lands BEFORE the G2 read-through.** The signature is given once, against final text. **Exactly one open item touches golden text: N-20** (the etcd quota). C4 does **not** — `RemoteSshProvider.java:352` already computes `rf = Math.min(3, clusterSize)` and `txnMinIsr`, which at size 3 is byte-identical to `kraft-size3-start-stop.txt`; the partition count is client-side in `KafkaDriver`. Everything else in Phase 0 is there for the older rule — *do first whatever cannot be fixed after the VMs are billed* |
 | **D19** | Measure etcd, Paxos, EPaxos and CometBFT. Kafka (KRaft, ZK) and HotStuff are covered from the literature: Kafka `acks=all` measures ISR replication, not Raft/ZAB; HotStuff runs its own client. Their code and goldens stay, unused |
 | **D20** | R = 6. A base cell runs once in each of 6 blocks, in a seeded order across systems. Extra runs (E4, failover trials) are spread over the blocks |
-| **D21** | One cloud shape: 7 × ccx13 + loadgen ccx13 + obs. CFT uses nodes 1–3, CometBFT 1–4, scaling cells 5 or 7 |
+| **D21** | One cloud shape: 7 × ccx13 + loadgen ccx13 + obs (since D54: 7 × m8id.large + loadgen m8id.large + obs t3.medium). CFT uses nodes 1–3, CometBFT 1–4, scaling cells 5 or 7 |
 | **D22** | Every run is open loop. `r_max` per system and size = the highest pilot step-test rate with status complete, 0 errors, 0 unsent, achieved ≥ 95 % of offered, and both D46 conditions over its measurement window (D49). Steady run: warmup 60 s, measure `max(120 s, 15000 / rate)`. Failover run: warmup 60, fault at 120, duration 240 |
 | **D23** | Only `baseline` and `leader_kill` are run; the other faults stay in the code |
 | **D24** | A Docker Compose fake cloud runs every deploy script before any apply |
-| **D25** | A dead-man switch on every VM deletes the cluster through the Hetzner API at a deadline; the watchdog only alerts |
+| **D25** | A dead-man switch on every VM deletes the cluster through the Hetzner API at a deadline; the watchdog only alerts. Changed by D54: on AWS each server deletes itself, and schedules inside AWS back it up; no server holds a token |
 | **D26** | English edition first; Greek after 15 Jan. Until then `check-en` replaces `check-strict` |
 | **D27** | The downloaded review kit is not installed; only its golden checksum lock and a pre-commit guard are taken |
 | **D28** | Statistics: medians with order-statistic CIs, Cliff's δ and raw points; Mann-Whitney U with Holm only for the Paxos–EPaxos pair. E4 uses conflict {0 %, 50 %} |
@@ -543,7 +557,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D32** | Claim rule (confirmed by the author, 22 Dec): a direction is claimed only when the order-statistic CIs do not overlap, with Cliff's δ beside it; E4 also needs Holm-adjusted p < 0.05 |
 | **D33** | Fault targets: Paxos `leader_kill` kills node 1 and the client enters via node 2; EPaxos `leader_kill` is refused; a leader-pinned client runs baseline only. CometBFT E5 keeps round-robin routing: the 0.2–0.5 % of post-kill writes sent to the stopped validator are reported, not avoided |
 | **D34** | Gate 3 (fault witness): a metric witness counts only when it moves in [mark, mark + 60 s] (F-S8, `484f574`). A counter is compared with its last sample before the mark. Since D47 every witness is compared that way, and `node_up` is none. CometBFT passes on a rise of `cmt_rounds` in that window, or of `cmt_missing_vals` for at least 3 consecutive samples (15 s at the 5 s scrape; `0ba9936`). Paxos and EPaxos have no server metric: the run's docker-events audit stays their witness (`ValidityChecker.gateFaultGroundTruth`) |
-| **D35** | Every run exports the kernel clock-sync flag: `clock_sync` = `node_timex_sync_status`, 1 = synchronised (F-S6, `cfb64c4`). It is not a gate. Gate 6 requires `clock_sync` = 1 only after the Hetzner canary shows that chrony sets it (runbook §5 item 7; the gate change is test-first, before the pilot) |
+| **D35** | Every run exports the kernel clock-sync flag: `clock_sync` = `node_timex_sync_status`, 1 = synchronised (F-S6, `cfb64c4`). It is not a gate. Gate 6 requires `clock_sync` = 1 only after the canary shows that chrony sets it (runbook §5 item 7; the gate change is test-first, before the pilot) |
 | **D36** | Seeded key stream (`dec8bc9`): op i's key = `keyFor(keySeed, i, c)` (`WorkloadEngine`). A plan row's key seed = `keySeedFor(planSeed, block, rep)`; rep is the row's replicate index among the block's rows of the same system and cell (`Plan.parse`). So the k-th replicates of the systems' cells in a block share keys, and the replicates of one cell do not. The manifest records `key_seed` and `rep`; `key_seed` is not in `config_hash`. A run without a plan uses key seed 0. HotStuff's upstream client makes its own keys |
 | **D37** | Pilot step test (`512a3d8`): step rows (exp STEP) are never retried. A ladder stops after 2 consecutive non-qualifying steps; its remaining steps go to the `skipped.tsv` ledger, and `verify.sh` accepts them as skipped by design. A step's errors are counted on [warmup, end). The D22 qualifying rule is one rule in Java (`StepLadder.notQualifying`) and Python (`step_test.py`), pinned by the shared cases in `harness/src/test/resources/step-qualification/cases.tsv`. Since D49 the rule includes `rate_adherence` |
 | **D38** | Capacity is judged on the pilot `r_max` with the one-step rule: "higher" only when one `r_max` reaches the step at which the other ladder failed (its `next_rate`; ladders rise ×1.25), else "within one step" (`analyse.py capacity_verdict`, `84601b5`). `rates.json` is archived as `results/rates.json`, and `verify.sh` check 3 requires it for a plan with E1–E5 rows (`a5e38fa`). The analysis pairs systems at equal f (CFT n = 2f + 1, BFT n = 3f + 1) at every load level (`pairing`) |
@@ -561,6 +575,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D50** | Infrastructure review of 22 Dec (points 1–6 and 8–10; an independent review of the fixes found one more bug, fixed). **Billing:** `install_deadman.sh` runs first after the apply; it waits up to 10 min for SSH and jq, not for the end of cloud-init, and a VM that is not ready does not keep the switch from the others. **Data:** `ignore_changes` on `user_data` and `ssh_keys`: an edited `cloud-init.yaml` or another SSH key no longer replaces a running server on a second apply. A new `location` or a smaller node count still does. **First boot:** every image pull is tried 5 times; Ubuntu's apt timers and `unattended-upgrades` are stopped and masked (an upgrade of docker.io restarts every measured container); the Kafka JMX agent is not downloaded (D19), so `KafkaJmxAgentTest` has 2 tests, not 3, and a Kafka remote run needs the jar by hand. **Also:** `SSH_KEY` keeps `~/` when the shell expanded the key path; the HotStuff image builds from a committed `Cargo.lock`. No golden command changed; the header comment of `kraft-size3-start-stop.txt` (not used, D19) still says that cloud-init downloads the agent. Point 7 is open (§5.0) |
 | **D51** | How the predictions are frozen and counted (author, 22 Dec; the text is in `docs/PREDICTIONS.md`). **Order:** the freeze comes before the pilot, because H-CFT-4 and H-BFT-2 are judged on the pilot's `r_max`. **Hidden non-recovery:** `fault_ground_truth` needs a leader change (etcd) or a round change (CometBFT), so a trial that never recovers can be excluded by that gate and never reach H-CFT-3 or H-BFT-3. Such a trial counts as never recovered when that gate is the only one that failed, nothing commits after the kill, and the Docker events show that the target died; the gate stays as it is. It then enters the failover statistics of its cell (n, the minimum, median, p95, ECDF, longest gap) and no other statistic, and it stays marked (`failover_only`, `failover_gate_n`). **H-CFT-1 (b):** commits only within 5 s of the kill are writes in flight, so the trial counts as no recovery; a commit that cannot be placed before or after the limit leaves it undecided. **Too few valid trials:** a rule "any valid trial …" refutes also below the minimum; a limit on a median still needs it (20 of 30; Paxos 3 of 3) |
 | **D52** | Six rules that give every prediction exactly one outcome (author, 22 Dec, 21:13 UK; the text is in `docs/PREDICTIONS.md`). **(1)** H-BFT-1: the band of 0.5–1.5 block intervals decides at 25 and 75 % of `r_max`; at 100 % the ratio is only reported. **(2)** A prediction with parts is refuted if any part is and supported only if every part is (H-CFT-5 has its own rule); the Paxos stall counts only in H-CFT-1 (b). **(3)** H-BFT-3: a median gap that is only a lower bound is Not testable at 7 s or less and refutes at 8 s or more. **(4)** H-CFT-3: the 0.5–3 s limit is tested on `failover_ms`, from the return of the kill command, with that delay reported beside it. **(5)** Commits only within 5 s of the mark are not a recovery in etcd and CometBFT either (extends D51); an undecided trial enters no failover value, no gap and not the minimum. In `analyse.py`: `recovery`, columns `recovery` (`runs.csv`) and `failover_undecided_n` (`cells.csv`). **(6)** A capacity verdict needs at least one valid campaign run at the `r_max` of each of its two sizes; with none it is Not testable |
+| **D54** | AWS replaces Hetzner for ALL runs: canary, G3, pilot and campaign (author, 25 Dec 2026). **Why:** the new Hetzner account is limited to 8 dedicated vCPUs and the D21 shape needs 16. The AWS account allows 32 vCPUs (quota read on the author's screen, 25 Dec) and the shape needs 18. **Servers (the types of D21 change, its topology does not):** region eu-north-1 (Stockholm), one availability zone (`eu-north-1a` by default). The 7 nodes and the loadgen are `m8id.large`: 2 vCPUs (1 core of an Intel Xeon, 2 threads), 8 GB, fixed performance, a local NVMe disk. So D11 stays: the loadgen is not on burstable CPUs. obs is `t3.medium` (burstable, off the measured path). On the nodes the local disk is mounted on `/var/lib/docker`, `/root` and `/var/tmp`, so the data of the systems and the fsync probe use it. There are two spread placement groups (nodes; loadgen and obs), because AWS allows 7 servers per zone in one group. Clock: Amazon Time Sync through chrony. The private IPs, the plans and the goldens do not change. **Dead-man switch (changes D25):** no token on any server. (1) A timer from the first boot reads the server's own `expires` tag every 10 min and powers the server off after the deadline, and power-off deletes it: the nodes at `expires`, loadgen and obs 24 h later. (2) For a server that hangs, 9 one-time EventBridge schedules, made by Terraform, terminate each server 15 min after its own deadline. An apply with a new `expires_at` (at most 72 h ahead) extends both and replaces no server. **Label:** `ENVIRONMENT=aws` in the inventory and in every manifest, and the only environment that `analyse.py` admits (`b51bd12`). Never mix providers in one campaign. `infra/main.tf` (Hetzner) stays in the repo and is not used. D53 (Hetzner nbg1, cpx22) exists only on the unmerged branch `w/nbg1-cpx22`; D54 makes it unnecessary. **Cost** (AWS price list, Dec 2026, without VAT): 1.238 USD/h for the full shape, 56.96 USD for the planned 46 h. **Not verified on real AWS:** launch and stock, disk speed (fsync), CPU steal, clock offset, the IAM rights of this account type, the schedules, and whether the credit pays VAT |
 
 ---
 
@@ -579,7 +594,7 @@ update.
 |---|---|---|
 | **Outlier window** | One outlier p99 at any qualifying step sets the campaign window (D40), for example a first step that hits JIT or a leader election. No tool path lowers it: `rates` keeps the largest p99 over all trees, so a rerun does not help (runbook §8, `a3d5d6c`). For CometBFT a large window can trip `gen_plan.py`'s T12 refusal (window per live node ≥ 900; a `leader_kill` row has n − 1 live nodes). The refusal is loud, not silent | Read `p99_step` before `gen_plan`. Decide only if the T12 refusal trips in the pilot, for example with a named, recorded run exclusion in `rates` |
 | **Java review 22 Dec, left open** | Outside the measured campaign (D19, D23): Paxos and EPaxos runs with a fault that kills nothing carry no evidence of it (D48); a timed-out Kafka write at a low rate can still miss `latency_timedout.hlog` (D48). HotStuff keeps no logs when its client does not start, and no docker events. Small: the host-fault sweep at start-up stops at the first node that SSH cannot reach (the start still fails closed) | After the campaign |
-| **SSH from anywhere** (infrastructure review, point 7) | The firewall admits port 22 from every address, and each VM holds the Read & Write Hetzner token (D25). The login needs the author's key. Closing it to the author's own address can lock them out when that address changes | The author decides before the apply: leave it, or an `admin_cidrs` variable |
+| **SSH from anywhere** (infrastructure review, point 7) | The security group admits port 22 from every address. Since D54 no VM holds a cloud token, but the loadgen holds the private thesis key. The login needs the author's key. Closing it to the author's own address can lock them out when that address changes | The author decides before the apply: leave it, or an `admin_cidrs` variable |
 | **`loadgen_cpu` judges the warmup** | As `window_headroom` did before D47. On the laptop 6 of its 32 FAILs come from the warmup alone, and all 6 runs fail another gate too (review CR-A). A change relaxes the gate | The author decides at the pilot read-out |
 | **CometBFT T12 at E5** | If CometBFT's `r_max` at n = 4 is 900 ops/s or more, its E5 cell at 50 % fails T12 after the kill (open since 14 Dec) | Decide at the pilot: lower that cell's rate, or raise CometBFT's RPC connection limit (a golden change, read again at G2) |
 | **PROVISIONAL thresholds** | `baseline_error_rate` 0.01, `window_headroom` 0.95, `convergence` 0.20, and the warm-up drift limit 0.10 (D39) are not yet set from measured data | The author sets each from the pilot read-out (§0); a constant change is test-first, before the campaign |
@@ -696,6 +711,9 @@ that doc shows a false failure.
 ---
 
 ## 6. The plan — six phases to the campaign
+
+> D54: AWS, see §4. The Hetzner commands, types and prices in this section are
+> the September state (history).
 
 > **Published as one page:** [https://claude.ai/code/artifact/466a87d7-247c-4dbd-a128-752d0bf33c46](https://claude.ai/code/artifact/466a87d7-247c-4dbd-a128-752d0bf33c46)
 > — §5's blockers and this section's six phases, with the evidence behind each.
