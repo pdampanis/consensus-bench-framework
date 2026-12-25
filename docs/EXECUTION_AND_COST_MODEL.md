@@ -12,6 +12,20 @@ its §2 phase table is the condensed view of §5 here). Authority order
 unchanged: live code > plan+methodology > this file. Nothing here replaces
 an existing decision; D1–D11 stand.
 
+> **D21 and D54 replaced the shapes, server types and prices of this file
+> (25 Dec 2026).** Every run is on AWS, on one shape: 7 × m8id.large, loadgen
+> m8id.large, obs t3.medium, 1.238 USD/h without VAT (runbook §2). The phases
+> A, B and C, the ccx and cpx types and every euro amount below are the July
+> 2026 estimate for Hetzner, kept for its reasoning.
+>
+> | AWS, full shape | Hours | USD | with 24 % VAT |
+> |---|---|---|---|
+> | Canary | 4 | 4.95 | 6.14 |
+> | Pilot | 12 | 14.86 | 18.42 |
+> | Campaign | 30 | 37.15 | 46.06 |
+> | **All** | **46** | **56.96** | **70.63** |
+> | Forgotten without a dead-man switch, each day | 24 | 29.72 | 36.85 |
+
 ---
 
 ## 1. The direct answer: one system under test at a time — by design
@@ -59,8 +73,8 @@ loadgen and buy nothing (see §3).
 
 ## 2. Would a Terraform per algorithm save money? No — and here is the math
 
-Hetzner bills per hour **for every server that exists, powered on or off;
-`destroy` is the only off-switch.** Cost is therefore
+AWS bills per second **for every server that runs, and for the disk of a server
+that is only stopped; `destroy` is the only off-switch.** Cost is therefore
 `Σ (server_type_rate × hours_it_exists)` — nothing else.
 
 The total VM-hours needed to run N systems' blocks is the same whether the
@@ -74,7 +88,7 @@ parallel on N clusters. What changes is overhead:
 | (c) N parallel clusters | +N−1 loadgens (+obs or scrape complexity), same total node-hours | Cross-cluster network contention in one DC; N Prometheus timelines to merge; the loadgen fleet doubles the calibration surface | **Rejected** — pays more to add threats |
 
 So: **per-algorithm Terraform is already unnecessary** — and the split that
-*does* matter is already implemented: `infra/main.tf` is phase-parameterized
+*does* matter was implemented for Hetzner: `infra/main.tf` is phase-parameterized
 (`consensus_node_count`, `consensus_node_type`), because the only real
 infrastructure differences are node COUNT (D8 scalability needs 7) and node
 CLASS (D9 BFT needs ccx23) — not which algorithm runs. Same file, three
@@ -177,16 +191,15 @@ adds ~€0.15 boot/teardown):
 
 Price basis: post-2026-06 Hetzner repricing (ccx13 €0.0689/h, ccx23
 €0.1378/h; cpx21 unconfirmed — task P3.5 verifies via `hcloud server-type
-list` before first apply). Billing reminders that dominate real cost risk:
+list` before first apply). Billing reminders that dominate real cost risk (AWS):
 
-- A **forgotten cluster** costs ~€7/day (phase A shape) — a weekend ≈ €21,
-  as much as all of Phase A. The discipline (runbook §7): destroy after
-  every phase/session, verify `hcloud server list` is empty. This, not the
+- A **forgotten cluster** costs 29.72 USD a day without the dead-man switch.
+  The discipline (runbook §7): destroy after every session, then
+  `scripts/zero_aws.sh` must print ZERO. This, not the
   benchmark design, is where money actually leaks.
-- Powered-off servers still bill. Detached volumes/floating IPs would bill
-  too — our TF creates none (destroy is provably complete).
-- Traffic is a non-issue: repatriating all artifacts is a few GB against
-  20 TB/month included egress.
+- A stopped server still pays for its disk. Separate volumes and Elastic IPs
+  would bill too; our TF creates none.
+- Traffic is a small cost: 0.09 USD per GB to the laptop, for a few GB.
 
 **The honest cost conclusion**: the entire scientific campaign costs less
 than €70. No design parameter (300 s windows, n=5, ≥30 trials, dedicated
@@ -224,7 +237,7 @@ rsync -a root@$PUBLIC_LOADGEN:logs/    ./campaign/logs/        # P4.5 output
 # 2. VERIFY before destroying — count manifests vs expected cells:
 find ./campaign/results -name manifest.json | wc -l    # == cells run
 grep -L '"status": "complete"' $(find ./campaign/results -name manifest.json)
-# 3. only then: terraform destroy && hcloud server list   (must be empty)
+# 3. only then: terraform destroy (in infra/aws), then scripts/zero_aws.sh   (must print ZERO)
 ```
 
 Analysis then runs on the laptop against `./campaign/` — no VM needed ever
@@ -245,7 +258,8 @@ Checked against the methodology's own anchors:
   external validity: "one datacenter, one VM class"). Session mode (b), if
   used, accidentally adds a tiny across-setup sample — worth a sentence,
   not a design change. ✅
-- **Dedicated vCPU non-negotiable** (steal = invisible corruption): kept
+- **Unshared CPU non-negotiable** (steal = invisible corruption; on AWS a
+  fixed-performance type, D54): kept
   everywhere a measurement runs, including the loadgen (D11). The only
   shared-vCPU box is obs, which is never measured. ✅
 - **Coordinated omission, pooling, failover events**: harness-level, cost

@@ -19,8 +19,10 @@ drivers and goldens stay in the repository, unused. **Scenarios** (D23):
 `baseline` and `leader_kill` only; the other fault families stay in the
 code.
 
-**Hardware** (D21): one cloud shape. Seven ccx13 consensus VMs (2 dedicated
-vCPUs each), a ccx13 load generator and an observability VM. The CFT
+**Hardware** (D21, D54): one cloud shape on AWS. Seven m8id.large consensus
+VMs (a fixed-performance type: 2 vCPUs, which are the 2 threads of one core,
+and a local NVMe disk), an m8id.large load generator and a burstable
+t3.medium observability VM. The CFT
 systems use nodes 1–3, CometBFT nodes 1–4 (3f + 1 with f = 1), and the
 scaling cells 5 or 7 nodes. CFT and BFT systems therefore run on the same
 hardware class (the former D9 seam is gone). The load generator is the
@@ -318,7 +320,7 @@ when a gate must not pass by default. (A run with no `metrics/` directory
 at all SKIPs those gates, with the reason.)
 
 1. **Client-not-bottleneck**: loadgen CPU below 70% and loadgen CPU-steal
-   ≈ 0 (dedicated vCPU, D11) for the whole window; for fixed-rate runs,
+   ≈ 0 (fixed-performance type, D11) for the whole window; for fixed-rate runs,
    the run held its rate (`rate_adherence`, D46), in two conditions.
    (1) At least 99% of the operations planned in the measurement window
    committed within 5 s (the per-operation bound) of their planned send
@@ -388,7 +390,7 @@ at all SKIPs those gates, with the reason.)
    `failover_ms` is a lower bound on fault-effect→recovery; an earlier
    mark would let a pre-fault commit fake a ~0 failover.
 4. **Environment stationarity**: CPU-steal below 1% on consensus nodes
-   (dedicated vCPUs should show ~0; a violation means a platform problem);
+   (a fixed-performance type should show ~0; a violation means a platform problem);
    no unexpected container restarts (`docker events` audit). A kill run
    holds exactly its own deaths (`leader_kill` 1, `double_kill` 2, in
    different containers), and the audit needs one file per node: a node that
@@ -461,7 +463,7 @@ The list as of the final plan (2026-12-13, D19–D28). Each item names its
 mitigation; what is left stays in the thesis's validity section.
 
 **Internal**:
-- Residual cloud variability even on dedicated vCPUs. Mitigated by CPU-steal
+- Residual cloud variability even on a fixed-performance type. Mitigated by CPU-steal
   monitoring (§4.4), R = 6, and the seeded cross-system blocks (D20), so
   drift cannot land on one system (the ordering trap, §1).
 - Fault injection via `docker kill` is process death, not hardware failure

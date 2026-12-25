@@ -74,6 +74,8 @@ acceptance criteria below still bind; only the mechanism and order changed.
 
 ## M4 — Remote layer (~2–3 days) → **Gate G2** (the v6 danger zone)
 
+> D54: AWS, see PROJECT_STATE §4.
+
 | ID | Task | Deliverable | Acceptance | Deps |
 |----|------|-------------|------------|------|
 | M4.1 | SshExecutor + Recorder | sshj wrapper + a recording stub implementation | Unit tests exercise both against the same interface | M3 |
@@ -115,6 +117,8 @@ was already tried once and billed as v6.
 
 ## Risk register
 
+> D54: AWS, see PROJECT_STATE §4.
+
 | Risk | Likelihood | Response |
 |------|-----------|----------|
 | Maven coordinates fail to resolve | Low | M1.1 acceptance catches it in minutes; versions are mainstream |
@@ -125,6 +129,8 @@ was already tried once and billed as v6.
 | Sandbox-proven ≠ quorum-proven | Certain | M2/M3 local clusters, then canary — the ladder is the plan |
 
 ## Definition of done
+
+> D54: AWS, see PROJECT_STATE §4.
 
 The implementation is done when: `mvn verify` is green; G1–G3 gates are
 archived with their evidence; the full campaign tree (CSVs + metrics/ +

@@ -46,7 +46,7 @@ Raft; Howard et al. 2015 "Raft Refloated"; Howard & Mortier 2020 "Paxos vs
 Raft" — protocol-equivalent performance, leader-centric): stable single
 leader, zero elections in a healthy window; commit latency = one RTT
 (~0.2–0.3 ms LAN) + majority WAL fsync (low ms) → **single-digit-ms p50**
-class on ccx13; throughput CPU- or fsync-bound with the LEADER's CPU line
+class on 2-vCPU nodes; throughput CPU- or fsync-bound with the LEADER's CPU line
 on top (it fans out AppendEntries).
 **Fault expectation:** leader_kill → election within the election-timeout
 class (**sub-second failover**, the contrast anchor for Paxi's wedge);
@@ -191,7 +191,7 @@ destroy`; `RemoteLogs` deletes its snapshot files after transfer. The
 only durable VM state you must collect BEFORE destroy is the results
 tree on the loadgen and the obs Prometheus snapshot — `scripts/
 collect.sh` does both (see §8). After destroy:
-`hcloud server list` MUST be empty (billing stops only by absence).
+`scripts/zero_aws.sh` MUST print ZERO (billing stops only by absence).
 
 ## 8. Getting everything onto the laptop, viewable offline
 
@@ -210,7 +210,7 @@ what the collected tree looks like: `docs/examples/`.
 collected tree: per-cell summaries (the median with an order-statistic
 95 % CI and the raw per-run points; no mean and no bootstrap, D28), pooled
 `.hlog` histograms (never percentile-averaging), validity-aware filtering
-(a run enters only with `status: complete`, `environment=hetzner` and
+(a run enters only with `status: complete`, `environment=aws` and
 `validity.json` `"valid": true`), the CSV tables and the 5 PDF figures
 (methodology §5). Every
 number in a thesis figure must be regenerable from the collected
