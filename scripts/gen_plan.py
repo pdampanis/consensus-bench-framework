@@ -362,7 +362,7 @@ def selftest():
 
     # 1. The committed matrix generates, with the PLAN.md run count.
     rows = generate(matrix, rates, 7, "hetzner")
-    assert len(rows) == 72 + 12 + 18 + 80 + 63, len(rows)
+    assert len(rows) == 96 + 16 + 24 + 80 + 63, len(rows)
 
     # 2. Same seed -> same bytes; another seed -> another order, also
     #    inside a block of base cells only; blocks are not shuffled alike.
@@ -380,7 +380,7 @@ def selftest():
     for r in rows:
         key = (r["system"], r["size"], r["scenario"], r["rate_ops_s"], r["conflict"],
                r["durability"], r["routing"])
-        counts.setdefault(key, {b: 0 for b in range(1, 7)})[r["block"]] += 1
+        counts.setdefault(key, {b: 0 for b in range(1, 9)})[r["block"]] += 1
     for key, per in counts.items():
         assert max(per.values()) - min(per.values()) <= 1, (key, per)
     e1 = [k for k in counts if k[0] == "etcd" and k[2] == "baseline" and k[1] == 3
@@ -402,13 +402,13 @@ def selftest():
     assert {r["rate_pct"] for r in rows if r["exp"] == "E1"} == {25, 75, 100}
     #    Every row names ONE experiment (analyse.py pairs E4 cells on
     #    exp == "E4"). Paxos c = 0 at 3000 is the same run as E1's 75 %
-    #    cell, so the two share one schedule: its 6 E1 runs stay one per
+    #    cell, so the two share one schedule: its 8 E1 runs stay one per
     #    block, and its 20 E4 runs are spread over the blocks.
     assert {r["exp"] for r in rows} == {"E1", "E2", "E3", "E4", "E5"}
     merged = [r for r in rows if r["system"] == "paxos" and r["rate_ops_s"] == 3000
               and r["conflict"] == 0 and r["scenario"] == "baseline"]
-    assert len(merged) == 26, len(merged)
-    assert sorted(r["block"] for r in merged if r["exp"] == "E1") == [1, 2, 3, 4, 5, 6]
+    assert len(merged) == 28, len(merged)
+    assert sorted(r["block"] for r in merged if r["exp"] == "E1") == [1, 2, 3, 4, 5, 6, 7, 8]
 
     # 5. Targets: Paxos leader_kill = node 1, the leader (the client enters
     #    via node 2, F9b); CometBFT rotates over all 4 nodes; etcd kills

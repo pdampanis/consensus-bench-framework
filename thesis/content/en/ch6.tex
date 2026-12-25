@@ -32,7 +32,7 @@ of the analysis script (Section~\ref{sec:repro}). Each section first
 restates a prediction as it was registered before the pilot. It then
 gives the measurements and states the outcome under the claim rule of
 Section~\ref{sec:claimrule}: supported, refuted, no clear difference
-(at six runs, or at 20 in E4), or not testable. Section~\ref{sec:respilot} reports the pilot,
+(at six to eight runs, or at 20 in E4), or not testable. Section~\ref{sec:respilot} reports the pilot,
 Sections~\ref{sec:rese1} to~\ref{sec:rese5} report the experiments E1 to
 E5, and Section~\ref{sec:resverdicts} collects the outcomes.
 
@@ -241,7 +241,7 @@ Table~\ref{tab:rese2} compares the two variants with the E1 cell. The
 flush explains \meas{e2.flushshare.p50}\% of the median latency gap
 between etcd and Paxos, with bounds of \meas{e2.flushshare.p50.lo}\%
 and \meas{e2.flushshare.p50.hi}\%. These bounds hold together with a
-probability of at least 90.6\% (Section~\ref{sec:statistics}). Cliff's
+probability of at least 90.6\%, the value for six valid runs per cell (Section~\ref{sec:statistics}). Cliff's
 \(\delta\) of etcd without the flush against Paxos was
 \meas{e2.delta.p50.nofsync.paxos}. Outcomes: (a)~\PENDING,
 (b)~\PENDING, (c)~\PENDING.

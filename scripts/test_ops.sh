@@ -365,6 +365,12 @@ check "watch_once: a runner that is gone" says '^ALARM dead' DEAD=1
 invalid etcd-E1-b2
 check "watch_once: a cell that falls below 6 valid runs is named" says '^ALARM cell-E1-etcd-3-75---: .* only 5 valid runs .*etcd-E1-b2' X=1
 check "watch_once: exit 1 with an alarm" sh -c "PATH='$O/bin:$PATH' '$S/watch_once.sh' '$T/inv.env' res; test \$? = 1"
+# D56: a base cell has 8 planned runs and may lose two.
+plan14; printf 'etcd-E1-b%s\tE1\tetcd\t3\tbaseline\t75\n' 7 8 >> "$O/res/plan.tsv"; invalid etcd-E1-b1 etcd-E1-b2
+no_cell_alarm() { ! says '^ALARM cell-' X=1; }
+check "watch_once: a cell of 8 may lose two runs" no_cell_alarm
+invalid etcd-E1-b3
+check "watch_once: a cell of 8 that loses three is named" says '^ALARM cell-E1-etcd-3-75---: .* only 5 valid runs' X=1
 plan14; invalid tendermint-E1-b1 tendermint-E1-b2 tendermint-E1-b3
 check "watch_once: one system whose runs all fail a gate, a third of all runs" says '^ALARM gate-loadgen_cpu-tendermint-baseline: .*3 of 3' X=1
 plan14; printf '%s\n' '{"run_id": "etcd-E1-b1", "outcome": "skipped", "detail": "retry budget spent (resume): 2 attempts"}' '{"run_id": "etcd-E1-b2", "outcome": "skipped", "detail": "already complete (resume)"}' '{"run_id": "etcd-E' >> "$O/res/journal.jsonl"

@@ -39,20 +39,20 @@ serves = ch7 E1 E2 E3 E4 E5
 
 [claim decision.framework.tab#1]
 says  = E1, E3 and E5 show the cost of the Byzantine model at equal f, not its safety: E1 and E5 at f = 1 (3 against 4), E3 at f = 2 (5 against 7).
-ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 8
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
 review = No cell injects Byzantine behavior: leader_kill is the only fault scenario.
 
 [claim decision.framework.tab#2]
 says  = E2a gives the cost of durability; latency is measured by E1 and E2, conflicts by E4, cluster size by E3 for n <= 7.
-ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, routing: leader, reps: 6
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, routing: leader, reps: 8
         supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 8
 review = No experiment cuts the power.
 
 [block decision.framework.matrix.01]
@@ -62,10 +62,10 @@ serves = ch7 RQ4
 
 [claim decision.framework.matrix.01#1]
 says  = Four systems are measured: etcd (Raft), Paxi (Multi-Paxos, EPaxos) and CometBFT (Tendermint).
-ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 75, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 75, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 8
 
 [claim decision.framework.matrix.01#2]
 says  = Chapter 4 reports the commit path and the change of view of Fast-HotStuff and HotStuff-2, and no measurement of them.
@@ -213,9 +213,9 @@ ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more 
 
 [claim decision.framework.matrix.tabcft#23]
 says  = E1 and E2a are read at 75% of r_max, E3 at the r_max of each size, E4 at one shared rate and E5 at 50%.
-ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 8
         supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
 
@@ -435,16 +435,16 @@ serves = ch7 RQ3 RQ4 RQ5 E1 E2 E3 E4 E5
 
 [claim decision.framework.matrix.rows#1]
 says  = In E1 and E5 etcd at n = 3 meets CometBFT at n = 4, and in E3 etcd at n = 5 meets CometBFT at n = 7.
-ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 8
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 8
 
 [claim decision.framework.matrix.rows#2]
 says  = Only etcd has a no-flush variant, E2a, at 75% of r_max.
-ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 8
 review = No other cell of matrix.yaml sets durability.
 
 [claim decision.framework.matrix.rows#3]
@@ -458,7 +458,7 @@ says  = In E1 every Multi-Paxos write enters at the leader and the client spread
 ev    = supports repo | repo:thesis/content/en/ch5.tex | Table tab:commitpaths | Round-robin over all members. E2b: every write to the leader found
         supports repo | repo:thesis/content/en/ch5.tex | Table tab:commitpaths | which a probe write at start-up makes the leader
         supports repo | repo:thesis/content/en/ch3.tex | cft.raft.impl.04 | is two of three at
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, routing: leader, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, routing: leader, reps: 8
 review = (3 - 1)/3 = 2/3.
 
 [claim decision.framework.matrix.rows#5]
@@ -533,8 +533,8 @@ ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 9 | can
 [claim decision.framework.ex.a#7]
 says  = Three replicas tolerate one crash and five tolerate two; E3 runs etcd at five and seven.
 ev    = supports repo | repo:thesis/content/en/ch2.tex | eq:cftquorum | At the minimum size \(n = 2f + 1\), the quorum is \(Q = f + 1\)
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 8
 review = (3 - 1)/2 = 1 and (5 - 1)/2 = 2.
 
 [block decision.framework.ex.b]
@@ -615,9 +615,9 @@ review = The two contradicting lines bound the first half to the local scope, as
 
 [claim decision.framework.ex.b#12]
 says  = E1 and E5 measure CometBFT with four validators and E3 with seven.
-ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 8
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 8
 
 [claim decision.framework.ex.b#13]
 says  = Over 16 AWS regions the throughput of Tendermint fell by 18% from 16 to 128 validators; at 128 a transaction took 3.45 s on average, about 40% took 2 to 3 s and a similar share about 4.5 s.
@@ -721,9 +721,9 @@ ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.p
 
 [claim decision.framework.ex.c#14]
 says  = Only etcd is measured among the systems that replace a failed leader: E5 for the failure, E1 with the flush and E2a without it.
-ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 8
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 8
 
 [block decision.summary.01]
 hash   = be264db88294

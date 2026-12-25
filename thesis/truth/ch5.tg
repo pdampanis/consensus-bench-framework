@@ -709,40 +709,40 @@ review = The baselines carry exp E1 and E5, like the campaign; they stay apart b
 # ================================================================ 5.4 The experiments
 
 [block method.exp.01]
-hash   = 22f530578250
-gist   = Defines cell and run, the number of runs per cell (245 in total), and why E4 runs are never pooled with E1.
+hash   = bdfdaed5a5a8
+gist   = Defines cell and run, the number of runs per cell (279 in total), and why E4 runs are never pooled with E1.
 serves = RQ4 E1 E2 E3 E4 E5
 
 [claim method.exp.01#1]
-says  = Six runs per cell of E1 to E3, 20 per cell of E4, a fixed number of trials in E5, 245 runs in total.
-ev    = supports repo | repo:campaign/matrix.yaml | line 7 | reps = 6 is a base cell: once in every block
+says  = Eight runs per cell of E1 to E3, of which six must be valid, 20 per cell of E4, a fixed number of trials in E5, 279 runs in total.
+ev    = supports repo | repo:campaign/matrix.yaml | line 7 | reps = 8 is a base cell: once in every block; it needs 6 valid runs
         supports repo | repo:campaign/matrix.yaml | line 35 | Every E4 cell has 20 runs of its own
-review = Recomputed from matrix.yaml: 72 + 12 + 18 + 80 + 63 = 245.
+review = Recomputed from matrix.yaml: 96 + 16 + 24 + 80 + 63 = 279.
 
 [claim method.exp.01#2]
 says  = The experiment is part of the identity of a cell.
 ev    = supports repo | repo:analysis/analyse.py | line 41 | another experiment is a different cell, never pooled
 
 [block method.exp.tab]
-hash   = df5aa58daf0d
+hash   = 34addec4c2b1
 gist   = Table: the systems, sizes, loads and runs of E1 to E5.
 serves = E1 E2 E3 E4 E5 RQ3 RQ4 RQ5
 
 [claim method.exp.tab#1]
-says  = E1: etcd, Paxos, EPaxos at n = 3 and CometBFT at n = 4, at 25, 75 and 100 %, 72 runs.
+says  = E1: etcd, Paxos, EPaxos at n = 3 and CometBFT at n = 4, at 25, 75 and 100 %, 96 runs.
 ev    = supports repo | repo:campaign/matrix.yaml | line 11 | E1 steady state: 4 systems x {25, 75, 100} % of r_max (CFT n=3, CometBFT n=4)
-review = 12 x 6 = 72.
+review = 12 x 8 = 96.
 
 [claim method.exp.tab#2]
-says  = E2: etcd at 75 % without fsync, and with every write sent to the leader, 12 runs.
-ev    = supports repo | repo:campaign/matrix.yaml | line 26 | durability: no-fsync, reps: 6
-        supports repo | repo:campaign/matrix.yaml | line 27 | routing: leader, reps: 6
+says  = E2: etcd at 75 % without fsync, and with every write sent to the leader, 16 runs.
+ev    = supports repo | repo:campaign/matrix.yaml | line 26 | durability: no-fsync, reps: 8
+        supports repo | repo:campaign/matrix.yaml | line 27 | routing: leader, reps: 8
 
 [claim method.exp.tab#3]
-says  = E3: etcd at n = 5 and 7, CometBFT at n = 7, at 100 %, 18 runs.
-ev    = supports repo | repo:campaign/matrix.yaml | line 30 | {exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6}
-        supports repo | repo:campaign/matrix.yaml | line 31 | {exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 6}
-        supports repo | repo:campaign/matrix.yaml | line 32 | {exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6}
+says  = E3: etcd at n = 5 and 7, CometBFT at n = 7, at 100 %, 24 runs.
+ev    = supports repo | repo:campaign/matrix.yaml | line 30 | {exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 8}
+        supports repo | repo:campaign/matrix.yaml | line 31 | {exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 8}
+        supports repo | repo:campaign/matrix.yaml | line 32 | {exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 8}
 
 [claim method.exp.tab#4]
 says  = E4: Paxos and EPaxos with c = 0 and 50 % at 75 % of the smaller r_max, 80 runs.
@@ -870,13 +870,13 @@ cites = maricq2018taming
 ev    = supports maricq2018taming | web:https://www.usenix.org/system/files/osdi18-maricq.pdf | PDF p. 11 | even those that are supposedly identical—exhibit performance differences that can be detected reliably through statistical tests
 
 [block method.order.02]
-hash   = 981fbbce9fab
-gist   = Six blocks, each a seeded shuffle across all systems; E4 and E5 runs are spread evenly; the plan is a pure function of its inputs.
+hash   = 45af11407500
+gist   = Eight blocks, each a seeded shuffle across all systems; E4 and E5 runs are spread evenly; the plan is a pure function of its inputs.
 serves = RQ3 RQ4
 
 [claim method.order.02#1]
-says  = Six blocks; a base cell runs once in each; other cells differ by at most one run per block.
-ev    = supports repo | repo:campaign/matrix.yaml | line 9 | blocks: 6
+says  = Eight blocks; a base cell runs once in each; other cells differ by at most one run per block.
+ev    = supports repo | repo:campaign/matrix.yaml | line 9 | blocks: 8
         supports repo | repo:campaign/matrix.yaml | line 7 | Other counts are spread over the blocks, at most 1 apart
 
 [claim method.order.02#2]
@@ -1034,7 +1034,7 @@ ev    = supports repo | repo:docs/PREDICTIONS.md | A trial without recovery is n
 # ================================================================ 5.7 Statistics
 
 [block method.stats.01]
-hash   = fd879d8ac598
+hash   = 8bca29bf4cb7
 gist   = Six skewed values rule out the mean; the thesis reports medians, rank-based intervals and raw values.
 serves = RQ4 E1
 
@@ -1046,18 +1046,18 @@ ev    = supports hoefler2015benchmarking | web:https://htor.inf.ethz.ch/publicat
 review = Recomputed: the mean of 4.1, 4.3, 4.4, 4.6, 4.9 and 9.8 is 5.35, the median 4.5. "They always show the raw values" is the practice of this thesis, not a rule quoted from the paper.
 
 [block method.stats.ci]
-hash   = 77b585acb914
-gist   = The interval of the median comes from order statistics: the range at six runs (96.9 %), the 6th to 15th value at 20 runs (95.9 %).
+hash   = b360b264c151
+gist   = The interval of the median comes from order statistics: the range at six to eight runs (96.9 to 99.2 %), the 6th to 15th value at 20 runs (95.9 %).
 serves = RQ4 E1 E4
 
 [claim method.stats.ci#1]
-says  = Coverage is 1 - 2 P(B <= j-1); j is the largest index with at least 95 %; with six runs the interval is the range.
+says  = Coverage is 1 - 2 P(B <= j-1); j is the largest index with at least 95 %; with six to eight runs the interval is the range.
 ev    = supports repo | repo:analysis/analyse.py | line 668 | Coverage = 1 - 2 P(B <= j-1) with B ~ Binomial(n, 1/2); j is the largest index whose coverage is still >= 1 - alpha
         supports repo | repo:analysis/analyse.py | line 670 | R < 6 has no 95 % interval: j = 1 and the lower coverage is reported, never hidden
-review = Recomputed: 1 - 2/64 = 96.875 %; R = 20 gives j = 6 with 95.86 %, and j = 7 gives 88.5 %.
+review = Recomputed: 1 - 2/64 = 96.875 %, 1 - 2/128 = 98.44 %, 1 - 2/256 = 99.22 % (j = 2 at R = 8 gives 92.97 %); R = 20 gives j = 6 with 95.86 %, and j = 7 gives 88.5 %.
 
 [block method.stats.pool]
-hash   = 20061e10bac4
+hash   = 99d29be91781
 gist   = Percentiles are never averaged: the histograms of a cell are merged before a percentile is read.
 serves = RQ4 E1
 
@@ -1074,9 +1074,9 @@ ev    = supports repo | repo:analysis/analyse.py | line 2243 | E1 at 75 % of r_m
 review = write_figures draws this figure for E1 at 75 % only.
 
 [claim method.stats.pool#3]
-says  = With 15,000 writes in each of six runs, about nine pooled writes lie above the 99.99th percentile.
+says  = With 15,000 writes in each of eight runs, about twelve pooled writes lie above the 99.99th percentile.
 ev    = supports repo | repo:scripts/gen_plan.py | line 61 | N_FLOOR = 15000
-review = Recomputed: 90,000 x 0.0001 = 9; it holds at 125 writes/s or less.
+review = Recomputed: 120,000 x 0.0001 = 12; it holds at 125 writes/s or less.
 
 [block method.stats.delta]
 hash   = 197a8703e56c
@@ -1119,7 +1119,7 @@ says  = The all-outcomes percentiles are used when every run of both cells has t
 ev    = supports repo | repo:analysis/analyse.py | line 1426 | One comparison never mixes the two
 
 [block method.stats.e4]
-hash   = acb1eb4cafdb
+hash   = 8c15234fc34b
 gist   = Only E4 has a significance test: a two-sided Mann-Whitney U test on 20 against 20 runs, with Holm's correction over the p50 and the p99 of one conflict ratio.
 serves = RQ4 E4
 
@@ -1197,7 +1197,7 @@ ev    = supports repo | repo:analysis/analyse.py | line 846 | so 100 % = one who
         supports repo | repo:analysis/analyse.py | line 515 | a node has under 80 % of the window's expected samples
 
 [block method.stats.predmetrics]
-hash   = 8f57f39a77de
+hash   = b74256c382e7
 gist   = Three quantities decide parts of the predictions: the CPU per node, the share of the etcd-Paxos gap that the flush explains, and the CometBFT block interval.
 serves = RQ3 RQ4 E1 E2
 
@@ -1247,7 +1247,7 @@ says  = Level 2: Paxos and EPaxos are one framework, each with its own client ro
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/PaxiDriver.java | line 91 | PAXOS = one client entry (endpoint 0, forwarding internal); EPAXOS = round-robin (leaderless)
 
 [block method.claim.01]
-hash   = fadb5024563c
+hash   = dc1853a9fc40
 gist   = The claim rule: a direction only when the two 95 % intervals do not overlap; E4 also needs p < 0.05, and a capacity claim needs a whole step.
 serves = RQ3 RQ4 RQ5 E1 E4
 
@@ -1255,7 +1255,7 @@ serves = RQ3 RQ4 RQ5 E1 E4
 says  = A direction needs intervals that do not overlap, with delta beside it; E4 also needs a Holm-adjusted p-value below 0.05.
 ev    = supports repo | repo:docs/DATA_ANALYSIS_METHODOLOGY.md | line 379 | medians do not overlap, with Cliff's δ beside it
         supports repo | repo:docs/DATA_ANALYSIS_METHODOLOGY.md | line 380 | Holm-adjusted Mann–Whitney p < 0.05
-review = Recomputed: with six runs, intervals that do not overlap mean complete separation, delta = 1 or -1, probability 2/924 without a difference. The author confirms the rule at the freeze.
+review = Recomputed: with six to eight runs, intervals that do not overlap mean complete separation, delta = 1 or -1; probability without a difference 2/924 at 6 against 6, 2/3003 at 6 against 8, 2/12870 at 8 against 8. The author confirms the rule at the freeze.
 
 [claim method.claim.01#2]
 says  = A capacity difference is claimed only when the larger r_max reaches the step at which the other ladder failed.
@@ -1264,6 +1264,12 @@ ev    = supports repo | repo:analysis/analyse.py | line 1123 | the larger r_max 
 [claim method.claim.01#3]
 says  = The capacity rule has no known error probability, because each ladder runs once.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | line 19 | A step runs once: a step that fails above saturation is data, not an accident, so it is never retried
+
+[claim method.claim.01#4]
+says  = 2/924 is an upper bound only when no run was excluded because of its latency; if two cells of eight each lose their two slowest runs, it is 0.7 %. All planned runs are carried out.
+ev    = supports repo | repo:docs/PREDICTIONS.md | 1.2 | In the worst case, when each cell loses its two slowest runs
+        supports repo | repo:docs/PREDICTIONS.md | 1.2 | No choice after the data
+review = Recomputed by enumerating the 12,870 splits of 16 runs into two cells of 8: 0.00016 with no loss, 0.0036 when one cell loses its two slowest, 0.0070 when both do.
 
 [block method.claim.02]
 hash   = 28a7c47ac345
@@ -1354,7 +1360,7 @@ gist   = The section names the threats known before the campaign, by the kind of
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = 52e0bfa02934
+hash   = 32de61388d71
 gist   = Internal threats: laptop runs, shared hosts and the load generator's own placement group, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
 serves = RQ4 E1 E3 E5
 
@@ -1382,7 +1388,7 @@ ev    = supports repo | repo:scripts/step_test.py | line 109 | DEFAULT_FACTOR = 
         supports repo | repo:scripts/step_test.py | line 245 | One step against D22: status complete, 0 errors in the status window
 
 [claim method.threats.internal#6]
-says  = A run that fails a check is excluded and not repeated; one such run leaves a cell of six without a 95 % interval.
+says  = A run that fails a check is excluded and not repeated; a cell of eight can lose two; a third leaves it without a 95 % interval.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 286 | not complete after its attempt (it threw, or its manifest is not
 review = MatrixRunner retries only a run that is not complete. Recomputed: with five runs the coverage is 1 - 2/32 = 93.75 %.
 
@@ -1466,8 +1472,8 @@ says  = Kafka and HotStuff are not measured.
 ev    = supports repo | repo:docs/DATA_ANALYSIS_METHODOLOGY.md | line 499 | Four systems are measured (D19)
 
 [block method.threats.stat]
-hash   = 50dd97e7a4b7
-gist   = Statistical threats: six runs, runs that share a block, one deployment, and 36 comparisons in E1 without a correction (chance of a false separation at most about 8 %).
+hash   = 48af0c315ea7
+gist   = Statistical threats: six to eight runs, runs that share a block, one deployment, and 36 comparisons in E1 without a correction (chance of a false separation at most about 8 %).
 serves = RQ4 E1
 
 [claim method.threats.stat#1]
@@ -1478,12 +1484,12 @@ ev    = supports maricq2018taming | web:https://www.usenix.org/system/files/osdi
 [claim method.threats.stat#2]
 says  = E1 makes 36 comparisons; the chance of at least one separation without any difference is at most 36 x 2/924.
 ev    = supports repo | repo:campaign/matrix.yaml | line 11 | 4 systems x {25, 75, 100} % of r_max
-review = Recomputed: 6 pairs x 3 levels x 2 percentiles = 36; 72/924 = 7.8 % (union bound).
+review = Recomputed: 6 pairs x 3 levels x 2 percentiles = 36; 72/924 = 7.8 % (union bound). Worst case at 100 %: 24 x 2/924 + 12 x 0.0070 = 13.6 %.
 
 [claim method.threats.stat#3]
 says  = In E4 and E5 several runs of a cell share a block, but the intervals and the test treat them as independent.
 ev    = supports repo | repo:scripts/gen_plan.py | line 15 | other count is spread over the blocks so that per-block counts differ by
-review = 20 or 30 runs over six blocks.
+review = 20 or 30 runs over eight blocks.
 
 [claim method.threats.stat#4]
 says  = The leader of Paxos is always node 1.

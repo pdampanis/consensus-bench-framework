@@ -22,8 +22,8 @@ an existing decision; D1–D11 stand.
 > |---|---|---|---|
 > | Canary | 4 | 4.95 | 6.14 |
 > | Pilot | 12 | 14.86 | 18.42 |
-> | Campaign | 30 | 37.15 | 46.06 |
-> | **All** | **46** | **56.96** | **70.63** |
+> | Campaign, to its deadline (the runs need about 22 h with the set-up: 27.24) | 36 | 44.58 | 55.27 |
+> | **All** | **52** | **64.39** | **79.84** |
 > | Forgotten without a dead-man switch, each day | 24 | 29.72 | 36.85 |
 
 ---

@@ -47,7 +47,7 @@ text = Scaling: how behavior changes as the quorum grows (small n measured,
 
 [exp E1]
 text = Steady state: etcd, Paxos, EPaxos (n = 3), CometBFT (n = 4) at 25, 75
-       and 100 % of each system's r_max, six runs per cell.
+       and 100 % of each system's r_max, eight runs per cell.
 rq   = RQ4 RQ3
 
 [exp E2]

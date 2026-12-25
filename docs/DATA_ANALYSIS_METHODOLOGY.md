@@ -56,7 +56,7 @@ end within 10 % of the measurement's start) against 0.10. A larger drift lengthe
 
 **Campaign matrix** (plan, D20–D23, D28):
 
-| Exp | Question | Base cells (× 6) | Extra runs |
+| Exp | Question | Base cells (× 8) | Extra runs |
 |---|---|---|---|
 | E1 | Steady state | 4 systems × {25, 75, 100} % of `r_max` (CFT n = 3, CometBFT n = 4) = 12 | — |
 | E2 | Durability and client routing | etcd @ 75 %: no-fsync; leader-pinned = 2 | — |
@@ -64,8 +64,8 @@ end within 10 % of the measurement's start) against 0.10. A larger drift lengthe
 | E4 | Conflicts (D17, D28) | — | Paxos, EPaxos × c ∈ {0, 50 %} at one absolute rate = 4 cells × 20 runs, all labelled E4 |
 | E5 | Failover | — | `leader_kill` @ 50 %: etcd 30, CometBFT 30, Paxos 3 |
 
-**Repetitions and order** (D20): R = 6. Every base cell runs once in each
-of six blocks, and the order inside a block is a seeded shuffle across ALL
+**Repetitions and order** (D20, D56): R = 8, and a cell needs six valid runs.
+Every base cell runs once in each of eight blocks, and the order inside a block is a seeded shuffle across ALL
 systems, not a shuffle inside one system's block. This avoids the ordering
 trap (Duplyakin et al., *Avoiding the Ordering Trap in Systems Performance
 Measurement*, USENIX ATC '23): with systems run one after another,
@@ -75,7 +75,7 @@ are spread over the blocks, at most one apart per block. The plan generator
 (`scripts/gen_plan.py`, plan 1.7) writes the order into `plan.tsv`, and
 each row names the one experiment that asked for it. The experiment is
 part of a cell's identity, so E4 is never pooled with E1: where Paxos's E4
-rate equals its E1 75 % rate, its 6 E1 runs and its 20 E4 runs are two
+rate equals its E1 75 % rate, its 8 E1 runs and its 20 E4 runs are two
 cells. The key sequence follows the blocks: op i's key is a pure function
 of a key seed, i and c (`WorkloadEngine.keyFor`, SplitMix64), and a row's
 key seed is a fixed function of the plan's seed, its block and its rep
@@ -86,7 +86,7 @@ when the plan is read; it is not the run_id's trailing number. So in a
 block the k-th replicate of a cell and the k-th replicate of another
 system's matching cell write the same keys in the same order, conflict-key
 ops included (E4's Paxos and EPaxos runs pair this way where both systems
-have a k-th replicate in the block: 37–38 of 40 on the plans checked), while
+have a k-th replicate in the block: 32 to 40 of 40, 36 on average, over 200 seeds), while
 two replicates of one cell, in one block (E4's extra runs, the failover
 trials) or in two, never share a sequence. The manifest records `key_seed`
 and `rep`.
@@ -172,7 +172,7 @@ page cache, so its durability comes from replication, not from the disk.
 Estimation is primary; hypothesis testing is secondary (D28, which
 replaces D17's bootstrap CIs). Per cell we report the median with a
 distribution-free **order-statistic 95 % CI** and the raw per-run points.
-With R = 6 the interval is [min, max] at 96.9 % coverage; a 20-run E4 cell
+With R = 6, 7 or 8 valid runs the interval is [min, max], at 96.9, 98.4 or 99.2 % coverage; a 20-run E4 cell
 gives [x₍₆₎, x₍₁₅₎] at 95.9 %. A cell with R < 6 has no 95 % interval: it is
 reported with a warning and its lower coverage, never hidden. Comparisons
 report **Cliff's δ** over the per-run values of a percentile (p50, p99), with
@@ -181,7 +181,7 @@ latency. **Mann–Whitney U** is computed ONLY for the D17 pair, Paxos vs
 EPaxos in E4, with **Holm–Bonferroni correction** over that pair's two
 tests (p50, p99) at each conflict rate; the null distribution is exact
 when the values have no ties, else the normal approximation with tie and
-continuity correction. A test at R = 6 would add little: the
+continuity correction. A test at R = 6 to 8 would add little: the
 smallest two-sided p of 6 against 6 runs is 2/924 ≈ 0.0022, whereas 20
 against 20 can reach 1.45 × 10⁻¹¹. No bootstrap and no mean is a summary:
 the percentile bootstrap undercovers at this n, and the order-statistic
@@ -294,7 +294,7 @@ before any run). And **Guyatt et al., GRADE, BMJ 2008;336:924–926** — the
 parent scheme for D13's ordinal confidence grade: a body of evidence rated
 on ordinal levels, downgraded for *named* reasons (imprecision,
 inconsistency, indirectness, risk of bias), never a numeric score. GRADE's
-unit is a body of evidence, so the grade attaches to a **cell** (R = 6),
+unit is a body of evidence, so the grade attaches to a **cell** (6 valid runs of 8, D56),
 never to a single run.
 
 ## 4. Validity checks — automated, per run
@@ -441,7 +441,7 @@ confirmed by the author on 22 Dec 2026; `docs/PREDICTIONS.md` 1.2): a
 directional claim ("A
 is faster than B") only when the 95 % order-statistic CIs of the two
 medians do not overlap, with Cliff's δ beside it; otherwise the text says
-"no clear difference at R = 6". In E4 the claim also needs a Holm-adjusted
+"no clear difference at six to eight runs". In E4 the claim also needs a Holm-adjusted
 Mann–Whitney p < 0.05. It must be **mechanistically
 consistent**: explainable by protocol structure — message pattern
 (CometBFT's all-to-all voting rounds against the single leader's appends in
@@ -468,7 +468,7 @@ mitigation; what is left stays in the thesis's validity section.
 
 **Internal**:
 - Residual cloud variability even on a fixed-performance type. Mitigated by CPU-steal
-  monitoring (§4.4), R = 6, and the seeded cross-system blocks (D20), so
+  monitoring (§4.4), R = 8, and the seeded cross-system blocks (D20, D56), so
   drift cannot land on one system (the ordering trap, §1).
 - Fault injection via `docker kill` is process death, not hardware failure
   (standard practice, but named). Only `leader_kill` is run (D23).
@@ -571,7 +571,7 @@ other systems' `docker kill`.)
   Paxos and EPaxos, and CometBFT v0.38.17, and about the protocol only
   through them.
 
-**Statistical conclusion**: R = 6 gives wide intervals by design, so the
+**Statistical conclusion**: R = 6 to 8 gives wide intervals by design, so the
 claims rest on effect sizes (Cliff's δ) with raw points and order-statistic
 CIs, not on p-values; the only test is E4's, at 20 runs per cell (§3).
 
@@ -583,9 +583,9 @@ Its strongest elements are the ones borrowed from people who got burned
 before us: coordinated-omission correction, histogram pooling instead of
 percentile averaging, automated validity gating with corroborated fault
 ground truth, and estimation-first statistics at small n. Its known
-weaknesses: R = 6 keeps a hypothesis test nearly decorative even with
+weaknesses: R = 6 to 8 keeps a hypothesis test nearly decorative even with
 Holm correction, so only E4 (20 runs per cell) is tested (the CIs carry the load — if the pilot shows high variance,
-the honest responses are more runs or wider claims, not smaller p-values);
+the honest responses are more runs before the campaign starts, or wider claims, not smaller p-values);
 the saturation-search procedure has a stopping-rule subjectivity that the
 pilot must pin down numerically before the campaign; the fault-ground-truth
 check depends on scrape intervals (5 s), so failover *validation* is coarse

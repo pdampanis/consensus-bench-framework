@@ -87,7 +87,7 @@ plan, apply, destroy and the zero check, not for the runs.
 | Command (from `infra/aws/`) | Shape | USD/h |
 |------------------------|-------|-----|
 | `terraform apply -var expires_at=$(date -d '+12 hours' +%s)` (the author only, after G2) | 7 × m8id.large nodes + loadgen m8id.large + obs t3.medium | 1.238 |
-| the same with `'+30 hours'` for the campaign: with 12 h the nodes would end in the middle of the runs | the same | 1.238 |
+| the same with `'+36 hours'` for the campaign (279 runs: 15.0 h of load plus 60 to 75 s per run = 20 to 21 h; at worst about 32 h, with 120 s per run and a quarter of the runs repeated); `'+42 hours'` when the E3 ladders also run in this session. With 12 h the nodes would end in the middle of the runs | the same | 1.238 |
 
 The price is without VAT (1.535 with 24 % VAT), from the AWS price list for
 Stockholm, Dec 2026: 8 × m8id.large 0.1386 + 1 × t3.medium 0.0432 + 9 public
@@ -687,7 +687,7 @@ nominal and at most ≈ 8.8 h (E1 with no stop at 120 s, high estimates),
 needs 1.6 h nominal, at most 2.8–3.5 h: start it only if the `jq` estimate
 of step 3 (its worst case from the measured wall time, plus 0.5 h) fits
 before `expires_at`. Else, in this order:
-1. Run the E3 ladders at the start of the campaign session, with their own
+1. Run the E3 ladders at the start of the campaign session (`+42 hours`, §2), with their own
    `--out`, before `gen_plan.py --rates` (it needs their `r_max`).
 2. The author extends the session: `terraform apply` again in `infra/aws/`
    with a new `expires_at` (at most 72 h ahead) and the same `location`. No

@@ -54,7 +54,7 @@
 % ---------------------------------------------------------------------
 %  RQ4 — empirical behavior, E1 steady state
 %  etcd, Paxos, EPaxos at n = 3; CometBFT at n = 4. Open loop at 25, 75
-%  and 100 % of each system's r_max, six runs per cell.
+%  and 100 % of each system's r_max, eight runs per cell.
 % ---------------------------------------------------------------------
 
 % -- Throughput in the r_max cell, operations/s -------------------------
@@ -300,7 +300,7 @@
 %  H-CFT-2b: the share of the etcd-Paxos gap (E1, 75 %) that the flush
 %  explains, in %: (etcd - etcd no-fsync) / (etcd - Paxos) on the medians
 %  of the per-run p50. .lo and .hi bound it over the order-statistic CIs
-%  of the three medians (joint coverage >= 90.6 % at six runs, not 95 %).
+%  of the three medians (joint coverage >= 90.6 % at six runs, 97.7 % at eight).
 %  And Cliff's delta of etcd no-fsync against Paxos ("but not all").
 \pendingmeasurement{e2.flushshare.p50}
 \pendingmeasurement{e2.flushshare.p50.lo}

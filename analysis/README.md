@@ -160,8 +160,8 @@ Outputs in `--out` (statistics per D28):
   are mixed; for throughput, per-run p50, per-run
   `p99_success` (latency.csv) and, when every run has them, per-run
   `p50_all` and `p99_all` (R4's all-outcomes values: the manifest's, else
-  from the run's two .hlog files) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6
-  gives [min, max] at 96.9%) and the raw points; the **pooled** percentiles
+  from the run's two .hlog files) the median, its order-statistic 95% CI (`ci_coverage` is the exact coverage; R = 6 to 8
+  gives [min, max] at 96.9 to 99.2%) and the raw points; the **pooled** percentiles
   `lat_*` from the merged `latency.hlog` files (percentiles are never
   averaged), then `lat_all_*` (merged with `latency_timedout.hlog`;
   timed-out values are lower bounds), `timedout_n` and `timedout_share`;
@@ -339,7 +339,7 @@ every run of the three cells has them, else committed), and `.lo` /
 `.hi` its interval: the extremes of the share when each of the three
 medians moves within its order-statistic CI (etcd's median takes one value
 at a time in both gaps); the three CIs hold together with probability at least
-1 - 3 x 2/64 = 90.6 % at R = 6 (Bonferroni; not a 95 % interval). The
+1 - 3 x 2/64 = 90.6 % at R = 6, 97.7 % at R = 8 (Bonferroni; not a 95 % interval). The
 share is pending when etcd's median is not above Paxos's, and `.lo` /
 `.hi` when the CI of that gap reaches 0 (the share is unbounded).
 Each key reads the cell of its own experiment (plan.tsv's `exp`). A key stays
