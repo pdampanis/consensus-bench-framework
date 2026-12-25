@@ -184,7 +184,7 @@ quorum-lost jetcd put was bounded only by etcd's ~7 s server-side grace).
                                                  │                   v1.3) — the POOLING input: per-run
                                                  │                   histograms are MERGED, percentiles
                                                  │                   are never averaged (methodology §3)
-                                                 ├─ manifest.json    v2: params, environment(local|compose|hetzner),
+                                                 ├─ manifest.json    v2: params, environment(local|compose|aws),
                                                  │                   image digest, harness_version,
                                                  │                   config_hash (12-hex SHA-256 over every
                                                  │                   cell-defining input), error_rate,
@@ -234,14 +234,14 @@ than average-in broken runs (no silent outlier removal, ever).
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 3b. CAMPAIGN — Hetzner VMs ✅ code+golden-verified · ⛔ NOT yet applied (G2/canary gate)
+### 3b. CAMPAIGN — AWS VMs (D54) ✅ code+golden-verified · ⛔ NOT yet applied (G2/canary gate)
 
 ```
  LAPTOP: terraform apply/destroy · docker save|ssh load (paxi, hotstuff)
          · rsync results · scripts/collect.sh          — never measures
 ────────────────────────────────────────────────────────────────────────────
- Hetzner private net 10.0.0.0/24 · spread placement · public FW: SSH only
-┌─ loadgen .20 (ccx13, D11) ────────────────────────────────────────────────┐
+ AWS private net 10.0.0.0/24 · 2 spread groups · from outside: SSH and ping
+┌─ loadgen .20 (m8id.large, D11) ───────────────────────────────────────────┐
 │ harness uber-jar: remote-run / campaign-run (MatrixRunner: seeded shuffle,│
 │ manifest-resume, failure-continues)                                       │
 │  ├─ SshjExecutor (pooled, 30 s bound) ──ssh──► every node                 │
@@ -254,7 +254,7 @@ than average-in broken runs (no silent outlier removal, ever).
 │  └─ results/<sys>/<scen>/size<N>[/c<pct>]/<runId>/ (+ validity.json when │
 │      M5.4 wires ValidityChecker.check per run)                           │
 └───────────────────────────────────────────────────────────────────────────┘
-┌─ node1..N .11+ (ccx13; BFT phase ccx23) — ONE SUT container per VM ───────┐
+┌─ node1..7 .11-.17 (m8id.large) — ONE SUT container per VM ────────────────┐
 │ RemoteSshProvider (per-system branch, golden-matched verbatim):           │
 │  pre-clean sweeps thesis-* on ALL nodes (F29) → image/jar gates (F33/F46) │
 │  → --network host start with REAL private IPs → readiness gates           │
@@ -267,21 +267,21 @@ than average-in broken runs (no silent outlier removal, ever).
 │  every VM: node_exporter :9100 (cloud-init) · chrony · stress-ng ·        │
 │            /opt/thesis/jmx_prometheus_javaagent.jar (Kafka only, by hand) │
 └───────────────────────────────────────────────────────────────────────────┘
-┌─ obs .21 (cpx21) ─────────────────────────────────────────────────────────┐
+┌─ obs .21 (t3.medium) ─────────────────────────────────────────────────────┐
 │ Prometheus (5 s scrape: :9100 all VMs · :2381 · :7071 · :7000 · :26660 ·  │
 │ harness :9400 when M5.3 lands) + Grafana dashboards-as-code;              │
 │ M5.4 exporter reads query_range → per-run metrics/*.csv; TSDB snapshot    │
 │ collected pre-destroy (offline replay: observability/offline/)            │
 └───────────────────────────────────────────────────────────────────────────┘
- Phases (one main.tf): A 3×ccx13 CFT · B 7×ccx13 D8 · C 4×ccx23 BFT —
- one system at a time, serial blocks; destroy between phases.
+ One shape (D21, D54): CFT on nodes 1-3, CometBFT on 1-4, scaling on 5 or 7.
+ One system at a time; destroy after every session.
 ```
 
 The local→campaign deltas the goldens encode (why laptop faults would be
 WRONG on the servers): --network host means native ports on real private
 IPs, no mapped ports; netem shapes the iface RESOLVED from `ip -o route
-get <peer>` (Hetzner's public/private NICs differ — a wrong iface is a
-silent no-op fault); partitions are pairwise node-IP DROP rules, never a
+get <peer>` (a wrong iface is a silent no-op fault; an AWS server has one
+card for private and public traffic); partitions are pairwise node-IP DROP rules, never a
 subnet block, so the loadgen→leader path (the measurement itself) survives;
 inter-node RTT moves from loopback-µs to real-NIC 0.2–0.3 ms (D1), so only
 cluster numbers are thesis data. The one thing goldens CAN'T prove — real
@@ -524,8 +524,8 @@ stage completes**.
 - **Config requirement**: tx size MUST be set to 1024 B (the old 512 B
   default breaks the cross-system value-size contract).
 - **Caveats**: client caps input rate (saturation = raise `HS_RATE` until
-  TPS plateaus); D9 hardware seam — BFT nodes are upsized (ccx23), so
-  BFT-vs-CFT comparisons are within-family/directional only.
+  TPS plateaus). The D9 hardware seam is gone: all nodes have one type
+  (D21, D54).
 
 ---
 
@@ -535,7 +535,7 @@ stage completes**.
  G1 (drivers): Kafka + CometBFT acceptance = the regression tests for the
      two probe flaws that motivated the harness (flaw B: within band of
      perf-test — local order-of-magnitude ✅, 15% at M6.1; flaw A: >300 tx/s).
- G2 (before billing): SSH golden tests HUMAN-reviewed + <€0.10 canary —
+ G2 (before billing): SSH golden tests HUMAN-reviewed + the canary —
      the gate v6 never had.
  G3 (before campaign): harness vs native tools (perf-test, etcd benchmark,
      Paxi benchmarker) on the REAL cluster — ≤15% or explained, deltas

@@ -5,9 +5,15 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -89,6 +95,68 @@ class SshjExecutorTest {
                         "backgrounding must not hold the exec channel open (took "
                                 + elapsedMs + " ms)");
             }
+        }
+    }
+
+    /**
+     * AWS drops a TCP connection that is silent for 350 s on Nitro v6 servers
+     * (m8id, D54), without a word to either end. The harness keeps one
+     * connection per node, silent for a whole run, and asks for the evidence
+     * (docker events, hardware facts) at the end. A proxy that swallows
+     * everything after 2 silent seconds stands in for AWS here.
+     */
+    @Test
+    void anIdleConnectionSurvivesASilentDrop(@org.junit.jupiter.api.io.TempDir Path tmp)
+            throws Exception {
+        Path key = tmp.resolve("test_ed25519");
+        assertEquals(0, new ProcessBuilder(
+                "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key.toString())
+                .redirectErrorStream(true).start().waitFor(), "ssh-keygen must succeed");
+        try (GenericContainer<?> sshd = new GenericContainer<>(DockerImageName.parse(SSHD_IMAGE))
+                .withEnv("USER_NAME", "bench")
+                .withEnv("PUBLIC_KEY", Files.readString(tmp.resolve("test_ed25519.pub")).trim())
+                .withExposedPorts(2222)
+                .waitingFor(Wait.forLogMessage(".*\\[ls\\.io-init\\] done.*", 1)
+                        .withStartupTimeout(Duration.ofSeconds(60)))) {
+            sshd.start();
+            try (ServerSocket proxy = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+                 var ssh = new SshjExecutor("bench", key, 1)) {
+                AtomicInteger connections = new AtomicInteger();
+                Thread.ofVirtual().start(() -> {
+                    while (true) {
+                        try {
+                            Socket in = proxy.accept();
+                            connections.incrementAndGet();
+                            Socket out = new Socket(sshd.getHost(), sshd.getMappedPort(2222));
+                            AtomicLong last = new AtomicLong(System.nanoTime());
+                            Thread.ofVirtual().start(() -> forward(in, out, last));
+                            Thread.ofVirtual().start(() -> forward(out, in, last));
+                        } catch (IOException closed) {
+                            return;
+                        }
+                    }
+                });
+                String host = proxy.getInetAddress().getHostAddress();
+                assertEquals("one", ssh.exec(host, proxy.getLocalPort(), "echo one").stdout().trim());
+                Thread.sleep(4_000);
+                assertEquals("two", ssh.exec(host, proxy.getLocalPort(), "echo two").stdout().trim());
+                assertEquals(1, connections.get(), "the same connection, never dropped");
+            }
+        }
+        assertTrue(SshjExecutor.KEEP_ALIVE_SECS < 350 / 2, "two keep-alives fit before AWS drops");
+    }
+
+    /** Copy bytes until the connection was silent for 2 s; then swallow them. */
+    private static void forward(Socket from, Socket to, AtomicLong last) {
+        byte[] buf = new byte[8192];
+        try {
+            for (int n; (n = from.getInputStream().read(buf)) > 0; ) {
+                if (System.nanoTime() - last.get() > 2_000_000_000L) continue;
+                last.set(System.nanoTime());
+                to.getOutputStream().write(buf, 0, n);
+            }
+        } catch (IOException closed) {
+            // the test is over
         }
     }
 }

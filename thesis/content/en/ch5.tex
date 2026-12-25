@@ -37,9 +37,10 @@
 %     campaign/StepLadder.java (no retry, early stop after 2), campaign/
 %     canary.yaml (7 runs), campaign/pilot-baselines.yaml (2 per system at
 %     75 % + one Paxos leader_kill, N1), docs/CAMPAIGN_RUNBOOK.md §8
-%   - testbed: infra/main.tf (7 x ccx13 + loadgen ccx13 + obs cx33,
-%     fsn1, Ubuntu 24.04, 10.0.0.0/24, spread placement, firewall SSH and
-%     ICMP), infra/cloud-init.yaml (chrony, node_exporter v1.8.2, image
+%   - testbed (D54): infra/aws/main.tf (7 x m8id.large + loadgen
+%     m8id.large + obs t3.medium, eu-north-1a, Ubuntu 24.04, 10.0.0.0/24,
+%     two spread placement groups, security group SSH and ICMP),
+%     infra/cloud-init.yaml (chrony, node_exporter v1.8.2, image
 %     digests), infra/paxi/Dockerfile (commit 6823d0b),
 %     observability/prometheus.yml (scrape 5 s), scripts/node_facts.sh
 %     (fingerprint, fsync probe, RTT matrix)
@@ -391,11 +392,16 @@ A measurement on a shared machine can carry the noise of its
 neighbors. If the process of another tenant takes the CPU that a replica
 was waiting for, the replica looks slow for a reason that is not in the
 protocol. The testbed therefore runs every consensus node and the load
-generator on virtual machines with dedicated virtual CPUs (vCPUs), with
-one consensus node per machine. Table~\ref{tab:testbed} lists the
-testbed. All runs take place in one datacenter location, so wide-area
-behavior is not measured, and Chapters~\ref{ch:cft} and~\ref{ch:bft}
-take it from the literature.
+generator on virtual machines of a fixed-performance type, with
+one consensus node per machine. The provider assigns physical CPU cores
+to such a machine for as long as the machine exists, and it runs no work
+of another customer on these cores~\cite{aws2024nitro}\grey. Each machine
+has one core, whose two threads appear as two virtual CPUs (vCPUs).
+Table~\ref{tab:testbed} lists the
+testbed. All runs take place in one availability zone of the provider,
+which this thesis treats as one datacenter. Wide-area
+behavior is therefore not measured, and Chapters~\ref{ch:cft}
+and~\ref{ch:bft} take it from the literature.
 
 %%blk method.testbed.tab
 \begin{table}[tbp]
@@ -413,25 +419,30 @@ get a deployment of their own, which is deleted after use
 \toprule
 \textbf{Item} & \textbf{Setting} \\
 \midrule
-Provider and location & Hetzner Cloud, one location (by default
-\texttt{fsn1}, Falkenstein); the record of each deployment names the
-location used \\
+Provider and location & Amazon Web Services (AWS), service EC2; one
+availability zone (by default \texttt{eu-north-1a}, in the Stockholm
+region); the record of each deployment names the zone used \\
 \addlinespace
-Consensus nodes & 7 virtual machines of type CCX13, with 2 dedicated
-vCPUs each; one consensus node per machine \\
+Consensus nodes & 7 virtual machines of the fixed-performance type
+\texttt{m8id.large}, each with 2 vCPUs (one core of an Intel Xeon
+processor), 8~GiB of memory and a local NVMe disk, which holds the data
+of the systems; one consensus node per machine \\
 \addlinespace
-Load generator & 1 virtual machine of type CCX13, with 2 dedicated
-vCPUs; runs the harness on Java~21 \\
+Load generator & 1 virtual machine of the same type; runs the harness on
+Java~21 \\
 \addlinespace
-Observability & 1 virtual machine of type CX33, with shared vCPUs and
-off the measured path; Prometheus scrapes every machine every 5~s \\
+Observability & 1 virtual machine of type \texttt{t3.medium}, with shared
+(burstable) vCPUs and off the measured path; Prometheus scrapes every
+machine every 5~s \\
 \addlinespace
-Placement and network & A spread placement group puts every machine on a
-different physical host; a private network (10.0.0.0/24) carries all
-traffic between the machines; the public interface accepts only SSH and
-ping \\
+Placement and network & Two spread placement groups, one for the
+consensus nodes and one for the other two machines; within a group,
+every machine is on a different rack; a private network (10.0.0.0/24)
+carries all traffic between the machines; from the internet, the
+machines accept only SSH and ping \\
 \addlinespace
-Operating system & Ubuntu 24.04; chrony disciplines the clocks, and
+Operating system & Ubuntu 24.04; chrony disciplines the clocks with the
+time service of the provider (Amazon Time Sync), and
 \texttt{node\_exporter} v1.8.2 reports CPU, steal time, memory, disk and
 network \\
 \addlinespace
@@ -497,12 +508,14 @@ computes a hardware fingerprint, which every run writes into its
 manifest, and a run whose fingerprint differs from the record is not
 valid (Section~\ref{sec:validity}). The clocks matter less than they
 seem: every latency is the difference of two times read on the load
-generator, so the skew between machines cannot change it. The clock
-offset of each kernel, which chrony steers, is checked only because the
-node metrics are matched to a run by time. Every run also records
-whether each kernel reports its clock as synchronized. This flag becomes
-part of the clock check only after the canary of
-Section~\ref{sec:pilot} has shown that chrony sets it on the testbed.
+generator, so the skew between machines cannot change it. The clocks are
+checked only because the node metrics are matched to a run by time. The
+present check, on the clock offset that the kernel reports, is weak:
+chrony corrects the speed of the clock and keeps that offset at zero. So
+every run also records whether each kernel reports its clock as
+synchronized, and the error that chrony estimates. Both become part of
+the clock check only after the canary of Section~\ref{sec:pilot} has
+shown their values on the testbed.
 
 % ---------------------------------------------------------------------
 %%blk method.pilot.head
@@ -961,9 +974,9 @@ Convergence & The mean throughput of the last 60~s of the warmup and of
 the first 60~s of the measurement differ by at most 20\%; in a fault
 run, only the seconds before the kill count \\
 \addlinespace
-Clock discipline & Every clock offset of the kernel, which chrony
-steers, stays below 5~ms; the synchronization flag is recorded, and
-becomes part of the check only after the canary \\
+Clock discipline & Every clock offset that the kernel reports stays
+below 5~ms; the synchronization flag and chrony's estimated error are
+recorded, and become part of the check only after the canary \\
 \addlinespace
 Fault ground truth & In a fault run, an independent witness confirms the
 kill. A node metric counts only if it moves in the 60~s after the kill:
@@ -1392,11 +1405,21 @@ results.
   a laptop with Docker. Those runs are functional evidence only and never
   data: every manifest records its environment, and the analysis admits
   only runs from the cloud testbed.
-  \item \emph{Shared tenancy.} Dedicated vCPUs do not isolate the
-  memory bandwidth, the network or the disks of a physical host. The
+  \item \emph{Shared tenancy.} A CPU core of its own does not isolate a
+  machine from the other customers on the same physical host. They can
+  still share the memory bandwidth, the network and the disks. The
   steal checks, the spread placement and the randomized blocks limit
   this noise and spread it over all systems, but a residual drift of
-  the cloud remains.
+  the cloud remains. The network of these machines is not of fixed
+  performance: above a base rate it draws on a credit, and above its
+  limits packets wait or are dropped~\cite{aws2026network}\grey. The counters of the
+  provider for this are copied after every block, so they show the block
+  and not the run. The provider does not spread the two placement
+  groups against each other, so the load generator can share a rack, or
+  even a physical host, with a consensus node. Its path to that node can
+  then be shorter than its path to the others. All systems of a
+  deployment run on the same machines, so this difference is the same for
+  each of them.
   \item \emph{The client.} One load generator drives every run, and
   the pauses of its own garbage collector can add to the tail. The
   checks on its CPU, its steal time, the planned writes, the backlog and

@@ -2,7 +2,7 @@
 # snapshot scripts/collect.sh downloaded + the SAME provisioned dashboards
 # you watched live. Nothing scrapes; you are reading history.
 #
-#   SNAPSHOT_DIR=/path/to/<ts>/prometheus-snapshot docker compose up
+#   REPLAY_UID=$(id -u) SNAPSHOT_DIR=/path/to/copy-of-prometheus-snapshot docker compose up
 #   -> Grafana http://localhost:3000 (anonymous viewer), Prometheus :9090
 #
 # Set the Grafana time range to the campaign dates (the snapshot's data is
@@ -14,6 +14,7 @@
 services:
   prometheus:
     image: prom/prometheus:v2.53.0
+    user: "${REPLAY_UID:?set REPLAY_UID to the owner of SNAPSHOT_DIR, id -u}"
     ports:
       - "9090:9090"
     volumes:
@@ -21,6 +22,8 @@ services:
       - ./prometheus-offline.yml:/etc/prometheus/prometheus.yml:ro
     command:
       - --config.file=/etc/prometheus/prometheus.yml
+      # The mount. Without this flag v2.53 reads /prometheus/data and stops.
+      - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=10y
 
   grafana:

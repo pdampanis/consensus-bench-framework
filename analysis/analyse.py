@@ -52,7 +52,7 @@ HONESTY RULES BUILT IN (DATA_ANALYSIS_METHODOLOGY):
    committed ops only; lat_all_* merges the timed-out ops, whose values are
    lower bounds. A run without latency_timedout.hlog (older harness) leaves
    the share blank — unknown, never 0.
- * a run enters a figure only if environment=hetzner (`--include-env ENV`
+ * a run enters a figure only if environment=aws (`--include-env ENV`
    admits another one; laptop numbers are never thesis data), its status is
    complete, its manifest declares duration, warmup and run_id, its
    validity.json says "valid": true, plan.tsv lists its run_id, it has
@@ -139,12 +139,12 @@ OUTPUTS = ("runs.csv", "excluded.csv", "cells.csv", "failover_ecdf.csv", "compar
            *(f"figures/fig-{name}.pdf" for name in (
                "saturation", "failover-ecdf", "e4-conflict", "tput-latency",
                "latency-percentiles")))
-ADMITTED_ENV = "hetzner"       # the only thesis environment (plan rule)
+ADMITTED_ENV = "aws"           # the only thesis environment (plan rule; D54)
 MIN_R = 6                      # D20: every base cell runs once in each of 6 blocks
 MAX_LATENCY_US = 3_600_000_000 # pooled-histogram range: one hour
 PERCENTILES = (("p50", 50.0), ("p95", 95.0), ("p99", 99.0), ("p99_9", 99.9),
                ("max", 100.0))
-# environment is identity too: a --include-env run never pools with hetzner.
+# environment is identity too: a --include-env run never pools with aws.
 # So is the experiment (plan.tsv's exp): E4's runs at Paxos's E1 rate share
 # E1's configuration, but the two experiments are never pooled.
 CELL_KEY = ("system", "scenario", "cluster_size", "conflict_ratio", "rate_ops_s",
@@ -2282,7 +2282,7 @@ def analyse(root: Path, out: Path, include_env, write_meas=None, rates=None) -> 
             raise SystemExit(f"error: --rates {rates}: its sha256 does not match SHA256SUMS")
     pilot = read_rates(rates) if rates is not None else None   # a malformed file: refused
     if write_meas is not None:
-        # Only hetzner runs are thesis data, and a thesis latency is pooled.
+        # Only aws runs are thesis data, and a thesis latency is pooled.
         if include_env:
             raise SystemExit("error: --write-meas refuses --include-env: only "
                              f"{ADMITTED_ENV} runs are thesis data")
@@ -2546,7 +2546,7 @@ def selftest_summary(hdrh, mpl):
 
 
 def selftest_filter(td: Path):
-    """3.1: a run enters only if hetzner + complete + valid + planned + sealed."""
+    """3.1: a run enters only if aws + complete + valid + planned + sealed."""
     root, out = td / "results", td / "out"
 
     def run(name, **kw):
@@ -2654,7 +2654,7 @@ def selftest_filter(td: Path):
     cells = list(csv.DictReader((td / "out-compose" / "cells.csv").open()))
     assert {(c["environment"], c["n"]) for c in cells
             if (c["durability"], c["client_routing"], c["warmup"], c["duration"])
-            == ("", "", "0", "3")} == {("hetzner", "2"), ("compose", "1")}, cells
+            == ("", "", "0", "3")} == {("aws", "2"), ("compose", "1")}, cells
     excl = (td / "out-compose" / "excluded.csv").read_text()
     assert "environment=compose" not in excl and "environment=local" in excl, excl
 
@@ -2942,7 +2942,7 @@ def selftest_stats(td: Path):
     def key(system, size):
         return tuple({"system": system, "scenario": "baseline", "cluster_size": size,
                       "conflict_ratio": 0.0, "rate_ops_s": 300, "rate_pct": 75,
-                      "warmup_secs": 0, "duration_secs": 60, "environment": "hetzner",
+                      "warmup_secs": 0, "duration_secs": 60, "environment": "aws",
                       "exp": "E1"}.get(k) for k in CELL_KEY)
     assert pairing(key("etcd", 3), key("tendermint", 4)) == (SYSTEM, "rate_pct")
     assert pairing(key("etcd", 3), key("tendermint", 7)) is None
@@ -4235,7 +4235,7 @@ def seal(root: Path, sums_dir: Path, plan, sums, exp=None, target=None):
     (sums_dir / "SHA256SUMS").write_text("".join(lines))
 
 
-def mk_run(d: Path, system="etcd", env="hetzner", status="complete", tps=(300,),
+def mk_run(d: Path, system="etcd", env="aws", status="complete", tps=(300,),
            p50=1, avg=1, duration=None, validity="valid", scenario="baseline",
            failover=None, warmup=0, durability=None, client_routing=None,
            manifest_text=None, lat_values=None, timedout_values=None, extra=None,

@@ -13,6 +13,8 @@
 # in time does not keep the switch from the rest: any one VM with the switch
 # deletes the nodes at `expires`, and one on the loadgen or obs also deletes
 # those two 24 h later (a node is gone by then).
+# On AWS the first boot installs the switch (infra/aws/main.tf) and no VM holds
+# a token: there this script only waits for the timer and runs the dry run.
 # Usage: [HCLOUD_TOKEN=...] scripts/install_deadman.sh <inventory.env>
 #   HCLOUD_TOKEN is required when the inventory says ENVIRONMENT=hetzner.
 set -euo pipefail
@@ -30,10 +32,24 @@ ready() {  # one try at least; on failure $why is the last error
   done
 }
 
+# AWS: the timer of the first boot is active and the VM reads its own deadline.
+aws_switch() {
+  while ! why=$(on "$1" 'systemctl is-active -q thesis-deadman.timer || { echo "no active timer yet" >&2; exit 1; }
+      thesis-deadman --dry-run' 2>&1); do
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep 5
+  done
+  printf '   timer active\n   %s\n   live dry run: ok\n' "$why"
+}
+
 missing=
 for var in $(compgen -A variable | grep '^PUBLIC_' | sort); do
   ip=${!var}
   echo "== ${var#PUBLIC_} ($ip)"
+  if [ "$ENVIRONMENT" = aws ]; then
+    aws_switch "$ip" || { echo "   not ready: $(tail -n 1 <<<"$why")" >&2; missing+=" ${var#PUBLIC_}"; }
+    continue
+  fi
   ready "$ip" || { echo "   not ready: $(tail -n 1 <<<"$why")" >&2; missing+=" ${var#PUBLIC_}"; continue; }
   put scripts/deadman.sh "$ip:/usr/local/sbin/thesis-deadman"
   put infra/deadman/thesis-deadman.service "$ip:/etc/systemd/system/"

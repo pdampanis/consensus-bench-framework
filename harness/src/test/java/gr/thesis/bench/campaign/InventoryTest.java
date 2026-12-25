@@ -110,7 +110,7 @@ class InventoryTest {
     }
 
     @Test
-    void anEnvironmentOutsideHetznerAndComposeIsRefused(@TempDir Path dir) throws Exception {
+    void anEnvironmentOutsideTheClosedListIsRefused(@TempDir Path dir) throws Exception {
         // The label goes unescaped into the hand-built manifest JSON, and
         // "local" belongs to local-run, never to an inventory.
         Path f = dir.resolve("inventory.env");
@@ -118,6 +118,14 @@ class InventoryTest {
         var e = assertThrows(IllegalArgumentException.class, () -> Inventory.parse(f));
         assertTrue(e.getMessage().contains("ENVIRONMENT") && e.getMessage().contains("local"),
                 e.getMessage());
+    }
+
+    @Test
+    void anAwsInventoryParsesToAws(@TempDir Path dir) throws Exception {
+        // D54: the campaign runs on AWS; infra/aws/main.tf writes this label.
+        Path f = dir.resolve("inventory.env");
+        Files.writeString(f, FIXTURE.replace("ENVIRONMENT=hetzner", "ENVIRONMENT=aws"));
+        assertEquals("aws", Inventory.parse(f).environment());
     }
 
     @Test

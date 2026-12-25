@@ -325,7 +325,7 @@ gist   = The figure: RQ1-RQ2 from the sources, RQ3-RQ5 from E1-E5 on four measur
 serves = ch1.plan RQ1 RQ2 RQ3 RQ4 RQ5
 
 [figure fig-rqmap]
-fighash    = e4177654b200
+fighash    = ba17ba213b57
 structural = rqmap.col.rq rqmap.col.evidence rqmap.col.systems
 
 [claim intro.confounds.fig.rqmap#1]
@@ -352,11 +352,11 @@ covers = rqmap.measured rqmap.measured.four rqmap.literature rqmap.simstudies
 ev     = supports repo | repo:docs/PROJECT_STATE.md | D19 | Measure etcd, Paxos, EPaxos and CometBFT
 
 [claim intro.confounds.fig.rqmap#5]
-says   = The instrument (Chapter 5): writes only, open-loop load with latency from the intended send time, dedicated-vCPU VMs, six randomized blocks, medians with order-statistic CIs and Cliff's delta.
+says   = The instrument (Chapter 5): writes only, open-loop load with latency from the intended send time, fixed-performance VMs, six randomized blocks, medians with order-statistic CIs and Cliff's delta.
 covers = rqmap.instrument
 ev     = supports repo | repo:docs/PROJECT_STATE.md | D22 | Every run is open loop
          supports repo | repo:thesis/content/en/ch5.tex | method, the load | The harness issues only writes
-         supports repo | repo:infra/main.tf | line 76 | 2 dedicated vCPU
+         supports repo | repo:infra/aws/main.tf | variable consensus_node_type | default = "m8id.large" # 1 core, 2 threads, fixed performance, local NVMe; D54: every node
          supports repo | repo:docs/PROJECT_STATE.md | D28 | medians with order-statistic CIs, Cliff's δ
 
 # ================================================================ §1.3

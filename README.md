@@ -56,7 +56,7 @@ consensus-bench-thesis/
 ├── observability/
 │   ├── prometheus.yml              scrape config, role labels (promtool-verified)
 │   ├── docker-compose.yml          obs VM: Prometheus + Grafana
-│   ├── export_queries.txt          per-run PromQL archive set (26 queries)
+│   ├── export_queries.txt          per-run PromQL archive set (27 queries)
 │   ├── offline/                    replay a collected campaign snapshot on the laptop
 │   └── grafana/provisioning/       datasource + dashboards as code (campaign overview
 │                                   + per-algorithm, each with an embedded reading guide)
@@ -88,7 +88,7 @@ consensus-bench-thesis/
 test count, and what is left before the campaign. In short (22 December 2026):
 the harness, the analysis and the runbook are complete and rehearsed on a
 simulated cloud. The campaign measures etcd, Paxos, EPaxos and CometBFT (D19).
-Next come the golden read-through (G2), the Hetzner canary, G3 and the pilot.
+Next come the golden read-through (G2), the canary on AWS (D54), G3 and the pilot.
 
 The points below are the record of September 2026:
 
@@ -140,7 +140,7 @@ java -jar target/consensus-bench-0.1.0-SNAPSHOT.jar \
 #    exact expected whole-suite outputs → docs/LOCAL_TESTING.md
 ```
 
-Then take the next item of "Left before the Hetzner canary, pilot and campaign"
+Then take the next item of "Left before the AWS canary, pilot and campaign"
 in `docs/PROJECT_STATE.md` §0. The first is the author's: the **G2 golden
 read-through**, which blocks everything billed. One increment per session, per the working agreement in `PROJECT_STATE.md` §9.
 

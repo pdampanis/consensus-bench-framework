@@ -7,9 +7,10 @@ and the Prometheus retrieval protocol. Authority order unchanged (live code >
 plan+methodology > this file). Durations marked *pilot-refined* are finalized
 by M6.2 before the campaign; treat them as budget-grade until then.
 
-Created 2026-07-08, alongside the locally verified Terraform layer
-(`infra/main.tf` + `infra/cloud-init.yaml`; `terraform validate` and
-dummy-token `plan` green for the one D21 shape — see LOCAL_TESTING §3.3).
+Created 2026-07-08. **Since D54 (25 Dec 2026) every cloud run is on AWS:** the
+Terraform is `infra/aws/` with `infra/cloud-init.yaml` (tests: LOCAL_TESTING
+§3). `infra/main.tf` (Hetzner) stays in the repo and is not used. Nothing in
+this file has run on real AWS yet.
 
 ---
 
@@ -18,9 +19,9 @@ dummy-token `plan` green for the one D21 shape — see LOCAL_TESTING §3.3).
 ```
                         LAPTOP  (never in the measurement path)
      terraform apply/destroy · ssh admin (tunnels) · rsync results · git archive
-          │ hcloud API                                     ▲ results tree
+          │ AWS API                                        ▲ results tree
           ▼                                                │ (rsync per phase)
-┌─ Hetzner project ── spread placement group ── firewall: public SSH only ──────┐
+┌─ AWS eu-north-1a ── 2 spread placement groups ── from outside: SSH, ping ─────┐
 │                                                                               │
 │              private network 10.0.0.0/24  ("thesis-net")                      │
 │                                                                               │
@@ -29,28 +30,35 @@ dummy-token `plan` green for the one D21 shape — see LOCAL_TESTING §3.3).
 │  │ node1 .11 │ │ node2 .12 │ │ node3 .13 │ │ node4 .14│ │ node5-7 .15-17│    │
 │  │  docker:  │ │   (same)  │ │   (same)  │ │ CometBFT │ │ scaling cells │    │
 │  │  SUT ctnr │ │           │ │           │ └ ─ ─ ─ ─ ─┘ └ ─ ─ ─ ─ ─ ─ ─ ┘    │
-│  │  node_exp │ │           │ │           │   all ccx13 (2 dedicated vCPU)     │
+│  │  node_exp │ │           │ │           │   all m8id.large (1 core, 2 vCPU)  │
 │  └─────▲─────┘ └─────▲─────┘ └─────▲─────┘   D21: one shape, 7 nodes          │
 │        │ consensus writes    │ scrapes :9100 :2381 :7071 :7000 :26660         │
 │        │ (open-loop)         │                                                │
 │  ┌─────┴──────────────┐   ┌──┴──────────────────┐                             │
-│  │ loadgen .20  ccx13 │   │ obs .21  cx33       │                             │
-│  │ harness uber-jar   │──▶│ prometheus + grafana│                             │
+│  │ loadgen m8id.large │   │ obs .21  t3.medium  │                             │
+│  │ .20: harness jar   │──▶│ prometheus + grafana│                             │
 │  │ results tree (CSV) │◀──│ (query_range API)   │                             │
 │  └────────────────────┘   └─────────────────────┘                             │
-│    D11: dedicated vCPU —     scrape 5s, retention 15d,                        │
+│    D11: fixed CPU for        scrape 5s, retention 15d,                        │
 │    the instrument itself     snapshot API for archiving                       │
 └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Resources per apply (the `main.tf` defaults, D21): 9 servers (7 nodes,
-loadgen, obs), 1 network + subnet, 1 firewall, 1 spread placement group,
-1 SSH key, 1 generated inventory file — **15 resources, nothing else** (no
-volumes, no floating IPs; each server's primary IPv4 is not a Terraform
-resource), so `terraform destroy` is provably complete and `scripts/zero.sh`
-checks that no server and no primary IP is left.
+Resources per apply (the `infra/aws` defaults, D21 and D54): **30**. They are
+9 servers (7 nodes, loadgen, obs), the network with its subnet, gateway and
+routes, 1 security group, 2 spread placement groups (nodes; loadgen and obs),
+1 key pair, the dead-man schedules with their role, and 1 generated inventory
+file. There are no Elastic IPs and no separate volumes: each root disk is
+deleted with its server. After `terraform destroy`, `scripts/zero_aws.sh`
+checks that no instance, volume, Elastic IP or schedule is left.
 
-## 2. One shape (D21) — one `main.tf`, its defaults
+Disks: every server has a 40 GB network disk (gp3) as root. On the 7 nodes the
+local NVMe disk is mounted on `/var/lib/docker`, `/var/lib/containerd` (Docker
+29 keeps the containers' own files there, etcd's log included), `/root` and
+`/var/tmp`, so the data of the systems and the fsync probe use the local disk. The loadgen and obs
+keep their data on the network disk.
+
+## 2. One shape (D21, D54) — one `infra/aws/main.tf`, its defaults
 
 > `EXECUTION_AND_COST_MODEL.md` (2026-07-09) holds the older per-phase
 > time/cost tables (phases A/B/C with 3, 7 and 4 nodes). D21 replaced the
@@ -58,21 +66,68 @@ checks that no server and no primary IP is left.
 > holds: **one system under test at a time** (serial blocks on shared
 > infra), and destroy discipline is the only cost lever that matters.
 
-| Command (from `infra/`) | Shape | €/h |
-|------------------------|-------|-----|
-| `terraform apply -var expires_at=$(date -d '+12 hours' +%s)` (the author only, after G2) | 7 × ccx13 nodes + loadgen ccx13 + obs cx33 | ≈ 0.571 |
+**Before the apply** (laptop, free; the login lasts at most 12 h):
 
-The €/h is the `hourly_cost_estimate_eur` output of `main.tf`: 8 × ccx13
-€0.0689 + 1 × cx33 €0.0136 + 9 primary IPv4 × €0.000685, prices gathered
-2026-07-07 (post-2026-06 Hetzner repricing). **Run `hcloud server-type
-list` before the first apply and sync `local.hourly_eur` in main.tf.** A
-session costs ≈ €0.571 × the hours the VMs are up (≈ €6.9 for the default
-12 h `expires_at`). `expires_at` (D25) has no default: whole epoch seconds,
-in the future, at most 72 h ahead; it labels every server for the dead-man
-switch. **The label alone deletes nothing: run `scripts/install_deadman.sh
-deploy/inventory.env` first, right after the apply.** It waits up to 10 min
-for SSH and jq and must end with exit 0; else it names the VMs without the
-switch and the reason.
+```bash
+ssh-keygen -t ed25519 -C thesis -f ~/.ssh/aws_thesis -N ""   # once; the scripts use only this key
+aws login --profile thesis          # browser; region eu-north-1
+export AWS_PROFILE=thesis           # Terraform reads this login by itself
+aws sts get-caller-identity
+# m8id.large and t3.medium must both be offered in the chosen zone:
+aws ec2 describe-instance-type-offerings --location-type availability-zone \
+  --filters Name=instance-type,Values=m8id.large,t3.medium \
+  --query 'InstanceTypeOfferings[].[Location,InstanceType]' --output text
+( cd infra/aws && terraform init && \
+  terraform plan -var expires_at=$(date -d '+12 hours' +%s) )     # Plan: 30 to add
+```
+
+No server and no script needs a cloud token. The login is needed only for
+plan, apply, destroy and the zero check, not for the runs.
+
+| Command (from `infra/aws/`) | Shape | USD/h |
+|------------------------|-------|-----|
+| `terraform apply -var expires_at=$(date -d '+12 hours' +%s)` (the author only, after G2) | 7 × m8id.large nodes + loadgen m8id.large + obs t3.medium | 1.238 |
+| the same with `'+30 hours'` for the campaign: with 12 h the nodes would end in the middle of the runs | the same | 1.238 |
+
+The price is without VAT (1.535 with 24 % VAT), from the AWS price list for
+Stockholm, Dec 2026: 8 × m8id.large 0.1386 + 1 × t3.medium 0.0432 + 9 public
+IPv4 × 0.005 + 9 × 40 GB of gp3 at 0.0836 per GB-month. AWS bills per second
+(60 s minimum). A session of 12 h costs 14.86 USD (18.42 with VAT). The
+account has no spend limit (the advanced features, active since 25 Dec, remove
+it), so AWS stops nothing by itself: the dead-man switch and `zero_aws.sh` are
+the protection. A budget only sends an email, and its data is 8 to 12 h late.
+
+`expires_at` (D25) has no default: whole epoch seconds, in the future, at most
+72 h ahead. **The dead-man switch (D54) is in the first boot**, so it exists
+before anybody logs in:
+1. A timer on every server reads the server's own `expires` tag every 10 min
+   and powers the server off after the deadline. Power-off deletes the server
+   and its disks: the nodes at `expires`, the loadgen and obs 24 h later.
+2. For a server that hangs, one EventBridge schedule per server terminates it
+   15 min after its own deadline. The schedules run inside AWS.
+
+**Run `scripts/install_deadman.sh deploy/inventory.env` first, right after the
+apply.** It copies nothing: it checks the timer and a dry run on all 9 servers,
+and must end with exit 0. **To extend a session**, apply again with a new
+`expires_at` BEFORE the old deadline: the tags and the schedules change in
+place, and no server is replaced. After the deadline the nodes are gone, and
+the same command would create 7 new ones: do not apply then, collect from the
+loadgen (it stays 24 h longer) and destroy.
+
+**Prove the switch once, at the end of the canary** (about 25 min, about 0.50
+USD; nothing else shows that it deletes a real server). After SAFE TO DESTROY:
+stop layer 1 on node 1 (`on "$PUBLIC_NODE1" systemctl stop
+thesis-deadman.timer`), then apply with `$(date -d '+3 minutes' +%s)` (0 to add,
+0 to destroy). Nodes 2 to 7 must end by themselves within about 15 min
+(layer 1) and node 1 at about 18 min (layer 2). Then destroy as usual.
+
+**If an apply ends with an error**, some servers may run without the schedules
+of point 2 and without an inventory file; only their own timer protects them.
+Run the same apply again, or destroy at once and run `scripts/zero_aws.sh`.
+
+Another zone: only as `location = "eu-north-1b"` in
+`infra/aws/terraform.tfvars`, before the first apply. Do not use `-var
+location=`: one later command without it replaces all 9 servers.
 
 A second apply does not replace a running server because of an edited
 `cloud-init.yaml` or a new SSH key (`ignore_changes` in main.tf). A new
@@ -82,8 +137,8 @@ running cluster either: the servers keep the old key, but the inventory then
 names the new one.
 
 To roll out an edited `cloud-init.yaml`, destroy and apply. To keep the other
-servers, add `-replace='hcloud_server.vm["node1"]'` (this deletes that server's
-disk). The new server has a new host key, no switch and no paxi image: on the
+servers, add `-replace='aws_instance.vm["node1"]'` (this deletes that server's
+disks). The new server has a new host key and no paxi image: on the
 loadgen run `ssh-keygen -R <its private IP>`, then run `install_deadman.sh`,
 `bootstrap_loadgen.sh`, `ship_images.sh`, `deploy_obs.sh` and `preflight.sh`
 again. If a script on the laptop says `Host key verification failed`, delete
@@ -162,9 +217,9 @@ campaign, and a TSDB **snapshot** (`--web.enable-admin-api` is already set)
 is taken once at campaign end and archived beside the results tree. Nothing
 on any VM is the sole copy of anything by the time `terraform destroy` runs.
 The manifest's `environment` says where a run ran: `local` (`local-run`
-on the laptop, P1.6), `compose` (the fake cloud) or `hetzner` (the real
-cluster), from the inventory's `ENVIRONMENT`. `analyse.py` admits only
-`hetzner`; `--include-env ENV` admits another one for a functional check,
+on the laptop, P1.6), `compose` (the fake cloud) or `aws` (the real
+cluster, D54), from the inventory's `ENVIRONMENT`. `analyse.py` admits only
+`aws`; `--include-env ENV` admits another one for a functional check,
 and then every figure says "NOT THESIS DATA (<env>)". Local and compose
 runs are **never** thesis data.
 
@@ -209,7 +264,14 @@ Mechanics, in order:
    `find results -name clock_sync.csv -exec awk -F, 'FNR>1 && $NF!=1' {} +` prints
    nothing. If so, make gate 6 also require `clock_sync` = 1 (test-first,
    before the pilot). If chrony leaves it at 0, gate 6 stays as it is and the
-   methodology states the limitation.
+   methodology states the limitation. **The offset itself is no evidence on a
+   VM:** chrony zeroes it at its start and steers by frequency (chrony 4.5,
+   `sys_timex.c`), so gate 6 reads 0.0 ms there whatever the error is. So
+   the same change should also require `clock_est_error` (chrony's estimate)
+   below 5 ms: read its values first
+   (`find results -name clock_est_error.csv`), with `chronyc tracking` of
+   every VM in the archive's `provenance/host_state.txt`. On AWS chrony follows Amazon Time Sync
+   (169.254.169.123).
 
 Worked example — leader-change corroboration for a leader_kill run:
 
@@ -242,13 +304,14 @@ mutation — the whole design is built around disposable, reproducible VMs.
 - `terraform destroy -var expires_at=$(date -d '+12 hours' +%s)` after
   every session (`expires_at` has no default, so destroy needs it too; a
   plan without it stops at "The root module input variable "expires_at" is
-  not set"); then `scripts/zero.sh`, with `HCLOUD_TOKEN` exported as in
-  FIRST_MANUAL_DEPLOY S2 (`read -rsp`, never typed on the command line,
-  where the shell history keeps it) (`hcloud server
-  list` and `hcloud primary-ip list` must be empty) — billing is only
-  provably stopped by absence of servers.
-- Never store the token in a file that can be committed; `TF_VAR_hcloud_token`
-  env var only (.gitignore already blocks `*.tfvars`, state, inventory).
+  not set"), from `infra/aws/`, with the same `location` as the apply; then
+  `scripts/zero_aws.sh`, which must print "ZERO: no instances, no volumes, no
+  Elastic IPs, no schedules"; then `aws logout --profile thesis`. Billing is
+  only provably stopped by absence of servers. Log in again first if the
+  login is older than 12 h.
+- There is no cloud token: `aws login` keeps a temporary login on the laptop,
+  and no server holds a credential of the account. Never commit `*.tfvars`,
+  the state or the inventory (.gitignore already blocks them).
 - No `terraform apply` before Gate G2 (golden tests human-reviewed + canary
   P3.4 green). Local `validate`/`plan` are always allowed — they bill nothing.
 - Results are collected (`collect.sh`: checksums and manifest count) and
@@ -376,10 +439,16 @@ scripts/gen_plan.py --matrix campaign/canary.yaml --rates campaign/canary-rates.
     --seed <N> --out canary.tsv --inventory deploy/inventory.env
 #   7 runs in 1 blocks
 scripts/preflight.sh deploy/inventory.env canary.tsv
+#   on AWS: 66 passed (without a plan: 65 passed, 1 skipped). One check per node is that
+#   docker, containerd, /root and /var/tmp are on the local NVMe disk (D54), and one that
+#   the clock follows the Amazon time source
 scripts/disk_guard.sh deploy/inventory.env \
   && launch canary.tsv canary
 REMOTE_RESULTS=canary scripts/collect.sh deploy/inventory.env ~/thesis-archives/canary
 C=~/thesis-archives/canary/<UTC>
+#   AWS network limits (D54): collect.sh writes them to provenance/host_state.txt; every
+#   counter must be 0. By hand, before any destroy:
+#     ethtool -S <interface> | grep exceeded
 scripts/verify.sh $C                          # SAFE
 scripts/step_test.py readout $C/results       # each run kept, or EXCLUDED with its FAIL gates
 #   CometBFT rate gate (D46): the share on schedule and the growth of the backlog per run
@@ -481,7 +550,7 @@ harness median includes its own wake lag (the park overshoot, measured
 18 Dec: p50 about 80 µs, a few % above 240 µs; `WorkloadEngine.java`). Kafka has
 no G3 run (D19: the campaign measures etcd, Paxos, EPaxos and CometBFT). The G3 folder is not a
 campaign tree: never give it to `verify.sh` or `analyse.py`, and never
-copy its runs into a results tree (they say `environment` = hetzner).
+copy its runs into a results tree (they say `environment` = aws).
 
 `rates` prints one line per step (achieved, errors, unsent, p99, window,
 verdict) and one line per pair with `r_max`, p99 and `window`. Use the final
@@ -594,11 +663,11 @@ collect and verify still work after the nodes are gone). The stages:
 |---|---|---|---|
 | 5.2 apply, dead-man switch, bootstrap (with node_facts), images, obs, preflight | — | 0.5–1 | bootstrap_loadgen took 7 min 35 s on the fake cloud; the rest is an estimate |
 | 5.3 canary: B2 checks, then `campaign/canary.yaml` | 7 | 1–1.5 | 7 runs ≈ 0.6–0.75 h (1520 s of run shapes + 60–120 s overhead each + the Paxos leader_kill verdict, 129 s on the fake cloud); the manual checks are an estimate |
-| 5.4 G3 at one rate (`scripts/g3.sh`) | 4 (2 harness, 2 native) | ≈ 0.5 | 13 min on the fake cloud (18 Dec: 4 × 180 s of load plus 4 formations); Hetzner's overhead is an estimate |
+| 5.4 G3 at one rate (`scripts/g3.sh`) | 4 (2 harness, 2 native) | ≈ 0.5 | 13 min on the fake cloud (18 Dec: 4 × 180 s of load plus 4 formations); the overhead on AWS is an estimate |
 | 5.5 step test (this section) | 42–98 | 2.8–8.2 | table above |
 | collect and verify the E1 tree, `rates`, the baseline plan | — | ≈ 0.3 | estimate |
 | 5.5 step 5: `pilot-baselines.yaml` | 9 | 0.65–0.8 | 8 × (180 s + 60–120 s) + 1 leader_kill (240 s + overhead + ≈ 129 s verdict) |
-| 5.6 collect, verify, destroy, `zero.sh` | — | ≈ 0.5 | after the nodes' work; outside the 12 h |
+| 5.6 collect, verify, destroy, `zero_aws.sh` | — | ≈ 0.5 | after the nodes' work; outside the 12 h |
 
 The whole session while the nodes are needed, all 7 ladders in one go:
 
@@ -620,8 +689,9 @@ of step 3 (its worst case from the measured wall time, plus 0.5 h) fits
 before `expires_at`. Else, in this order:
 1. Run the E3 ladders at the start of the campaign session, with their own
    `--out`, before `gen_plan.py --rates` (it needs their `r_max`).
-2. The author extends the session: relabel the servers' `expires`
-   (`deadman.sh`). This is an `hcloud` write, the author's action.
+2. The author extends the session: `terraform apply` again in `infra/aws/`
+   with a new `expires_at` (at most 72 h ahead) and the same `location`. No
+   server is replaced. This is an apply, the author's action.
 Do not kill a running plan to save time: `verify.sh` would call its unrun
 rows missing. 5.5 step 3 (CometBFT client switch, TDD and a golden
 re-sign) does not fit in this session. If it is needed, it is a second

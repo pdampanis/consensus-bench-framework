@@ -38,14 +38,24 @@ public final class SshjExecutor implements SshExecutor {
     private static final Logger log = LoggerFactory.getLogger(SshjExecutor.class);
     private static final int COMMAND_TIMEOUT_SECS = 30;
     private static final int CONNECT_TIMEOUT_MS = 10_000;
+    /** AWS drops a TCP connection after 350 silent seconds on Nitro v6 servers
+     *  (m8id, D54) and tells neither end. The pooled connection is silent for a
+     *  whole run; one small message a minute keeps it. */
+    static final int KEEP_ALIVE_SECS = 60;
 
     private final String user;
     private final Path privateKey;
+    private final int keepAliveSecs;
     private final Map<String, SSHClient> clients = new ConcurrentHashMap<>();
 
     public SshjExecutor(String user, Path privateKey) {
+        this(user, privateKey, KEEP_ALIVE_SECS);
+    }
+
+    SshjExecutor(String user, Path privateKey, int keepAliveSecs) {
         this.user = user;
         this.privateKey = privateKey;
+        this.keepAliveSecs = keepAliveSecs;
     }
 
     @Override
@@ -81,6 +91,7 @@ public final class SshjExecutor implements SshExecutor {
         SSHClient client = new SSHClient(new DefaultConfig());
         client.addHostKeyVerifier(new PromiscuousVerifier()); // private net; see javadoc
         client.setConnectTimeout(CONNECT_TIMEOUT_MS);
+        client.getConnection().getKeepAlive().setKeepAliveInterval(keepAliveSecs); // before connect
         client.connect(host, port);
         client.authPublickey(user, client.loadKeys(privateKey.toString()));
         SSHClient raced = clients.putIfAbsent(key, client);

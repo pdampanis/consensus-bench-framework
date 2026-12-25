@@ -70,7 +70,7 @@ on "$O" "rm -rf /root/prom-snapshot"
 echo "== 3/4 provenance"
 cp "$INV" "$DEST/provenance/inventory.env"
 "${RSYNC[@]}" "root@$LG:/root/deploy/node_facts.tsv" "$DEST/provenance/" \
-  || echo "   no node_facts.tsv on the loadgen (gate 12 FAILs hetzner runs without it)" >&2
+  || echo "   no node_facts.tsv on the loadgen (gate 12 FAILs cloud runs without it)" >&2
 [ -f "${INV%.env}.preflight.txt" ] && cp "${INV%.env}.preflight.txt" "$DEST/provenance/preflight.txt"
 {
   echo "collected_at $(date -u +%FT%TZ)  environment $ENVIRONMENT"
@@ -89,6 +89,14 @@ cp "$INV" "$DEST/provenance/inventory.env"
     echo "${var#PUBLIC_} $facts"
   done
 } > "$DEST/provenance/provenance.txt"
+# What only the live VM knows: the provider's network limits (cumulative
+# counters, AWS: every "exceeded" must stay 0), the clock against its time
+# source, and the write cache of the measured disk.
+for var in $(compgen -A variable | grep '^PUBLIC_' | sort); do
+  echo "== ${var#PUBLIC_} $(date -u +%FT%TZ)"
+  on "${!var}" 'ethtool -S "$(ip route show default | cut -d" " -f5 | head -n 1)" | grep exceeded
+    chronyc tracking; chronyc -n sources; grep -H . /sys/block/nvme*/queue/write_cache' 2>/dev/null || true
+done > "$DEST/provenance/host_state.txt"
 
 echo "== 4/4 check on the laptop"
 (cd "$DEST/results" && sha256sum -c --quiet SHA256SUMS) || { echo "SHA256SUMS does not check: rerun collect.sh" >&2; exit 1; }

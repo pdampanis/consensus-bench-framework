@@ -27,19 +27,20 @@ import java.util.Map;
  *        run") rather than a pass — so a metrics-less run degrades honestly
  *        instead of failing on infrastructure it was never given.
  * @param environment where the cluster runs, copied into every manifest:
- *        {@code hetzner} (main.tf writes it; the only thesis data) or
- *        {@code compose} (the local fake cloud). REQUIRED: a default would
- *        let a rehearsal pass as data. Closed to these two values because
- *        it goes unescaped into the hand-built manifest JSON.
+ *        {@code aws} (infra/aws/main.tf writes it; the only thesis data,
+ *        D54), {@code hetzner} (infra/main.tf) or {@code compose} (the local
+ *        fake cloud). REQUIRED: a default would let a rehearsal pass as data.
+ *        Closed to these values because it goes unescaped into the hand-built
+ *        manifest JSON.
  */
 public record Inventory(List<String> nodePrivateIps, String loadgenPrivateIp,
                         java.util.Optional<String> obsPrivateIp, Path sshKey,
                         String environment) {
 
     public Inventory {
-        if (!List.of("hetzner", "compose").contains(environment)) {
+        if (!List.of("aws", "hetzner", "compose").contains(environment)) {
             throw new IllegalArgumentException(
-                    "inventory ENVIRONMENT must be hetzner or compose, got: " + environment);
+                    "inventory ENVIRONMENT must be aws, hetzner or compose, got: " + environment);
         }
     }
 
@@ -71,7 +72,7 @@ public record Inventory(List<String> nodePrivateIps, String loadgenPrivateIp,
         if (v == null || v.isBlank()) {
             throw new IllegalArgumentException(
                     "inventory " + file + " is missing " + key + " — regenerate it:"
-                            + " `terraform apply` writes the hetzner one,"
+                            + " `terraform apply` writes the cloud one,"
                             + " infra/fakecloud/gen-inventory.sh the compose one");
         }
         return v;

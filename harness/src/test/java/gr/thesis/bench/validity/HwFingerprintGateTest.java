@@ -55,10 +55,12 @@ class HwFingerprintGateTest {
     }
 
     @Test
-    void noRecordOnHetznerFails() throws Exception {
-        // node_facts.sh runs once per apply; a Hetzner run without its record
+    void noRecordOnACloudFails() throws Exception {
+        // node_facts.sh runs once per apply; a cloud run without its record
         // cannot show which hardware it ran on.
-        assertEquals(State.FAIL, gate("hetzner", "{\"1\": \"fd11a3b150df\"}", "null").state());
+        for (String env : java.util.List.of("aws", "hetzner")) {
+            assertEquals(State.FAIL, gate(env, "{\"1\": \"fd11a3b150df\"}", "null").state(), env);
+        }
     }
 
     @Test

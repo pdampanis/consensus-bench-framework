@@ -26,6 +26,29 @@ check "gen_plan.py runs directly (executable, shebang)" "$S/gen_plan.py" --selft
 check "step_test.py runs directly (executable, shebang)" "$S/step_test.py" --selftest
 check "g3.py runs directly (executable, shebang)" "$S/g3.py" --selftest
 
+# From here on ~ is a throwaway home, so no script can meet a real key. The
+# inventories below name ~/.ssh/none.
+export HOME=$T/home; mkdir -p "$HOME/.ssh"; echo thesis > "$HOME/.ssh/none"
+
+# --- inv.sh: only the thesis key, never a personal one ----------------------
+# ssh offers every key of a running SSH agent, and falls back to ~/.ssh/id_*
+# when the -i file is missing: both would reach the servers with a work key.
+inv() { printf 'PUBLIC_LOADGEN=192.0.2.20\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=%s\nENVIRONMENT=compose\n' "$1" > "$T/key.env"; "${@:2}" bash -c '. "$1/inv.sh" "$2"; printf "%s\n" "${SSH_OPTS[@]}"' _ "$S" "$T/key.env"; }
+check "inv: a missing key file is refused" refuses 'no key file' inv '~/.ssh/gone' env
+echo work > "$HOME/.ssh/id_rsa"; ln -s id_rsa "$HOME/.ssh/alias"
+check "inv: a default personal key is refused" refuses 'personal key' inv '~/.ssh/id_rsa' env
+check "inv: also through a symlink" refuses 'personal key' inv '~/.ssh/alias' env
+only_thesis() { local o; o=$(inv '~/.ssh/none' env) && grep -qx -- '-F' <<<"$o" && grep -qx '/dev/null' <<<"$o" && grep -qx 'IdentitiesOnly=yes' <<<"$o" && grep -qx 'IdentityAgent=none' <<<"$o"; }
+check "inv: ssh offers only the inventory's key, not the agent's and not the ssh config's" only_thesis
+keeps_alive() { inv '~/.ssh/none' env | grep -qx 'ServerAliveInterval=30'; }
+check "inv: a silent connection is kept alive (AWS drops it after 350 s), a dead one ends" keeps_alive
+rm "$HOME/.ssh/id_rsa" "$HOME/.ssh/alias"
+# The guides load inv.sh by hand (`. scripts/inv.sh …`): an exit would close
+# the reader's terminal, in the middle of paid work.
+inv '~/.ssh/gone' env >/dev/null 2>&1
+check "inv: a bad key does not close the terminal of a person" \
+  sh -c "inv='$S/inv.sh' env='$T/key.env' bash --norc -ic '. \"\$inv\" \"\$env\"; echo alive' 2>/dev/null | grep -qx alive"
+
 # --- deadman.sh ------------------------------------------------------------
 check "deadman: before expires, deletes nothing" test -z "$(deletes 1799999999)"
 check "deadman: past expires, deletes the nodes, not the loadgen or obs" \
@@ -36,6 +59,30 @@ check "deadman: a thesis server without expires is reported, not deleted" \
   sh -c "'$S/deadman.sh' --dry-run --servers '$FIX' --now 1800086401 2>&1 | grep -q 'WARNING: thesis-manual'"
 check "deadman: --servers without --dry-run is refused" \
   refuses 'for --dry-run only' "$S/deadman.sh" --servers "$FIX" --now 1800086401
+
+# --- infra/aws/deadman.sh: the VM reads its own tags and ends itself --------
+M=$T/aws; mkdir -p "$M/bin"
+cat > "$M/bin/curl" <<'STUB'
+#!/bin/sh
+[ -n "${NO_IMDS:-}" ] && exit 28
+for u; do :; done
+case $u in */api/token) echo tok ;; */expires) echo "$EXPIRES" ;; */role) echo "$ROLE" ;; *) exit 22 ;; esac
+STUB
+printf '#!/bin/sh\necho "$NOW"\n' > "$M/bin/date"
+printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n' "$M" > "$M/bin/systemctl"
+chmod +x "$M/bin"/*
+ends() {  # ends <role> <now> [args]: "yes" when the VM would power itself off (expires = 1800000000)
+  : > "$M/systemctl.log"
+  EXPIRES=${EXPIRES-1800000000} ROLE=$1 NOW=$2 PATH="$M/bin:$PATH" sh "$S/../infra/aws/deadman.sh" "${@:3}" > "$M/out" 2>&1; echo "$?" > "$M/rc"
+  grep -qx poweroff "$M/systemctl.log" && echo yes || echo no; }
+check "deadman aws: a node before its deadline stays" test "$(ends node 1799999999)" = no
+check "deadman aws: a node past its deadline ends itself" test "$(ends node 1800000001)" = yes
+check "deadman aws: the loadgen and obs get 24 h more" test "$(ends loadgen 1800086399) $(ends obs 1800086399)" = "no no"
+check "deadman aws: then they end themselves too" test "$(ends loadgen 1800086401) $(ends obs 1800086401)" = "yes yes"
+check "deadman aws: a dry run never ends a VM" test "$(ends node 1800000001 --dry-run) $(cat "$M/rc")" = "no 0"
+check "deadman aws: a bad expires tag ends nothing and fails" test "$(EXPIRES=soon ends node 1800000001) $(cat "$M/rc")" = "no 1"
+check "deadman aws: an unknown role ends nothing and fails" test "$(ends other 1900000000) $(cat "$M/rc")" = "no 1"
+check "deadman aws: no metadata service ends nothing and fails" test "$(NO_IMDS=1 ends node 1800000001) $(cat "$M/rc")" = "no 1"
 
 # --- verify.sh -------------------------------------------------------------
 A=$T/archive
@@ -144,6 +191,29 @@ check "zero: a primary IP left is refused" refuses 'primary IPs left' env HCLOUD
 check "zero: no HCLOUD_TOKEN is refused (never the CLI's active project)" \
   refuses 'HCLOUD_TOKEN' env -u HCLOUD_TOKEN PATH="$T/bin:$PATH" "$S/zero.sh"
 
+# --- zero_aws.sh (stub aws on PATH) -----------------------------------------
+cat > "$T/bin/aws" <<STUB
+#!/bin/sh
+[ -n "\${AWS_FAIL:-}" ] && { echo "Your session has expired" >&2; exit 255; }
+# An AWS_ACCESS_KEY_ID in the shell wins over the variable AWS_PROFILE, not over --profile.
+[ "\$1 \$2 \$AWS_REGION" = "--profile thesis eu-north-1" ] || { echo "wrong account or region: \$*" >&2; exit 255; }
+shift 2
+[ "\$2" != get-caller-identity ] || { echo 123456789012; exit 0; }
+[ "\$2" != describe-instances ] || case "\$*" in *pending,running,stopping,stopped*) ;; *) echo "a state is missing" >&2; exit 255 ;; esac
+cat "$T/aws.\$2" 2>/dev/null; exit 0
+STUB
+chmod +x "$T/bin/aws"
+zero_aws() { env AWS_PROFILE=thesis PATH="$T/bin:$PATH" "$@" "$S/zero_aws.sh"; }
+check "zero_aws: nothing left passes" sh -c "AWS_PROFILE=thesis PATH='$T/bin:$PATH' '$S/zero_aws.sh' | grep -q '^ZERO'"
+check "zero_aws: it names the account it looked at" sh -c "AWS_PROFILE=thesis PATH='$T/bin:$PATH' '$S/zero_aws.sh' | grep -q 'account 123456789012, eu-north-1'"
+for what in describe-instances describe-volumes describe-addresses list-schedules; do
+  echo "left-1" > "$T/aws.$what"
+  check "zero_aws: something left in $what is refused" refuses 'NOT ZERO' zero_aws
+  rm "$T/aws.$what"
+done
+check "zero_aws: an expired login is not ZERO" refuses 'expired' zero_aws AWS_FAIL=1
+check "zero_aws: no AWS_PROFILE is refused (never another account)" refuses 'AWS_PROFILE' env -u AWS_PROFILE PATH="$T/bin:$PATH" "$S/zero_aws.sh"
+
 # --- stub ssh/scp: the remote command runs HERE, remote-side stubs first ---
 # RLOG gets "<host> <command>" per ssh call. The inventory is a throwaway.
 L=$T/lbin RB=$T/rbin RLOG=$T/remote.log; mkdir -p "$L" "$RB"
@@ -167,6 +237,14 @@ check "install_deadman: an inactive timer fails the install" \
   refuses 'LOADGEN' env FAIL_SYSTEMCTL=is-active PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
 check "install_deadman: a 401 from the API fails the install" \
   refuses '401' env DEADMAN_401=1 PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
+# On AWS the first boot has installed the switch: check it, copy nothing.
+sed 's/ENVIRONMENT=compose/ENVIRONMENT=aws/' "$T/inv.env" > "$T/aws.env"
+aws_install() { : > "$RLOG"; rm -f "$T/scp.log"; env PATH="$T/scpbin:$L:$PATH" DEADMAN_WAIT=1 "$@" "$S/install_deadman.sh" "$T/aws.env"; }
+mkdir -p "$T/scpbin"; printf '#!/bin/sh\necho "$*" >> "%s/scp.log"\n' "$T" > "$T/scpbin/scp"; printf '#!/bin/sh\nexit 0\n' > "$T/scpbin/sleep"; chmod +x "$T/scpbin"/*
+aws_ok() { aws_install HCLOUD_TOKEN=secret | grep -q 'live dry run: ok' && [ ! -e "$T/scp.log" ] && ! grep -q 'hcloud' "$RLOG"; }
+check "install_deadman aws: timer and dry run ok, no token and no file sent" aws_ok
+check "install_deadman aws: an inactive timer fails and names the VM" refuses 'NO dead-man switch on: LOADGEN' aws_install FAIL_SYSTEMCTL=is-active
+check "install_deadman aws: a failing dry run fails and names the VM" refuses 'NO dead-man switch on: LOADGEN' aws_install DEADMAN_401=1
 # Right after the apply a VM has no SSH yet, and jq only when cloud-init has
 # installed it. The stub: DEAD hosts refuse the key; the first SLOW calls to a
 # host get no SSH; the next NOJQ calls find curl but no jq (nor anything else).
@@ -202,6 +280,14 @@ check "install_deadman: after a dropped call the other VM still gets the switch"
 # cloud-init.yaml or a new SSH key would, with the uncollected results on them.
 check "main.tf: user_data and ssh_keys never replace a server" \
   grep -Eq '^ *ignore_changes *= *\[user_data, ssh_keys\]' "$S/../infra/main.tf"
+check "aws/main.tf: user_data, key and image never replace or stop a server" \
+  grep -Eq '^ *ignore_changes *= *\[user_data, key_name, ami\]' "$S/../infra/aws/main.tf"
+
+# --- offline Grafana replay: without the flag Prometheus v2.53 looks in
+# /prometheus/data, not in the mounted snapshot, and stops at once -------
+OFF=$S/../observability/offline/docker-compose.yml
+check "offline replay: Prometheus reads the folder where the snapshot is mounted" \
+  sh -c "grep -q 'SNAPSHOT_DIR:?.*}:/prometheus$' '$OFF' && grep -q -- '- --storage.tsdb.path=/prometheus$' '$OFF'"
 
 # --- g3.sh: bad numbers are refused before anything is started or reached ----
 check "g3: a rate that is not a positive integer is refused, nothing started" \
@@ -221,6 +307,76 @@ printf 'PUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=0
 dryrun() { env "$@" PATH="$L:$PATH" "$S/preflight.sh" "$T/hz.env" 2>&1 | grep 'LOADGEN: dead-man dry run'; }
 check "preflight: hetzner dead-man dry run passes" sh -c "$(declare -f dryrun); S='$S' T='$T' L='$L'; dryrun X=1 | grep -q '^PASS'"
 check "preflight: a 401 from the API is a FAIL" sh -c "$(declare -f dryrun); S='$S' T='$T' L='$L'; dryrun DEADMAN_401=1 | grep -q '^FAIL'"
+
+# On AWS: no token, and the nodes' data dirs must lie on the local NVMe disk.
+printf 'PUBLIC_NODE1=192.0.2.11\nPRIVATE_NODE1=10.0.0.11\nPUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=1\nSSH_KEY=~/.ssh/none\nENVIRONMENT=aws\n' > "$T/awspf.env"
+printf '#!/bin/sh\nfor d; do :; done\n[ "$d" = "${ON_ROOT:-}" ] && echo /dev/nvme0n1p1 || echo "/dev/nvme1n1[$d]"\n' > "$RB/findmnt"; chmod +x "$RB/findmnt"
+printf '#!/bin/sh\ncase "$*" in *sources*) echo "^* ${TIME_SRC:-169.254.169.123}  3 4 377 9 +2us" ;; *) echo "Leap status     : Normal" ;; esac\n' > "$RB/chronyc"; chmod +x "$RB/chronyc"
+pf() { env PATH="$L:$PATH" "$@" "$S/preflight.sh" "$T/awspf.env" 2>&1; }
+line() { local want=$1; shift; pf "$@" > "$T/pf.out"; grep -q "$want" "$T/pf.out"; }
+check "preflight aws: the timer check asks for no token" line '^PASS  LOADGEN: dead-man timer active$' X=1
+check "preflight aws: the dead-man dry run is checked" line '^FAIL  LOADGEN: dead-man dry run' DEADMAN_401=1
+check "preflight aws: data dirs on the NVMe disk pass" line '^PASS  node1: docker, containerd, /root and /var/tmp on the local NVMe disk' X=1
+for d in /var/lib/docker /var/lib/containerd /root /var/tmp; do
+  check "preflight aws: $d on the network disk is a FAIL" line '^FAIL  node1: docker, containerd, /root and /var/tmp on the local NVMe disk' ON_ROOT=$d
+done
+check "preflight aws: a clock on the Amazon time source passes" line '^PASS  node1: chrony in sync' X=1
+check "preflight aws: a clock on another source is a FAIL" line '^FAIL  node1: chrony in sync' TIME_SRC=185.125.190.57
+check "preflight aws: a missing node_facts.tsv is a FAIL, as on hetzner" line '^FAIL  loadgen: node_facts.tsv missing' X=1
+
+# --- disk_guard.sh: the fullest of the disks that hold data counts ---------
+printf '#!/bin/sh\nn=0; for d; do case $d in /*) n=1 ;; esac; done\necho "Filesystem 1024-blocks Used Available Capacity Mounted"\nfor d; do case $d in / | /var/lib/docker) echo "x 1 1 52428800 1%% $d" ;; /root) echo "y 1 1 ${ROOT_KB:-52428800} 1%% $d" ;; esac; done\n' > "$RB/df"; chmod +x "$RB/df"
+check "disk_guard: enough space everywhere passes" env PATH="$L:$PATH" "$S/disk_guard.sh" "$T/inv.env"
+check "disk_guard: a full /root on its own disk is LOW" refuses 'LOW DISK' env ROOT_KB=1048576 PATH="$L:$PATH" "$S/disk_guard.sh" "$T/inv.env"
+rm "$RB/df"
+
+# --- watch_once.sh: a plan of 14 rows on a stub loadgen --------------------
+O=$T/once; mkdir -p "$O/bin"
+printf '#!/usr/bin/env bash\ncd "%s" && exec bash -c "${!#}"\n' "$O" > "$O/bin/ssh"
+printf '#!/bin/sh\n[ -n "${NO_TAG:-}" ] || echo "role=loadgen: ends itself in ${LEFT:-122400} s"\n' > "$O/bin/thesis-deadman"
+printf '#!/bin/sh\nexit ${DEAD:-0}\n' > "$O/bin/pgrep"; chmod +x "$O/bin/"*
+plan14() {  # 6 etcd E1 runs, 6 tendermint E1 runs, 2 tendermint kills; 9 done, 1 running
+  rm -rf "$O/res"; mkdir -p "$O/res"; python3 - "$O/res" <<'PY'
+import json, os, sys
+R = sys.argv[1]
+rows = [("E1", s, z, "baseline", b) for s, z in (("etcd", 3), ("tendermint", 4)) for b in range(1, 7)] + [("E5", "tendermint", 4, "leader_kill", b) for b in (1, 2)]
+ids = [f"{s}-{x}-b{b}" for x, s, z, c, b in rows]
+with open(f"{R}/plan.tsv", "w") as f:
+    f.write("run_id\texp\tsystem\tsize\tscenario\trate_pct\n")
+    for r, (x, s, z, c, b) in zip(ids, rows): f.write(f"{r}\t{x}\t{s}\t{z}\t{c}\t75\n")
+with open(f"{R}/journal.jsonl", "w") as f:
+    for i, r in enumerate(ids[:10]):
+        f.write(json.dumps({"run_id": r, "outcome": "started", "duration_s": 0, "detail": ""}) + "\n")
+        if i < 9: f.write(json.dumps({"run_id": r, "outcome": "ran", "duration_s": 300, "detail": ""}) + "\n")
+for r in ids[:9]:
+    os.makedirs(f"{R}/x/{r}"); json.dump({"valid": True, "gates": [{"gate": "loadgen_cpu", "state": "PASS"}]}, open(f"{R}/x/{r}/validity.json", "w"))
+PY
+  echo '== launch now' > "$O/res.log"
+}
+invalid() { for r in "$@"; do echo '{"valid": false, "gates": [{"gate": "loadgen_cpu", "state": "FAIL"}]}' > "$O/res/x/$r/validity.json"; done; }
+once() { env PATH="$O/bin:$PATH" "$@" "$S/watch_once.sh" "$T/inv.env" res 2>&1; }
+says() { local want=$1 out; shift; out=$(once "$@"); grep -q "$want" <<<"$out"; }
+plan14
+check "watch_once: a healthy plan raises no alarm" once X=1
+check "watch_once: the counts add up to the plan" says 'plan 14 = 9 complete + 0 failed + 0 skipped by design + 5 left; 9 judged, 0 not valid' X=1
+check "watch_once: a deadline before the end of the runs" says '^ALARM deadline: the nodes end in 1.0 h' LEFT=90000
+check "watch_once: a deadline that cannot be read" says '^ALARM deadline: .*cannot be read' NO_TAG=1
+check "watch_once: a runner that is gone" says '^ALARM dead' DEAD=1
+invalid etcd-E1-b2
+check "watch_once: a cell that falls below 6 valid runs is named" says '^ALARM cell-E1-etcd-3-75---: .* only 5 valid runs .*etcd-E1-b2' X=1
+check "watch_once: exit 1 with an alarm" sh -c "PATH='$O/bin:$PATH' '$S/watch_once.sh' '$T/inv.env' res; test \$? = 1"
+plan14; invalid tendermint-E1-b1 tendermint-E1-b2 tendermint-E1-b3
+check "watch_once: one system whose runs all fail a gate, a third of all runs" says '^ALARM gate-loadgen_cpu-tendermint-baseline: .*3 of 3' X=1
+plan14; printf '%s\n' '{"run_id": "etcd-E1-b1", "outcome": "skipped", "detail": "retry budget spent (resume): 2 attempts"}' '{"run_id": "etcd-E1-b2", "outcome": "skipped", "detail": "already complete (resume)"}' '{"run_id": "etcd-E' >> "$O/res/journal.jsonl"
+check "watch_once: a spent retry budget is a failed run, a resumed one is not" says '= 8 complete + 1 failed' X=1
+plan14; echo 'x BLOCK ABORTED: 3 consecutive cells failed' >> "$O/res.log"
+check "watch_once: an abort" says '^ALARM aborted' X=1
+echo '== launch again' >> "$O/res.log"
+check "watch_once: a relaunch clears the old abort" once X=1
+touch -d '-40 min' "$O/res.log"
+check "watch_once: a silent log" says '^ALARM silent: .* 40 min' X=1
+printf '#!/bin/sh\nexit 255\n' > "$O/bin/ssh"
+check "watch_once: no answer is exit 2, not a verdict" sh -c "PATH='$O/bin:$PATH' '$S/watch_once.sh' '$T/inv.env' res; test \$? = 2"
 
 # --- campaign_watchdog.sh: plan mode collects once per block (review B2 M2) -
 # runPlan's heartbeat names each ROW's system and size, so they change inside
@@ -344,6 +500,11 @@ n=$(disks -:50 -:50 5:50 5:50)
 check "watchdog: a VM that did not answer turns out to be low -> its own alert (got: $n)" test "$n" = "UNREACHABLE1 LOW1 "
 n=$(disks 5:50 -:50 5:50)
 check "watchdog: no answer is no recovery: low, no answer, low -> 1 low alert (got: $n)" test "$n" = "LOW1 UNREACHABLE1 "
+# watch_once.sh on every 4th poll: one push per problem, a new one when it returns.
+printf '#!/bin/sh\nn=$(( $(cat "%s/n") - 1 ))\necho "STATUS poll $n"\n[ "$n" = 8 ] && exit 0\necho "ALARM cell-x: 5 of 6"; exit 1\n' "$W" > "$W/scripts/watch_once.sh"; chmod +x "$W/scripts/watch_once.sh"
+disks 50:50 50:50 50:50 50:50 50:50 50:50 50:50 50:50 50:50 50:50 50:50 50:50 >/dev/null
+n="$(grep -c 'STATUS poll' "$W/out") $(grep -c 'high WATCH.*cell-x: 5 of 6' "$W/out")"
+check "watchdog: watch_once on polls 4, 8 and 12, alarm at 4, gone at 8, back at 12 -> 3 looks, 2 alerts (got: $n)" test "$n" = "3 2"
 printf '#!/bin/sh\nexit 1\n' > "$W/scripts/disk_guard.sh"
 disks 50:50 50:50 50:50 >/dev/null; n=$(grep -c 'DISK CHECK FAILED' "$W/out")
 check "watchdog: a disk check that fails and names no VM -> 1 alert (got $n)" test "$n" = 1
@@ -367,6 +528,11 @@ for i in 1 2 3; do
   [ -n "$w" ] && [ -n "$nf" ] && [ "$w" -lt "$nf" ] && booted=$((booted + 1))
 done
 check "bootstrap: nodes 1-3 finish first boot before node_facts (got $booted of 3)" test "$booted" = 3
+sed 's/ENVIRONMENT=compose/ENVIRONMENT=aws/' "$B/inv.env" > "$B/aws.env"; : > "$B/log"
+boot_aws() { env "$@" PATH="$B/bin:$PATH" "$S/bootstrap_loadgen.sh" "$B/aws.env" "$B/fake.jar"; }
+check "bootstrap aws: needs no token" boot_aws -u HCLOUD_TOKEN
+check "bootstrap aws: a token in the shell never reaches a server" \
+  sh -c "HCLOUD_TOKEN=secret PATH='$B/bin:$PATH' '$S/bootstrap_loadgen.sh' '$B/aws.env' '$B/fake.jar' && ! grep -q hcloud '$B/log'"
 
 # --- collect.sh: failed attempts kept as evidence, outside results/ --------
 # A fake loadgen and obs as folders: stub ssh runs each remote command in
@@ -445,6 +611,13 @@ check "collect: a node that the switch deleted does not stop the collection, SAF
   sh -c "test -n '$A4' && '$S/verify.sh' '$A4' | tail -1 | grep -qx 'SAFE TO DESTROY'"
 check "collect: provenance.txt says that the node gave no answer" grep -q '^NODE1 no answer' "$A4/provenance/provenance.txt"
 check "collect: the VMs that answer keep their facts" grep -q '^LOADGEN kernel .* docker 29.0' "$A4/provenance/provenance.txt"
+# The provider's network limits, the clock and the disk's cache are gone with
+# the VMs, and no metric holds them.
+printf '#!/bin/sh\necho "     bw_in_allowance_exceeded: 7"; echo "     rx_bytes: 1"\n' > "$C/rbin/ethtool"
+printf '#!/bin/sh\necho "Last offset     : +0.000000123 seconds"\n' > "$C/rbin/chronyc"; chmod +x "$C/rbin/ethtool" "$C/rbin/chronyc"
+mkdir -p "$H/192.0.2.11"; A6=$(collect "$C/dest6")
+check "collect: host_state.txt keeps each node's network limits and clock" \
+  sh -c "sed -n '/^== NODE1/,/^== LOADGEN/p;/^== NODE1/,\$p' '$A6/provenance/host_state.txt' | grep -q 'bw_in_allowance_exceeded: 7' && grep -q 'Last offset' '$A6/provenance/host_state.txt' && ! grep -q rx_bytes '$A6/provenance/host_state.txt'"
 # A live VM whose Docker is down is not "deleted": it keeps its kernel fact.
 printf '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2; exit 1\n' > "$C/rbin/docker"
 mkdir -p "$H/192.0.2.11"; A5=$(collect "$C/dest5")

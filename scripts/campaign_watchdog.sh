@@ -7,7 +7,9 @@
 #     its "t" is older than STALE (the runner is wedged or dead);
 #   - "abort_reason" is set (the circuit breaker stopped the block; the
 #     cluster is STILL BILLING);
-#   - disk_guard.sh finds a VM low on disk or without an answer, or fails.
+#   - disk_guard.sh finds a VM low on disk or without an answer, or fails;
+#   - watch_once.sh (every 4th poll) finds runs that end and do not count, or
+#     a deadline before the end of the runs.
 # When the heartbeat names a new block (the plan's block number, else system
 # and cluster_size), or cells_done reaches cells_total, and COLLECT_DEST is
 # set, it runs collect.sh into COLLECT_DEST. It never deletes anything: the
@@ -39,6 +41,19 @@ alerted=" "
 alert() { case $alerted in *" $1 "*) ;; *) alerted="$alerted$1 "; notify "$2" "$3" "$4" ;; esac; }
 rearm() { case $alerted in *" $1 "*) alerted=${alerted/ $1 / }; notify default "recovered: $1" "armed again" ;; esac; }
 
+watch() {  # one alert per problem of watch_once.sh until it is gone
+  local out rc=0 key text a
+  out=$(scripts/watch_once.sh "$INV" "$RESULTS" 2>&1) || rc=$?
+  [ "$rc" -le 1 ] || return 0            # no answer: the next poll raises LOADGEN UNREACHABLE
+  sed -n "s/^STATUS/[$(date -u +%H:%M:%SZ)] STATUS/p" <<<"$out"
+  while IFS=: read -r key text; do
+    [ -z "$key" ] || alert "watch-${key#ALARM }" high "WATCH" "${key#ALARM }:$text"
+  done < <(grep '^ALARM ' <<<"$out")
+  for a in $alerted; do
+    case $a in watch-*) grep -q "^ALARM ${a#watch-}:" <<<"$out" || rearm "$a" ;; esac
+  done
+}
+
 collected=" "
 collect() {  # collect <block key>: once per block, if COLLECT_DEST is set
   [ -n "${COLLECT_DEST:-}" ] || return 0
@@ -48,7 +63,7 @@ collect() {  # collect <block key>: once per block, if COLLECT_DEST is set
   scripts/collect.sh "$INV" "$COLLECT_DEST" || alert "collect-$1" high "COLLECTION FAILED" "block $1: rerun scripts/collect.sh"
 }
 
-start=$(date +%s) last_block=""
+start=$(date +%s) last_block="" polls=0
 notify default "watch started" "every ${INTERVAL}s, stale after ${STALE}s"
 while :; do
   now=$(date +%s)
@@ -93,6 +108,8 @@ while :; do
       last_block=$block
     fi
   fi
+
+  polls=$((polls + 1)); [ $((polls % 4)) != 0 ] || watch
 
   # One alert per VM and condition (CR-30). Only "ok" clears a low disk: a VM
   # that does not answer has not recovered.

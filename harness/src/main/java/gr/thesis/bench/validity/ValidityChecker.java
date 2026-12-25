@@ -731,7 +731,7 @@ public final class ValidityChecker {
      * scripts/node_facts.sh recorded at apply time. FAIL when a node's
      * fingerprint differs, was not read, or was not recorded, when the
      * record exists but cannot be read (on any environment), and when a
-     * hetzner run has no record (it cannot show its hardware). NA when no
+     * cloud run has no record (it cannot show its hardware). NA when no
      * record can exist (Compose) or the run has no fingerprints (HotStuff,
      * older manifests).
      */
@@ -747,7 +747,7 @@ public final class ValidityChecker {
             return GateResult.na(g, "the manifest has no hw_fingerprint");
         }
         if (!record.isObject()) {
-            return "hetzner".equals(m.path("environment").asText())
+            return List.of("aws", "hetzner").contains(m.path("environment").asText())
                     ? GateResult.fail(g, "no apply-time record: run scripts/node_facts.sh after"
                             + " the apply, before the first run")
                     : GateResult.na(g, "no apply-time record in environment "

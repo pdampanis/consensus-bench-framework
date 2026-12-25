@@ -30,7 +30,7 @@ import java.util.Map;
  *   remote-run  ONE campaign cell against the real VMs (M3.3 session mode):
  *               inventory-typed topology, golden-tested provider/injector,
  *               per-system driver, results labelled with the inventory's
- *               ENVIRONMENT (hetzner|compose). Runs ON the
+ *               ENVIRONMENT (aws|hetzner|compose). Runs ON the
  *               loadgen VM. See docs/PER_ALGORITHM_TEST_GUIDE.md.
  *   campaign-run  ONE SYSTEM BLOCK (M3.3-full): every cell of
  *               scenarios x rates x conflicts x reps, seeded shuffle,
@@ -49,6 +49,14 @@ public final class Main {
     // must be made before that happens (see main()).
 
     public static void main(String[] args) throws Exception {
+        // With 2 CPUs (the loadgen) Java's common pool has parallelism 1, and
+        // java.net.http then completes every request on a NEW thread: extra
+        // latency for Paxos, EPaxos and CometBFT that etcd's gRPC client does
+        // not have. Two pool threads end that. Set before anything uses the pool.
+        String pool = "java.util.concurrent.ForkJoinPool.common.parallelism";
+        if (Runtime.getRuntime().availableProcessors() <= 2 && System.getProperty(pool) == null) {
+            System.setProperty(pool, "2");
+        }
         boolean local = args.length > 0 && "local-run".equals(args[0]);
         boolean remote = args.length > 0 && "remote-run".equals(args[0]);
         boolean campaign = args.length > 0 && "campaign-run".equals(args[0]);
@@ -473,7 +481,7 @@ public final class Main {
     }
 
     /** Shared measure-then-persist path for both commands. Everything Main
-     *  runs is environment=local — the "hetzner" tag belongs exclusively to
+     *  runs is environment=local — a cloud tag ("aws") belongs exclusively to
      *  the campaign runner on the loadgen VM (M3.3/M6). */
     private static void runAndReport(ConsensusDriver driver, WorkloadEngine.Config cfg,
                                      Path out, CsvResultsWriter.RunIdentity id,

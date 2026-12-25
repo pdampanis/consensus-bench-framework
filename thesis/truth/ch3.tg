@@ -48,7 +48,7 @@ serves = ch3.job
 [claim cft.intro.03#1]
 says  = Zab, ZooKeeper and KRaft are not measured, and all experiments run in one datacenter.
 ev    = supports repo | repo:docs/PREDICTIONS.md | section 2.2, By system | None — literature only (Chapter 3, block cft.zk.pred.01
-        supports repo | repo:infra/main.tf | variable location, one value for every node | default = "fsn1"
+        supports repo | repo:infra/aws/main.tf | variable location, one value for every node | default = "eu-north-1a" # one availability zone
 
 # ================================================================ Paxos
 
@@ -719,13 +719,13 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/PaxiDr
         supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/EtcdDriver.java | class comment | by default jetcd round-robins every endpoint
 
 [block cft.raft.impl.06]
-hash   = 209c586d763b
+hash   = d53838369b76
 gist   = E1 measures etcd as deployed; E2 removes the flush or the forwarding hop, one at a time; E3 changes the size and E5 kills the leader.
 serves = RQ3 RQ4 RQ5 E1 E2 E3 E5
 
 [claim cft.raft.impl.06#1]
-says  = All runs use the same virtual machines with dedicated virtual CPUs.
-ev    = supports repo | repo:infra/main.tf | consensus_node_type | 2 dedicated vCPU
+says  = All runs use virtual machines of one fixed-performance type.
+ev    = supports repo | repo:infra/aws/main.tf | variable consensus_node_type | default = "m8id.large" # 1 core, 2 threads, fixed performance, local NVMe; D54: every node
 
 [claim cft.raft.impl.06#2]
 says  = --unsafe-no-fsync removes the flush of the WAL and of the storage backend, so a write is acknowledged without a flush of its log entry; a few other flushes remain, for example of snapshot files.
