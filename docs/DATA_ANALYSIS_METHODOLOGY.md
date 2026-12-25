@@ -75,7 +75,7 @@ are spread over the blocks, at most one apart per block. The plan generator
 (`scripts/gen_plan.py`, plan 1.7) writes the order into `plan.tsv`, and
 each row names the one experiment that asked for it. The experiment is
 part of a cell's identity, so E4 is never pooled with E1: where Paxos's E4
-rate equals its E1 75 % rate, its 6 E1 runs and its 20 E4 runs are two
+rate equals its E1 75 % rate, its 8 E1 runs and its 20 E4 runs are two
 cells. The key sequence follows the blocks: op i's key is a pure function
 of a key seed, i and c (`WorkloadEngine.keyFor`, SplitMix64), and a row's
 key seed is a fixed function of the plan's seed, its block and its rep
@@ -86,7 +86,7 @@ when the plan is read; it is not the run_id's trailing number. So in a
 block the k-th replicate of a cell and the k-th replicate of another
 system's matching cell write the same keys in the same order, conflict-key
 ops included (E4's Paxos and EPaxos runs pair this way where both systems
-have a k-th replicate in the block: 37–38 of 40 on the plans checked), while
+have a k-th replicate in the block: 32 to 40 of 40, 36 on average, over 200 seeds), while
 two replicates of one cell, in one block (E4's extra runs, the failover
 trials) or in two, never share a sequence. The manifest records `key_seed`
 and `rep`.
@@ -585,7 +585,7 @@ percentile averaging, automated validity gating with corroborated fault
 ground truth, and estimation-first statistics at small n. Its known
 weaknesses: R = 6 to 8 keeps a hypothesis test nearly decorative even with
 Holm correction, so only E4 (20 runs per cell) is tested (the CIs carry the load — if the pilot shows high variance,
-the honest responses are more runs or wider claims, not smaller p-values);
+the honest responses are more runs before the campaign starts, or wider claims, not smaller p-values);
 the saturation-search procedure has a stopping-rule subjectivity that the
 pilot must pin down numerically before the campaign; the fault-ground-truth
 check depends on scrape intervals (5 s), so failover *validation* is coarse

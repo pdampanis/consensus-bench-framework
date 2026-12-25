@@ -1247,7 +1247,7 @@ says  = Level 2: Paxos and EPaxos are one framework, each with its own client ro
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/PaxiDriver.java | line 91 | PAXOS = one client entry (endpoint 0, forwarding internal); EPAXOS = round-robin (leaderless)
 
 [block method.claim.01]
-hash   = 9bcbe58a89f7
+hash   = dc1853a9fc40
 gist   = The claim rule: a direction only when the two 95 % intervals do not overlap; E4 also needs p < 0.05, and a capacity claim needs a whole step.
 serves = RQ3 RQ4 RQ5 E1 E4
 
@@ -1264,6 +1264,12 @@ ev    = supports repo | repo:analysis/analyse.py | line 1123 | the larger r_max 
 [claim method.claim.01#3]
 says  = The capacity rule has no known error probability, because each ladder runs once.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | line 19 | A step runs once: a step that fails above saturation is data, not an accident, so it is never retried
+
+[claim method.claim.01#4]
+says  = 2/924 is an upper bound only when no run was excluded because of its latency; if two cells of eight each lose their two slowest runs, it is 0.7 %. All planned runs are carried out.
+ev    = supports repo | repo:docs/PREDICTIONS.md | 1.2 | In the worst case, when each cell loses its two slowest runs
+        supports repo | repo:docs/PREDICTIONS.md | 1.2 | No choice after the data
+review = Recomputed by enumerating the 12,870 splits of 16 runs into two cells of 8: 0.00016 with no loss, 0.0036 when one cell loses its two slowest, 0.0070 when both do.
 
 [block method.claim.02]
 hash   = 28a7c47ac345
@@ -1466,7 +1472,7 @@ says  = Kafka and HotStuff are not measured.
 ev    = supports repo | repo:docs/DATA_ANALYSIS_METHODOLOGY.md | line 499 | Four systems are measured (D19)
 
 [block method.threats.stat]
-hash   = 5d67c2bf48b0
+hash   = 48af0c315ea7
 gist   = Statistical threats: six to eight runs, runs that share a block, one deployment, and 36 comparisons in E1 without a correction (chance of a false separation at most about 8 %).
 serves = RQ4 E1
 
@@ -1478,7 +1484,7 @@ ev    = supports maricq2018taming | web:https://www.usenix.org/system/files/osdi
 [claim method.threats.stat#2]
 says  = E1 makes 36 comparisons; the chance of at least one separation without any difference is at most 36 x 2/924.
 ev    = supports repo | repo:campaign/matrix.yaml | line 11 | 4 systems x {25, 75, 100} % of r_max
-review = Recomputed: 6 pairs x 3 levels x 2 percentiles = 36; 72/924 = 7.8 % (union bound).
+review = Recomputed: 6 pairs x 3 levels x 2 percentiles = 36; 72/924 = 7.8 % (union bound). Worst case at 100 %: 24 x 2/924 + 12 x 0.0070 = 13.6 %.
 
 [claim method.threats.stat#3]
 says  = In E4 and E5 several runs of a cell share a block, but the intervals and the test treat them as independent.

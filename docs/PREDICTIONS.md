@@ -98,7 +98,15 @@ and the published-results context check (review T4 H1, M4). -->
   With six to eight runs, each interval is the range of the per-run
   values (coverage 96.9 % at six, 98.4 % at seven, 99.2 % at eight), so
   non-overlap means every run of one cell lies beyond every run of the other
-  (Cliff's δ = ±1; probability at most 2/924 if the cells did not differ).
+  (Cliff's δ = ±1). If the cells did not differ, this would happen with a
+  probability of at most 2/924, as long as no run was lost because of its
+  latency. In the worst case, when each cell loses its two slowest runs, it is
+  0.7 %. A claim from a cell that lost runs therefore states the number of
+  valid runs (n of 8) and the checks that failed.
+- **No choice after the data.** All 279 rows of the plan are run. The campaign
+  ends early, or drops rows, only for a cause that does not depend on the
+  results (the deadline, the cost, an outage), and the cause is recorded. No
+  run is added after the first campaign run.
 - Cliff's δ is always reported beside the claim.
 - E4 only: the claim also needs a Holm-adjusted Mann–Whitney U p-value
   below 0.05 (two-sided; Holm family = the p50 and p99 tests of one conflict

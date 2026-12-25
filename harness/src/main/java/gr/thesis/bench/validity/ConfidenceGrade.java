@@ -56,7 +56,7 @@ public final class ConfidenceGrade {
         }
     }
 
-    /** D56: a cell needs 6 valid runs (8 are planned, one in each block). */
+    /** The least a cell needs; grade A also needs every planned run (8, D56). */
     static final int EXPECTED_REPETITIONS = 6;
 
     private ConfidenceGrade() { }

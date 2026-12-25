@@ -1281,7 +1281,12 @@ that do not overlap mean that every run of one cell lies below every run
 of the other, so \(\delta = \pm 1\). This is the strongest pattern that
 so few runs can show. If the two cells did not differ and their runs
 were independent, it would occur with a probability of at most
-\(2/924\), the value for six runs against six. A cell
+\(2/924\), the value for six runs against six. This holds when no run was
+excluded because of its latency. If each of two cells of eight lost its
+two slowest runs, the probability would be 0.7\%. A claim from a cell that
+lost runs therefore gives its number of valid runs and the checks that failed.
+All planned runs are carried out, and the campaign stops early only for a
+cause that does not depend on the results. A cell
 with fewer than six valid runs
 supports no directional claim. For E4, the claim also needs a
 Holm-adjusted \(p\)-value below 0.05. A prediction that one system is
@@ -1617,7 +1622,8 @@ results.
   mechanism. E1 makes 36 such comparisons: six pairs of systems, three
   load levels, and the p50 and the p99. If no system differed, the
   probability that at least one of them separates would be at most
-  \(36 \times 2/924\), about 8\%. This bound covers E1 only. In E4, the
+  \(36 \times 2/924\), about 8\%. If every cell at 100\% of \(r_{\max}\)
+  lost its two slowest runs, the bound would be about 14\%. Both bounds cover E1 only. In E4, the
   correction holds for each conflict ratio separately.
 \end{itemize}
 
