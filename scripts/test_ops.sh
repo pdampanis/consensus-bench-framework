@@ -270,6 +270,12 @@ check "main.tf: user_data and ssh_keys never replace a server" \
 check "aws/main.tf: user_data, key and image never replace or stop a server" \
   grep -Eq '^ *ignore_changes *= *\[user_data, key_name, ami\]' "$S/../infra/aws/main.tf"
 
+# --- offline Grafana replay: without the flag Prometheus v2.53 looks in
+# /prometheus/data, not in the mounted snapshot, and stops at once -------
+OFF=$S/../observability/offline/docker-compose.yml
+check "offline replay: Prometheus reads the folder where the snapshot is mounted" \
+  sh -c "grep -q 'SNAPSHOT_DIR:?.*}:/prometheus$' '$OFF' && grep -q -- '- --storage.tsdb.path=/prometheus$' '$OFF'"
+
 # --- g3.sh: bad numbers are refused before anything is started or reached ----
 check "g3: a rate that is not a positive integer is refused, nothing started" \
   refuses 'positive integers' "$S/g3.sh" "$T/inv.env" "$T/g3" 22.5
