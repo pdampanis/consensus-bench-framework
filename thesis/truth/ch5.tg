@@ -520,7 +520,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/Remo
         supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/RemoteSshProvider.java | line 549 | latest_block_height >= 1
 
 [block method.testbed.provenance]
-hash   = 37e9ff75daf5
+hash   = 5e9bce30b929
 gist   = A record per deployment and a hardware fingerprint per run tie each run to its hardware; clock skew cannot change a latency.
 serves = RQ4 ch5
 
@@ -540,8 +540,14 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/Workload
         supports repo | repo:harness/src/main/java/gr/thesis/bench/core/EventLog.java | line 20 | System.nanoTime in this JVM, so the gap is exact
 
 [claim method.testbed.provenance#4]
-says  = The clock-synchronization flag is recorded and becomes part of the check only after the canary.
+says  = The clock-synchronization flag and chrony's error estimate are recorded and become part of the check only after the canary.
 ev    = supports repo | repo:observability/export_queries.txt | line 29 | Exported only, NOT a gate: gate 6 requires 1 once
+        supports repo | repo:observability/export_queries.txt | line 36 | clock_est_error   | node_timex_estimated_error_seconds
+
+[claim method.testbed.provenance#5]
+says  = chrony keeps the kernel's clock offset at zero, so the present check on it is weak.
+ev    = supports repo | repo:observability/export_queries.txt | line 32 | chrony zeroes the kernel offset at its start and steers by frequency
+review = Read in the source of chrony 4.5 (sys_timex.c, initialise_timex), not measured on a VM.
 
 # ================================================================ 5.3 The pilot and the load levels
 
@@ -951,7 +957,7 @@ ev    = supports repo | repo:scripts/verify.sh | line 8 | manifest.json, latency
 review = verify.sh checks that the metrics directory exists, not that it holds series; an empty series fails its check in validity.json.
 
 [block method.validity.tab]
-hash   = b9797665d690
+hash   = 70527f05cb51
 gist   = Table: the validity checks and the threshold of each.
 serves = RQ4 ch5
 
@@ -988,7 +994,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/Vali
 review = The difference is divided by the throughput of the warmup part.
 
 [claim method.validity.tab#6]
-says  = Every clock offset stays below 5 ms.
+says  = Every clock offset that the kernel reports stays below 5 ms.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 92 | CLOCK_OFFSET_MAX_S = 0.005
 
 [claim method.validity.tab#7]
@@ -1348,7 +1354,7 @@ gist   = The section names the threats known before the campaign, by the kind of
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = 2e74dc3fe810
+hash   = 52e0bfa02934
 gist   = Internal threats: laptop runs, shared hosts and the load generator's own placement group, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
 serves = RQ4 E1 E3 E5
 
@@ -1389,6 +1395,15 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Step
 says  = The two placement groups are not spread against each other, so the load generator can share a rack or a host with a node.
 ev    = supports repo | repo:infra/aws/main.tf | line 199 | AWS promises nothing between the two groups.
 review = Inference from the AWS documentation: a spread group separates only its own instances.
+
+[claim method.threats.internal#9]
+says  = The network bursts above a base rate on a credit, and above its limits packets are queued or dropped.
+cites = aws2026network
+ev    = supports aws2026network | web:https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-network-bandwidth.html | section "Available instance bandwidth" | network I/O credit mechanism to burst beyond their baseline bandwidth
+
+[claim method.threats.internal#10]
+says  = The provider's counters for this are copied with every collection, so they show the block and not the run.
+ev    = supports repo | repo:scripts/collect.sh | line 99 | provenance/host_state.txt
 
 [block method.threats.construct]
 hash   = 961c1a7115f6

@@ -26,7 +26,7 @@ set -euo pipefail
 # shellcheck disable=SC2016  # expanded on the node, not here
 FACTS_CMD='echo "$(grep -m1 "^model name" /proc/cpuinfo | cut -d: -f2- | sed "s/^ *//")|$(nproc)|$(($(grep -m1 "^MemTotal:" /proc/meminfo | tr -s " " | cut -d " " -f2) / 1024))|$(uname -r)"'
 
-# 1000 x (write 4 KiB, fsync), on the root disk; prints "p50 p99" in us.
+# 1000 x (write 4 KiB, fsync), on the disk of /var/tmp (AWS: the local NVMe); prints "p50 p99" in us.
 FSYNC_PY='
 import os, time
 path = "/var/tmp/node_facts.fsync"

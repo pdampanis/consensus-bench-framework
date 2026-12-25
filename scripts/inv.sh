@@ -33,7 +33,9 @@ fi
 
 KNOWN_HOSTS=${INV%.env}.known_hosts
 [ "$INV" -nt "$KNOWN_HOSTS" ] && rm -f "$KNOWN_HOSTS"
-SSH_OPTS=(-F /dev/null -i "$SSH_KEY" -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=10
+# ServerAliveInterval: AWS drops a connection after 350 silent seconds and tells
+# neither end; without it a script then hangs while the servers bill.
+SSH_OPTS=(-F /dev/null -i "$SSH_KEY" -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30
           -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$KNOWN_HOSTS")
 on() { local ip=$1; shift; ssh "${SSH_OPTS[@]}" "root@$ip" "$@"; }
 put() { scp -q -r "${SSH_OPTS[@]}" "$1" "root@$2"; }

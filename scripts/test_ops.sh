@@ -40,6 +40,8 @@ check "inv: a default personal key is refused" refuses 'personal key' inv '~/.ss
 check "inv: also through a symlink" refuses 'personal key' inv '~/.ssh/alias' env
 only_thesis() { local o; o=$(inv '~/.ssh/none' env) && grep -qx -- '-F' <<<"$o" && grep -qx '/dev/null' <<<"$o" && grep -qx 'IdentitiesOnly=yes' <<<"$o" && grep -qx 'IdentityAgent=none' <<<"$o"; }
 check "inv: ssh offers only the inventory's key, not the agent's and not the ssh config's" only_thesis
+keeps_alive() { inv '~/.ssh/none' env | grep -qx 'ServerAliveInterval=30'; }
+check "inv: a silent connection is kept alive (AWS drops it after 350 s), a dead one ends" keeps_alive
 rm "$HOME/.ssh/id_rsa" "$HOME/.ssh/alias"
 # The guides load inv.sh by hand (`. scripts/inv.sh …`): an exit would close
 # the reader's terminal, in the middle of paid work.
@@ -609,6 +611,13 @@ check "collect: a node that the switch deleted does not stop the collection, SAF
   sh -c "test -n '$A4' && '$S/verify.sh' '$A4' | tail -1 | grep -qx 'SAFE TO DESTROY'"
 check "collect: provenance.txt says that the node gave no answer" grep -q '^NODE1 no answer' "$A4/provenance/provenance.txt"
 check "collect: the VMs that answer keep their facts" grep -q '^LOADGEN kernel .* docker 29.0' "$A4/provenance/provenance.txt"
+# The provider's network limits, the clock and the disk's cache are gone with
+# the VMs, and no metric holds them.
+printf '#!/bin/sh\necho "     bw_in_allowance_exceeded: 7"; echo "     rx_bytes: 1"\n' > "$C/rbin/ethtool"
+printf '#!/bin/sh\necho "Last offset     : +0.000000123 seconds"\n' > "$C/rbin/chronyc"; chmod +x "$C/rbin/ethtool" "$C/rbin/chronyc"
+mkdir -p "$H/192.0.2.11"; A6=$(collect "$C/dest6")
+check "collect: host_state.txt keeps each node's network limits and clock" \
+  sh -c "sed -n '/^== NODE1/,/^== LOADGEN/p;/^== NODE1/,\$p' '$A6/provenance/host_state.txt' | grep -q 'bw_in_allowance_exceeded: 7' && grep -q 'Last offset' '$A6/provenance/host_state.txt' && ! grep -q rx_bytes '$A6/provenance/host_state.txt'"
 # A live VM whose Docker is down is not "deleted": it keeps its kernel fact.
 printf '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2; exit 1\n' > "$C/rbin/docker"
 mkdir -p "$H/192.0.2.11"; A5=$(collect "$C/dest5")

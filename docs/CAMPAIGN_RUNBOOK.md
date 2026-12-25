@@ -87,6 +87,7 @@ plan, apply, destroy and the zero check, not for the runs.
 | Command (from `infra/aws/`) | Shape | USD/h |
 |------------------------|-------|-----|
 | `terraform apply -var expires_at=$(date -d '+12 hours' +%s)` (the author only, after G2) | 7 × m8id.large nodes + loadgen m8id.large + obs t3.medium | 1.238 |
+| the same with `'+30 hours'` for the campaign: with 12 h the nodes would end in the middle of the runs | the same | 1.238 |
 
 The price is without VAT (1.535 with 24 % VAT), from the AWS price list for
 Stockholm, Dec 2026: 8 × m8id.large 0.1386 + 1 × t3.medium 0.0432 + 9 public
@@ -112,6 +113,13 @@ and must end with exit 0. **To extend a session**, apply again with a new
 place, and no server is replaced. After the deadline the nodes are gone, and
 the same command would create 7 new ones: do not apply then, collect from the
 loadgen (it stays 24 h longer) and destroy.
+
+**Prove the switch once, at the end of the canary** (about 25 min, about 0.50
+USD; nothing else shows that it deletes a real server). After SAFE TO DESTROY:
+stop layer 1 on node 1 (`on "$PUBLIC_NODE1" systemctl stop
+thesis-deadman.timer`), then apply with `$(date -d '+3 minutes' +%s)` (0 to add,
+0 to destroy). Nodes 2 to 7 must end by themselves within about 15 min
+(layer 1) and node 1 at about 18 min (layer 2). Then destroy as usual.
 
 **If an apply ends with an error**, some servers may run without the schedules
 of point 2 and without an inventory file; only their own timer protects them.
@@ -256,7 +264,13 @@ Mechanics, in order:
    `find results -name clock_sync.csv -exec awk -F, 'FNR>1 && $NF!=1' {} +` prints
    nothing. If so, make gate 6 also require `clock_sync` = 1 (test-first,
    before the pilot). If chrony leaves it at 0, gate 6 stays as it is and the
-   methodology states the limitation. On AWS chrony follows Amazon Time Sync
+   methodology states the limitation. **The offset itself is no evidence on a
+   VM:** chrony zeroes it at its start and steers by frequency (chrony 4.5,
+   `sys_timex.c`), so gate 6 reads 0.0 ms there whatever the error is. So
+   the same change should also require `clock_est_error` (chrony's estimate)
+   below 5 ms: read its values first
+   (`find results -name clock_est_error.csv`), with `chronyc tracking` of
+   every VM in the archive's `provenance/host_state.txt`. On AWS chrony follows Amazon Time Sync
    (169.254.169.123).
 
 Worked example — leader-change corroboration for a leader_kill run:
@@ -432,7 +446,8 @@ scripts/disk_guard.sh deploy/inventory.env \
   && launch canary.tsv canary
 REMOTE_RESULTS=canary scripts/collect.sh deploy/inventory.env ~/thesis-archives/canary
 C=~/thesis-archives/canary/<UTC>
-#   AWS network limits (D54), before any destroy: on each node every counter must be 0:
+#   AWS network limits (D54): collect.sh writes them to provenance/host_state.txt; every
+#   counter must be 0. By hand, before any destroy:
 #     ethtool -S <interface> | grep exceeded
 scripts/verify.sh $C                          # SAFE
 scripts/step_test.py readout $C/results       # each run kept, or EXCLUDED with its FAIL gates

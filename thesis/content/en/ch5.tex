@@ -508,12 +508,14 @@ computes a hardware fingerprint, which every run writes into its
 manifest, and a run whose fingerprint differs from the record is not
 valid (Section~\ref{sec:validity}). The clocks matter less than they
 seem: every latency is the difference of two times read on the load
-generator, so the skew between machines cannot change it. The clock
-offset of each kernel, which chrony steers, is checked only because the
-node metrics are matched to a run by time. Every run also records
-whether each kernel reports its clock as synchronized. This flag becomes
-part of the clock check only after the canary of
-Section~\ref{sec:pilot} has shown that chrony sets it on the testbed.
+generator, so the skew between machines cannot change it. The clocks are
+checked only because the node metrics are matched to a run by time. The
+present check, on the clock offset that the kernel reports, is weak:
+chrony corrects the speed of the clock and keeps that offset at zero. So
+every run also records whether each kernel reports its clock as
+synchronized, and the error that chrony estimates. Both become part of
+the clock check only after the canary of Section~\ref{sec:pilot} has
+shown their values on the testbed.
 
 % ---------------------------------------------------------------------
 %%blk method.pilot.head
@@ -972,9 +974,9 @@ Convergence & The mean throughput of the last 60~s of the warmup and of
 the first 60~s of the measurement differ by at most 20\%; in a fault
 run, only the seconds before the kill count \\
 \addlinespace
-Clock discipline & Every clock offset of the kernel, which chrony
-steers, stays below 5~ms; the synchronization flag is recorded, and
-becomes part of the check only after the canary \\
+Clock discipline & Every clock offset that the kernel reports stays
+below 5~ms; the synchronization flag and chrony's estimated error are
+recorded, and become part of the check only after the canary \\
 \addlinespace
 Fault ground truth & In a fault run, an independent witness confirms the
 kill. A node metric counts only if it moves in the 60~s after the kill:
@@ -1408,7 +1410,11 @@ results.
   still share the memory bandwidth, the network and the disks. The
   steal checks, the spread placement and the randomized blocks limit
   this noise and spread it over all systems, but a residual drift of
-  the cloud remains. The provider does not spread the two placement
+  the cloud remains. The network of these machines is not of fixed
+  performance: above a base rate it draws on a credit, and above its
+  limits packets wait or are dropped~\cite{aws2026network}\grey. The counters of the
+  provider for this are copied after every block, so they show the block
+  and not the run. The provider does not spread the two placement
   groups against each other, so the load generator can share a rack, or
   even a physical host, with a consensus node. Its path to that node can
   then be shorter than its path to the others. All systems of a

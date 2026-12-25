@@ -49,6 +49,14 @@ public final class Main {
     // must be made before that happens (see main()).
 
     public static void main(String[] args) throws Exception {
+        // With 2 CPUs (the loadgen) Java's common pool has parallelism 1, and
+        // java.net.http then completes every request on a NEW thread: extra
+        // latency for Paxos, EPaxos and CometBFT that etcd's gRPC client does
+        // not have. Two pool threads end that. Set before anything uses the pool.
+        String pool = "java.util.concurrent.ForkJoinPool.common.parallelism";
+        if (Runtime.getRuntime().availableProcessors() <= 2 && System.getProperty(pool) == null) {
+            System.setProperty(pool, "2");
+        }
         boolean local = args.length > 0 && "local-run".equals(args[0]);
         boolean remote = args.length > 0 && "remote-run".equals(args[0]);
         boolean campaign = args.length > 0 && "campaign-run".equals(args[0]);

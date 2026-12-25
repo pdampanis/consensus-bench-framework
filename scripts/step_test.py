@@ -336,7 +336,11 @@ def judge(run_dir, m):
     held = rate_adherence(run_dir, m) if rate else None
     if held:
         why.append(f"rate_adherence {held}")
-    return dict(run_id=m.get("run_id"), rate=rate, achieved=achieved, errors=errors,
+    f = run_dir / "validity.json"
+    gates = json.loads(f.read_text()).get("gates", []) if f.exists() else []
+    cpu = next((g.get("detail", "") for g in gates
+                if g["gate"] == "loadgen_cpu" and g["state"] == "FAIL"), None)
+    return dict(run_id=m.get("run_id"), rate=rate, achieved=achieved, errors=errors, cpu=cpu,
                 unsent=unsent, status=m.get("status"), window=m.get("window"),
                 p99_us=analyse.read_latency(run_dir).get("p99"), ok=not why, why=why,
                 uncounted=why == [f"rate_adherence FAIL: {NOT_COUNTED}"])
@@ -571,6 +575,13 @@ def evaluate(roots, matrix, environment=analyse.ADMITTED_ENV):
             warnings.append(f"{name}: steps below r_max {top} ops/s did not qualify or did not"
                             f" run: {dips}. D22 takes the highest qualifying step; rerun those"
                             f" steps if in doubt")
+        cpu = {r: v["cpu"] for r in (above[0], top) for v in lad[r] if v["cpu"] is not None}
+        if top in cpu:
+            warnings.append(f"{name}: at r_max {top} ops/s the load generator failed its CPU check"
+                            f" ({cpu[top]}), so the campaign's 100 % runs can fail it too")
+        elif cpu:
+            warnings.append(f"{name}: the load generator, not the system, can be what stopped the"
+                            f" ladder at {above[0]} ops/s ({cpu[above[0]]}), so r_max can be too low")
         # ops/s x s = ops in flight: Little's law with 2x headroom (PLAN 5.5).
         window = max(1, math.ceil(2 * top * p99 / 1e6))
         report.append(f"  {name}: r_max {top} ops/s, p99 {p99 / 1000:.1f} ms (the largest over the"
@@ -923,6 +934,9 @@ def tree(td, rows, outcome, env="aws", name="results"):
         (d / "outcomes.csv").write_text(
             "t_off,committed,rejected,indeterminate" + ",due_committed" * due + "\n"
             + "".join(f"{t},{round(n)},0,0" + f",{ops}" * due + "\n" for t, n in enumerate(tps)))
+        if o.get("cpu"):                       # the loadgen_cpu gate of ValidityChecker
+            (d / "validity.json").write_text(json.dumps({"valid": False, "gates": [
+                {"gate": "loadgen_cpu", "state": "FAIL", "detail": o["cpu"]}]}))
     return root
 
 
@@ -945,6 +959,19 @@ def case_rates_basic():
                                         "next_rate": 1953, "dips": []}}}, rates
         assert any(" 1953 ops/s" in line and "-> no: status failed" in line
                    for line in report), report
+
+
+def case_rates_names_a_ladder_that_the_loadgen_stopped():
+    # r_max must be the system's limit, not the load generator's.
+    for hot, text in ((1562, "at r_max 1562 ops/s the load generator failed its CPU check (peak 91 %)"),
+                      (1953, "the load generator, not the system, can be what stopped the ladder"
+                             " at 1953 ops/s (peak 91 %)")):
+        with tempfile.TemporaryDirectory() as td:
+            root = tree(td, short_plan(), lambda r: {
+                **saturates_at(1953)(r), **({"cpu": "peak 91 %"} if r["rate_ops_s"] == hot else {})})
+            rates, _, warnings, problems = evaluate([root], one_cell(("etcd", 3)))
+            assert not problems and rates["etcd"]["3"]["r_max"] == 1562, (problems, rates)
+            assert len(warnings) == 1 and text in warnings[0], warnings
 
 
 def case_rates_window_uses_the_largest_qualifying_p99():
@@ -1486,7 +1513,7 @@ RATES_CASES = [case_shared_qualification, case_rates_early_stop, case_rates_ledg
                case_rates_window_uses_the_largest_qualifying_p99, case_rates_hints_rebuild_the_ladder,
                case_rates_hints_keep_the_original_rungs,
                case_pilot_baselines, case_readout, case_canary,
-               case_rates_basic, case_rates_errors_and_unsent, case_rates_95_boundary,
+               case_rates_basic, case_rates_names_a_ladder_that_the_loadgen_stopped, case_rates_errors_and_unsent, case_rates_95_boundary,
                case_rates_the_lag_the_gate_rejects, case_rates_refuses_a_tree_without_due_committed,
                case_rates_failed_run, case_rates_dip, case_rates_no_qualifying_step,
                case_rates_never_saturated, case_rates_step_above_missing,

@@ -1870,6 +1870,23 @@
 % =====================================================================
 %  ch5 addition 2026-12-25 (D54): the CPU isolation of the testbed.
 % =====================================================================
+@misc{aws2026network,
+  author       = {{Amazon Web Services}},
+  title        = {{Amazon} {EC2} Instance Network Bandwidth},
+  howpublished = {Amazon EC2 User Guide},
+  year         = {2026},
+  url          = {https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-network-bandwidth.html},
+  note         = {Accessed: Dec.~25, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-25: "they can use a network I/O
+                  credit mechanism to burst beyond their baseline
+                  bandwidth"; "Instance burst is on a best effort basis,
+                  even when the instance has credits available". The page on
+                  the ENA metrics (monitoring-network-performance-ena):
+                  bw_in_allowance_exceeded is "The number of packets queued
+                  or dropped because the inbound aggregate bandwidth
+                  exceeded the maximum for the instance".},
+}
+
 @misc{aws2024nitro,
   author       = {{Amazon Web Services}},
   title        = {The Security Design of the {AWS} {Nitro} System},
