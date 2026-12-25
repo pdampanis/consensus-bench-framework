@@ -215,8 +215,11 @@ step as soon as the one before it is done).
 2. **The AWS setup (D54).** **Solved: the account limits.** The quota is 32
    vCPUs (read on the author's screen, 25 Dec) and the shape needs 18
    (8 × m8id.large and 1 × t3.medium), so H-CFT-4 and H-BFT-2 keep their
-   n = 7. The account is on the Paid plan, with a spend limit of 100 USD (it
-   covers 80.8 h of the full shape) and the early cost controls off.
+   n = 7. The account is on the Paid plan with the advanced features active
+   (25 Dec, cannot be undone). They removed the spend limit, so the dead-man
+   switch and `scripts/zero_aws.sh` are the protection against a forgotten
+   deployment; a budget only sends an email. The servers run in the project
+   account that has the quota, not in the management account.
    **Open:**
    - The code: `infra/aws/` and the changed deploy scripts on `main`, with
      `terraform test`, `scripts/test_ops.sh` and the full gate green, and the

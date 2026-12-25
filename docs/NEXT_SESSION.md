@@ -143,7 +143,10 @@ and no `terraform apply` happens before it.
 
 ### 2. AWS account and login (D54)
 - The quota is 32 vCPUs and the shape needs 18 (read 25 Dec 2026). The account
-  is on the Paid plan, with a spend limit of 100 USD and the early cost controls off.
+  is on the Paid plan with the advanced features active, so it has no spend
+  limit; the author makes a budget of 100 USD, which only sends an email.
+- Log in to the project account that has this quota, not to the management
+  account of the organization.
 - `ssh-keygen -t ed25519 -C thesis -f ~/.ssh/aws_thesis -N ""`
 - Install the AWS CLI, then `aws login --profile thesis` and
   `export AWS_PROFILE=thesis` (runbook §2). There is no token.

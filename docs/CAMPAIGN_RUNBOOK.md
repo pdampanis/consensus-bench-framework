@@ -91,8 +91,9 @@ The price is without VAT (1.535 with 24 % VAT), from the AWS price list for
 Stockholm, Dec 2026: 8 × m8id.large 0.1386 + 1 × t3.medium 0.0432 + 9 public
 IPv4 × 0.005 + 9 × 40 GB of gp3 at 0.0836 per GB-month. AWS bills per second
 (60 s minimum). A session of 12 h costs 14.86 USD (18.42 with VAT). The
-spend limit of the account (100 USD) does not replace the dead-man switch: its
-data is up to 12 h late.
+account has no spend limit (the advanced features, active since 25 Dec, remove
+it), so AWS stops nothing by itself: the dead-man switch and `zero_aws.sh` are
+the protection. A budget only sends an email, and its data is 8 to 12 h late.
 
 `expires_at` (D25) has no default: whole epoch seconds, in the future, at most
 72 h ahead. **The dead-man switch (D54) is in the first boot**, so it exists

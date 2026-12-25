@@ -1348,8 +1348,8 @@ gist   = The section names the threats known before the campaign, by the kind of
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = 37af6ec69298
-gist   = Internal threats: laptop runs, shared hosts, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
+hash   = 2e74dc3fe810
+gist   = Internal threats: laptop runs, shared hosts and the load generator's own placement group, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
 serves = RQ4 E1 E3 E5
 
 [claim method.threats.internal#1]
@@ -1384,6 +1384,11 @@ review = MatrixRunner retries only a run that is not complete. Recomputed: with 
 says  = A failed rate check does not prove slower machines, because the pilot runs each step only once.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | class comment | A step runs once: a step that fails above saturation is data, not an accident, so it is never retried
         supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 68 | RATE_ADHERENCE_MIN = 0.99
+
+[claim method.threats.internal#8]
+says  = The two placement groups are not spread against each other, so the load generator can share a rack or a host with a node.
+ev    = supports repo | repo:infra/aws/main.tf | line 199 | AWS promises nothing between the two groups.
+review = Inference from the AWS documentation: a spread group separates only its own instances.
 
 [block method.threats.construct]
 hash   = 961c1a7115f6

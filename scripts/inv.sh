@@ -18,10 +18,17 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Only the thesis key, never a personal one: without IdentitiesOnly ssh offers
 # every key of the SSH agent, and with a missing -i file it falls back to
 # ~/.ssh/id_*. bootstrap_loadgen.sh also COPIES this key to the loadgen.
-[ -f "$SSH_KEY" ] || { echo "no key file at $SSH_KEY (SSH_KEY in $INV)" >&2; exit 1; }
-case $(realpath "$SSH_KEY") in
-  "$(realpath ~/.ssh)"/id_*) echo "$SSH_KEY is a personal key; make one for the thesis (ssh-keygen -f ~/.ssh/aws_thesis)" >&2; exit 1 ;;
-esac
+bad_key=
+if [ ! -f "$SSH_KEY" ]; then
+  bad_key="no key file at $SSH_KEY (SSH_KEY in $INV)"
+elif [[ $(realpath "$SSH_KEY") == "$(realpath ~/.ssh)"/id_* ]]; then
+  bad_key="$SSH_KEY is a personal key; make one for the thesis (ssh-keygen -f ~/.ssh/aws_thesis)"
+fi
+if [ -n "$bad_key" ]; then
+  echo "$bad_key" >&2
+  case $- in *i*) return 1 ;; esac # sourced by hand: do not close the terminal
+  exit 1
+fi
 
 KNOWN_HOSTS=${INV%.env}.known_hosts
 [ "$INV" -nt "$KNOWN_HOSTS" ] && rm -f "$KNOWN_HOSTS"

@@ -1408,7 +1408,12 @@ results.
   still share the memory bandwidth, the network and the disks. The
   steal checks, the spread placement and the randomized blocks limit
   this noise and spread it over all systems, but a residual drift of
-  the cloud remains.
+  the cloud remains. The provider does not spread the two placement
+  groups against each other, so the load generator can share a rack, or
+  even a physical host, with a consensus node. Its path to that node can
+  then be shorter than its path to the others. All systems of a
+  deployment run on the same machines, so this difference is the same for
+  each of them.
   \item \emph{The client.} One load generator drives every run, and
   the pauses of its own garbage collector can add to the tail. The
   checks on its CPU, its steal time, the planned writes, the backlog and

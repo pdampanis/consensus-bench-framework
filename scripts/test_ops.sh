@@ -41,6 +41,11 @@ check "inv: also through a symlink" refuses 'personal key' inv '~/.ssh/alias' en
 only_thesis() { local o; o=$(inv '~/.ssh/none' env) && grep -qx 'IdentitiesOnly=yes' <<<"$o" && grep -qx 'IdentityAgent=none' <<<"$o"; }
 check "inv: ssh offers only the inventory's key, not the agent's" only_thesis
 rm "$HOME/.ssh/id_rsa" "$HOME/.ssh/alias"
+# The guides load inv.sh by hand (`. scripts/inv.sh …`): an exit would close
+# the reader's terminal, in the middle of paid work.
+inv '~/.ssh/gone' env >/dev/null 2>&1
+check "inv: a bad key does not close the terminal of a person" \
+  sh -c "inv='$S/inv.sh' env='$T/key.env' bash --norc -ic '. \"\$inv\" \"\$env\"; echo alive' 2>/dev/null | grep -qx alive"
 
 # --- deadman.sh ------------------------------------------------------------
 check "deadman: before expires, deletes nothing" test -z "$(deletes 1799999999)"
