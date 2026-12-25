@@ -65,7 +65,7 @@ run "only_ssh_and_ping_from_outside" {
   command = plan
 
   assert {
-    condition = toset([for r in aws_security_group.thesis.ingress : "${r.protocol}/${r.from_port}" if contains(r.cidr_blocks, "0.0.0.0/0")]) == toset(["tcp/22", "icmp/-1"])
+    condition     = toset([for r in aws_security_group.thesis.ingress : "${r.protocol}/${r.from_port}" if contains(r.cidr_blocks, "0.0.0.0/0")]) == toset(["tcp/22", "icmp/-1"])
     error_message = "from outside: TCP 22 and ping, nothing else"
   }
   # AWS filters private traffic too: without this rule no node reaches another.
@@ -166,7 +166,7 @@ run "the_inventory" {
       can(regex("(?m)^PUBLIC_${k}=198\\.51\\.100\\.7$", local_file.inventory.content))],
       [for l in ["PRIVATE_NODE1=10.0.0.11", "PRIVATE_NODE7=10.0.0.17", "PRIVATE_LOADGEN=10.0.0.20", "PRIVATE_OBS=10.0.0.21",
         "CONSENSUS_NODE_COUNT=7", "CONSENSUS_NODE_TYPE=m8id.large", "LOCATION=eu-north-1a", "ENVIRONMENT=aws",
-      "SSH_KEY=../tests/fixtures/id_test"] : contains(split("\n", local_file.inventory.content), l)]))
+    "SSH_KEY=../tests/fixtures/id_test"] : contains(split("\n", local_file.inventory.content), l)]))
     error_message = "a line is missing or wrong:\n${local_file.inventory.content}"
   }
   assert {

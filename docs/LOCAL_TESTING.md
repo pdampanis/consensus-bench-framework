@@ -29,10 +29,10 @@ cd $REPO/harness
 mvn21 clean verify
 ```
 
-**Expect** (counts as of 2026-12-22 — a count falls only when a decision names the removed test; D50 removed one):
+**Expect** (counts as of 2026-12-25 — a count falls only when a decision names the removed test; D50 removed one):
 
 ```
-Tests run: 540, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 543, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 

@@ -7,25 +7,40 @@ the thing you plan from. If this file and a reference file disagree about
 what to DO, this file wins; if they disagree about a METHOD, the reference
 wins (see §8).
 
-## 0. State on 2026-12-22 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
+## 0. State on 2026-12-25 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
 
 **Update 2026-12-25: all cloud runs move from Hetzner to AWS (D54, §4).** The
 account limits are no longer an open step: the AWS quota is 32 vCPUs and the
-shape needs 18. Still open before anything is billed: the AWS Terraform and
-scripts on `main`, G2 (the golden read-through) and the predictions freeze
-(the list "Left before the AWS canary" below).
+shape needs 18. The AWS Terraform and scripts are on `main` (D54, D55). Still
+open before anything is billed: G2 (the golden read-through) and the account
+steps; before the pilot, the predictions freeze (the list "Left before the AWS
+canary" below). Nothing has run on real AWS yet.
 
-**Last verified: 2026-12-22.** `mvn21 clean verify` on `b6c724f` (D50, the
+**Last verified: 2026-12-25.** `mvn21 clean verify` on `245b99e` (D54, D55),
+22:55–23:04 UK: **`Tests run: 543, Failures: 0, Errors: 0, Skipped: 0`**, BUILD
+SUCCESS, 09:24, 54 test classes, shaded jar built; all nine goldens unchanged
+and matching `.goldens.sha256`. The gate on `c66a834` just before it had 1
+failure of 543: the pinned count of exported metrics, 26, did not yet include
+`clock_est_error`. **The loadgen jar must be built from `245b99e` or later:**
+an older jar refuses `ENVIRONMENT=aws` or misses the thread fix (D55).
+
+**Rehearsed on the fake cloud with the AWS scripts** (25 Dec, 21:55–22:16 UK;
+functional evidence only; `/space/cbt-rehearsal-out/aws-2026-12-25/`), with a
+jar from before D55 and while the scripts of `651fe12` were being committed:
+the 7 canary runs, collected and checked: 281 files match, 7 of 7 runs, `SAFE TO DESTROY`. All 7 runs FAIL
+`clock_discipline` (9.3–11.2 ms, limit 5 ms: the laptop's clock).
+`tendermint-n4-r75-b1` ended as failed twice (errors 10.17 % and 1.37 %).
+
+The gate before it: `mvn21 clean verify` on `b6c724f` (D50, the
 infrastructure review), 19:32–19:41 UK: **`Tests run: 540, Failures: 0,
 Errors: 0, Skipped: 0`**, BUILD SUCCESS, 09:25, 53 test classes, shaded jar
 built; all nine goldens unchanged and matching `.goldens.sha256`. D50 removed
 one test (the Kafka agent download); the gate on `ac24fcc` (all Java review
-fixes, D47–D49) had 541. **The loadgen jar must be built from `b51bd12`
-or later:** an older jar refuses `ENVIRONMENT=aws` (D54).
+fixes, D47–D49) had 541.
 Four independent reviews of D47–D49 (CR-A to CR-D);
 their MUST and SHOULD points are fixed.
 
-**Changed after that gate** (scripts and analysis only, no Java): the analysis
+**Changed after that gate, on 22 Dec** (scripts and analysis only, no Java): the analysis
 fixes and the 5 s rule (D51, D52), and the review of the Hetzner steps:
 `collect.sh` works after the dead-man switch has deleted the nodes,
 `install_deadman.sh` names a VM whose SSH call dropped. Checks after a change
@@ -33,7 +48,7 @@ in `analysis/` or `scripts/`: `python3 analysis/analyse.py --selftest` (with
 and without hdrhistogram) and `scripts/test_ops.sh`; the second also covers
 `step_test.py`, which imports `analyse.py`.
 
-**Rehearsed on the fake cloud with that jar** (22 Dec, 18:04–18:42 UK;
+**Rehearsed on the fake cloud with the jar of 22 Dec** (22 Dec, 18:04–18:42 UK;
 functional evidence only; `/space/cbt-rehearsal-out/d47/`):
 - A plan of 5 runs in 2 blocks, all complete, 4 valid; the etcd kill run
   FAILs only `clock_discipline` (6.0 ms, the laptop's clock).
@@ -221,11 +236,10 @@ step as soon as the one before it is done).
    deployment; a budget only sends an email. The servers run in the project
    account that has the quota, not in the management account.
    **Open:**
-   - The code: `infra/aws/` and the changed deploy scripts on `main`, with
-     `terraform test`, `scripts/test_ops.sh` and the full gate green, and the
-     deploy scripts run once on the fake cloud (D24).
-   - The author's laptop: the AWS CLI, `aws login --profile thesis`, and the
-     SSH key `~/.ssh/aws_thesis`
+   - **Done on 25 Dec:** the code on `main`, with `terraform test`,
+     `scripts/test_ops.sh` and the full gate green, and the deploy scripts run
+     once on the fake cloud (D24); the AWS CLI and the SSH key on the laptop.
+   - The author: `aws login --profile thesis`. The key is `~/.ssh/aws_thesis`
      (`ssh-keygen -t ed25519 -C thesis -f ~/.ssh/aws_thesis -N ""`: no
      passphrase. The scripts' SSH runs with `BatchMode=yes`
      (`scripts/inv.sh`) and cannot ask for one, and `bootstrap_loadgen.sh`
