@@ -30,7 +30,7 @@ A malformed file (an entry without `r_max`, `window`, `p99_us`, `run_id`,
 `next_rate` or `dips`, or a `next_rate` not above `r_max`) is refused too.
 
 A run enters the tables only if all of these hold (plan task 3.1):
-`environment=hetzner`, `status=complete`, the manifest declares
+`environment=aws`, `status=complete`, the manifest declares
 `duration_secs`, `warmup_secs` and `run_id`, `validity.json` says
 `"valid": true`, `plan.tsv` lists its `run_id`, the run has `latency.csv`,
 `throughput.csv` and `latency.hlog`, and `SHA256SUMS` lists every file the
@@ -356,7 +356,7 @@ keys carry their unit: `3\,s`, or `\ensuremath{\geq}120\,s (3 of 3
 censored)` when the median is only a lower bound, or `\ensuremath{<}2\,s`
 when it is 0 (every whole second from the kill on has a commit, so the stall
 is shorter than 2 s; the CSV tables and the source keep the counted 0). It refuses `--include-env` (only
-hetzner runs are thesis data) and a results tree from which no run was
+aws runs are thesis data) and a results tree from which no run was
 included (the wrong folder would reset every key), and needs hdrhistogram.
 
 The committed sample (`../docs/examples/sample-results`) is a laptop run

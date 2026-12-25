@@ -6,7 +6,7 @@
         [--steps K] [--ladder SYSTEM=R1,R2,... ...]
         [--inventory deploy/inventory.env] [--warmup S] [--measure S]
     scripts/step_test.py rates RESULTS [RESULTS ...] --out rates.json
-        [--matrix campaign/matrix.yaml] [--environment hetzner]
+        [--matrix campaign/matrix.yaml] [--environment aws]
     scripts/step_test.py readout RESULTS [RESULTS ...]
     scripts/step_test.py --selftest
 
@@ -66,7 +66,7 @@ readers, and writes rates.json in the shape gen_plan.py reads:
   100 % cells would not run at saturation); a ladder whose step above r_max
   has no run (saturation not shown); a step that lacks only due_committed
   (a harness before D46: not judged); runs of another environment than
-  --environment (default hetzner); a tree whose plan.tsv has no STEP rows;
+  --environment (default aws); a tree whose plan.tsv has no STEP rows;
   a run_id with two run dirs; a skipped.tsv line that disagrees with this
   script's judgement or with its ladder (see read_ledger). The never-
   saturated and step-above-missing refusals print a whole plan command
@@ -510,7 +510,7 @@ def hint(roots, system, size, rate, steps, out, extend):
             f" --inventory deploy/inventory.env --out {out}`")
 
 
-def evaluate(roots, matrix, environment="hetzner"):
+def evaluate(roots, matrix, environment=analyse.ADMITTED_ENV):
     """r_max, p99 and window per (system, size) of the matrix (and of the
     trees). Returns (rates, report lines, warnings, problems); rates.json
     may be written only when problems is empty."""
@@ -737,10 +737,10 @@ def rates_main(a):
 # ---------------------------------------------------------------- selftest
 
 def plan_rows(**kw):
-    """The default plan for the committed matrix, on hetzner."""
+    """The default plan for the committed matrix, on aws."""
     matrix = gen_plan.load_matrix(REPO / "campaign" / "matrix.yaml")
     args = dict(pairs=matrix_pairs(matrix), starts=DEFAULT_START, factor=DEFAULT_FACTOR,
-                steps=DEFAULT_STEPS, environment="hetzner")
+                steps=DEFAULT_STEPS, environment="aws")
     args.update(kw)
     return build_plan(**args)
 
@@ -797,7 +797,7 @@ def case_window():
 
 
 def case_only_and_start():
-    rows = build_plan([("etcd", 5)], {"etcd": 800}, 1.25, 3, "hetzner")
+    rows = build_plan([("etcd", 5)], {"etcd": 800}, 1.25, 3, "aws")
     assert [r["run_id"] for r in rows] == ["etcd-n5-step-r800", "etcd-n5-step-r1000",
                                            "etcd-n5-step-r1250"], rows
     assert parse_pairs(["etcd:5", "tendermint:7"]) == [("etcd", 5), ("tendermint", 7)]
@@ -809,7 +809,7 @@ def case_refusals():
     refused(lambda: plan_rows(**short), "D22 floor")                  # 100 x 30 < 15000
     refused(lambda: plan_rows(environment=None, **short), "D22 floor")
     assert plan_rows(environment="compose", **short)                   # dress rehearsal
-    refused(lambda: build_plan([("kraft", 3)], DEFAULT_START, 1.25, 3, "hetzner"),
+    refused(lambda: build_plan([("kraft", 3)], DEFAULT_START, 1.25, 3, "aws"),
             "no start rate for kraft")
     refused(lambda: plan_rows(factor=1.0), "factor")
     refused(lambda: plan_rows(steps=1), "steps")
@@ -831,7 +831,7 @@ def case_tsv_and_cli():
         assert main(["plan", "--out", str(out), "--only", "paxos:3", "--steps", "2",
                      "--warmup", "10", "--measure", "20", "--inventory", str(inv)]) == 0
         assert main(["plan", "--out", str(out), "--only", "paxos:3", "--steps", "2",
-                     "--warmup", "10", "--measure", "20"]) == 2       # no inventory: hetzner rules
+                     "--warmup", "10", "--measure", "20"]) == 2       # no inventory: the cloud rules
 
 
 def case_ladder_cli_refusals():
@@ -894,7 +894,7 @@ def short_plan(pairs=(("etcd", 3),), starts=None, steps=4):
                       warmup=2, measure=4)
 
 
-def tree(td, rows, outcome, env="hetzner", name="results"):
+def tree(td, rows, outcome, env="aws", name="results"):
     """The results tree of a step plan, as campaign-run leaves it: plan.tsv
     and <system>/baseline/size<N>/<run_id>/ (analyse.mk_run writes the run
     files). outcome(row) -> None (no run) or a dict: share (achieved /
@@ -999,7 +999,7 @@ def case_rates_hints_rebuild_the_ladder():
     # Finding 3 (P-R2): a refusal hint's command must give the same ladder
     # shape the original plan used (factor, warmup, measure), not the
     # defaults. The original: factor 1.5, warmup 30 s, measure 150 s.
-    rows = build_plan([("etcd", 3)], {"etcd": 1000}, 1.5, 3, "hetzner", warmup=30, measure=150)
+    rows = build_plan([("etcd", 3)], {"etcd": 1000}, 1.5, 3, "aws", warmup=30, measure=150)
     assert [r["rate_ops_s"] for r in rows] == [1000, 1500, 2250]
     with tempfile.TemporaryDirectory() as td:
         # Never saturated: extend from the next step, 2250 x 1.5 = 3375.
@@ -1019,7 +1019,7 @@ def case_rates_hints_rebuild_the_ladder():
         assert {(r["warmup"], int(r["duration"]) - int(r["warmup"])) for r in again} == {("30", 150)}
     # A ladder on the default D22 measure gets no --measure, so each rebuilt
     # step keeps max(120 s, 15000 / rate).
-    rows = build_plan([("tendermint", 4)], {"tendermint": 100}, 1.25, 3, "hetzner")
+    rows = build_plan([("tendermint", 4)], {"tendermint": 100}, 1.25, 3, "aws")
     with tempfile.TemporaryDirectory() as td:
         root = tree(td, rows, lambda r: {})
         _, _, _, problems = evaluate([root], one_cell(("tendermint", 4)))
@@ -1036,7 +1036,7 @@ def case_rates_hints_keep_the_original_rungs():
     # a middle rung drifts: ladder(1562, 1.25, 2) = [1562, 1952], while the
     # original 1000 x 1.25 ladder's next rung is 1953. The hints must give
     # the original's rungs exactly (rerun) and its exact continuation (extend).
-    rows = build_plan([("etcd", 3)], {"etcd": 1000}, 1.25, 4, "hetzner")
+    rows = build_plan([("etcd", 3)], {"etcd": 1000}, 1.25, 4, "aws")
     assert [r["rate_ops_s"] for r in rows] == [1000, 1250, 1562, 1953]
     assert ladder(1562, 1.25, 2) == [1562, 1952]          # what --start/--factor would give
     with tempfile.TemporaryDirectory() as td:
@@ -1053,11 +1053,11 @@ def case_rates_hints_keep_the_original_rungs():
         assert [int(r["rate_ops_s"]) for r in ext] == ladder(1000, 1.25, 8)[4:] == [
             2441, 3052, 3815, 4768], ext
     # --ladder needs no start, and is refused unless it is >= 2 rising rates >= 1.
-    rows = build_plan([("etcd", 3)], {}, 1.25, 14, "hetzner", ladders={"etcd": [1562, 1953]})
+    rows = build_plan([("etcd", 3)], {}, 1.25, 14, "aws", ladders={"etcd": [1562, 1953]})
     assert [(r["position"], r["rate_ops_s"]) for r in rows] == [(1, 1562), (2, 1953)], rows
     # A plan no factor rebuilds with ladder() (here a hand-made --ladder):
     # the rerun still takes its own steps.
-    rows = build_plan([("etcd", 3)], {}, 1.25, 14, "hetzner", ladders={"etcd": [1000, 1300, 1600]})
+    rows = build_plan([("etcd", 3)], {}, 1.25, 14, "aws", ladders={"etcd": [1000, 1300, 1600]})
     with tempfile.TemporaryDirectory() as td:
         root = tree(td, rows, lambda r: None if r["rate_ops_s"] == 1300 else
                     saturates_at(1600)(r))
@@ -1066,7 +1066,7 @@ def case_rates_hints_keep_the_original_rungs():
         assert [int(r["rate_ops_s"]) for r in again] == [1300, 1600], again
     for bad in ([1562], [1953, 1562], [1562, 1562], [0, 5]):
         try:
-            build_plan([("etcd", 3)], {}, 1.25, 4, "hetzner", ladders={"etcd": bad})
+            build_plan([("etcd", 3)], {}, 1.25, 4, "aws", ladders={"etcd": bad})
         except Refused as e:
             assert f"--ladder etcd: give 2 or more rising rates >= 1 (got {bad})" in str(e), e
         else:
@@ -1103,7 +1103,7 @@ def case_rates_95_boundary():
 def case_rates_the_lag_the_gate_rejects():
     # CR-32: a step 1.5 % too slow has no error and achieves 98.5 %, but no
     # campaign run at that rate passes rate_adherence: it is not r_max.
-    rows = build_plan([("etcd", 3)], {"etcd": 1000}, 1.25, 3, "hetzner")
+    rows = build_plan([("etcd", 3)], {"etcd": 1000}, 1.25, 3, "aws")
     with tempfile.TemporaryDirectory() as td:
         root = tree(td, rows, lambda r: {} if r["rate_ops_s"] < 1562 else
                     {"tps": [1562 * 0.985] * r["duration"]})
