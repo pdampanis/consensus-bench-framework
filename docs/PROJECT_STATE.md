@@ -31,6 +31,16 @@ the 7 canary runs, collected and checked: 281 files match, 7 of 7 runs, `SAFE TO
 `clock_discipline` (9.3–11.2 ms, limit 5 ms: the laptop's clock).
 `tendermint-n4-r75-b1` ended as failed twice (errors 10.17 % and 1.37 %).
 
+**Repeated from `main` at `b7cd31d` with its own jar** (25 Dec, 23:07–23:26 UK;
+`/space/cbt-rehearsal-out/main-2026-12-25/`): 289 files match, 7 of 7 runs
+complete, `SAFE TO DESTROY`; `clock_est_error.csv` in every run and
+`host_state.txt` for all 9 VMs. All 7 runs FAIL `clock_discipline` (13.2–19.6 ms,
+the laptop's clock); the kill runs of etcd and Paxos FAIL `loadgen_cpu` (9 VMs
+share one laptop). Two rows needed their retry: 2.37 % (etcd, before the kill)
+and 1.64 % (CometBFT) of the writes did not commit. After the Paxos kill run the
+teardown of two containers timed out (30 s), as on 17 Dec; the next run swept
+them.
+
 The gate before it: `mvn21 clean verify` on `b6c724f` (D50, the
 infrastructure review), 19:32–19:41 UK: **`Tests run: 540, Failures: 0,
 Errors: 0, Skipped: 0`**, BUILD SUCCESS, 09:25, 53 test classes, shaded jar
