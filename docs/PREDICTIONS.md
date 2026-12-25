@@ -13,10 +13,10 @@ it. The statements come from the prediction subsections of Chapter 3
 research-question map of Chapter 1 (Table 1.1). Chapter 5 gives the method;
 Chapter 6 tests each prediction against this file.
 
-Draft of 17 Dec 2026, from main `8dfe9a9` plus the Chapter 5 draft
+Draft of 17 Dec 2026, from main `9a05584` plus the Chapter 5 draft
 (branch `w/ch5`); revised the same day after review T4
 (`reviews/review-T4-ch5.md`, P1–P7 and H1, M2, M4, M5), and again after main
-`3d02294` (the pilot as built; the analysis outputs of review B-A2, C3–C7).
+`0b831af` (the pilot as built; the analysis outputs of review B-A2, C3–C7).
 Wording of each prediction is quoted from the chapter block named in its
 "Source" line; if the chapter changes before the freeze,
 this file follows it. Each "Statement" reproduces the text of its

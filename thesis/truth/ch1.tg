@@ -1,7 +1,7 @@
 # ch1.tg — the claim graph of Chapter 1. PILOT.
 #
-# Built from content/en/ch1.tex at main bc992ff, 14 Dec 2026; brought up to
-# date with main e8f6f84 and the redrawn Figure 1.1 on 19 Dec 2026 (the
+# Built from content/en/ch1.tex at main a7ca3da, 14 Dec 2026; brought up to
+# date with main e66f4da and the redrawn Figure 1.1 on 19 Dec 2026 (the
 # changed blocks only). The text is NOT changed here: this file
 # records what the chapter says, what supports it, and what is missing.
 # Check it: python3 tools/truth-check.py ch1

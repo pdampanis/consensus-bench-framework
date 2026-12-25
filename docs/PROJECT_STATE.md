@@ -16,22 +16,22 @@ open before anything is billed: G2 (the golden read-through) and the account
 steps; before the pilot, the predictions freeze (the list "Left before the AWS
 canary" below). Nothing has run on real AWS yet.
 
-**Last verified: 2026-12-25.** `mvn21 clean verify` on `245b99e` (D54, D55),
+**Last verified: 2026-12-25.** `mvn21 clean verify` on `61d515d` (D54, D55),
 22:55–23:04 UK: **`Tests run: 543, Failures: 0, Errors: 0, Skipped: 0`**, BUILD
 SUCCESS, 09:24, 54 test classes, shaded jar built; all nine goldens unchanged
-and matching `.goldens.sha256`. The gate on `c66a834` just before it had 1
+and matching `.goldens.sha256`. The gate on `9c83aa9` just before it had 1
 failure of 543: the pinned count of exported metrics, 26, did not yet include
-`clock_est_error`. **The loadgen jar must be built from `245b99e` or later:**
+`clock_est_error`. **The loadgen jar must be built from `61d515d` or later:**
 an older jar refuses `ENVIRONMENT=aws` or misses the thread fix (D55).
 
 **Rehearsed on the fake cloud with the AWS scripts** (25 Dec, 21:55–22:16 UK;
 functional evidence only; `/space/cbt-rehearsal-out/aws-2026-12-25/`), with a
-jar from before D55 and while the scripts of `651fe12` were being committed:
+jar from before D55 and while the scripts of `a529a11` were being committed:
 the 7 canary runs, collected and checked: 281 files match, 7 of 7 runs, `SAFE TO DESTROY`. All 7 runs FAIL
 `clock_discipline` (9.3–11.2 ms, limit 5 ms: the laptop's clock).
 `tendermint-n4-r75-b1` ended as failed twice (errors 10.17 % and 1.37 %).
 
-**Repeated from `main` at `b7cd31d` with its own jar** (25 Dec, 23:07–23:26 UK;
+**Repeated from `main` at `3d94862` with its own jar** (25 Dec, 23:07–23:26 UK;
 `/space/cbt-rehearsal-out/main-2026-12-25/`): 289 files match, 7 of 7 runs
 complete, `SAFE TO DESTROY`; `clock_est_error.csv` in every run and
 `host_state.txt` for all 9 VMs. All 7 runs FAIL `clock_discipline` (13.2–19.6 ms,
@@ -41,11 +41,11 @@ and 1.64 % (CometBFT) of the writes did not commit. After the Paxos kill run the
 teardown of two containers timed out (30 s), as on 17 Dec; the next run swept
 them.
 
-The gate before it: `mvn21 clean verify` on `b6c724f` (D50, the
+The gate before it: `mvn21 clean verify` on `566892d` (D50, the
 infrastructure review), 19:32–19:41 UK: **`Tests run: 540, Failures: 0,
 Errors: 0, Skipped: 0`**, BUILD SUCCESS, 09:25, 53 test classes, shaded jar
 built; all nine goldens unchanged and matching `.goldens.sha256`. D50 removed
-one test (the Kafka agent download); the gate on `ac24fcc` (all Java review
+one test (the Kafka agent download); the gate on `1eb8b9e` (all Java review
 fixes, D47–D49) had 541.
 Four independent reviews of D47–D49 (CR-A to CR-D);
 their MUST and SHOULD points are fixed.
@@ -80,24 +80,24 @@ functional evidence only; `/space/cbt-rehearsal-out/d47/`):
 
 The E5 median failover time has an order-statistic 95 % interval (10th to
 21st of 30 trials), the author's decision of 22 Dec; the reviewed thesis
-chapters 1–5, 7 and 8 were merged at `fc4ee25`.
+chapters 1–5, 7 and 8 were merged at `20e80fb`.
 
-The gate before it: `mvn21 clean verify` on `6bf1a75` (D47 alone), 22 Dec:
+The gate before it: `mvn21 clean verify` on `83cc079` (D47 alone), 22 Dec:
 `Tests run: 524`, 0 failures, 08:51.
 
-The gate before it: `mvn21 clean verify` on `1fe04c0` (the rate
+The gate before it: `mvn21 clean verify` on `ab35a37` (the rate
 gate, D46), 13:14–13:21 UK: **`Tests run: 465, Failures: 0, Errors: 0,
 Skipped: 0`**, BUILD SUCCESS, 07:12, 49 test classes, shaded jar built; all
 nine goldens match `.goldens.sha256`. (A jar older than D46 writes no
 `due_committed`, so every fixed-rate run would FAIL `rate_adherence`.) The
-run before it, on `f45f7c1`, had 1 failure in 456, the known laptop flake
+run before it, on `b63ce5d`, had 1 failure in 456, the known laptop flake
 N3 (`KafkaPerfTestParityTest`).
 
-The gate before it: `mvn21 clean verify` on `a8931e5` (the merge of
+The gate before it: `mvn21 clean verify` on `bbf2dd2` (the merge of
 w/smoke: the exact open-loop schedule with its 10 ms end grace, D44, and G3,
 D45), 22:16–22:22 UK on 18 Dec: `Tests run: 448`, 0 failures, 06:39.
 
-The gate before it: `mvn21 clean verify` on `dafd21b` with the
+The gate before it: `mvn21 clean verify` on `3348c1a` with the
 calibration test of task 1.11 cut, 16:50–16:58 UK: **`Tests run: 431,
 Failures: 0, Errors: 0, Skipped: 0`**, BUILD SUCCESS, 08:08, 48 test
 classes (surefire reports), shaded jar built. Count read from Maven's own
@@ -107,43 +107,43 @@ out in `connect()`'s 10 s topic creation under load; the class alone on a
 settled machine passed (1.34x). On the same tree: `analyse.py --selftest`
 OK, `step_test.py --selftest` 31 cases, `gen_plan.py --selftest` 245 runs
 and 23 cells, `test_ops.sh` all cases pass, and all nine goldens match
-`.goldens.sha256`. (The run before the cut, on `main` at `7c54fbf`: 432
+`.goldens.sha256`. (The run before the cut, on `main` at `3d2d6c6`: 432
 tests, the one skip being that calibration test.)
 
 Decisions taken since 14 Dec are D34–D52 and D54–D56 in §4. Open issues are in §5.0.
 
-**Merged since 14 Dec** (`git log --first-parent --oneline 35e3480..main`):
-- `7388aee` `collect.sh` keeps failed attempts as evidence beside
+**Merged since 14 Dec** (`git log --first-parent --oneline 24b9069..main`):
+- `f00fc76` `collect.sh` keeps failed attempts as evidence beside
   `results/`, with their own SHA256SUMS.
-- `bc992ff`, `8dfe9a9` thesis only: Chapters 1–2 rewrite and final edits.
-  `6979b5b` docs only.
-- `512a3d8` the pilot step test: `scripts/step_test.py plan` and `rates`,
+- `a7ca3da`, `9a05584` thesis only: Chapters 1–2 rewrite and final edits.
+  `59f1883` docs only.
+- `c6b1ef6` the pilot step test: `scripts/step_test.py plan` and `rates`,
   one D22 rule in Java and Python, ladder early stop, the `skipped.tsv`
   ledger, by-design skips in `verify.sh` (D37; review B-P fixes in).
-- `dec8bc9` the seeded key stream; `key_seed` and `rep` in the manifest
+- `89268a9` the seeded key stream; `key_seed` and `rep` in the manifest
   (D36; review B-K fixes in).
-- `8150b22` the pilot baselines (`campaign/pilot-baselines.yaml`),
+- `23be840` the pilot baselines (`campaign/pilot-baselines.yaml`),
   `step_test.py readout` (PROVISIONAL gate values and N1), runbook §8 pilot
   commands.
-- `f1864f5` the canary plan: `campaign/canary.yaml` and the fixed stand-in
+- `8f72041` the canary plan: `campaign/canary.yaml` and the fixed stand-in
   `campaign/canary-rates.json` (7 runs through `gen_plan.py`), runbook §8
   step 0.
-- `84601b5` analysis for Chapter 5: equal-f pairing at every load level,
+- `3aeff8e` analysis for Chapter 5: equal-f pairing at every load level,
   capacity from the pilot `rates.json` with the one-step rule, leader CPU,
   flush share, CometBFT block interval, testbed fsync and RTT keys (D38;
   review B-A2 fixes in).
-- `3d02294` the warm-up latency drift (edge medians, read-out) and
+- `0b831af` the warm-up latency drift (edge medians, read-out) and
   `results/rates.json` in the archive, checked by `verify.sh` (D38, D39;
   review B-P6 fixes in).
-- `2f3aec6` the Compose smoke fixes 2.5-1 to 2.5-17, the retry budget across
+- `d00d91a` the Compose smoke fixes 2.5-1 to 2.5-17, the retry budget across
   resumes, the tree lock, `analyse.py` lists planned runs with no data,
   `verify.sh` prints the missing row's journal reason (D34, D35, D41–D43;
-  reviews B-S and B-R7 fixes in). **Two golden changes:** `2b46879` and
-  `b56673b`.
-- `7c54fbf` the window from the largest qualifying p99 (`p99_step` in
+  reviews B-S and B-R7 fixes in). **Two golden changes:** `3d7a4bc` and
+  `f58c32b`.
+- `3d2d6c6` the window from the largest qualifying p99 (`p99_step` in
   `rates.json` and `capacity.csv`), exact refusal-hint commands
   (`plan --ladder`) (D40; review B-R7 fixes in).
-- `54fc132` (after the gate; `scripts/step_test.py` only) `plan` refuses a
+- `70b98c4` (after the gate; `scripts/step_test.py` only) `plan` refuses a
   `--ladder` it cannot use as given (review B-R7 R1, R3).
 
 **Not on `main`:** `w/ch5` holds the Chapter 5 draft and the
@@ -175,7 +175,7 @@ Laptop numbers are functional evidence only, never thesis data:
   "retry budget spent"; `verify.sh` says NOT SAFE for that row only, and one
   `accepted-missing.txt` line makes it SAFE; a second launch on one tree
   exits 1.
-- **Rehearsal again on `0d9276c`, 19 Dec 00:31–02:40 UTC** (jar sha256
+- **Rehearsal again on `9c676a3`, 19 Dec 00:31–02:40 UTC** (jar sha256
   `e8284a51…`, with the Java parts of D41–D44; D40 is in the scripts of the
   same commit), in the order of the campaign guide, with the compose
   inventory, warmup 10 s and measure 30 s: bring-up (bootstrap, images, obs,
@@ -228,13 +228,13 @@ step as soon as the one before it is done).
 1. **G2, the author's read-through** of the four new or changed goldens
    (D18). **Open on 25 Dec.** D54 changes no golden:
    - `etcd-size3-start-stop.txt`, changed: N-20 quota and compaction
-     (`5db7011`);
-   - `etcd-size3-nofsync-start-stop.txt`, new (`0c88301`);
+     (`4874d14`);
+   - `etcd-size3-nofsync-start-stop.txt`, new (`d4e254f`);
    - `tendermint-size4-start-stop.txt`, changed: `--user root` on every
-     cometbft `docker run` (`2b46879`), and the header cites the probe of
-     each step (`b56673b`);
-   - `tendermint-size7-start-stop.txt`, new (`8842acb`), then changed by
-     `2b46879`.
+     cometbft `docker run` (`3d7a4bc`), and the header cites the probe of
+     each step (`f58c32b`);
+   - `tendermint-size7-start-stop.txt`, new (`e8ef9aa`), then changed by
+     `3d7a4bc`.
 
    The kraft, kafka_zk and hotstuff goldens are not used (D19).
 2. **The AWS setup (D54).** **Solved: the account limits.** The quota is 32
@@ -291,7 +291,7 @@ run on 18 Dec). Goldens and corpus pass. Greek follows after 15 Jan (D26).
 
 ### State on 2026-12-14 (history)
 
-**Last verified: 2026-12-14.** `mvn21 clean verify` on `main` at `35e3480` (all lanes merged): **`Tests run: 377, Failures: 0, Errors: 0, Skipped: 1`** (the skip is the opt-in Ctrl-Z calibration test of task 1.11), BUILD SUCCESS, 07:18, 48 test classes, shaded jar built. Count read from Maven's own summary line (F76). The later merge `7388aee` changed only `scripts/` and `docs/`.
+**Last verified: 2026-12-14.** `mvn21 clean verify` on `main` at `24b9069` (all lanes merged): **`Tests run: 377, Failures: 0, Errors: 0, Skipped: 1`** (the skip is the opt-in Ctrl-Z calibration test of task 1.11), BUILD SUCCESS, 07:18, 48 test classes, shaded jar built. Count read from Maven's own summary line (F76). The later merge `f00fc76` changed only `scripts/` and `docs/`.
 
 Since 13 Dec the work follows a lean execution plan kept with the author
 (outside the repo). Its decisions are D19–D33 in §4. Sections 2, 5 and 6
@@ -319,12 +319,12 @@ disagree with this section, this section and `git log` win.
   15 Jan (D26).
 
 **Goldens:** nine, locked in `.goldens.sha256`. Four are new or changed
-since `3d9d10b`, the locked text before the December changes (no G2
+since `692d36d`, the locked text before the December changes (no G2
 sign-off has been recorded): `etcd-size3-start-stop.txt` (N-20 flags),
 `etcd-size3-nofsync-start-stop.txt` (new), `tendermint-size7-start-stop.txt`
-(new, then changed by `--user root`, `2b46879`) and
+(new, then changed by `--user root`, `3d7a4bc`) and
 `tendermint-size4-start-stop.txt` (changed: `--user root` on every cometbft
-`docker run`, `2b46879`; header evidence, `b56673b`). G2 (the author's
+`docker run`, `3d7a4bc`; header evidence, `f58c32b`). G2 (the author's
 read-through) is due 19–20 Dec.
 
 **Known red check:** `check_alignment.sh --strict` fails at the bilingual
@@ -583,18 +583,18 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D31** | `failover.gap` = the median of each trial's longest zero-commit gap, with its order-statistic CI and the raw points; a gap that reaches the window's end is censored and printed as ≥. A pooled percentile that falls in timed-out values prints as ≥X with the timed-out share |
 | **D32** | Claim rule (confirmed by the author, 22 Dec): a direction is claimed only when the order-statistic CIs do not overlap, with Cliff's δ beside it; E4 also needs Holm-adjusted p < 0.05 |
 | **D33** | Fault targets: Paxos `leader_kill` kills node 1 and the client enters via node 2; EPaxos `leader_kill` is refused; a leader-pinned client runs baseline only. CometBFT E5 keeps round-robin routing: the 0.2–0.5 % of post-kill writes sent to the stopped validator are reported, not avoided |
-| **D34** | Gate 3 (fault witness): a metric witness counts only when it moves in [mark, mark + 60 s] (F-S8, `484f574`). A counter is compared with its last sample before the mark. Since D47 every witness is compared that way, and `node_up` is none. CometBFT passes on a rise of `cmt_rounds` in that window, or of `cmt_missing_vals` for at least 3 consecutive samples (15 s at the 5 s scrape; `0ba9936`). Paxos and EPaxos have no server metric: the run's docker-events audit stays their witness (`ValidityChecker.gateFaultGroundTruth`) |
-| **D35** | Every run exports the kernel clock-sync flag: `clock_sync` = `node_timex_sync_status`, 1 = synchronised (F-S6, `cfb64c4`). It is not a gate. Gate 6 requires `clock_sync` = 1 only after the canary shows that chrony sets it (runbook §5 item 7; the gate change is test-first, before the pilot) |
-| **D36** | Seeded key stream (`dec8bc9`): op i's key = `keyFor(keySeed, i, c)` (`WorkloadEngine`). A plan row's key seed = `keySeedFor(planSeed, block, rep)`; rep is the row's replicate index among the block's rows of the same system and cell (`Plan.parse`). So the k-th replicates of the systems' cells in a block share keys, and the replicates of one cell do not. The manifest records `key_seed` and `rep`; `key_seed` is not in `config_hash`. A run without a plan uses key seed 0. HotStuff's upstream client makes its own keys |
-| **D37** | Pilot step test (`512a3d8`): step rows (exp STEP) are never retried. A ladder stops after 2 consecutive non-qualifying steps; its remaining steps go to the `skipped.tsv` ledger, and `verify.sh` accepts them as skipped by design. A step's errors are counted on [warmup, end). The D22 qualifying rule is one rule in Java (`StepLadder.notQualifying`) and Python (`step_test.py`), pinned by the shared cases in `harness/src/test/resources/step-qualification/cases.tsv`. Since D49 the rule includes `rate_adherence` |
-| **D38** | Capacity is judged on the pilot `r_max` with the one-step rule: "higher" only when one `r_max` reaches the step at which the other ladder failed (its `next_rate`; ladders rise ×1.25), else "within one step" (`analyse.py capacity_verdict`, `84601b5`). `rates.json` is archived as `results/rates.json`, and `verify.sh` check 3 requires it for a plan with E1–E5 rows (`a5e38fa`). The analysis pairs systems at equal f (CFT n = 2f + 1, BFT n = 3f + 1) at every load level (`pairing`) |
-| **D39** | Warm-up drift: \|head − tail\| / head ≤ 0.10, where tail and head are the p50 of the last 30 s of warmup and of the first 30 s of measurement. They come from two edge histograms (committed and timed-out ops, by intended send time; manifest `p50_warmup_last30_us`, `p50_measure_first30_us`). `step_test.py readout` reports the drift; it is not a gate. The 0.10 is PROVISIONAL until the pilot (`3d02294`) |
-| **D40** | Window = ⌈2 × `r_max` × p99⌉, with p99 the largest over every replicate of every qualifying step ≤ `r_max`, across all step trees given to `rates` (a dip never counts). `rates.json` and `capacity.csv` record `p99_step` (`92960da`, `9c2906d`). A rerun cannot lower the window. Open: an outlier window (§5.0) |
-| **D41** | Retry budget (`b9a9959`): a plan row gets at most 2 attempts in all, across loadgen kills and resumes, counted from the `started` lines of `journal.jsonl`. An attempt with no outcome counts. A `started` line that cannot be written stops the plan (`a184432`). A row whose budget is spent stays missing: `verify.sh` says NOT SAFE until the operator records it in `accepted-missing.txt` with a reason, and `analyse.py` lists it in `excluded.csv` (`b581078`). A run without `validity.json` was cut while it collected its evidence: a resume runs it again within the budget, and the grading never judges it (D47); a STEP row is never rerun (D37; runbook §8, NOT SAFE for a step). Block mode (no `--plan`) has no budget; the runbook launches `--plan` only |
-| **D42** | One `campaign-run` per `--out` (`4772da9`): `FileChannel.tryLock` on `<out>/.lock`, plus a guard in the runbook's `launch()` that stops when a harness JVM is alive on the loadgen. Since D47 `campaign-run`, `remote-run` and `oracle-run` first take an OS lock on `<inventory>.lock`, one harness process per cluster; a dry run takes none. Two copies of one inventory, or two machines, do not exclude each other. Failed attempts move to `<out>/../failed-attempts/<out name>/`, outside the results tree, one folder per tree; `collect.sh` archives only its tree's (`4b81dbd`) |
-| **D43** | CometBFT containers run `--user root` on the VMs (F-S2, `2b46879`; golden change in `tendermint-size4` and `tendermint-size7`). SUT logs are dumped detached and gzip'd on the node, as `logs/<container>.log.gz` (F-S3, `959df3f`) |
-| **D44** | Open-loop schedule (`6351650`, `9ea5b7e`; reviews B-R8 and its re-check): a run plans exactly R·D slots, slot i due at t0 + ⌊i·10⁹/R⌋ ns; the loop runs by slot index and parks again after an early wake. A slot whose wake comes after the end is still sent only within `END_GRACE_NANOS` = 10 ms, charged from its intended time; every other slot not sent is unsent (`omitted_by_schedule` = planned − issued). So D22's and D37's "0 unsent" means: the window was not full at the end and the generator was never more than 10 ms behind at the end. Until 18 Dec a rate that does not divide 10⁹ (225, 781, 1562, 156 ...) planned one slot too many and usually lost it, so such a step could not qualify and a ladder could stop early with a false low `r_max`. The fake-cloud step rehearsal used only divisor rates and missed it. Saturation mode is unchanged |
-| **D45** | G3, harness against the native tools (`53bd58f`, `421b1f6`; PLAN 5.4): `oracle-run` starts a fresh formation with remote-run's provider and runs one command on the loadgen; `scripts/g3.sh` runs etcd n = 3 (etcd v3.4.30 `benchmark put --precise`) and Paxos n = 3 (the Paxi client) at 225 ops/s after the canary, and `scripts/g3.py` prints harness/native for throughput and p50. Both native tools are rate-limited closed loops; a median is compared only when both sides reach ≥ 95 % of the rate. Band: 15 % (IMPLEMENTATION_PLAN M6.1), with 0.8–1.25× (PLAN 5.4) beside it (confirmed by the author, 22 Dec). Exit 0 within, 1 outside, 2 no comparison (a harness run not complete or not valid, a missing pass), 3 a run failed. The output lies outside every results tree. Kafka has no G3 run (D19) |
+| **D34** | Gate 3 (fault witness): a metric witness counts only when it moves in [mark, mark + 60 s] (F-S8, `4303925`). A counter is compared with its last sample before the mark. Since D47 every witness is compared that way, and `node_up` is none. CometBFT passes on a rise of `cmt_rounds` in that window, or of `cmt_missing_vals` for at least 3 consecutive samples (15 s at the 5 s scrape; `75424e2`). Paxos and EPaxos have no server metric: the run's docker-events audit stays their witness (`ValidityChecker.gateFaultGroundTruth`) |
+| **D35** | Every run exports the kernel clock-sync flag: `clock_sync` = `node_timex_sync_status`, 1 = synchronised (F-S6, `cb4c987`). It is not a gate. Gate 6 requires `clock_sync` = 1 only after the canary shows that chrony sets it (runbook §5 item 7; the gate change is test-first, before the pilot) |
+| **D36** | Seeded key stream (`89268a9`): op i's key = `keyFor(keySeed, i, c)` (`WorkloadEngine`). A plan row's key seed = `keySeedFor(planSeed, block, rep)`; rep is the row's replicate index among the block's rows of the same system and cell (`Plan.parse`). So the k-th replicates of the systems' cells in a block share keys, and the replicates of one cell do not. The manifest records `key_seed` and `rep`; `key_seed` is not in `config_hash`. A run without a plan uses key seed 0. HotStuff's upstream client makes its own keys |
+| **D37** | Pilot step test (`c6b1ef6`): step rows (exp STEP) are never retried. A ladder stops after 2 consecutive non-qualifying steps; its remaining steps go to the `skipped.tsv` ledger, and `verify.sh` accepts them as skipped by design. A step's errors are counted on [warmup, end). The D22 qualifying rule is one rule in Java (`StepLadder.notQualifying`) and Python (`step_test.py`), pinned by the shared cases in `harness/src/test/resources/step-qualification/cases.tsv`. Since D49 the rule includes `rate_adherence` |
+| **D38** | Capacity is judged on the pilot `r_max` with the one-step rule: "higher" only when one `r_max` reaches the step at which the other ladder failed (its `next_rate`; ladders rise ×1.25), else "within one step" (`analyse.py capacity_verdict`, `3aeff8e`). `rates.json` is archived as `results/rates.json`, and `verify.sh` check 3 requires it for a plan with E1–E5 rows (`1383e87`). The analysis pairs systems at equal f (CFT n = 2f + 1, BFT n = 3f + 1) at every load level (`pairing`) |
+| **D39** | Warm-up drift: \|head − tail\| / head ≤ 0.10, where tail and head are the p50 of the last 30 s of warmup and of the first 30 s of measurement. They come from two edge histograms (committed and timed-out ops, by intended send time; manifest `p50_warmup_last30_us`, `p50_measure_first30_us`). `step_test.py readout` reports the drift; it is not a gate. The 0.10 is PROVISIONAL until the pilot (`0b831af`) |
+| **D40** | Window = ⌈2 × `r_max` × p99⌉, with p99 the largest over every replicate of every qualifying step ≤ `r_max`, across all step trees given to `rates` (a dip never counts). `rates.json` and `capacity.csv` record `p99_step` (`4b92d9e`, `5db18ce`). A rerun cannot lower the window. Open: an outlier window (§5.0) |
+| **D41** | Retry budget (`e8ec1f7`): a plan row gets at most 2 attempts in all, across loadgen kills and resumes, counted from the `started` lines of `journal.jsonl`. An attempt with no outcome counts. A `started` line that cannot be written stops the plan (`f6adfd8`). A row whose budget is spent stays missing: `verify.sh` says NOT SAFE until the operator records it in `accepted-missing.txt` with a reason, and `analyse.py` lists it in `excluded.csv` (`df871ef`). A run without `validity.json` was cut while it collected its evidence: a resume runs it again within the budget, and the grading never judges it (D47); a STEP row is never rerun (D37; runbook §8, NOT SAFE for a step). Block mode (no `--plan`) has no budget; the runbook launches `--plan` only |
+| **D42** | One `campaign-run` per `--out` (`1108330`): `FileChannel.tryLock` on `<out>/.lock`, plus a guard in the runbook's `launch()` that stops when a harness JVM is alive on the loadgen. Since D47 `campaign-run`, `remote-run` and `oracle-run` first take an OS lock on `<inventory>.lock`, one harness process per cluster; a dry run takes none. Two copies of one inventory, or two machines, do not exclude each other. Failed attempts move to `<out>/../failed-attempts/<out name>/`, outside the results tree, one folder per tree; `collect.sh` archives only its tree's (`6b51488`) |
+| **D43** | CometBFT containers run `--user root` on the VMs (F-S2, `3d7a4bc`; golden change in `tendermint-size4` and `tendermint-size7`). SUT logs are dumped detached and gzip'd on the node, as `logs/<container>.log.gz` (F-S3, `630d854`) |
+| **D44** | Open-loop schedule (`4e81edc`, `5d913dd`; reviews B-R8 and its re-check): a run plans exactly R·D slots, slot i due at t0 + ⌊i·10⁹/R⌋ ns; the loop runs by slot index and parks again after an early wake. A slot whose wake comes after the end is still sent only within `END_GRACE_NANOS` = 10 ms, charged from its intended time; every other slot not sent is unsent (`omitted_by_schedule` = planned − issued). So D22's and D37's "0 unsent" means: the window was not full at the end and the generator was never more than 10 ms behind at the end. Until 18 Dec a rate that does not divide 10⁹ (225, 781, 1562, 156 ...) planned one slot too many and usually lost it, so such a step could not qualify and a ladder could stop early with a false low `r_max`. The fake-cloud step rehearsal used only divisor rates and missed it. Saturation mode is unchanged |
+| **D45** | G3, harness against the native tools (`9ce89d8`, `6f733c5`; PLAN 5.4): `oracle-run` starts a fresh formation with remote-run's provider and runs one command on the loadgen; `scripts/g3.sh` runs etcd n = 3 (etcd v3.4.30 `benchmark put --precise`) and Paxos n = 3 (the Paxi client) at 225 ops/s after the canary, and `scripts/g3.py` prints harness/native for throughput and p50. Both native tools are rate-limited closed loops; a median is compared only when both sides reach ≥ 95 % of the rate. Band: 15 % (IMPLEMENTATION_PLAN M6.1), with 0.8–1.25× (PLAN 5.4) beside it (confirmed by the author, 22 Dec). Exit 0 within, 1 outside, 2 no comparison (a harness run not complete or not valid, a missing pass), 3 a run failed. The output lies outside every results tree. Kafka has no G3 run (D19) |
 | **D46** | `rate_adherence` no longer uses the plain completion count (approved by the author, 19 Dec; tightened after review D46). Two conditions, 1 % each: (1) ≥ 99 % of the ops planned in the window commit within 5 s (the per-op bound) of their planned send time, counted by the second an op was **due** (new column `due_committed` in `outcomes.csv`; a run without it FAILs); failed, later and unsent ops count against the run. (2) The backlog (ops due minus ops committed) grows by ≤ 1 % of the planned ops, read at each end of the window as its lowest value in the last 10 s. **Why:** CometBFT completes ops in blocks; on 19 Dec the old count read 98.1 % on a kill run that lost no op before the kill, and the measured blocks alone would exclude about 22 % of the E5 CometBFT trials (review R2). **Why (2):** with (1) alone the gate was looser: a run 3 % too slow passes for as long as it is under 5 s behind (review D46). **Evidence** (`rule-compare`, simulated, 60 s windows, blocks of 1.0 to 2.5 s): good runs excluded 0 to 2.5 % (old gate 9 to 31 %); runs that fall 2 % behind caught 91 to 100 % (old gate 68 to 91 %). A 60 s window slid over the 5 measured E5 CometBFT attempts fails (2) at 1 % of its positions (old gate 24 %). With the new jar on the fake cloud (19 Dec, 13:24–13:53 UK; functional evidence only): 4 of 4 CometBFT kill runs and 2 baselines at 125 and 200 ops/s valid, with 100 % on schedule; the first attempts of 2 of them, which timed out 11 and 16 % of their ops, FAILed both conditions. No run there failed (2) alone, so only the tests show that. On a fault run the window ends at the planned fault time (manifest `fault_at_secs`; the mark came up to 2.1 s later), and for (1) 5 s earlier: 34 to 58 ops per CometBFT run were in flight at 120 s, the kill failed 5 to 14 of them, and the gate allows 18 in 60 s. **Weak point:** a stall made good inside the window (as before), a stall of up to about 5 s at its end (the old gate saw that one) and a constant lag under 5 s pass; the latency, charged from the planned send time, shows all three. In E5 a CometBFT run that stalls just before the kill passes, and its failover time includes the stall: read the completion rate in the gate's detail for a long failover. The pilot's steps are judged by the same two conditions since D49, so `r_max` is a rate that passes the gate. Rejected: a kill at 180 s (about 1 h more, still 4–7 % excluded, no help for the baselines); a least-squares rate (fails more good runs) |
 | **D47** | Java review of 22 Dec (findings CR-1 to CR-14, CR-17 for the driver path, CR-21 to CR-27; approved by the author). **Gates:** a fault witness must change against its last sample before the mark; `node_up` is no witness; a kill run holds exactly its planned container deaths; the docker-events audit needs one file per node (a failed read is tried 3 times); `window_headroom` ignores the warmup of a baseline too, and `step_test.py readout` follows it. `packet_loss` and `network_partition`, not in the campaign (D23), have no witness of their own if they return. Evidence: on 243 distinct rehearsal and smoke runs, old and new checker differ in one gate state (`window_headroom` of one etcd baseline pinned only in its warmup) and in no verdict. That alone is weak, because 235 of them predate D46's `due_committed` and fail `rate_adherence` under both; with that gate left out, both find the same 115 runs valid (review CR-A). **Runs:** a resume repeats a run without `validity.json` (its evidence was cut); a histogram cut by a write error fails the run; a load that throws still leaves its logs and docker events; the connect probes of CometBFT and Paxi are bounded; a window below 1 is refused. **CLI:** one harness process per cluster (OS lock `<inventory>.lock`, before D42's); `remote-run` refuses a directory that holds a complete run; an option without its value is refused; `--simulation` refuses the flags it fixes; a plan row that can never be valid is refused (size, HotStuff fault, `fault_at` ≤ warmup + 5 s). **Grades:** a cell needs max(6, planned) runs, and cells are keyed by `exp` and `rate_pct` too. **Watchdog:** `cells_done` leaves out rows whose retry is pending; every abort writes the heartbeat and raises its own alert. **Teardown** tries every container |
 | **D48** | The findings that D47 left open, approved by the author on 22 Dec ("do all"). **Gates:** `packet_loss`, `network_partition` and `slow_node` need zero container deaths (before, a clean run failed for want of one); for Paxos and EPaxos `fault_ground_truth` SKIPs there, because the run holds no evidence that the fault was applied (to add before such a run is measured: `tc -s qdisc`, `iptables -L -v -n` and `pgrep -a stress-ng` on the target, before the heal); `baseline_error_rate` SKIPs for HotStuff, whose client counts no failed operation. **HotStuff:** its logs are on disk before the analysis can fail; a window with no end-to-end sample throws, not 0 ms; the manifest counts the bursts the client sent late (`client_rate_misses`, a record, not a gate). **Reruns:** block mode and a repeated `remote-run` move a failed attempt to `failed-attempts/` first, as plan mode does; `remote-run` refuses a plan's tree and a run id that names a folder of other runs. On the 243 recorded runs (baselines and leader kills) no gate changed. **Kafka:** `delivery.timeout.ms` is the 6 s driver backstop; it counts from the batch's creation, so at 5 s nearly all timed-out writes missed `latency_timedout.hlog` (single laptop runs: 6 % counted before, 100 % now at 1000 ops/s; still only about two thirds at 50 ops/s). **Teardown:** the pre-clean tries every node, then fails the start. **Watchdog:** one disk alert per VM. **Plan:** a rate of 0 or below is refused |
@@ -602,7 +602,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D50** | Infrastructure review of 22 Dec (points 1–6 and 8–10; an independent review of the fixes found one more bug, fixed). **Billing:** `install_deadman.sh` runs first after the apply; it waits up to 10 min for SSH and jq, not for the end of cloud-init, and a VM that is not ready does not keep the switch from the others. **Data:** `ignore_changes` on `user_data` and `ssh_keys`: an edited `cloud-init.yaml` or another SSH key no longer replaces a running server on a second apply. A new `location` or a smaller node count still does. **First boot:** every image pull is tried 5 times; Ubuntu's apt timers and `unattended-upgrades` are stopped and masked (an upgrade of docker.io restarts every measured container); the Kafka JMX agent is not downloaded (D19), so `KafkaJmxAgentTest` has 2 tests, not 3, and a Kafka remote run needs the jar by hand. **Also:** `SSH_KEY` keeps `~/` when the shell expanded the key path; the HotStuff image builds from a committed `Cargo.lock`. No golden command changed; the header comment of `kraft-size3-start-stop.txt` (not used, D19) still says that cloud-init downloads the agent. Point 7 is open (§5.0) |
 | **D51** | How the predictions are frozen and counted (author, 22 Dec; the text is in `docs/PREDICTIONS.md`). **Order:** the freeze comes before the pilot, because H-CFT-4 and H-BFT-2 are judged on the pilot's `r_max`. **Hidden non-recovery:** `fault_ground_truth` needs a leader change (etcd) or a round change (CometBFT), so a trial that never recovers can be excluded by that gate and never reach H-CFT-3 or H-BFT-3. Such a trial counts as never recovered when that gate is the only one that failed, nothing commits after the kill, and the Docker events show that the target died; the gate stays as it is. It then enters the failover statistics of its cell (n, the minimum, median, p95, ECDF, longest gap) and no other statistic, and it stays marked (`failover_only`, `failover_gate_n`). **H-CFT-1 (b):** commits only within 5 s of the kill are writes in flight, so the trial counts as no recovery; a commit that cannot be placed before or after the limit leaves it undecided. **Too few valid trials:** a rule "any valid trial …" refutes also below the minimum; a limit on a median still needs it (20 of 30; Paxos 3 of 3) |
 | **D52** | Six rules that give every prediction exactly one outcome (author, 22 Dec, 21:13 UK; the text is in `docs/PREDICTIONS.md`). **(1)** H-BFT-1: the band of 0.5–1.5 block intervals decides at 25 and 75 % of `r_max`; at 100 % the ratio is only reported. **(2)** A prediction with parts is refuted if any part is and supported only if every part is (H-CFT-5 has its own rule); the Paxos stall counts only in H-CFT-1 (b). **(3)** H-BFT-3: a median gap that is only a lower bound is Not testable at 7 s or less and refutes at 8 s or more. **(4)** H-CFT-3: the 0.5–3 s limit is tested on `failover_ms`, from the return of the kill command, with that delay reported beside it. **(5)** Commits only within 5 s of the mark are not a recovery in etcd and CometBFT either (extends D51); an undecided trial enters no failover value, no gap and not the minimum. In `analyse.py`: `recovery`, columns `recovery` (`runs.csv`) and `failover_undecided_n` (`cells.csv`). **(6)** A capacity verdict needs at least one valid campaign run at the `r_max` of each of its two sizes; with none it is Not testable |
-| **D54** | AWS replaces Hetzner for ALL runs: canary, G3, pilot and campaign (author, 25 Dec 2026). **Why:** the new Hetzner account is limited to 8 dedicated vCPUs and the D21 shape needs 16. The AWS account allows 32 vCPUs (quota read on the author's screen, 25 Dec) and the shape needs 18. **Servers (the types of D21 change, its topology does not):** region eu-north-1 (Stockholm), one availability zone (`eu-north-1a` by default). The 7 nodes and the loadgen are `m8id.large`: 2 vCPUs (1 core of an Intel Xeon, 2 threads), 8 GB, fixed performance, a local NVMe disk. So D11 stays: the loadgen is not on burstable CPUs. obs is `t3.medium` (burstable, off the measured path). On the nodes the local disk is mounted on `/var/lib/docker`, `/var/lib/containerd` (where Docker 29 keeps the containers' own files, etcd's log included), `/root` and `/var/tmp`, so the data of the systems and the fsync probe use it. There are two spread placement groups (nodes; loadgen and obs), because AWS allows 7 servers per zone in one group. Clock: Amazon Time Sync through chrony. The private IPs, the plans and the goldens do not change. **Dead-man switch (changes D25):** no token on any server. (1) A timer from the first boot reads the server's own `expires` tag every 10 min and powers the server off after the deadline, and power-off deletes it: the nodes at `expires`, loadgen and obs 24 h later. (2) For a server that hangs, 9 one-time EventBridge schedules, made by Terraform, terminate each server 15 min after its own deadline. An apply with a new `expires_at` (at most 72 h ahead) extends both and replaces no server. **Label:** `ENVIRONMENT=aws` in the inventory and in every manifest, and the only environment that `analyse.py` admits (`b51bd12`). Never mix providers in one campaign. `infra/main.tf` (Hetzner) stays in the repo and is not used. D53 (Hetzner nbg1, cpx22) exists only on the unmerged branch `w/nbg1-cpx22`; D54 makes it unnecessary. **Cost** (AWS price list, Dec 2026, without VAT): 1.238 USD/h for the full shape, 56.96 USD for the planned 46 h. **Not verified on real AWS:** launch and stock, disk speed (fsync), CPU steal, clock offset, the IAM rights of this account type, the schedules, and whether the credit pays VAT |
+| **D54** | AWS replaces Hetzner for ALL runs: canary, G3, pilot and campaign (author, 25 Dec 2026). **Why:** the new Hetzner account is limited to 8 dedicated vCPUs and the D21 shape needs 16. The AWS account allows 32 vCPUs (quota read on the author's screen, 25 Dec) and the shape needs 18. **Servers (the types of D21 change, its topology does not):** region eu-north-1 (Stockholm), one availability zone (`eu-north-1a` by default). The 7 nodes and the loadgen are `m8id.large`: 2 vCPUs (1 core of an Intel Xeon, 2 threads), 8 GB, fixed performance, a local NVMe disk. So D11 stays: the loadgen is not on burstable CPUs. obs is `t3.medium` (burstable, off the measured path). On the nodes the local disk is mounted on `/var/lib/docker`, `/var/lib/containerd` (where Docker 29 keeps the containers' own files, etcd's log included), `/root` and `/var/tmp`, so the data of the systems and the fsync probe use it. There are two spread placement groups (nodes; loadgen and obs), because AWS allows 7 servers per zone in one group. Clock: Amazon Time Sync through chrony. The private IPs, the plans and the goldens do not change. **Dead-man switch (changes D25):** no token on any server. (1) A timer from the first boot reads the server's own `expires` tag every 10 min and powers the server off after the deadline, and power-off deletes it: the nodes at `expires`, loadgen and obs 24 h later. (2) For a server that hangs, 9 one-time EventBridge schedules, made by Terraform, terminate each server 15 min after its own deadline. An apply with a new `expires_at` (at most 72 h ahead) extends both and replaces no server. **Label:** `ENVIRONMENT=aws` in the inventory and in every manifest, and the only environment that `analyse.py` admits (`ca8ce0d`). Never mix providers in one campaign. `infra/main.tf` (Hetzner) stays in the repo and is not used. D53 (Hetzner nbg1, cpx22) exists only on the unmerged branch `w/nbg1-cpx22`; D54 makes it unnecessary. **Cost** (AWS price list, Dec 2026, without VAT): 1.238 USD/h for the full shape, 56.96 USD for the planned 46 h. **Not verified on real AWS:** launch and stock, disk speed (fsync), CPU steal, clock offset, the IAM rights of this account type, the schedules, and whether the credit pays VAT |
 | **D55** | Fixes from three independent reviews of the AWS branch (25 Dec 2026). (1) etcd's log lay on the network disk, because Docker 29 keeps the container layers in `/var/lib/containerd`; that folder is now on the NVMe disk and in the preflight. (2) On 2 CPUs Java completed every HTTP request on a new thread, so Paxos, EPaxos and CometBFT paid extra latency and CPU that etcd did not (reviewer's test on the laptop with 2 CPUs, Paxos at 1,000 writes/s: median 481 to 593 µs before, 376 to 438 µs after); `Main` now gives the common pool 2 threads there. (3) AWS drops a TCP connection after 350 silent seconds on this server type: the harness and the scripts now send a small message every 60 s and 30 s. (4) `step_test.py rates` warns when the load generator, not the system, can have set `r_max`. (5) With chrony, gate 6 cannot fail (the kernel offset is 0 by construction): `clock_est_error` is exported, and the author decides at the canary, together with D35. (6) `collect.sh` keeps each VM's network limits, clock and disk cache in `host_state.txt`. (7) `watch_once.sh` and the watchdog report runs that end and do not count. E1 to E3 had exactly 6 runs per cell and the analysis needs 6 valid ones: solved by D56 |
 | **D56** | R = 8 (author, 25 Dec 2026): each of the 17 base cells of E1 to E3 has 8 planned runs, and a base cell runs once in each of 8 blocks; E4 (20 per cell) and E5 (30, 30, 3) stay and spread over the 8 blocks. 279 runs instead of 245. **Why:** the analysis needs 6 valid runs (`MIN_R`, unchanged) and never repeats an invalid one, so with 6 planned runs one invalid run emptied a cell; if 2 % of the runs are invalid, all 17 cells survive with a probability of 13 % at 6 runs and 99 % at 8. **Every valid run counts**; the interval stays the range (coverage 96.9 % at 6, 98.4 % at 7, 99.2 % at 8), so for cells that lose no run a claim gets harder, not easier (simulated chance of a claim at a true shift of 3 standard deviations: 59 % at 8 against 8, 71 % at 6 against 6). A cell can now lose two runs and still support a claim, so a claim names the valid runs and the failed checks, all 279 rows are run, and no run is added later (PREDICTIONS 1.2). Decided before the freeze and before any cloud run. Time: about 20 to 21 h, at worst about 32 h; the campaign's deadline is +36 h |
 
@@ -621,15 +621,15 @@ update.
 
 | # | Issue | Next |
 |---|---|---|
-| **Outlier window** | One outlier p99 at any qualifying step sets the campaign window (D40), for example a first step that hits JIT or a leader election. No tool path lowers it: `rates` keeps the largest p99 over all trees, so a rerun does not help (runbook §8, `a3d5d6c`). For CometBFT a large window can trip `gen_plan.py`'s T12 refusal (window per live node ≥ 900; a `leader_kill` row has n − 1 live nodes). The refusal is loud, not silent | Read `p99_step` before `gen_plan`. Decide only if the T12 refusal trips in the pilot, for example with a named, recorded run exclusion in `rates` |
+| **Outlier window** | One outlier p99 at any qualifying step sets the campaign window (D40), for example a first step that hits JIT or a leader election. No tool path lowers it: `rates` keeps the largest p99 over all trees, so a rerun does not help (runbook §8, `afa4ea5`). For CometBFT a large window can trip `gen_plan.py`'s T12 refusal (window per live node ≥ 900; a `leader_kill` row has n − 1 live nodes). The refusal is loud, not silent | Read `p99_step` before `gen_plan`. Decide only if the T12 refusal trips in the pilot, for example with a named, recorded run exclusion in `rates` |
 | **Java review 22 Dec, left open** | Outside the measured campaign (D19, D23): Paxos and EPaxos runs with a fault that kills nothing carry no evidence of it (D48); a timed-out Kafka write at a low rate can still miss `latency_timedout.hlog` (D48). HotStuff keeps no logs when its client does not start, and no docker events. Small: the host-fault sweep at start-up stops at the first node that SSH cannot reach (the start still fails closed) | After the campaign |
 | **SSH from anywhere** (infrastructure review, point 7) | The security group admits port 22 from every address. Since D54 no VM holds a cloud token, but the loadgen holds the private thesis key. The login needs the author's key. Closing it to the author's own address can lock them out when that address changes | The author decides before the apply: leave it, or an `admin_cidrs` variable |
 | **`loadgen_cpu` judges the warmup** | As `window_headroom` did before D47. On the laptop 6 of its 32 FAILs come from the warmup alone, and all 6 runs fail another gate too (review CR-A). A change relaxes the gate | The author decides at the pilot read-out |
 | **CometBFT T12 at E5** | If CometBFT's `r_max` at n = 4 is 900 ops/s or more, its E5 cell at 50 % fails T12 after the kill (open since 14 Dec) | Decide at the pilot: lower that cell's rate, or raise CometBFT's RPC connection limit (a golden change, read again at G2) |
 | **PROVISIONAL thresholds** | `baseline_error_rate` 0.01, `window_headroom` 0.95, `convergence` 0.20, and the warm-up drift limit 0.10 (D39) are not yet set from measured data | The author sets each from the pilot read-out (§0); a constant change is test-first, before the campaign |
 | **Clock-sync gate (F-S6)** | `clock_sync` is exported, not gated (D35). On Compose, gate 6 passed once on an unsynchronised kernel clock, because the offset then reads 0 | Canary check (runbook §5 item 7): every `clock_sync` sample is 1. Then gate 6 also requires it, test-first, before the pilot |
-| **N1** | A fault run's status is its pre-mark window (D29), so no `error_rate > 0.5 ⇒ failed` rule remains. `step_test.py readout` prints one N1 line per `leader_kill` run (`7522c3e`) | At the pilot: the Paxos `leader_kill` line says `kept`. If it says EXCLUDED, decide before the campaign |
-| **Mixed-jar tree** (review B-R7 R2) | Attempts set aside by a jar older than `4b81dbd` are in the flat `/root/failed-attempts/`, and `collect.sh` no longer copies them. `verify.sh` does not check them | Deploy a new jar only on a fresh tree. The pilot and the campaign use fresh VMs and one jar |
+| **N1** | A fault run's status is its pre-mark window (D29), so no `error_rate > 0.5 ⇒ failed` rule remains. `step_test.py readout` prints one N1 line per `leader_kill` run (`e251f67`) | At the pilot: the Paxos `leader_kill` line says `kept`. If it says EXCLUDED, decide before the campaign |
+| **Mixed-jar tree** (review B-R7 R2) | Attempts set aside by a jar older than `6b51488` are in the flat `/root/failed-attempts/`, and `collect.sh` no longer copies them. `verify.sh` does not check them | Deploy a new jar only on a fresh tree. The pilot and the campaign use fresh VMs and one jar |
 | **Plan-done line** (review B-R7 L1) | A row whose budget is spent is counted under "skipped (resume)" in the plan-done line and the heartbeat. The runbook says so, and `verify.sh` prints the row's journal reason | Optional: count spent rows apart |
 | **Analysis follow-ups** (review B-A2) | `capacity_pairs.csv` lists entries that no run ties to the archive (L5). H-BFT-2's step count is not computed: it is counted by hand from the two `r_max` values, rounded to whole steps. The flush-share threshold is decided: on the point share (author, 22 Dec) | Nothing before the pilot |
 
@@ -637,29 +637,29 @@ update.
 
 | # | Issue | Closed by |
 |---|---|---|
-| F-S1 | The metrics export read its window before the last scrape, so `rate()` extrapolated and gate 1 failed on an invented loadgen CPU | `933a0ca` |
-| F-S2 | Every CometBFT row failed on the VMs: the image runs as non-root and cannot write the testnet directory | `2b46879` (D43; golden change) |
-| F-S3 | The Paxos survivors' hot-loop log (≈ 300 MB) overran the 30 s SSH bound: two logs lost, temp files left on the nodes | `959df3f`, `1ea42f5` (D43) |
-| F-S5 | CometBFT's gate 3 missed a real kill: the extra round is shorter than one 5 s scrape | `c41a74b`, `0ba9936` (D34) |
-| F-S7 | Convergence judged a fault run on post-fault seconds | `d2ff722`, `49ae740` |
-| F-S8 | Gate 3's ±60 s window accepted a witness that moved before the fault | `484f574`, `a576ff0` (D34) |
-| Collect | A killed attempt with no file gave an empty SHA256SUMS, and `collect.sh` failed | `c752611` |
-| Launch | The runbook's `launch()` held the laptop until the plan ended; it needed a hard-coded inventory | `ea09960`, `f56c668` |
-| Retry budget | A resume reset the retry budget: up to 3 attempts across one kill. A glued or unwritten journal line lost the count | `b9a9959`, `a184432` (D41) |
-| Tree lock | Two `campaign-run` JVMs could run one plan on one tree | `4772da9` (D42) |
+| F-S1 | The metrics export read its window before the last scrape, so `rate()` extrapolated and gate 1 failed on an invented loadgen CPU | `12a3b17` |
+| F-S2 | Every CometBFT row failed on the VMs: the image runs as non-root and cannot write the testnet directory | `3d7a4bc` (D43; golden change) |
+| F-S3 | The Paxos survivors' hot-loop log (≈ 300 MB) overran the 30 s SSH bound: two logs lost, temp files left on the nodes | `630d854`, `36e69ae` (D43) |
+| F-S5 | CometBFT's gate 3 missed a real kill: the extra round is shorter than one 5 s scrape | `eb1b260`, `75424e2` (D34) |
+| F-S7 | Convergence judged a fault run on post-fault seconds | `77feba3`, `0fb8dc5` |
+| F-S8 | Gate 3's ±60 s window accepted a witness that moved before the fault | `4303925`, `048d4a4` (D34) |
+| Collect | A killed attempt with no file gave an empty SHA256SUMS, and `collect.sh` failed | `be29e1a` |
+| Launch | The runbook's `launch()` held the laptop until the plan ended; it needed a hard-coded inventory | `ca1934a`, `3588fa2` |
+| Retry budget | A resume reset the retry budget: up to 3 attempts across one kill. A glued or unwritten journal line lost the count | `e8ec1f7`, `f6adfd8` (D41) |
+| Tree lock | Two `campaign-run` JVMs could run one plan on one tree | `1108330` (D42) |
 | Calibration test 1.11 | `OpenLoopPauseCalibrationTest` (the opt-in Ctrl-Z check, the gate's one skipped test) | Cut by the author on 18 Dec 2026. `WorkloadEngineTest.stallLatencyIsChargedAgainstIntendedTime` still pins the coordinated-omission correction |
 | Optional harness additions | (a) the Paxos leader from the Ballot in the manifest would have recorded which node led each steady run; (b) the sha256 of `node_facts.tsv` in the manifest would have tied the `env.*` keys to the exact testbed record; (c) the CometBFT proposer at the kill would have made H-BFT-3's rotation dependence computable | Decided by the author on 18 Dec 2026: not done |
-| Missing rows | `analyse.py` did not name a planned run with no manifest | `b581078` (D41) |
-| Failed attempts | One `failed-attempts/` folder served every tree on the loadgen | `4b81dbd` (D42) |
-| Exports | `cmt_block_intvl` was empty (a histogram base name); no etcd leader flag was exported | `e8879a2` |
-| Window | The window came from one p99 sample at `r_max` (36 for EPaxos on Compose) | `92960da` (D40) |
-| Hints | A `rates` refusal hint left out the ladder's options, and its rungs drifted by 1 op/s | `1bf06a4`, `d9de000` |
-| `--ladder` checks (review B-R7 R1, R3) | `step_test.py plan --ladder` built a default ladder for a misspelt system and ignored a system outside `--only` or given twice; a malformed value ended in a traceback. It now refuses each with exit 2. R4 (a hint made from a hint-made tree drifts 1–2 op/s, above every existing rung) is a documented limit | `54fc132` |
-| Step test | No tool found `r_max` (D22) or wrote `rates.json`; a step plan ran and retried every step | `512a3d8` (D37) |
-| Key stream | "The same key stream" was false: keys came from an unseeded `ThreadLocalRandom` | `dec8bc9` (D36) |
-| Run length | No tool checked the warm-up length | `3d02294` (D39) |
-| Archive | A campaign archive did not carry its `rates.json` | `a5e38fa` (D38) |
-| Doc defects | The query count in `README.md` and `LOCAL_TESTING.md` (now 26, as in `export_queries.txt`); `baseline_error_rate` absent from the methodology | `3a9cfef`, `e8879a2`; the second was closed before 14 Dec (`6e9d162`) |
+| Missing rows | `analyse.py` did not name a planned run with no manifest | `df871ef` (D41) |
+| Failed attempts | One `failed-attempts/` folder served every tree on the loadgen | `6b51488` (D42) |
+| Exports | `cmt_block_intvl` was empty (a histogram base name); no etcd leader flag was exported | `71fd245` |
+| Window | The window came from one p99 sample at `r_max` (36 for EPaxos on Compose) | `4b92d9e` (D40) |
+| Hints | A `rates` refusal hint left out the ladder's options, and its rungs drifted by 1 op/s | `80ea46d`, `0f0b9f4` |
+| `--ladder` checks (review B-R7 R1, R3) | `step_test.py plan --ladder` built a default ladder for a misspelt system and ignored a system outside `--only` or given twice; a malformed value ended in a traceback. It now refuses each with exit 2. R4 (a hint made from a hint-made tree drifts 1–2 op/s, above every existing rung) is a documented limit | `70b98c4` |
+| Step test | No tool found `r_max` (D22) or wrote `rates.json`; a step plan ran and retried every step | `c6b1ef6` (D37) |
+| Key stream | "The same key stream" was false: keys came from an unseeded `ThreadLocalRandom` | `89268a9` (D36) |
+| Run length | No tool checked the warm-up length | `0b831af` (D39) |
+| Archive | A campaign archive did not carry its `rates.json` | `1383e87` (D38) |
+| Doc defects | The query count in `README.md` and `LOCAL_TESTING.md` (now 26, as in `export_queries.txt`); `baseline_error_rate` absent from the methodology | `099cefd`, `71fd245`; the second was closed before 14 Dec (`1f309fc`) |
 
 ### September state (history)
 

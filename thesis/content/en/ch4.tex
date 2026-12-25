@@ -1,7 +1,7 @@
 % =====================================================================
 %  CHAPTER 4 — THE BYZANTINE-FAULT-TOLERANT PATH
 %  Written from the corpus papers (corpus/MANIFEST.tsv) and the pinned
-%  sources, first on 13 Dec 2026 (review-T3 fixes in 5d431af), and
+%  sources, first on 13 Dec 2026 (review-T3 fixes in 63ace77), and
 %  brought to review quality on 18 Dec 2026: the same four parts per
 %  protocol as Chapter 3 (history and primary source, algorithm,
 %  implementation or the reason for its absence, predictions), the
@@ -54,7 +54,7 @@
 %     eq:bftquorum do (n = 4, f = 1: two crash quorums of 2 can be
 %     disjoint). Note a derives O(n) per row: KRaft voters fetch from the
 %     leader (kafka391raftsource), EPaxos and Zab add a commit message.
-%     The EPaxos row follows tab:cft of w/ch3 1cee465: Paxi sends
+%     The EPaxos row follows tab:cft of w/ch3 6cee70d: Paxi sends
 %     PreAccept to every replica (epaxos/replica.go:134), and Moraru et
 %     al. Sec. 4.4 (p. 366) guarantee the fast path of a three-replica
 %     system only without redundant PreAccepts. H-BFT-3: the place in

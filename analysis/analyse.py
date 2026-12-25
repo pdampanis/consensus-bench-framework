@@ -901,7 +901,7 @@ def cpu_leader(run, run_dir: Path, hosts):
     (infra/main.tf: node k = 10.0.0.(10 + k); Inventory reads PRIVATE_NODE1..
     in that order). A container name in events/ (thesis-paxi<k>) that
     contradicts that order leaves the leader unknown. etcd's leader is
-    exported since 17 Dec (metrics/etcd_is_leader.csv, e8879a2), but not
+    exported since 17 Dec (metrics/etcd_is_leader.csv, 71fd245), but not
     read here: no prediction is about its CPU. EPaxos has none; CometBFT's
     proposer rotates every height."""
     if run.get("system") != "paxos":

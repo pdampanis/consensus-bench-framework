@@ -54,12 +54,12 @@ Measurements will come from AWS VMs (D54). **Nothing has been billed yet.**
 
 | Claim | Command |
 |---|---|
-| `Tests run: 540, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS, 09:25, 53 classes (`b6c724f`, D50, 2026-12-22; 541 on `ac24fcc`, D47-D49; 524 on `6bf1a75`, D47; 465 on `1fe04c0`, D46, 2026-12-19; 448 on `a8931e5`, the merge of w/smoke, 2026-12-18; 431 on `dafd21b`, 2026-12-18; was 248 on 2026-09-03) | `cd harness && ~/tools/maven/mvn21.sh clean verify` |
+| `Tests run: 540, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS, 09:25, 53 classes (`566892d`, D50, 2026-12-22; 541 on `1eb8b9e`, D47-D49; 524 on `83cc079`, D47; 465 on `ab35a37`, D46, 2026-12-19; 448 on `bbf2dd2`, the merge of w/smoke, 2026-12-18; 431 on `3348c1a`, 2026-12-18; was 248 on 2026-09-03) | `cd harness && ~/tools/maven/mvn21.sh clean verify` |
 | `analyse.py --selftest` OK | `python3 analysis/analyse.py --selftest` |
 | Thesis checks pass (EN/EL parity, citations, corpus↔bib) | `./scripts/check_alignment.sh` |
 | `main` pushed, tree clean | `git status --short && git log --oneline origin/main..main` (prints nothing) |
 
-**`main` is pushed: on 18 Dec 2026 `origin/main` = `main` = `3a26d75`,
+**`main` is pushed: on 18 Dec 2026 `origin/main` = `main` = `0127815`,
 after the 13 Dec history rewrite.** The command above shows today's state.
 Merge gate 6 (the golden read-through) blocks everything billed (§6.1).
 
@@ -138,7 +138,7 @@ Nothing below can be delegated to a model. Items 1–3 block the paid work.
 Read all nine files in `harness/src/test/resources/goldens/` against the
 checklist in each header, then sign and date it. Four are new or changed
 since August (`PROJECT_STATE.md` §0, item 1, lists them with their
-commits); Phase 0.4 (N-20, `5db7011`) has landed. This is merge gate 6,
+commits); Phase 0.4 (N-20, `4874d14`) has landed. This is merge gate 6,
 and no `terraform apply` happens before it.
 
 ### 2. AWS account and login (D54)
