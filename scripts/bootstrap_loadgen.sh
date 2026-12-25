@@ -7,10 +7,11 @@
 #   - the inventory as /root/deploy/inventory.env (Main's default path);
 #   - observability/export_queries.txt (RemoteRunner reads it from the cwd);
 #   - the Hetzner token as /etc/thesis/hcloud.token, 0600, sent over SSH
-#     stdin. It never goes into user_data (the metadata service serves that).
+#     stdin (Hetzner only; on AWS no VM holds a token). It never goes into
+#     user_data (the metadata service serves that).
 #   - node_facts.tsv beside the inventory: scripts/node_facts.sh (plan 1.9)
 #     runs on the loadgen once per apply; without it gate 12 FAILs every
-#     hetzner run.
+#     cloud run.
 # Usage: [HCLOUD_TOKEN=...] scripts/bootstrap_loadgen.sh <inventory.env> [jar]
 #   HCLOUD_TOKEN is required when the inventory says ENVIRONMENT=hetzner.
 set -euo pipefail
@@ -45,7 +46,7 @@ echo "jar sha256 $local_sum (both ends)"
 put "$INV" "$LG:/root/deploy/inventory.env"
 put observability/export_queries.txt "$LG:/root/observability/export_queries.txt"
 
-if [ -n "${HCLOUD_TOKEN:-}" ]; then
+if [ -n "${HCLOUD_TOKEN:-}" ] && [ "$ENVIRONMENT" != aws ]; then
   put_token "$LG"
   echo "token: $(on "$LG" 'stat -c "%a %U %n" /etc/thesis/hcloud.token')"
 else

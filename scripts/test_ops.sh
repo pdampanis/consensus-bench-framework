@@ -26,6 +26,22 @@ check "gen_plan.py runs directly (executable, shebang)" "$S/gen_plan.py" --selft
 check "step_test.py runs directly (executable, shebang)" "$S/step_test.py" --selftest
 check "g3.py runs directly (executable, shebang)" "$S/g3.py" --selftest
 
+# From here on ~ is a throwaway home, so no script can meet a real key. The
+# inventories below name ~/.ssh/none.
+export HOME=$T/home; mkdir -p "$HOME/.ssh"; echo thesis > "$HOME/.ssh/none"
+
+# --- inv.sh: only the thesis key, never a personal one ----------------------
+# ssh offers every key of a running SSH agent, and falls back to ~/.ssh/id_*
+# when the -i file is missing: both would reach the servers with a work key.
+inv() { printf 'PUBLIC_LOADGEN=192.0.2.20\nCONSENSUS_NODE_COUNT=0\nSSH_KEY=%s\nENVIRONMENT=compose\n' "$1" > "$T/key.env"; "${@:2}" bash -c '. "$1/inv.sh" "$2"; printf "%s\n" "${SSH_OPTS[@]}"' _ "$S" "$T/key.env"; }
+check "inv: a missing key file is refused" refuses 'no key file' inv '~/.ssh/gone' env
+echo work > "$HOME/.ssh/id_rsa"; ln -s id_rsa "$HOME/.ssh/alias"
+check "inv: a default personal key is refused" refuses 'personal key' inv '~/.ssh/id_rsa' env
+check "inv: also through a symlink" refuses 'personal key' inv '~/.ssh/alias' env
+only_thesis() { local o; o=$(inv '~/.ssh/none' env) && grep -qx 'IdentitiesOnly=yes' <<<"$o" && grep -qx 'IdentityAgent=none' <<<"$o"; }
+check "inv: ssh offers only the inventory's key, not the agent's" only_thesis
+rm "$HOME/.ssh/id_rsa" "$HOME/.ssh/alias"
+
 # --- deadman.sh ------------------------------------------------------------
 check "deadman: before expires, deletes nothing" test -z "$(deletes 1799999999)"
 check "deadman: past expires, deletes the nodes, not the loadgen or obs" \
@@ -36,6 +52,30 @@ check "deadman: a thesis server without expires is reported, not deleted" \
   sh -c "'$S/deadman.sh' --dry-run --servers '$FIX' --now 1800086401 2>&1 | grep -q 'WARNING: thesis-manual'"
 check "deadman: --servers without --dry-run is refused" \
   refuses 'for --dry-run only' "$S/deadman.sh" --servers "$FIX" --now 1800086401
+
+# --- infra/aws/deadman.sh: the VM reads its own tags and ends itself --------
+M=$T/aws; mkdir -p "$M/bin"
+cat > "$M/bin/curl" <<'STUB'
+#!/bin/sh
+[ -n "${NO_IMDS:-}" ] && exit 28
+for u; do :; done
+case $u in */api/token) echo tok ;; */expires) echo "$EXPIRES" ;; */role) echo "$ROLE" ;; *) exit 22 ;; esac
+STUB
+printf '#!/bin/sh\necho "$NOW"\n' > "$M/bin/date"
+printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n' "$M" > "$M/bin/systemctl"
+chmod +x "$M/bin"/*
+ends() {  # ends <role> <now> [args]: "yes" when the VM would power itself off (expires = 1800000000)
+  : > "$M/systemctl.log"
+  EXPIRES=${EXPIRES-1800000000} ROLE=$1 NOW=$2 PATH="$M/bin:$PATH" sh "$S/../infra/aws/deadman.sh" "${@:3}" > "$M/out" 2>&1; echo "$?" > "$M/rc"
+  grep -qx poweroff "$M/systemctl.log" && echo yes || echo no; }
+check "deadman aws: a node before its deadline stays" test "$(ends node 1799999999)" = no
+check "deadman aws: a node past its deadline ends itself" test "$(ends node 1800000001)" = yes
+check "deadman aws: the loadgen and obs get 24 h more" test "$(ends loadgen 1800086399) $(ends obs 1800086399)" = "no no"
+check "deadman aws: then they end themselves too" test "$(ends loadgen 1800086401) $(ends obs 1800086401)" = "yes yes"
+check "deadman aws: a dry run never ends a VM" test "$(ends node 1800000001 --dry-run) $(cat "$M/rc")" = "no 0"
+check "deadman aws: a bad expires tag ends nothing and fails" test "$(EXPIRES=soon ends node 1800000001) $(cat "$M/rc")" = "no 1"
+check "deadman aws: an unknown role ends nothing and fails" test "$(ends other 1900000000) $(cat "$M/rc")" = "no 1"
+check "deadman aws: no metadata service ends nothing and fails" test "$(NO_IMDS=1 ends node 1800000001) $(cat "$M/rc")" = "no 1"
 
 # --- verify.sh -------------------------------------------------------------
 A=$T/archive
@@ -144,6 +184,23 @@ check "zero: a primary IP left is refused" refuses 'primary IPs left' env HCLOUD
 check "zero: no HCLOUD_TOKEN is refused (never the CLI's active project)" \
   refuses 'HCLOUD_TOKEN' env -u HCLOUD_TOKEN PATH="$T/bin:$PATH" "$S/zero.sh"
 
+# --- zero_aws.sh (stub aws on PATH) -----------------------------------------
+cat > "$T/bin/aws" <<STUB
+#!/bin/sh
+[ -n "\${AWS_FAIL:-}" ] && { echo "Your session has expired" >&2; exit 255; }
+cat "$T/aws.\$2" 2>/dev/null; exit 0
+STUB
+chmod +x "$T/bin/aws"
+zero_aws() { env AWS_PROFILE=thesis PATH="$T/bin:$PATH" "$@" "$S/zero_aws.sh"; }
+check "zero_aws: nothing left passes" sh -c "AWS_PROFILE=thesis PATH='$T/bin:$PATH' '$S/zero_aws.sh' | grep -q '^ZERO'"
+for what in describe-instances describe-volumes describe-addresses list-schedules; do
+  echo "left-1" > "$T/aws.$what"
+  check "zero_aws: something left in $what is refused" refuses 'NOT ZERO' zero_aws
+  rm "$T/aws.$what"
+done
+check "zero_aws: an expired login is not ZERO" refuses 'expired' zero_aws AWS_FAIL=1
+check "zero_aws: no AWS_PROFILE is refused (never another account)" refuses 'AWS_PROFILE' env -u AWS_PROFILE PATH="$T/bin:$PATH" "$S/zero_aws.sh"
+
 # --- stub ssh/scp: the remote command runs HERE, remote-side stubs first ---
 # RLOG gets "<host> <command>" per ssh call. The inventory is a throwaway.
 L=$T/lbin RB=$T/rbin RLOG=$T/remote.log; mkdir -p "$L" "$RB"
@@ -167,6 +224,14 @@ check "install_deadman: an inactive timer fails the install" \
   refuses 'LOADGEN' env FAIL_SYSTEMCTL=is-active PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
 check "install_deadman: a 401 from the API fails the install" \
   refuses '401' env DEADMAN_401=1 PATH="$L:$PATH" "$S/install_deadman.sh" "$T/inv.env"
+# On AWS the first boot has installed the switch: check it, copy nothing.
+sed 's/ENVIRONMENT=compose/ENVIRONMENT=aws/' "$T/inv.env" > "$T/aws.env"
+aws_install() { : > "$RLOG"; rm -f "$T/scp.log"; env PATH="$T/scpbin:$L:$PATH" DEADMAN_WAIT=1 "$@" "$S/install_deadman.sh" "$T/aws.env"; }
+mkdir -p "$T/scpbin"; printf '#!/bin/sh\necho "$*" >> "%s/scp.log"\n' "$T" > "$T/scpbin/scp"; printf '#!/bin/sh\nexit 0\n' > "$T/scpbin/sleep"; chmod +x "$T/scpbin"/*
+aws_ok() { aws_install HCLOUD_TOKEN=secret | grep -q 'live dry run: ok' && [ ! -e "$T/scp.log" ] && ! grep -q 'hcloud' "$RLOG"; }
+check "install_deadman aws: timer and dry run ok, no token and no file sent" aws_ok
+check "install_deadman aws: an inactive timer fails and names the VM" refuses 'NO dead-man switch on: LOADGEN' aws_install FAIL_SYSTEMCTL=is-active
+check "install_deadman aws: a failing dry run fails and names the VM" refuses 'NO dead-man switch on: LOADGEN' aws_install DEADMAN_401=1
 # Right after the apply a VM has no SSH yet, and jq only when cloud-init has
 # installed it. The stub: DEAD hosts refuse the key; the first SLOW calls to a
 # host get no SSH; the next NOJQ calls find curl but no jq (nor anything else).
@@ -202,6 +267,8 @@ check "install_deadman: after a dropped call the other VM still gets the switch"
 # cloud-init.yaml or a new SSH key would, with the uncollected results on them.
 check "main.tf: user_data and ssh_keys never replace a server" \
   grep -Eq '^ *ignore_changes *= *\[user_data, ssh_keys\]' "$S/../infra/main.tf"
+check "aws/main.tf: user_data, key and image never replace or stop a server" \
+  grep -Eq '^ *ignore_changes *= *\[user_data, key_name, ami\]' "$S/../infra/aws/main.tf"
 
 # --- g3.sh: bad numbers are refused before anything is started or reached ----
 check "g3: a rate that is not a positive integer is refused, nothing started" \
@@ -221,6 +288,25 @@ printf 'PUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=0
 dryrun() { env "$@" PATH="$L:$PATH" "$S/preflight.sh" "$T/hz.env" 2>&1 | grep 'LOADGEN: dead-man dry run'; }
 check "preflight: hetzner dead-man dry run passes" sh -c "$(declare -f dryrun); S='$S' T='$T' L='$L'; dryrun X=1 | grep -q '^PASS'"
 check "preflight: a 401 from the API is a FAIL" sh -c "$(declare -f dryrun); S='$S' T='$T' L='$L'; dryrun DEADMAN_401=1 | grep -q '^FAIL'"
+
+# On AWS: no token, and the nodes' data dirs must lie on the local NVMe disk.
+printf 'PUBLIC_NODE1=192.0.2.11\nPRIVATE_NODE1=10.0.0.11\nPUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=1\nSSH_KEY=~/.ssh/none\nENVIRONMENT=aws\n' > "$T/awspf.env"
+printf '#!/bin/sh\nfor d; do :; done\n[ "$d" = "${ON_ROOT:-}" ] && echo /dev/nvme0n1p1 || echo "/dev/nvme1n1[$d]"\n' > "$RB/findmnt"; chmod +x "$RB/findmnt"
+pf() { env PATH="$L:$PATH" "$@" "$S/preflight.sh" "$T/awspf.env" 2>&1; }
+line() { local want=$1; shift; pf "$@" > "$T/pf.out"; grep -q "$want" "$T/pf.out"; }
+check "preflight aws: the timer check asks for no token" line '^PASS  LOADGEN: dead-man timer active$' X=1
+check "preflight aws: the dead-man dry run is checked" line '^FAIL  LOADGEN: dead-man dry run' DEADMAN_401=1
+check "preflight aws: data dirs on the NVMe disk pass" line '^PASS  node1: docker, /root and /var/tmp on the local NVMe disk' X=1
+for d in /var/lib/docker /root /var/tmp; do
+  check "preflight aws: $d on the network disk is a FAIL" line '^FAIL  node1: docker, /root and /var/tmp on the local NVMe disk' ON_ROOT=$d
+done
+check "preflight aws: a missing node_facts.tsv is a FAIL, as on hetzner" line '^FAIL  loadgen: node_facts.tsv missing' X=1
+
+# --- disk_guard.sh: the fullest of the disks that hold data counts ---------
+printf '#!/bin/sh\nn=0; for d; do case $d in /*) n=1 ;; esac; done\necho "Filesystem 1024-blocks Used Available Capacity Mounted"\nfor d; do case $d in / | /var/lib/docker) echo "x 1 1 52428800 1%% $d" ;; /root) echo "y 1 1 ${ROOT_KB:-52428800} 1%% $d" ;; esac; done\n' > "$RB/df"; chmod +x "$RB/df"
+check "disk_guard: enough space everywhere passes" env PATH="$L:$PATH" "$S/disk_guard.sh" "$T/inv.env"
+check "disk_guard: a full /root on its own disk is LOW" refuses 'LOW DISK' env ROOT_KB=1048576 PATH="$L:$PATH" "$S/disk_guard.sh" "$T/inv.env"
+rm "$RB/df"
 
 # --- campaign_watchdog.sh: plan mode collects once per block (review B2 M2) -
 # runPlan's heartbeat names each ROW's system and size, so they change inside
@@ -367,6 +453,11 @@ for i in 1 2 3; do
   [ -n "$w" ] && [ -n "$nf" ] && [ "$w" -lt "$nf" ] && booted=$((booted + 1))
 done
 check "bootstrap: nodes 1-3 finish first boot before node_facts (got $booted of 3)" test "$booted" = 3
+sed 's/ENVIRONMENT=compose/ENVIRONMENT=aws/' "$B/inv.env" > "$B/aws.env"; : > "$B/log"
+boot_aws() { env "$@" PATH="$B/bin:$PATH" "$S/bootstrap_loadgen.sh" "$B/aws.env" "$B/fake.jar"; }
+check "bootstrap aws: needs no token" boot_aws -u HCLOUD_TOKEN
+check "bootstrap aws: a token in the shell never reaches a server" \
+  sh -c "HCLOUD_TOKEN=secret PATH='$B/bin:$PATH' '$S/bootstrap_loadgen.sh' '$B/aws.env' '$B/fake.jar' && ! grep -q hcloud '$B/log'"
 
 # --- collect.sh: failed attempts kept as evidence, outside results/ --------
 # A fake loadgen and obs as folders: stub ssh runs each remote command in

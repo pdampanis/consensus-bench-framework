@@ -3,10 +3,11 @@
 # (first), bootstrap_loadgen, ship_images and deploy_obs, before the first run
 # (deployment-design §4.1 row 5; the pack's PASS/FAIL/SKIP style). Every
 # check here costs nothing to fix now and money to discover mid-campaign.
-#   nodes    tools, chrony, the pinned images, node_exporter
+#   nodes    tools, chrony, the pinned images, node_exporter; on AWS the data
+#            dirs on the local NVMe disk
 #   loadgen  Java 21, the jar, the oracle image, SSH to every node's private
 #            IP with the inventory key, node_facts.tsv
-#   all VMs  the dead-man timer, token and a dry run against the API (Hetzner)
+#   all VMs  the dead-man timer and a dry run (Hetzner: also its token)
 #   obs      every `node` target up, instance = the private IP
 #   plan     campaign-run --plan <plan> --dry-run on the loadgen (if given)
 # The report also goes to <inventory>.preflight.txt; collect.sh archives it.
@@ -15,7 +16,7 @@
 set -uo pipefail
 . "$(dirname "$0")/inv.sh" "$1"
 PLAN=${2:-}
-hz() { [ "$ENVIRONMENT" = hetzner ]; }
+cloud() { [ "$ENVIRONMENT" != compose ]; }
 exec > >(tee "${INV%.env}.preflight.txt") 2>&1
 pass=0 fail=0 skip=0
 ok() { echo "PASS  $*"; pass=$((pass + 1)); }
@@ -29,9 +30,11 @@ for i in $(seq 1 "$CONSENSUS_NODE_COUNT"); do
   v=PUBLIC_NODE$i ip=${!v}
   check "node$i: docker tc iptables stress-ng sudo curl python3 ping" \
     on "$ip" 'for t in docker tc iptables stress-ng sudo curl python3 ping; do command -v $t; done'
-  if hz; then check "node$i: chrony in sync" on "$ip" 'chronyc tracking | grep -q "Leap status *: Normal"'
+  if cloud; then check "node$i: chrony in sync" on "$ip" 'chronyc tracking | grep -q "Leap status *: Normal"'
   else none "node$i: chrony (not run on $ENVIRONMENT)"; fi
   check "node$i: images etcd, cometbft (by digest), paxi:6823d0b" on "$ip" "docker image inspect $images"
+  [ "$ENVIRONMENT" != aws ] || check "node$i: docker, /root and /var/tmp on the local NVMe disk" \
+    on "$ip" 'for d in /var/lib/docker /root /var/tmp; do findmnt -n -o SOURCE "$d" | grep -Eq "^/dev/nvme[0-9]+n1\[" || exit 1; done'
   check "node$i: node_exporter :9100" on "$ip" 'curl -sf localhost:9100/metrics'
 done
 
@@ -47,11 +50,14 @@ for i in $(seq 1 "$CONSENSUS_NODE_COUNT"); do
     on "$LG" "ssh -i $key -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new root@${!v} true"
 done
 if on "$LG" 'test -s /root/deploy/node_facts.tsv' 2>/dev/null; then ok "loadgen: node_facts.tsv"
-elif hz; then bad "loadgen: node_facts.tsv missing (gate 12 FAILs every run)"
+elif cloud; then bad "loadgen: node_facts.tsv missing (gate 12 FAILs every run)"
 else none "loadgen: node_facts.tsv (gate 12 is NA on $ENVIRONMENT)"; fi
 
 for var in $(compgen -A variable | grep '^PUBLIC_' | sort); do
-  if hz; then
+  if [ "$ENVIRONMENT" = aws ]; then
+    check "${var#PUBLIC_}: dead-man timer active" on "${!var}" 'systemctl is-active -q thesis-deadman.timer'
+    check "${var#PUBLIC_}: dead-man dry run (reads its own tags)" on "${!var}" 'thesis-deadman --dry-run'
+  elif cloud; then
     check "${var#PUBLIC_}: dead-man timer active, token 0600" \
       on "${!var}" 'systemctl is-active -q thesis-deadman.timer && [ "$(stat -c %a /etc/thesis/hcloud.token)" = 600 ]'
     # A GET with the VM's token: a mistyped or revoked token fails here, not

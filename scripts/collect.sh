@@ -70,7 +70,7 @@ on "$O" "rm -rf /root/prom-snapshot"
 echo "== 3/4 provenance"
 cp "$INV" "$DEST/provenance/inventory.env"
 "${RSYNC[@]}" "root@$LG:/root/deploy/node_facts.tsv" "$DEST/provenance/" \
-  || echo "   no node_facts.tsv on the loadgen (gate 12 FAILs hetzner runs without it)" >&2
+  || echo "   no node_facts.tsv on the loadgen (gate 12 FAILs cloud runs without it)" >&2
 [ -f "${INV%.env}.preflight.txt" ] && cp "${INV%.env}.preflight.txt" "$DEST/provenance/preflight.txt"
 {
   echo "collected_at $(date -u +%FT%TZ)  environment $ENVIRONMENT"

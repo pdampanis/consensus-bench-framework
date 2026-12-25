@@ -3,7 +3,9 @@
 # ENOSPC on the loadgen mid-block does not stop the run: every later cell
 # writes a truncated artifact while the cluster keeps billing. The places
 # that fill: the loadgen (results, the only copy until collection), obs (the
-# TSDB), the nodes (container logs, SUT data). From the handoff pack, adapted.
+# TSDB), the nodes (container logs, SUT data; on AWS /root and
+# /var/lib/docker lie on another disk than /, so the fullest one counts).
+# From the handoff pack, adapted.
 # Run it before every block; campaign_watchdog.sh runs it on every poll.
 #
 # Usage: scripts/disk_guard.sh <inventory.env> [min_free_gib]   (default 20)
@@ -18,7 +20,7 @@ low=0 unknown=0
 
 for var in $(compgen -A variable | grep '^PUBLIC_' | sort); do
   ip=${!var} name=${var#PUBLIC_}
-  kb=$(on "$ip" "df -Pk / | awk 'NR==2 {print \$4}'" 2>/dev/null || true)
+  kb=$(on "$ip" "df -Pk / /root /var/lib/docker | awk 'NR>1 && (m == \"\" || \$4 < m) {m = \$4} END {print m}'" 2>/dev/null || true)
   if ! [[ $kb =~ ^[0-9]+$ ]]; then
     echo "UNREACHABLE  $name ($ip): cannot read its free disk" >&2; unknown=1; continue
   fi
