@@ -328,6 +328,54 @@ check "disk_guard: enough space everywhere passes" env PATH="$L:$PATH" "$S/disk_
 check "disk_guard: a full /root on its own disk is LOW" refuses 'LOW DISK' env ROOT_KB=1048576 PATH="$L:$PATH" "$S/disk_guard.sh" "$T/inv.env"
 rm "$RB/df"
 
+# --- watch_once.sh: a plan of 14 rows on a stub loadgen --------------------
+O=$T/once; mkdir -p "$O/bin"
+printf '#!/usr/bin/env bash\ncd "%s" && exec bash -c "${!#}"\n' "$O" > "$O/bin/ssh"
+printf '#!/bin/sh\n[ -n "${NO_TAG:-}" ] || echo "role=loadgen: ends itself in ${LEFT:-122400} s"\n' > "$O/bin/thesis-deadman"
+printf '#!/bin/sh\nexit ${DEAD:-0}\n' > "$O/bin/pgrep"; chmod +x "$O/bin/"*
+plan14() {  # 6 etcd E1 runs, 6 tendermint E1 runs, 2 tendermint kills; 9 done, 1 running
+  rm -rf "$O/res"; mkdir -p "$O/res"; python3 - "$O/res" <<'PY'
+import json, os, sys
+R = sys.argv[1]
+rows = [("E1", s, z, "baseline", b) for s, z in (("etcd", 3), ("tendermint", 4)) for b in range(1, 7)] + [("E5", "tendermint", 4, "leader_kill", b) for b in (1, 2)]
+ids = [f"{s}-{x}-b{b}" for x, s, z, c, b in rows]
+with open(f"{R}/plan.tsv", "w") as f:
+    f.write("run_id\texp\tsystem\tsize\tscenario\trate_pct\n")
+    for r, (x, s, z, c, b) in zip(ids, rows): f.write(f"{r}\t{x}\t{s}\t{z}\t{c}\t75\n")
+with open(f"{R}/journal.jsonl", "w") as f:
+    for i, r in enumerate(ids[:10]):
+        f.write(json.dumps({"run_id": r, "outcome": "started", "duration_s": 0, "detail": ""}) + "\n")
+        if i < 9: f.write(json.dumps({"run_id": r, "outcome": "ran", "duration_s": 300, "detail": ""}) + "\n")
+for r in ids[:9]:
+    os.makedirs(f"{R}/x/{r}"); json.dump({"valid": True, "gates": [{"gate": "loadgen_cpu", "state": "PASS"}]}, open(f"{R}/x/{r}/validity.json", "w"))
+PY
+  echo '== launch now' > "$O/res.log"
+}
+invalid() { for r in "$@"; do echo '{"valid": false, "gates": [{"gate": "loadgen_cpu", "state": "FAIL"}]}' > "$O/res/x/$r/validity.json"; done; }
+once() { env PATH="$O/bin:$PATH" "$@" "$S/watch_once.sh" "$T/inv.env" res 2>&1; }
+says() { local want=$1 out; shift; out=$(once "$@"); grep -q "$want" <<<"$out"; }
+plan14
+check "watch_once: a healthy plan raises no alarm" once X=1
+check "watch_once: the counts add up to the plan" says 'plan 14 = 9 complete + 0 failed + 0 skipped by design + 5 left; 9 judged, 0 not valid' X=1
+check "watch_once: a deadline before the end of the runs" says '^ALARM deadline: the nodes end in 1.0 h' LEFT=90000
+check "watch_once: a deadline that cannot be read" says '^ALARM deadline: .*cannot be read' NO_TAG=1
+check "watch_once: a runner that is gone" says '^ALARM dead' DEAD=1
+invalid etcd-E1-b2
+check "watch_once: a cell that falls below 6 valid runs is named" says '^ALARM cell-E1-etcd-3-75---: .* only 5 valid runs .*etcd-E1-b2' X=1
+check "watch_once: exit 1 with an alarm" sh -c "PATH='$O/bin:$PATH' '$S/watch_once.sh' '$T/inv.env' res; test \$? = 1"
+plan14; invalid tendermint-E1-b1 tendermint-E1-b2 tendermint-E1-b3
+check "watch_once: one system whose runs all fail a gate, a third of all runs" says '^ALARM gate-loadgen_cpu-tendermint-baseline: .*3 of 3' X=1
+plan14; printf '%s\n' '{"run_id": "etcd-E1-b1", "outcome": "skipped", "detail": "retry budget spent (resume): 2 attempts"}' '{"run_id": "etcd-E1-b2", "outcome": "skipped", "detail": "already complete (resume)"}' '{"run_id": "etcd-E' >> "$O/res/journal.jsonl"
+check "watch_once: a spent retry budget is a failed run, a resumed one is not" says '= 8 complete + 1 failed' X=1
+plan14; echo 'x BLOCK ABORTED: 3 consecutive cells failed' >> "$O/res.log"
+check "watch_once: an abort" says '^ALARM aborted' X=1
+echo '== launch again' >> "$O/res.log"
+check "watch_once: a relaunch clears the old abort" once X=1
+touch -d '-40 min' "$O/res.log"
+check "watch_once: a silent log" says '^ALARM silent: .* 40 min' X=1
+printf '#!/bin/sh\nexit 255\n' > "$O/bin/ssh"
+check "watch_once: no answer is exit 2, not a verdict" sh -c "PATH='$O/bin:$PATH' '$S/watch_once.sh' '$T/inv.env' res; test \$? = 2"
+
 # --- campaign_watchdog.sh: plan mode collects once per block (review B2 M2) -
 # runPlan's heartbeat names each ROW's system and size, so they change inside
 # a block. Rows of blocks 1-2 from gen_plan.py (seed 7, its selftest rates);
@@ -450,6 +498,11 @@ n=$(disks -:50 -:50 5:50 5:50)
 check "watchdog: a VM that did not answer turns out to be low -> its own alert (got: $n)" test "$n" = "UNREACHABLE1 LOW1 "
 n=$(disks 5:50 -:50 5:50)
 check "watchdog: no answer is no recovery: low, no answer, low -> 1 low alert (got: $n)" test "$n" = "LOW1 UNREACHABLE1 "
+# watch_once.sh on every 4th poll: one push per problem, a new one when it returns.
+printf '#!/bin/sh\nn=$(( $(cat "%s/n") - 1 ))\necho "STATUS poll $n"\n[ "$n" = 8 ] && exit 0\necho "ALARM cell-x: 5 of 6"; exit 1\n' "$W" > "$W/scripts/watch_once.sh"; chmod +x "$W/scripts/watch_once.sh"
+disks 50:50 50:50 50:50 50:50 50:50 50:50 50:50 50:50 50:50 50:50 50:50 50:50 >/dev/null
+n="$(grep -c 'STATUS poll' "$W/out") $(grep -c 'high WATCH.*cell-x: 5 of 6' "$W/out")"
+check "watchdog: watch_once on polls 4, 8 and 12, alarm at 4, gone at 8, back at 12 -> 3 looks, 2 alerts (got: $n)" test "$n" = "3 2"
 printf '#!/bin/sh\nexit 1\n' > "$W/scripts/disk_guard.sh"
 disks 50:50 50:50 50:50 >/dev/null; n=$(grep -c 'DISK CHECK FAILED' "$W/out")
 check "watchdog: a disk check that fails and names no VM -> 1 alert (got $n)" test "$n" = 1
