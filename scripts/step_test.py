@@ -1282,7 +1282,7 @@ def case_rates_cli_round_trip():
         assert rates["tendermint"]["4"]["window"] == math.ceil(2 * 381 * 1.5)   # 1143
         assert gen_plan.main(["--matrix", str(matrix_file), "--rates", str(out), "--seed", "7",
                               "--out", str(plan)]) == 0
-        assert len(plan.read_text().splitlines()) == 1 + 245
+        assert len(plan.read_text().splitlines()) == 1 + 279
         #    A refusal writes nothing and exits 2.
         out.unlink()
         assert main(["rates", str(root), "--out", str(out), "--environment", "compose"]) == 2

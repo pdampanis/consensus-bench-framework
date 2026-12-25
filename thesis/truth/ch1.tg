@@ -311,8 +311,8 @@ ev    = supports hoefler2015benchmarking | note | Rule 6 | do not assume normali
 
 [claim intro.confounds.bias2#4]
 says  = This thesis runs every system in each block, in a randomized order.
-ev    = supports repo | repo:campaign/matrix.yaml | header | reps = 6 is a base cell: once in every block
-        supports repo | repo:docs/PROJECT_STATE.md | D20 | A base cell runs once in each of 6 blocks, in a seeded order across systems
+ev    = supports repo | repo:campaign/matrix.yaml | header | reps = 8 is a base cell: once in every block
+        supports repo | repo:docs/PROJECT_STATE.md | D56 | a base cell runs once in each of 8 blocks
 
 [block intro.confounds.figref]
 hash   = 881ea2bf2434
@@ -325,7 +325,7 @@ gist   = The figure: RQ1-RQ2 from the sources, RQ3-RQ5 from E1-E5 on four measur
 serves = ch1.plan RQ1 RQ2 RQ3 RQ4 RQ5
 
 [figure fig-rqmap]
-fighash    = ba17ba213b57
+fighash    = ea95295608a8
 structural = rqmap.col.rq rqmap.col.evidence rqmap.col.systems
 
 [claim intro.confounds.fig.rqmap#1]
@@ -352,7 +352,7 @@ covers = rqmap.measured rqmap.measured.four rqmap.literature rqmap.simstudies
 ev     = supports repo | repo:docs/PROJECT_STATE.md | D19 | Measure etcd, Paxos, EPaxos and CometBFT
 
 [claim intro.confounds.fig.rqmap#5]
-says   = The instrument (Chapter 5): writes only, open-loop load with latency from the intended send time, fixed-performance VMs, six randomized blocks, medians with order-statistic CIs and Cliff's delta.
+says   = The instrument (Chapter 5): writes only, open-loop load with latency from the intended send time, fixed-performance VMs, eight randomized blocks, medians with order-statistic CIs and Cliff's delta.
 covers = rqmap.instrument
 ev     = supports repo | repo:docs/PROJECT_STATE.md | D22 | Every run is open loop
          supports repo | repo:thesis/content/en/ch5.tex | method, the load | The harness issues only writes
@@ -435,13 +435,13 @@ serves = RQ1 RQ2 RQ3 RQ4 RQ5
 # ================================================================ §1.4
 
 [block intro.scope.01]
-hash   = 9b39c9d070e4
-gist   = Four systems in depth, Kafka, PBFT and HotStuff from the literature: six runs per base cell, 20 per E4 cell, 30/30/3 kills, at least 15,000 operations per run.
+hash   = 25a2feafcf67
+gist   = Four systems in depth, Kafka, PBFT and HotStuff from the literature: eight runs per base cell, 20 per E4 cell, 30/30/3 kills, at least 15,000 operations per run.
 serves = ch1.plan E1 E4 E5
 
 [claim intro.scope.01#1]
-says  = Six blocks, 20 runs per E4 cell, failover 30/30/3 trials, and at least 15,000 operations per steady-state run.
-ev    = supports repo | repo:docs/PROJECT_STATE.md | D20 | R = 6
+says  = Eight blocks, 20 runs per E4 cell, failover 30/30/3 trials, and at least 15,000 operations per steady-state run.
+ev    = supports repo | repo:docs/PROJECT_STATE.md | D56 | R = 8
         supports repo | repo:docs/PROJECT_STATE.md | D22 | measure `max(120 s, 15000 / rate)`
         supports repo | repo:campaign/matrix.yaml | E5 | {exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30}
 
@@ -468,7 +468,7 @@ serves = ch1.plan RQ3 E2
 
 [claim intro.scope.durable#1]
 says  = The etcd no-fsync ablation (E2) runs at 75% load only.
-ev    = supports repo | repo:campaign/matrix.yaml | E2 | {exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6}
+ev    = supports repo | repo:campaign/matrix.yaml | E2 | {exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 8}
 
 [block intro.scope.planes]
 hash   = 9fc6d3c418c5
@@ -533,7 +533,7 @@ gist   = Contribution 2: a Java harness with one open-loop load model for all sy
 serves = ch1.plan RQ3 RQ4 ch5
 
 [block intro.contrib.comparison]
-hash   = 8e6c7ac8598e
+hash   = eefeb2a6f73f
 gist   = Contribution 3: a controlled comparison of four implementations, randomized blocks, nonparametric statistics, predictions registered first; Chapter 7 discusses the results and gives the decision framework.
 serves = ch1.plan RQ3 RQ4 RQ5 ch6 ch7
 

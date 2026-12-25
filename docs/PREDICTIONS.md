@@ -36,7 +36,7 @@ Each prediction, or each part of one, ends in exactly one of these outcomes:
 |---|---|
 | **Supported** | The predicted direction meets the claim rule (1.2), and every threshold of the prediction is met. |
 | **Refuted** | The opposite direction meets the claim rule, or a threshold of the prediction is violated. A threshold on a difference between two cells is violated only by a result that meets the claim rule. A threshold that is tested on one value (the share of H-CFT-2 (b), the medians of E5, the mechanism check of H-BFT-1, the number of pilot steps) is violated by that value alone. |
-| **No clear difference** (at six runs; at 20 in E4) | None of the other outcomes applies: the predicted direction does not meet the claim rule in every comparison that the prediction needs, and nothing refutes it. The prediction is not supported, and it is not refuted. |
+| **No clear difference** (at six to eight runs; at 20 in E4) | None of the other outcomes applies: the predicted direction does not meet the claim rule in every comparison that the prediction needs, and nothing refutes it. The prediction is not supported, and it is not refuted. |
 | **Not testable** | Too few valid runs (a cell with fewer than six valid runs is reported with its lower coverage), or fewer valid E5 trials than **20 of 30** for etcd and for CometBFT (the cut-order minimum) or than **3 of 3** for Paxos (set by the author, 22 Dec 2026), or the metric has no value (for example, no all-outcomes percentile for E4). |
 
 The outcomes are tested in this order, and the first that applies is the
@@ -93,10 +93,12 @@ and the published-results context check (review T4 H1, M4). -->
 
 - A directional claim ("A has a lower median than B") is made only when the
   95 % order-statistic confidence intervals of the two cell medians do not
-  overlap. With six runs, each interval is the range of the six per-run
-  values (coverage 96.9 %), so non-overlap means every run of one cell lies
-  beyond every run of the other (Cliff's δ = ±1; probability 2/924 if the
-  cells did not differ).
+  overlap. A cell of E1 to E3 has eight planned runs and needs six valid ones
+  (author, 25 Dec 2026, D56); every valid run counts, and none is left out.
+  With six to eight runs, each interval is the range of the per-run
+  values (coverage 96.9 % at six, 98.4 % at seven, 99.2 % at eight), so
+  non-overlap means every run of one cell lies beyond every run of the other
+  (Cliff's δ = ±1; probability at most 2/924 if the cells did not differ).
 - Cliff's δ is always reported beside the claim.
 - E4 only: the claim also needs a Holm-adjusted Mann–Whitney U p-value
   below 0.05 (two-sided; Holm family = the p50 and p99 tests of one conflict
@@ -214,8 +216,8 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   the leader against the busier follower); per run `runs.csv`
   `cpu_leader_pct`, `cpu_follower_max_pct`; per cell `cells.csv`
   `cpu_leader_*`, `cpu_follower_max_*`.
-- Supported: the six per-run leader values and the six per-run
-  busier-follower values meet the claim rule with the leader higher.
+- Supported: the per-run leader values and the per-run
+  busier-follower values of the cell meet the claim rule with the leader higher.
 - Refuted: they meet the claim rule with a follower higher.
 - Note: the leader is node 1 by design (the probe write at start-up makes it
   the leader, and every write enters through it); it is not observed in each
@@ -263,7 +265,7 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
 - Metric: per-run p50; keys `etcd.p50.nofsync`, `etcd.p50.n3` (E1 cell at
   75 %), `e2.delta.p50.nofsync`.
 - Supported: claim rule met, E2a lower (δ of E2a against E1 = −1 at six
-  runs).
+  to eight runs).
 - Refuted: claim rule met, E2a higher.
 
 **Part (b) — the flush explains a large part, but not all, of the gap.**
@@ -273,10 +275,10 @@ numbers on 22 Dec 2026, before the pilot and before any campaign run.
   run of the three cells has them. Its interval `e2.flushshare.p50.lo` /
   `.hi` takes the extremes of the share over the three order-statistic CIs;
   the three hold together with probability **at least 90.6 %** at six runs
-  (Bonferroni), not 95 %. The "not all" part: `e2.delta.p50.nofsync.paxos`
+  (Bonferroni; 97.7 % at eight), not 95 %. The "not all" part: `e2.delta.p50.nofsync.paxos`
   (Cliff's δ of E2a etcd against E1 Paxos).
 - The threshold is tested on the point share `e2.flushshare.p50`; its bounds
-  `.lo` and `.hi` are reported beside it with their 90.6 % level (decided by
+  `.lo` and `.hi` are reported beside it with their level (decided by
   the author, 22 Dec 2026).
 - Supported: share ≥ **50 %**, **and** the E2a etcd median
   stays above the E1 Paxos median under the claim rule ("not all").

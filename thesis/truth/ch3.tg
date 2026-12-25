@@ -402,7 +402,7 @@ ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Diss
 [claim cft.paxos.pred.01#2]
 says  = At the maximum sustainable rate the leader is expected to have the highest CPU use of the three replicas.
 ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-1, Statement | the leader is expected to have the highest CPU use of the three replicas
-        supports repo | repo:campaign/matrix.yaml | E1, Paxos at r_max | exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | E1, Paxos at r_max | exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 100, reps: 8
 
 [claim cft.paxos.pred.01#3]
 says  = After a leader kill, writes are expected to stop and not to resume for the rest of the run.
@@ -743,10 +743,10 @@ ev    = supports etcd34changelog | web:https://raw.githubusercontent.com/etcd-io
 
 [claim cft.raft.impl.06#4]
 says  = E2 runs at 75 % and changes one factor at a time; E3 runs etcd with 5 and 7 members.
-ev    = supports repo | repo:campaign/matrix.yaml | E2 | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
-        supports repo | repo:campaign/matrix.yaml | E2 | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, routing: leader, reps: 6
-        supports repo | repo:campaign/matrix.yaml | E3 | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
-        supports repo | repo:campaign/matrix.yaml | E3 | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 6
+ev    = supports repo | repo:campaign/matrix.yaml | E2 | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 8
+        supports repo | repo:campaign/matrix.yaml | E2 | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, routing: leader, reps: 8
+        supports repo | repo:campaign/matrix.yaml | E3 | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 8
+        supports repo | repo:campaign/matrix.yaml | E3 | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 8
 
 [claim cft.raft.impl.06#5]
 says  = In E5 the harness kills the member that is the leader at the moment of the kill.
@@ -771,7 +771,7 @@ serves = RQ3 RQ4 RQ5 E1 E2 E3 E5
 says  = H-CFT-2: without the WAL flush etcd has a lower median write latency, and the flush explains a large part, but not all, of the gap to Paxi's Multi-Paxos; the rest comes from the forwarding hop and implementation costs.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RunOptions.java | defaultsFor | case ETCD -> new RunOptions("fsync", "round_robin")
         supports repo | repo:docs/PREDICTIONS.md | H-CFT-2, Statement | The flush is expected to explain a large part, but not all, of the latency gap between etcd and the Multi-Paxos of Paxi
-        supports repo | repo:campaign/matrix.yaml | E2a | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
+        supports repo | repo:campaign/matrix.yaml | E2a | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 8
 review = The author set the threshold for "a large part" at 50 % on 22 Dec 2026 (PREDICTIONS.md).
 review = The author decided on 22 Dec 2026 that the prediction names the forwarding hop as part of the rest (review M2).
 
@@ -972,7 +972,7 @@ review = Computed for n = 3, 5, 7, 9, 11: both formulas give 2, 3, 5, 6, 8. The 
 [claim cft.epaxos.impl.01#2]
 says  = n = 3 is the only size at which this thesis runs EPaxos.
 ev    = supports repo | repo:campaign/matrix.yaml | E4 | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5
-        supports repo | repo:campaign/matrix.yaml | E1 | exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 100, reps: 6
+        supports repo | repo:campaign/matrix.yaml | E1 | exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 100, reps: 8
 
 [block cft.epaxos.impl.fast]
 hash   = 95dc45abc9d4

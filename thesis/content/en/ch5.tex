@@ -688,8 +688,8 @@ Table~\ref{tab:experiments} specifies the five experiments. A
 \emph{cell} is one configuration: one system, one cluster size, one
 load level, one conflict ratio and one variant. A \emph{run} is one
 measurement of a cell on a fresh cluster. Each cell of E1, E2 and E3 has
-six runs, each cell of E4 has 20, and E5 has a fixed number of trials
-per system, 245 runs in total. The experiment is part of the identity of
+eight runs and needs six valid ones, each cell of E4 has 20 runs, and E5
+has a fixed number of trials per system, 279 runs in total. The experiment is part of the identity of
 a cell. The runs of E4 are therefore never pooled with those of E1, even
 when the rate of a system in E4 equals its rate in E1.
 
@@ -715,19 +715,19 @@ conflict ratio \(c = 0\).}
 \textbf{E1} Steady state (RQ4) &
 etcd, Paxos and EPaxos at \(n = 3\); CometBFT at \(n = 4\) &
 25, 75 and 100\% of \(r_{\max}\) &
-12 cells \(\times\) 6 = 72 \\
+12 cells \(\times\) 8 = 96 \\
 \addlinespace
 \textbf{E2} Durability and routing (RQ3) &
 etcd at \(n = 3\): (a) \texttt{-{}-unsafe-no-fsync}; (b) every write
 sent to the leader. Baseline: the E1 cell of etcd at 75\% &
 75\% of \(r_{\max}\) &
-2 cells \(\times\) 6 = 12 \\
+2 cells \(\times\) 8 = 16 \\
 \addlinespace
 \textbf{E3} Scaling (RQ5) &
 etcd at \(n = 5\) and 7; CometBFT at \(n = 7\). Smallest sizes: the E1
 cells at 100\% &
 100\% of \(r_{\max}\) of that size &
-3 cells \(\times\) 6 = 18 \\
+3 cells \(\times\) 8 = 24 \\
 \addlinespace
 \textbf{E4} Conflicts (RQ4) &
 Paxos and EPaxos at \(n = 3\), with \(c = 0\) and \(c = 50\%\) &
@@ -861,11 +861,11 @@ performance differences between nominally identical
 servers~\cite{maricq2018taming}.
 
 %%blk method.order.02
-The campaign therefore runs in six \emph{blocks}, and each cell of E1,
+The campaign therefore runs in eight \emph{blocks}, and each cell of E1,
 E2 and E3 runs once in every block. Inside a block, the order of the
 runs is shuffled across \emph{all} systems by a random generator that
 is seeded with the campaign seed and the block number. The runs of E4
-and the trials of E5 are spread over the six blocks so that their
+and the trials of E5 are spread over the eight blocks so that their
 counts per block differ by at most one. A slow hour of the cloud then
 falls on runs of several systems, not on one. Before the campaign
 starts, the plan of the campaign is generated from the seed and the
@@ -1019,9 +1019,9 @@ it.
 \label{sec:statistics}
 
 %%blk method.stats.01
-Six runs per cell is a small sample, and latency distributions are
-skewed, with long right tails. Both facts rule out the mean as a
-summary. Suppose that the six runs of a cell have a 99th percentile of
+Six to eight valid runs per cell are a small sample, and latency
+distributions are skewed, with long right tails. Both facts rule out the
+mean as a summary. Suppose that a cell has six valid runs with a 99th percentile of
 4.1, 4.3, 4.4, 4.6, 4.9 and 9.8~ms. One disturbed run pulls the mean up
 to 5.35~ms, above five of the six values, whereas the median, 4.5~ms,
 still describes a typical run. The statistics of this thesis therefore
@@ -1045,7 +1045,9 @@ with probability
 and the analysis takes the largest \(j\) whose coverage in
 Equation~\eqref{eq:oscoverage} is still at least 95\%. With
 \(R = 6\) runs this is \(j = 1\): the interval is the range \([x_{(1)}, x_{(6)}]\),
-with a coverage of \(1 - 2/64 = 96.9\%\). With \(R = 20\) runs, it is
+with a coverage of \(1 - 2/64 = 96.9\%\). With seven or eight runs it is
+still the range, with a coverage of 98.4\% and 99.2\%. The interval uses
+every valid run of the cell. With \(R = 20\) runs, it is
 \([x_{(6)}, x_{(15)}]\), with a coverage of 95.9\%. A cell with fewer
 than six valid runs has no 95\% interval. It is reported with the
 range and its lower coverage, which is never hidden, and it supports no
@@ -1061,8 +1063,8 @@ merges the histograms of a cell into one before it reads a percentile.
 The \(q\)-th percentile is the \(\lceil qN/100 \rceil\)-th smallest of
 the \(N\) pooled values. For the E1 cells at 75\%, a percentile plot also
 shows the pooled distribution from the median up to the 99.99th
-percentile. If each of the six runs measures only 15,000 writes, about
-nine pooled writes lie above the 99.99th percentile, so the end of the
+percentile. If each of eight runs measures only 15,000 writes, about
+twelve pooled writes lie above the 99.99th percentile, so the end of the
 curve then shows single events. The share of timed-out writes stands
 beside every pooled
 percentile (Section~\ref{sec:outcomes}). A pooled percentile that
@@ -1107,10 +1109,10 @@ both cells has them, and otherwise the percentiles of the committed
 writes. One comparison never mixes the two.
 
 %%blk method.stats.e4
-E4 is the only experiment with a test of significance. With six runs
+E4 is the only experiment with a test of significance. With six valid runs
 against six, the smallest possible two-sided \(p\)-value of the
 Mann--Whitney U test~\cite{mann1947test}\unver\ is \(2/924 \approx 0.0022\). The test reaches it
-only when the two samples do not overlap at all, so at six runs it adds
+only when the two samples do not overlap at all, so at six to eight runs it adds
 little to \(\delta\). With 20 runs per cell, the test has enough
 resolution. For each conflict ratio, the analysis compares the 20
 per-run values of EPaxos with those of Paxos, once for the p50 and once
@@ -1191,8 +1193,9 @@ all at 75\%. The per-run p50 are the all-outcomes values when every run
 of the three cells has them. The interval of the share runs from
 its smallest to its largest value when each of the three medians moves
 within its own confidence interval. If the interval of the gap reaches zero, the share has
-no interval. At six runs each interval holds with 96.9\%, so the three hold
-together with a probability of at least 90.6\%, not 95\%. The third is
+no interval. At six valid runs, the minimum, each interval holds with
+96.9\%, so the three hold together with a probability of at least 90.6\%,
+not 95\%. At eight runs it is 97.7\%. The third is
 the mean block interval of CometBFT over the measured window, computed
 from the chain height that every validator exports. It shows whether the
 latency of CometBFT follows its blocks. Each quantity is reported with
@@ -1273,11 +1276,12 @@ down before the pilot. A directional claim such as \enquote{A has a
 lower median latency than B} is made only when the 95\% confidence
 intervals of the two medians do not overlap. Cliff's \(\delta\)
 (Equation~\eqref{eq:cliff}) is always given beside it. Otherwise the text states that there is no
-clear difference at six runs. With six runs, two intervals that do not
-overlap mean that every run of one cell lies below every run of the
-other, so \(\delta = \pm 1\). This is the strongest pattern that six
-runs can show. If the two cells did not differ and their runs
-were independent, it would occur with a probability of \(2/924\). A cell
+clear difference at six to eight runs. At these numbers, two intervals
+that do not overlap mean that every run of one cell lies below every run
+of the other, so \(\delta = \pm 1\). This is the strongest pattern that
+so few runs can show. If the two cells did not differ and their runs
+were independent, it would occur with a probability of at most
+\(2/924\), the value for six runs against six. A cell
 with fewer than six valid runs
 supports no directional claim. For E4, the claim also needs a
 Holm-adjusted \(p\)-value below 0.05. A prediction that one system is
@@ -1292,7 +1296,7 @@ that differ by one step. A verdict of exactly one step is therefore
 stated with this limitation.
 % AUTHOR CONFIRM AT FREEZE: the claim rule (D32) -- a direction only when
 % the medians' 95 % order-statistic CIs do not overlap, Cliff's delta
-% beside it, otherwise "no clear difference at six runs"; E4 also needs
+% beside it, otherwise "no clear difference at six to eight runs"; E4 also needs
 % the Holm-adjusted Mann-Whitney p < 0.05 (DATA_ANALYSIS_METHODOLOGY §6);
 % a capacity difference needs one r_max to reach the other ladder's
 % next_rate (D38, analyse.py capacity_verdict; ladders rise x 1.25;
@@ -1465,8 +1469,8 @@ results.
   \item \emph{Selection by the rules.} The status rule and the validity
   checks decide which runs count. A run that is not complete, or
   that has no verdict, is retried once at the end of its block, and a run that fails a check is
-  excluded and not repeated. A cell of E1 to E3 has exactly six planned
-  runs, so one excluded run is enough to leave it without a 95\%
+  excluded and not repeated. A cell of E1 to E3 has eight planned runs, so
+  it can lose two. A third lost run leaves it without a 95\%
   interval and without a directional claim. At 100\% of \(r_{\max}\), a
   run is most likely to drop out
   when the system fell behind, so the latency of such a cell describes
@@ -1584,9 +1588,9 @@ results.
 %%blk method.threats.stat
 \noindent\textbf{Statistical conclusion validity: is the inference sound?}
 \begin{itemize}[topsep=3pt]
-  \item \emph{Few runs.} Six runs give wide intervals by design. The
+  \item \emph{Few runs.} Six to eight runs give wide intervals by design. The
   claims therefore rest on the intervals, the effect sizes and the raw
-  values, and \enquote{no clear difference at six runs} is a valid
+  values, and \enquote{no clear difference at six to eight runs} is a valid
   outcome, not a failure.
   \item \emph{Runs in blocks.} The intervals and the test of E4 treat
   the runs of a cell as independent. In E4 and E5, several runs of a cell
@@ -1607,8 +1611,8 @@ results.
   \item \emph{Many comparisons.} E1 compares every pair of systems at
   three load levels, and the claim rule applies to each pair without a
   correction for multiple comparisons. The rule
-  (Section~\ref{sec:claimrule}) asks for the strongest pattern that six
-  runs can show. Across many pairs, however, a separation by chance
+  (Section~\ref{sec:claimrule}) asks for the strongest pattern that so
+  few runs can show. Across many pairs, however, a separation by chance
   remains possible, and this is one reason why a claim also needs a
   mechanism. E1 makes 36 such comparisons: six pairs of systems, three
   load levels, and the p50 and the p99. If no system differed, the

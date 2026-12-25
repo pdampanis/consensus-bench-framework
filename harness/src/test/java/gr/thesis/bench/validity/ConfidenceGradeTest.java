@@ -44,7 +44,7 @@ class ConfidenceGradeTest {
 
     @Test
     void aGateThatDoesNotApplyDoesNotDowngrade() {
-        // 1.4 (M8): six runs (D20), every gate PASS or NA. A gate that does
+        // 1.4 (M8): six valid runs (D56), every gate PASS or NA. A gate that does
         // not apply to the run (gate 3 on a baseline) was not left
         // unevaluated, so it costs no directness: the cell grades A.
         var grade = ConfidenceGrade.of(

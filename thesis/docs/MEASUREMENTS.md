@@ -58,7 +58,7 @@ authority for key names: some keys named below (for example
 *Not in the register:* `env.vm.spec`, `env.network.rtt` (the register's
 key is `env.rtt`), `env.repeats` and `env.cv.max`. The machine type is
 in the plan and in `provenance/node_facts.tsv`, the repeat count in the
-plan (R = 6, D20), and each run's coefficient of variation is `tp_cov`
+plan (R = 8, D56), and each run's coefficient of variation is `tp_cov`
 in `analyse.py`'s `runs.csv`; none of them is a key.
 
 **Why these come before any performance number.** The abstract already

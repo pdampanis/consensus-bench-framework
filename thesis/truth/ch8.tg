@@ -22,24 +22,24 @@ gist   = Signpost: the contributions of Chapter 1 in the light of the results (t
 serves = ch8
 
 [block conclusions.limits.01]
-hash   = 2d7a3e3418d0
+hash   = 76460e9cad60
 gist   = The limits come from two sources: the threats known in advance and any caveats that the measurements revealed.
 serves = ch8 RQ3
 
 [block conclusions.limits.design]
-hash   = caba17aee873
+hash   = 92c87559e67b
 gist   = Six limits of the design bound the results: small clusters in one place, one kind of fault, one implementation per protocol, four systems, one workload, few runs.
 serves = ch8 RQ3 RQ4 RQ5
 
 [claim conclusions.limits.design#1]
 says  = etcd runs with 3, 5 and 7 nodes, CometBFT with 4 and 7 and both protocols of Paxi with 3 only; all nodes have one machine type, in one location of one cloud provider.
-ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 75, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, reps: 6
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 7, scenario: baseline, rate_pct: 100, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: tendermint, size: 7, scenario: baseline, rate_pct: 100, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 75, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, reps: 8
         supports repo | repo:infra/aws/main.tf | variable consensus_node_type | default = "m8id.large" # 1 core, 2 threads, fixed performance, local NVMe; D54: every node
         supports repo | repo:infra/aws/main.tf | variable location, one value for every node | default = "eu-north-1a" # one availability zone
 review = All paxos and epaxos cells of matrix.yaml have size 3. One observability machine is of another type (t3.medium) and off the measured path.
@@ -84,10 +84,10 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Plan
         supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20
 
 [claim conclusions.limits.design#8]
-says  = E1 to E3 have six runs per cell, E4 has 20, and E5 has 30 trials each for etcd and CometBFT and three for Paxos.
-ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 6
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 6
+says  = E1 to E3 have eight runs per cell, E4 has 20, and E5 has 30 trials each for etcd and CometBFT and three for Paxos.
+ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etcd, size: 3, scenario: baseline, rate_pct: 75, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E2, system: etcd, size: 3, scenario: baseline, rate_pct: 75, durability: no-fsync, reps: 8
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E3, system: etcd, size: 5, scenario: baseline, rate_pct: 100, reps: 8
         supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0.5, shared_rate: [paxos, epaxos], reps: 20
         supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30

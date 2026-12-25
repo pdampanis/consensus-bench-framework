@@ -4,7 +4,7 @@
 Walks a collected results tree (the harness's CSV/manifest contract),
 aggregates per-run rows into per-cell summaries, and writes analysis CSVs.
 Statistics per D28: per cell the median with a distribution-free
-order-statistic 95 % CI (R = 6 gives [min, max]) and the raw points, a
+order-statistic 95 % CI (R = 6 to 8 gives [min, max]) and the raw points, a
 warning when R < 6, Cliff's delta for every pair of cells that differs in
 one factor (two systems pair at equal tolerated faults f, within E1 and
 E3 on rate_pct at every load level and within E4 on the absolute rate,
@@ -140,7 +140,7 @@ OUTPUTS = ("runs.csv", "excluded.csv", "cells.csv", "failover_ecdf.csv", "compar
                "saturation", "failover-ecdf", "e4-conflict", "tput-latency",
                "latency-percentiles")))
 ADMITTED_ENV = "aws"           # the only thesis environment (plan rule; D54)
-MIN_R = 6                      # D20: every base cell runs once in each of 6 blocks
+MIN_R = 6                      # D56: a base cell needs 6 valid runs of its 8
 MAX_LATENCY_US = 3_600_000_000 # pooled-histogram range: one hour
 PERCENTILES = (("p50", 50.0), ("p95", 95.0), ("p99", 99.0), ("p99_9", 99.9),
                ("max", 100.0))
@@ -1061,8 +1061,8 @@ def _order_stat(n, alpha=0.05):
     """(j, coverage) of the median CI [x_(j), x_(n+1-j)].
 
     Coverage = 1 - 2 P(B <= j-1) with B ~ Binomial(n, 1/2); j is the largest
-    index whose coverage is still >= 1 - alpha. R = 6 gives j = 1, i.e.
-    [min, max] at 96.9 %. R < 6 has no 95 % interval: j = 1 and the lower
+    index whose coverage is still >= 1 - alpha. R = 6 to 8 gives j = 1, i.e.
+    [min, max] at 96.9 to 99.2 %. R < 6 has no 95 % interval: j = 1 and the lower
     coverage is reported, never hidden.
     """
     def tail(j):

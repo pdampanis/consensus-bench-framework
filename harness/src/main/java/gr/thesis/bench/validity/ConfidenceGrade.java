@@ -15,7 +15,7 @@ import java.util.List;
  * <ul>
  *   <li><b>The grade attaches to a CELL, never to one run.</b> GRADE is
  *       explicit that quality is a property of a BODY of evidence. Our body
- *       is the cell (n = 6 repetitions, D20); a single run only contributes to
+ *       is the cell (6 valid runs, D20, D56); a single run only contributes to
  *       it.</li>
  *   <li><b>Downgrade reasons use GRADE's vocabulary</b>, so the thesis can
  *       state the mapping instead of inventing one: <i>imprecision</i> ← too
@@ -56,7 +56,7 @@ public final class ConfidenceGrade {
         }
     }
 
-    /** D20: R = 6 repetitions per cell, one in each block. */
+    /** D56: a cell needs 6 valid runs (8 are planned, one in each block). */
     static final int EXPECTED_REPETITIONS = 6;
 
     private ConfidenceGrade() { }

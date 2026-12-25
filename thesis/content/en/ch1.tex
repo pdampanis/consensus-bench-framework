@@ -462,7 +462,7 @@ published deployments and simulation studies, for large \(n\).}%
 
 %%blk intro.scope.01
 The thesis measures four systems in depth and covers Kafka, PBFT and the
-HotStuff family from the literature. Each base configuration runs six times, in six blocks
+HotStuff family from the literature. Each base configuration runs eight times, once in each of eight blocks
 with a randomized order across systems, and the conflict experiment uses
 20 runs per configuration. The failover experiment uses 30 trials for
 etcd, 30 for CometBFT and 3 for Paxos, and it does not test EPaxos.
@@ -596,7 +596,7 @@ contributions:
 %%blk intro.contrib.comparison
   \item \textbf{A controlled comparison of four implementations
   (Chapters~\ref{ch:method}--\ref{ch:decision}).} The main comparison
-  uses six runs per configuration, and the conflict experiment (E4) uses
+  uses eight runs per configuration, and the conflict experiment (E4) uses
   20 for each cell. The runs are ordered in randomized blocks across
   systems~\cite{duplyakin2023ordering}, every run starts on a fresh
   cluster, and a hardware fingerprint of every node is recorded. The

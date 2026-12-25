@@ -87,7 +87,7 @@ plan, apply, destroy and the zero check, not for the runs.
 | Command (from `infra/aws/`) | Shape | USD/h |
 |------------------------|-------|-----|
 | `terraform apply -var expires_at=$(date -d '+12 hours' +%s)` (the author only, after G2) | 7 × m8id.large nodes + loadgen m8id.large + obs t3.medium | 1.238 |
-| the same with `'+30 hours'` for the campaign: with 12 h the nodes would end in the middle of the runs | the same | 1.238 |
+| the same with `'+36 hours'` for the campaign (279 runs, about 20 to 21 h, at worst about 32 h): with 12 h the nodes would end in the middle of the runs | the same | 1.238 |
 
 The price is without VAT (1.535 with 24 % VAT), from the AWS price list for
 Stockholm, Dec 2026: 8 × m8id.large 0.1386 + 1 × t3.medium 0.0432 + 9 public
