@@ -190,7 +190,7 @@ broadcast_tx_commit calls — measured).
 ## 5. Paxos / EPaxos (Paxi)
 
 **Images**: build once per machine: `docker build -t paxi:6823d0b infra/paxi`.
-On VMs: ship it (`docker save paxi:6823d0b | ssh root@<node> docker load`) —
+On VMs: ship it (`scripts/ship_images.sh deploy/inventory.env`) —
 the provider's F33 gate refuses to start without it, naming the node.
 
 **Test selection**:

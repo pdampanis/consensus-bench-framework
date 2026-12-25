@@ -16,8 +16,9 @@ set +a
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # Only the thesis key, never a personal one: without IdentitiesOnly ssh offers
-# every key of the SSH agent, and with a missing -i file it falls back to
-# ~/.ssh/id_*. bootstrap_loadgen.sh also COPIES this key to the loadgen.
+# every key of the SSH agent, without -F /dev/null also the keys that
+# ~/.ssh/config names, and with a missing -i file it falls back to ~/.ssh/id_*.
+# bootstrap_loadgen.sh also COPIES this key to the loadgen.
 bad_key=
 if [ ! -f "$SSH_KEY" ]; then
   bad_key="no key file at $SSH_KEY (SSH_KEY in $INV)"
@@ -32,7 +33,7 @@ fi
 
 KNOWN_HOSTS=${INV%.env}.known_hosts
 [ "$INV" -nt "$KNOWN_HOSTS" ] && rm -f "$KNOWN_HOSTS"
-SSH_OPTS=(-i "$SSH_KEY" -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=10
+SSH_OPTS=(-F /dev/null -i "$SSH_KEY" -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=10
           -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$KNOWN_HOSTS")
 on() { local ip=$1; shift; ssh "${SSH_OPTS[@]}" "root@$ip" "$@"; }
 put() { scp -q -r "${SSH_OPTS[@]}" "$1" "root@$2"; }

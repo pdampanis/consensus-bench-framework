@@ -230,13 +230,11 @@ Artifact inventory — what exists, where, and its collection status:
 End-of-phase collection protocol (runbook §4, now with logs):
 
 ```bash
-# 1. from the laptop — pull the whole results tree + logs + snapshot
-rsync -a root@$PUBLIC_LOADGEN:results/ ./campaign/results/
-rsync -a root@$PUBLIC_LOADGEN:logs/    ./campaign/logs/        # P4.5 output
-# TSDB snapshot: POST /api/v1/admin/tsdb/snapshot on obs, then rsync it
-# 2. VERIFY before destroying — count manifests vs expected cells:
-find ./campaign/results -name manifest.json | wc -l    # == cells run
-grep -L '"status": "complete"' $(find ./campaign/results -name manifest.json)
+# 1. from the laptop — results, logs, Prometheus snapshot and checksums
+#    (the script uses only the thesis key; do not type a plain ssh or rsync)
+scripts/collect.sh deploy/inventory.env ~/thesis-archives/campaign
+# 2. VERIFY before destroying: must say SAFE TO DESTROY
+scripts/verify.sh ~/thesis-archives/campaign/<UTC>
 # 3. only then: terraform destroy (in infra/aws), then scripts/zero_aws.sh   (must print ZERO)
 ```
 

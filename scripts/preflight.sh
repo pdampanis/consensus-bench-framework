@@ -30,11 +30,13 @@ for i in $(seq 1 "$CONSENSUS_NODE_COUNT"); do
   v=PUBLIC_NODE$i ip=${!v}
   check "node$i: docker tc iptables stress-ng sudo curl python3 ping" \
     on "$ip" 'for t in docker tc iptables stress-ng sudo curl python3 ping; do command -v $t; done'
-  if cloud; then check "node$i: chrony in sync" on "$ip" 'chronyc tracking | grep -q "Leap status *: Normal"'
+  if [ "$ENVIRONMENT" = aws ]; then check "node$i: chrony in sync with the Amazon time source" \
+    on "$ip" 'chronyc tracking | grep -q "Leap status *: Normal" && chronyc -n sources | grep -q "^^\* 169\.254\.169\.123 "'
+  elif cloud; then check "node$i: chrony in sync" on "$ip" 'chronyc tracking | grep -q "Leap status *: Normal"'
   else none "node$i: chrony (not run on $ENVIRONMENT)"; fi
   check "node$i: images etcd, cometbft (by digest), paxi:6823d0b" on "$ip" "docker image inspect $images"
-  [ "$ENVIRONMENT" != aws ] || check "node$i: docker, /root and /var/tmp on the local NVMe disk" \
-    on "$ip" 'for d in /var/lib/docker /root /var/tmp; do findmnt -n -o SOURCE "$d" | grep -Eq "^/dev/nvme[0-9]+n1\[" || exit 1; done'
+  [ "$ENVIRONMENT" != aws ] || check "node$i: docker, containerd, /root and /var/tmp on the local NVMe disk" \
+    on "$ip" 'for d in /var/lib/docker /var/lib/containerd /root /var/tmp; do findmnt -n -o SOURCE "$d" | grep -Eq "^/dev/nvme[0-9]+n1\[" || exit 1; done'
   check "node$i: node_exporter :9100" on "$ip" 'curl -sf localhost:9100/metrics'
 done
 

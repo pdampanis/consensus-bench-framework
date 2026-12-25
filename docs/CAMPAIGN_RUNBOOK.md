@@ -53,8 +53,9 @@ deleted with its server. After `terraform destroy`, `scripts/zero_aws.sh`
 checks that no instance, volume, Elastic IP or schedule is left.
 
 Disks: every server has a 40 GB network disk (gp3) as root. On the 7 nodes the
-local NVMe disk is mounted on `/var/lib/docker`, `/root` and `/var/tmp`, so the
-data of the systems and the fsync probe use the local disk. The loadgen and obs
+local NVMe disk is mounted on `/var/lib/docker`, `/var/lib/containerd` (Docker
+29 keeps the containers' own files there, etcd's log included), `/root` and
+`/var/tmp`, so the data of the systems and the fsync probe use the local disk. The loadgen and obs
 keep their data on the network disk.
 
 ## 2. One shape (D21, D54) — one `infra/aws/main.tf`, its defaults
@@ -107,11 +108,18 @@ before anybody logs in:
 **Run `scripts/install_deadman.sh deploy/inventory.env` first, right after the
 apply.** It copies nothing: it checks the timer and a dry run on all 9 servers,
 and must end with exit 0. **To extend a session**, apply again with a new
-`expires_at`: the tags and the schedules change in place, and no server is
-replaced.
+`expires_at` BEFORE the old deadline: the tags and the schedules change in
+place, and no server is replaced. After the deadline the nodes are gone, and
+the same command would create 7 new ones: do not apply then, collect from the
+loadgen (it stays 24 h longer) and destroy.
 
-Another zone: `-var location=eu-north-1b`, the same on every later command, or
-`location = "eu-north-1b"` in `infra/aws/terraform.tfvars`.
+**If an apply ends with an error**, some servers may run without the schedules
+of point 2 and without an inventory file; only their own timer protects them.
+Run the same apply again, or destroy at once and run `scripts/zero_aws.sh`.
+
+Another zone: only as `location = "eu-north-1b"` in
+`infra/aws/terraform.tfvars`, before the first apply. Do not use `-var
+location=`: one later command without it replaces all 9 servers.
 
 A second apply does not replace a running server because of an edited
 `cloud-init.yaml` or a new SSH key (`ignore_changes` in main.tf). A new
@@ -418,7 +426,8 @@ scripts/gen_plan.py --matrix campaign/canary.yaml --rates campaign/canary-rates.
 #   7 runs in 1 blocks
 scripts/preflight.sh deploy/inventory.env canary.tsv
 #   on AWS: 66 passed (without a plan: 65 passed, 1 skipped). One check per node is that
-#   docker, /root and /var/tmp are on the local NVMe disk (D54)
+#   docker, containerd, /root and /var/tmp are on the local NVMe disk (D54), and one that
+#   the clock follows the Amazon time source
 scripts/disk_guard.sh deploy/inventory.env \
   && launch canary.tsv canary
 REMOTE_RESULTS=canary scripts/collect.sh deploy/inventory.env ~/thesis-archives/canary

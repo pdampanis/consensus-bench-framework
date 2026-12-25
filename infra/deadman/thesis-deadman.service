@@ -1,7 +1,8 @@
-# The dead-man switch (D25): delete the campaign=thesis servers past their
-# `expires` label. Installed on every VM by scripts/install_deadman.sh.
+# The dead-man switch (D25), on every VM. AWS (D54): the VM ends itself past its
+# `expires` tag; infra/aws/main.tf installs it. Hetzner: it deletes the
+# campaign=thesis servers; scripts/install_deadman.sh installs it.
 [Unit]
-Description=Thesis dead-man switch: delete expired campaign=thesis servers
+Description=Thesis dead-man switch: end the VMs past their deadline
 Wants=network-online.target
 After=network-online.target
 

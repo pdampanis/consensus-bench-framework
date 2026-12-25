@@ -102,11 +102,18 @@ run "the_dead_man_switch" {
     condition = (length(aws_scheduler_schedule.deadman) == 9
       && strcontains(aws_scheduler_schedule.deadman["node1"].target[0].input, "i-0123456789abcdef0")
       && aws_scheduler_schedule.deadman["node1"].schedule_expression == format("at(%s)", formatdate("YYYY-MM-DD'T'hh:mm:ss", timeadd("1970-01-01T00:00:00Z", "${var.expires_at + 900}s")))
-    && aws_scheduler_schedule.deadman["obs"].schedule_expression == format("at(%s)", formatdate("YYYY-MM-DD'T'hh:mm:ss", timeadd("1970-01-01T00:00:00Z", "${var.expires_at + 87300}s"))))
+    && alltrue([for v in ["loadgen", "obs"] : aws_scheduler_schedule.deadman[v].schedule_expression == format("at(%s)", formatdate("YYYY-MM-DD'T'hh:mm:ss", timeadd("1970-01-01T00:00:00Z", "${var.expires_at + 87300}s")))]))
     error_message = "nodes at expires + 15 min, loadgen and obs 24 h later"
   }
+  # `at()` has no zone of its own; a stopped server would still bill its disk.
   assert {
-    condition     = strcontains(aws_iam_role_policy.deadman.policy, "aws:ResourceTag/campaign") && !strcontains(aws_iam_role_policy.deadman.policy, "\"*\"")
+    condition = alltrue([for s in aws_scheduler_schedule.deadman :
+    s.schedule_expression_timezone == "UTC" && s.target[0].arn == "arn:aws:scheduler:::aws-sdk:ec2:terminateInstances"])
+    error_message = "the schedules must terminate (not stop), at a UTC time"
+  }
+  assert {
+    condition = (jsondecode(aws_iam_role_policy.deadman.policy).Statement[0].Action == "ec2:TerminateInstances"
+    && strcontains(aws_iam_role_policy.deadman.policy, "aws:ResourceTag/campaign") && !strcontains(aws_iam_role_policy.deadman.policy, "\"*\""))
     error_message = "the role may only terminate servers tagged campaign=thesis"
   }
 }
@@ -123,14 +130,22 @@ run "first_boot" {
   assert {
     condition = alltrue([for u in local.user_data :
       yamldecode(u).packages == yamldecode(file("../cloud-init.yaml")).packages
-      && slice(yamldecode(u).runcmd, 1, length(yamldecode(u).runcmd)) == yamldecode(file("../cloud-init.yaml")).runcmd
+      && slice(yamldecode(u).runcmd, 3, length(yamldecode(u).runcmd)) == yamldecode(file("../cloud-init.yaml")).runcmd
     && contains(yamldecode(u).write_files[*].path, "/etc/docker/daemon.json")])
     error_message = "infra/cloud-init.yaml stays the one source"
   }
-  # The measured disk is the local one; loadgen and obs keep their data on the
+  # A chrony that the image started before the file was written does not read
+  # it; snapd refreshes by itself, in the middle of a run.
+  assert {
+    condition = alltrue([for u in local.user_data :
+    startswith(yamldecode(u).runcmd[1], "systemctl restart chrony") && strcontains(yamldecode(u).runcmd[2], "snap refresh --hold")])
+    error_message = "chrony must load the Amazon time source, and snap must not update during a run"
+  }
+  # The measured disk is the local one. Docker 29 keeps the container layers,
+  # so etcd's log too, in /var/lib/containerd, not in /var/lib/docker; loadgen and obs keep their data on the
   # network disk, which survives a stop.
   assert {
-    condition = (strcontains(yamldecode(local.user_data["node"]).bootcmd[0], "/var/lib/docker /root /var/tmp")
+    condition = (strcontains(yamldecode(local.user_data["node"]).bootcmd[0], "for d in /var/lib/docker /var/lib/containerd /root /var/tmp; do")
     && !can(yamldecode(local.user_data["loadgen"]).bootcmd) && !can(yamldecode(local.user_data["obs"]).bootcmd))
     error_message = "only the nodes use the local NVMe disk"
   }

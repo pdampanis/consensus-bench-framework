@@ -38,8 +38,8 @@ check "inv: a missing key file is refused" refuses 'no key file' inv '~/.ssh/gon
 echo work > "$HOME/.ssh/id_rsa"; ln -s id_rsa "$HOME/.ssh/alias"
 check "inv: a default personal key is refused" refuses 'personal key' inv '~/.ssh/id_rsa' env
 check "inv: also through a symlink" refuses 'personal key' inv '~/.ssh/alias' env
-only_thesis() { local o; o=$(inv '~/.ssh/none' env) && grep -qx 'IdentitiesOnly=yes' <<<"$o" && grep -qx 'IdentityAgent=none' <<<"$o"; }
-check "inv: ssh offers only the inventory's key, not the agent's" only_thesis
+only_thesis() { local o; o=$(inv '~/.ssh/none' env) && grep -qx -- '-F' <<<"$o" && grep -qx '/dev/null' <<<"$o" && grep -qx 'IdentitiesOnly=yes' <<<"$o" && grep -qx 'IdentityAgent=none' <<<"$o"; }
+check "inv: ssh offers only the inventory's key, not the agent's and not the ssh config's" only_thesis
 rm "$HOME/.ssh/id_rsa" "$HOME/.ssh/alias"
 # The guides load inv.sh by hand (`. scripts/inv.sh …`): an exit would close
 # the reader's terminal, in the middle of paid work.
@@ -193,11 +193,17 @@ check "zero: no HCLOUD_TOKEN is refused (never the CLI's active project)" \
 cat > "$T/bin/aws" <<STUB
 #!/bin/sh
 [ -n "\${AWS_FAIL:-}" ] && { echo "Your session has expired" >&2; exit 255; }
+# An AWS_ACCESS_KEY_ID in the shell wins over the variable AWS_PROFILE, not over --profile.
+[ "\$1 \$2 \$AWS_REGION" = "--profile thesis eu-north-1" ] || { echo "wrong account or region: \$*" >&2; exit 255; }
+shift 2
+[ "\$2" != get-caller-identity ] || { echo 123456789012; exit 0; }
+[ "\$2" != describe-instances ] || case "\$*" in *pending,running,stopping,stopped*) ;; *) echo "a state is missing" >&2; exit 255 ;; esac
 cat "$T/aws.\$2" 2>/dev/null; exit 0
 STUB
 chmod +x "$T/bin/aws"
 zero_aws() { env AWS_PROFILE=thesis PATH="$T/bin:$PATH" "$@" "$S/zero_aws.sh"; }
 check "zero_aws: nothing left passes" sh -c "AWS_PROFILE=thesis PATH='$T/bin:$PATH' '$S/zero_aws.sh' | grep -q '^ZERO'"
+check "zero_aws: it names the account it looked at" sh -c "AWS_PROFILE=thesis PATH='$T/bin:$PATH' '$S/zero_aws.sh' | grep -q 'account 123456789012, eu-north-1'"
 for what in describe-instances describe-volumes describe-addresses list-schedules; do
   echo "left-1" > "$T/aws.$what"
   check "zero_aws: something left in $what is refused" refuses 'NOT ZERO' zero_aws
@@ -303,14 +309,17 @@ check "preflight: a 401 from the API is a FAIL" sh -c "$(declare -f dryrun); S='
 # On AWS: no token, and the nodes' data dirs must lie on the local NVMe disk.
 printf 'PUBLIC_NODE1=192.0.2.11\nPRIVATE_NODE1=10.0.0.11\nPUBLIC_LOADGEN=192.0.2.20\nPUBLIC_OBS=192.0.2.21\nCONSENSUS_NODE_COUNT=1\nSSH_KEY=~/.ssh/none\nENVIRONMENT=aws\n' > "$T/awspf.env"
 printf '#!/bin/sh\nfor d; do :; done\n[ "$d" = "${ON_ROOT:-}" ] && echo /dev/nvme0n1p1 || echo "/dev/nvme1n1[$d]"\n' > "$RB/findmnt"; chmod +x "$RB/findmnt"
+printf '#!/bin/sh\ncase "$*" in *sources*) echo "^* ${TIME_SRC:-169.254.169.123}  3 4 377 9 +2us" ;; *) echo "Leap status     : Normal" ;; esac\n' > "$RB/chronyc"; chmod +x "$RB/chronyc"
 pf() { env PATH="$L:$PATH" "$@" "$S/preflight.sh" "$T/awspf.env" 2>&1; }
 line() { local want=$1; shift; pf "$@" > "$T/pf.out"; grep -q "$want" "$T/pf.out"; }
 check "preflight aws: the timer check asks for no token" line '^PASS  LOADGEN: dead-man timer active$' X=1
 check "preflight aws: the dead-man dry run is checked" line '^FAIL  LOADGEN: dead-man dry run' DEADMAN_401=1
-check "preflight aws: data dirs on the NVMe disk pass" line '^PASS  node1: docker, /root and /var/tmp on the local NVMe disk' X=1
-for d in /var/lib/docker /root /var/tmp; do
-  check "preflight aws: $d on the network disk is a FAIL" line '^FAIL  node1: docker, /root and /var/tmp on the local NVMe disk' ON_ROOT=$d
+check "preflight aws: data dirs on the NVMe disk pass" line '^PASS  node1: docker, containerd, /root and /var/tmp on the local NVMe disk' X=1
+for d in /var/lib/docker /var/lib/containerd /root /var/tmp; do
+  check "preflight aws: $d on the network disk is a FAIL" line '^FAIL  node1: docker, containerd, /root and /var/tmp on the local NVMe disk' ON_ROOT=$d
 done
+check "preflight aws: a clock on the Amazon time source passes" line '^PASS  node1: chrony in sync' X=1
+check "preflight aws: a clock on another source is a FAIL" line '^FAIL  node1: chrony in sync' TIME_SRC=185.125.190.57
 check "preflight aws: a missing node_facts.tsv is a FAIL, as on hetzner" line '^FAIL  loadgen: node_facts.tsv missing' X=1
 
 # --- disk_guard.sh: the fullest of the disks that hold data counts ---------

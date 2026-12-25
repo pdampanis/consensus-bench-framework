@@ -9,9 +9,14 @@ set -uo pipefail
 : "${AWS_PROFILE:?set AWS_PROFILE to the profile of the thesis account (thesis)}"
 export AWS_REGION=eu-north-1 AWS_PAGER=
 left=0
+# --profile, not only the variable: an AWS_ACCESS_KEY_ID in the shell would win
+# over AWS_PROFILE and the answer would come from another account.
+account=$(aws --profile "$AWS_PROFILE" sts get-caller-identity --query Account --output text) \
+  || { echo "no login (aws login --profile $AWS_PROFILE)" >&2; exit 2; }
+echo "account $account, $AWS_REGION"
 list() {  # list <name> <aws arguments...>: prints what is left
   local name=$1 out; shift
-  out=$(aws "$@" --output text) || { echo "cannot list the $name (log in again? aws login --profile $AWS_PROFILE)" >&2; exit 2; }
+  out=$(aws --profile "$AWS_PROFILE" "$@" --output text) || { echo "cannot list the $name (log in again? aws login --profile $AWS_PROFILE)" >&2; exit 2; }
   [ -z "$out" ] && return
   printf '%s left:\n%s\n' "$name" "$out"; left=1
 }

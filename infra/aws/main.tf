@@ -31,11 +31,6 @@ terraform {
   }
 }
 
-variable "region" {
-  type    = string
-  default = "eu-north-1" # the region of the account
-}
-
 variable "location" {
   type    = string
   default = "eu-north-1a" # one availability zone
@@ -94,7 +89,7 @@ variable "obs_type" {
 }
 
 provider "aws" {
-  region = var.region
+  region = "eu-north-1" # fixed: scripts/zero_aws.sh looks only there
 }
 
 locals {
@@ -153,7 +148,13 @@ locals {
         disable_root = false # Ubuntu's EC2 images refuse root by default
         write_files  = concat(local.base.write_files, local.aws_files)
         # First, so that a failed package or pull cannot leave a VM without it.
-        runcmd = concat(["systemctl daemon-reload && systemctl enable --now thesis-deadman.timer || exit 1"], local.base.runcmd)
+        runcmd = concat([
+          "systemctl daemon-reload && systemctl enable --now thesis-deadman.timer || exit 1",
+          # If the image already ran chrony, it has not read the file above.
+          "systemctl restart chrony || exit 1",
+          # The apt timers are masked in the base file; snapd refreshes too.
+          "if command -v snap >/dev/null; then snap refresh --hold || exit 1; fi",
+        ], local.base.runcmd)
       },
       role == "node" ? { bootcmd = [file("${path.module}/nvme-mount.sh")] } : {},
     ))])
@@ -318,6 +319,7 @@ resource "aws_scheduler_schedule" "deadman" {
   # uncollected results and the TSDB.
   schedule_expression = format("at(%s)", formatdate("YYYY-MM-DD'T'hh:mm:ss",
   timeadd("1970-01-01T00:00:00Z", "${var.expires_at + (each.value.role == "node" ? 0 : 86400) + 900}s")))
+  schedule_expression_timezone = "UTC"
   flexible_time_window {
     mode = "OFF"
   }
@@ -350,7 +352,7 @@ resource "local_file" "inventory" {
 }
 
 output "ssh_loadgen" {
-  value = "ssh -o IdentitiesOnly=yes -o IdentityAgent=none -i ${trimsuffix(var.ssh_public_key_path, ".pub")} root@${aws_instance.vm["loadgen"].public_ip}"
+  value = "ssh -F /dev/null -o UserKnownHostsFile=${abspath("${path.module}/../../deploy/inventory.known_hosts")} -o IdentitiesOnly=yes -o IdentityAgent=none -i ${trimsuffix(var.ssh_public_key_path, ".pub")} root@${aws_instance.vm["loadgen"].public_ip}"
 }
 
 output "hourly_cost_estimate_usd" {

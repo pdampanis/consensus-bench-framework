@@ -27,7 +27,7 @@ clock_offset      | node_timex_offset_seconds
 # clock_sync (F-S6): 1 = kernel clock synchronised. On an unsynchronised
 # kernel node_timex_offset_seconds reads 0 and gate 6 passes on no evidence
 # (fake cloud 2026-12-17: 0 from 16:03 to 16:05Z). Exported only, NOT a gate:
-# gate 6 requires 1 once the Hetzner canary shows chrony sets it (runbook).
+# gate 6 requires 1 once the AWS canary shows chrony sets it (runbook).
 clock_sync        | node_timex_sync_status
 node_cpu          | 1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle",job="node"}[30s]))
 node_cpu_steal    | avg by (instance) (rate(node_cpu_seconds_total{mode="steal",role="consensus"}[30s]))
