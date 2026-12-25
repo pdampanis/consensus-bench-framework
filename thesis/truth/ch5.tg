@@ -77,7 +77,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/Workload
 [claim method.harness.fig#2]
 says  = The cluster has n consensus VMs, driven by the provider and the injector (start, kill, stop).
 covers = harness.cluster harness.tag.start
-ev    = supports repo | repo:infra/main.tf | line 94 | N dedicated-vCPU consensus nodes + dedicated loadgen + shared obs
+ev    = supports repo | repo:infra/aws/main.tf | variable consensus_node_type | default = "m8id.large" # 1 core, 2 threads, fixed performance, local NVMe; D54: every node
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | line 38 | golden-tested provider + injector
 
 [claim method.harness.fig#3]
@@ -90,7 +90,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/Workload
 says  = Prometheus, on the observability VM, scrapes the node metrics every 5 s.
 covers = harness.prom harness.tag.scrape
 ev    = supports repo | repo:observability/prometheus.yml | line 4 | scrape_interval: 5s
-        supports repo | repo:infra/main.tf | line 86 | Prometheus/Grafana are not measured
+        supports repo | repo:infra/aws/main.tf | variable obs_type | default = "t3.medium" # burstable is fine: Prometheus/Grafana are not measured
 
 [claim method.harness.fig#5]
 says  = The run directory holds histograms, series, the manifest and the validity verdict.
@@ -101,7 +101,7 @@ ev    = supports repo | repo:scripts/verify.sh | line 8 | manifest.json, latency
 says  = Everything except the cluster and Prometheus runs on the load-generator VM.
 covers = harness.note.loadgen
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | line 37 | against the real VMs, driven end-to-end from the loadgen
-        supports repo | repo:infra/main.tf | line 81 | D11: the measuring instrument gets dedicated vCPUs too
+        supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.large" # D11: the measuring instrument is not on burstable CPUs
 
 [block method.harness.03]
 hash   = e17fe5874a28
@@ -389,37 +389,48 @@ ev    = supports repo | repo:campaign/matrix.yaml | line 39 | system: epaxos, si
 # ================================================================ 5.2 The testbed
 
 [block method.testbed.01]
-hash   = b9ba42b9abc4
-gist   = Dedicated vCPUs and one consensus node per machine keep the noise of other tenants out; one location, so no wide-area measurement.
+hash   = 7583cec63fe9
+gist   = Fixed-performance machines, whose cores no other customer uses, and one consensus node per machine keep the CPU noise of other tenants out; one availability zone, so no wide-area measurement.
 serves = RQ3 RQ4
 
 [claim method.testbed.01#1]
-says  = Every consensus node and the load generator run on machines with dedicated vCPUs, in one location.
-ev    = supports repo | repo:infra/main.tf | line 76 | 2 dedicated vCPU (Paxi/Charapko class); D21: every node
-        supports repo | repo:infra/main.tf | line 81 | D11: the measuring instrument gets dedicated vCPUs too
-        supports repo | repo:infra/main.tf | line 170 | location = var.location
+says  = Every consensus node and the load generator run on machines of a fixed-performance type, with one core and two threads each, in one availability zone.
+ev    = supports repo | repo:infra/aws/main.tf | variable consensus_node_type | default = "m8id.large" # 1 core, 2 threads, fixed performance, local NVMe; D54: every node
+        supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.large" # D11: the measuring instrument is not on burstable CPUs
+        supports repo | repo:infra/aws/main.tf | variable location | default = "eu-north-1a" # one availability zone
+
+[claim method.testbed.01#2]
+says  = The provider assigns physical CPU cores to a fixed-performance machine for its lifetime and runs no work of another customer on them.
+cites = aws2024nitro
+ev    = supports aws2024nitro | web:https://docs.aws.amazon.com/whitepapers/latest/security-design-of-aws-nitro-system/the-ec2-approach-to-preventing-side-channels.html | section "The EC2 approach to preventing side-channels" | in which CPU and memory resources are pre-allocated and dedicated to a virtualized instance for the lifetime of that instance on the host
+        supports aws2024nitro | web:https://docs.aws.amazon.com/whitepapers/latest/security-design-of-aws-nitro-system/the-ec2-approach-to-preventing-side-channels.html | section "The EC2 approach to preventing side-channels" | The CPU cores are not used to run other customer workloads
+review = Read on 25 Dec 2026. The paper names no m8id type. Its two categories (fixed performance, burstable) cover every virtualized type, and the EC2 user guide lists only T types as burstable (read the same day), so m8id.large is a fixed-performance type. It is the provider's own statement; the steal check of every run tests its effect.
 
 [block method.testbed.tab]
-hash   = 29f938c50915
+hash   = f661058f80d8
 gist   = Table: the testbed (provider, machines, network, software).
 serves = RQ4 ch5
 
 [claim method.testbed.tab#1]
-says  = 7 consensus nodes and the load generator are CCX13 with 2 dedicated vCPUs, and the observability machine is a shared CX33, at fsn1 by default.
-ev    = supports repo | repo:infra/main.tf | line 8 | One cloud shape (D21): 7 x ccx13 consensus nodes + loadgen ccx13 + obs
-        supports repo | repo:infra/main.tf | line 86 | default = "cx33" # shared vCPU acceptable
-        supports repo | repo:infra/main.tf | line 49 | default = "fsn1"
+says  = 7 consensus nodes and the load generator are m8id.large with 2 vCPUs (one core), and the observability machine is a burstable t3.medium, in eu-north-1a by default.
+ev    = supports repo | repo:infra/aws/main.tf | variable consensus_node_type | default = "m8id.large" # 1 core, 2 threads, fixed performance, local NVMe; D54: every node
+        supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.large" # D11: the measuring instrument is not on burstable CPUs
+        supports repo | repo:infra/aws/main.tf | variable obs_type | default = "t3.medium" # burstable is fine: Prometheus/Grafana are not measured
+        supports repo | repo:infra/aws/main.tf | variable location | default = "eu-north-1a" # one availability zone
+review = 8 GiB, one core with two threads, Intel Xeon and one local NVMe volume of 118 GB: AWS instance type tables (docs.aws.amazon.com/ec2/latest/instancetypes/gp.html), read on 25 Dec 2026.
 
 [claim method.testbed.tab#2]
-says  = A spread placement group, the private network 10.0.0.0/24, and a public interface that accepts only SSH and ping.
-ev    = supports repo | repo:infra/main.tf | line 144 | name = "thesis-spread" type = "spread"
-        supports repo | repo:infra/main.tf | line 136 | ip_range = "10.0.0.0/24"
-        supports repo | repo:infra/main.tf | line 160 | protocol = "icmp"
+says  = Two spread placement groups, the private network 10.0.0.0/24, and machines that accept only SSH and ping from the internet.
+ev    = supports repo | repo:infra/aws/main.tf | aws_placement_group | strategy = "spread"
+        supports repo | repo:infra/aws/main.tf | aws_subnet | cidr_block = "10.0.0.0/24"
+        supports repo | repo:infra/aws/main.tf | aws_security_group | protocol = "icmp"
+review = Each machine of a spread group is on a different rack, at most seven in one zone, and two groups are not spread against each other: EC2 user guide, page placement-strategies, read on 25 Dec 2026.
 
 [claim method.testbed.tab#3]
-says  = Ubuntu 24.04, chrony, node_exporter v1.8.2 and a Prometheus scrape every 5 s.
-ev    = supports repo | repo:infra/main.tf | line 169 | image = "ubuntu-24.04"
+says  = Ubuntu 24.04, chrony with Amazon Time Sync, node_exporter v1.8.2 and a Prometheus scrape every 5 s.
+ev    = supports repo | repo:infra/aws/main.tf | variable ami_id, Ubuntu 24.04 of Canonical | ami-032e9b26bf92f71cf
         supports repo | repo:infra/cloud-init.yaml | line 63 | systemctl enable --now chrony
+        supports repo | repo:infra/aws/main.tf | the chrony source of the provider | 169.254.169.123
         supports repo | repo:infra/cloud-init.yaml | line 78 | node-exporter:v1.8.2
         supports repo | repo:observability/prometheus.yml | line 4 | scrape_interval: 5s
 
@@ -530,7 +541,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/Workload
 
 [claim method.testbed.provenance#4]
 says  = The clock-synchronization flag is recorded and becomes part of the check only after the canary.
-ev    = supports repo | repo:observability/export_queries.txt | line 29 | Exported only, NOT a gate: gate 6 requires 1 once the Hetzner canary shows chrony sets it
+ev    = supports repo | repo:observability/export_queries.txt | line 29 | Exported only, NOT a gate: gate 6 requires 1 once
 
 # ================================================================ 5.3 The pilot and the load levels
 
@@ -918,7 +929,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvRe
 
 [claim method.validity.01#3]
 says  = A failed run never enters a table or a figure.
-ev    = supports repo | repo:analysis/analyse.py | line 55 | a run enters a figure only if environment=hetzner
+ev    = supports repo | repo:analysis/analyse.py | line 55 | a run enters a figure only if environment=aws
         supports repo | repo:analysis/analyse.py | line 30 | laptop numbers are never thesis data), its status is complete
 
 [block method.validity.02]
@@ -1007,7 +1018,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/Vali
 
 [claim method.validity.03#2]
 says  = A run enters the analysis only if it is from the cloud testbed, complete, valid, planned and sealed; the others are listed.
-ev    = supports repo | repo:analysis/analyse.py | line 55 | a run enters a figure only if environment=hetzner
+ev    = supports repo | repo:analysis/analyse.py | line 55 | a run enters a figure only if environment=aws
         supports repo | repo:analysis/analyse.py | line 67 | every exclusion is listed with its reason in excluded.csv, never silent
 
 [claim method.validity.03#3]
@@ -1337,13 +1348,13 @@ gist   = The section names the threats known before the campaign, by the kind of
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = 231b83660907
+hash   = 37af6ec69298
 gist   = Internal threats: laptop runs, shared hosts, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
 serves = RQ4 E1 E3 E5
 
 [claim method.threats.internal#1]
 says  = The analysis admits only runs from the cloud testbed.
-ev    = supports repo | repo:analysis/analyse.py | line 142 | ADMITTED_ENV = "hetzner"
+ev    = supports repo | repo:analysis/analyse.py | line 142 | ADMITTED_ENV = "aws"
 
 [claim method.threats.internal#2]
 says  = The checks do not see a constant lag under 5 s or a stall of a few seconds at the end of the window; the latency does.

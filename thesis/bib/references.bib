@@ -1866,3 +1866,30 @@
                   computations, such as creating or verifying signatures,
                   take no time"}
 }
+
+% =====================================================================
+%  ch5 addition 2026-12-25 (D54): the CPU isolation of the testbed.
+% =====================================================================
+@misc{aws2024nitro,
+  author       = {{Amazon Web Services}},
+  title        = {The Security Design of the {AWS} {Nitro} System},
+  howpublished = {AWS Whitepaper},
+  year         = {2024},
+  month        = feb,
+  url          = {https://docs.aws.amazon.com/whitepapers/latest/security-design-of-aws-nitro-system/security-design-of-aws-nitro-system.html},
+  note         = {Accessed: Dec.~25, 2026},
+  verification = {GREY. VERIFIED-WEB 2026-12-25: title page, "Publication
+                  date: February 15, 2024". Section "The EC2 approach to
+                  preventing side-channels": "Fixed performance instances,
+                  in which CPU and memory resources are pre-allocated and
+                  dedicated to a virtualized instance for the lifetime of
+                  that instance on the host"; "The CPU cores are not used
+                  to run other customer workloads"; "Even on small
+                  instances, CPU cores are never simultaneously shared
+                  among customers via Simultaneous Multi-Threading (SMT)";
+                  burstable instances (T3 is named) "can utilize
+                  overcommitted CPU and memory resources". The paper names
+                  no m8id type: its two categories cover every virtualized
+                  type, and the EC2 user guide lists only T types as
+                  burstable (read the same day)}
+}

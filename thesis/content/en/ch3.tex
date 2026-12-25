@@ -581,7 +581,8 @@ writes over all members.
 
 %%blk cft.raft.impl.06
 Experiments E1 and E2 separate the costs of the etcd system. All runs
-use the same virtual machines with dedicated virtual CPUs. E1 measures
+use virtual machines of one fixed-performance type
+(Section~\ref{sec:testbed}). E1 measures
 etcd in its default setup, in which the client spreads the writes over
 all members and every member flushes its WAL before it acknowledges. E2
 changes one factor at a time, at 75\% of the maximum sustainable rate:
