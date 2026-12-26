@@ -27,17 +27,29 @@ reached. `clock_sync` = 1 in all 3186 samples, estimated error at most 0.023 ms
 out) and the two other nodes ran at 99 % CPU until the teardown, as on the
 laptop; its log collection took about 9 minutes.
 
-**G3 ran twice after the canary and missed the 15 % band for etcd (26 Dec,
-02:07–02:39 UK). The author decided to go on (13:21 UK, D59): the band stays, the
-miss is reported, and every run records its own send delay.** All four
-harness runs are valid. Both rounds are reported:
+**G3 ran three times and missed the 15 % band for etcd each time (26 Dec:
+twice after the canary, 02:07–02:39 UK, and at the start of the pilot session,
+13:44–13:57). After the first two the author decided to go on (13:21 UK, D59): the band stays, the
+miss is reported, and every run records its own send delay.** All six
+harness runs are valid. All rounds are reported:
 
 | Round (UTC) | etcd p50, harness / native | Paxos p50, harness / native | Throughput ratios |
 |---|---|---|---|
 | 02:06:58 | 0.968 / 0.792 ms = **1.222** | 0.836 / 0.744 ms = 1.124 | 0.999, 1.000 |
 | 02:25:35 | 1.001 / 0.839 ms = **1.194** | 0.700 / 0.651 ms = 1.075 | 1.000, 1.000 |
+| 13:44:25 | 1.080 / 0.859 ms = **1.257** | 0.825 / 0.768 ms = 1.075 | 1.000, 1.000 |
 
-The etcd gap is there at every percentile (p10 +0.12 to +0.13 ms, p99 +0.25 to
+Round 3 is also outside 0.8–1.25 for etcd. It is the first with the send delay in
+the run: p50 0.073 ms (etcd) and 0.066 ms (Paxos). Counted from the real send,
+Paxos matches its own tool (0.758 / 0.768 = 0.987) and etcd stays 16 % above
+(0.998 / 0.859 = 1.162). So the schedule explains the whole Paxos gap and 0.08 of
+the 0.22 ms of etcd. The rest points to the Java client at a low rate: on the
+laptop, against one local cluster with its data in memory (functional evidence
+only), its median from the real send was 0.05–0.08 ms above that of etcd's tool
+at 225 writes/s and 0.06 ms below it at 2,000/s. The mechanism is not known. G3
+runs once more at 75 % of etcd's measured maximum.
+
+Rounds 1 and 2: the etcd gap is there at every percentile (p10 +0.12 to +0.13 ms, p99 +0.25 to
 +0.26 ms). Measured cause: the schedule thread wakes late, p50 0.098 ms (p10
 0.070, p99 0.172), measured on the AWS loadgen with a separate probe of the same
 loop at 225/s, not inside a run. About 0.07 ms of the etcd gap has no proven
