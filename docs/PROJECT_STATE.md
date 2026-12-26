@@ -27,6 +27,24 @@ reached. `clock_sync` = 1 in all 3186 samples, estimated error at most 0.023 ms
 out) and the two other nodes ran at 99 % CPU until the teardown, as on the
 laptop; its log collection took about 9 minutes.
 
+**G3 ran twice after the canary and missed the 15 % band for etcd (26 Dec,
+02:07–02:39 UK); the pilot has NOT started, the author decides.** All four
+harness runs are valid. Both rounds are reported:
+
+| Round (UTC) | etcd p50, harness / native | Paxos p50, harness / native | Throughput ratios |
+|---|---|---|---|
+| 02:06:58 | 0.968 / 0.792 ms = **1.222** | 0.836 / 0.744 ms = 1.124 | 0.999, 1.000 |
+| 02:25:35 | 1.001 / 0.839 ms = **1.194** | 0.700 / 0.651 ms = 1.075 | 1.000, 1.000 |
+
+The etcd gap is there at every percentile (p10 +0.12 to +0.13 ms, p99 +0.25 to
++0.26 ms). Measured cause: the schedule thread wakes late, p50 0.098 ms (p10
+0.070, p99 0.172), measured on the AWS loadgen with a separate probe of the same
+loop at 225/s, not inside a run. About 0.07 ms of the etcd gap has no proven
+cause; Paxos has no such rest. So the harness adds more to etcd (0.16–0.18 ms)
+than to Paxos (0.05–0.09 ms), which can bias H-CFT-2 (b), the one prediction that
+divides by the etcd–Paxos gap. Archives: `~/thesis-archives/g3/`, 99 files each,
+sealed; round 1 ran with the jar of `2fdd276`, round 2 with that of D35.
+
 **Last verified: 2026-12-26.** `mvn21 clean verify` on `5edf4dd` plus the
 stricter clock gate (D35), finished 02:15 UK: **`Tests run: 546, Failures: 0,
 Errors: 0, Skipped: 0`**, BUILD SUCCESS, 06:29, shaded jar built; all nine
