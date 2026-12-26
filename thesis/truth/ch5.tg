@@ -474,8 +474,7 @@ review = The golden sets neither flag.
 says  = etcd: quota 8 GiB and automatic compaction, every five minutes, that keeps 1,000 revisions; E2a adds only --unsafe-no-fsync.
 ev    = supports repo | repo:harness/src/test/resources/goldens/etcd-size3-start-stop.txt | line 68 | --quota-backend-bytes 8589934592 --auto-compaction-mode revision --auto-compaction-retention 1000
         supports repo | repo:harness/src/test/resources/goldens/etcd-size3-nofsync-start-stop.txt | line 7 | --unsafe-no-fsync
-        supports etcd-source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/etcdserver/api/v3compactor/revision.go | line 61 | const revInterval = 5 * time.Minute
-review = 8,589,934,592 bytes = 8 GiB (recomputed). The two goldens were compared: the flag is the only difference of the start commands.
+review = 8,589,934,592 bytes = 8 GiB (recomputed). Every five minutes: `const revInterval = 5 * time.Minute`, etcd v3.4.30, etcdserver/api/v3compactor/revision.go, line 61. The two goldens were compared: the flag is the only difference of the start commands.
 
 [claim method.testbed.config#3]
 says  = The consensus timeouts of CometBFT keep their defaults.
