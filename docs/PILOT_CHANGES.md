@@ -42,6 +42,8 @@ to UK time in winter.
 | 17:35 | 19:35 | Ladder of CometBFT n = 7 starts |
 | 17:44 | 19:44 | Decision: a larger load generator (D60) |
 | 18:11 | 20:11 | Decision: which ladder counts, and the addendum to the predictions (D61) |
+| 18:23 | 20:23 | Ladder of CometBFT n = 7 ends: kept up to 931 |
+| 18:31 | 20:31 | Deployment 2 deleted, zero servers proved |
 
 ## Decisions of the author after the freeze
 
@@ -70,12 +72,13 @@ the peak of `loadgen_cpu`, the value that the check reads (limit 70 %).
 | Paxos n = 3 | 9095 (run not valid: CPU) | 76.2 % | none ran | – | – |
 | EPaxos n = 3 | 5821 (p99 577 ms) | 44.8 % | 7276: failed | 100 % | 50 to 69 %, then about 2 % |
 | CometBFT n = 4 | 745 (p99 1858 ms) | 9.7 % | 931: failed | 12.9 % | 40 to 65 % |
+| CometBFT n = 7 | 931 (p99 1949 ms) | 12 % | 1164: failed | 17.7 % | 40 to 66 % |
 
-(1) Read live in Prometheus by the session that ran the pilot. The archived
-file holds only the log. **OPEN:** the next collection must contain a snapshot
-that covers 17:18.
+(1) Read in Prometheus. The snapshot in `pilot-step-e3-cmt7` covers 13:38 to
+18:29 UK, so it holds this moment.
 
 Archives: `~/thesis-archives/pilot-step/2026-12-26T171419Z`,
+`~/thesis-archives/pilot-step-e3-cmt7/2026-12-26T182934Z`,
 `~/thesis-archives/etcd-ext-oom-2026-12-26`.
 
 **Cause.**
@@ -99,8 +102,8 @@ Two things change with the machine, without a change of code:
 The number of local ports does not change (Linux default: 28,232 per target).
 
 **Repeated:** the ladders of etcd, Paxos and EPaxos (C3), G3 (C4).
-**Kept:** CometBFT n = 4 and n = 7 (n = 7 was running at 17:35: **OPEN** until
-its CPU at the last two steps is read). The canary stays as a test of the chain.
+**Kept:** CometBFT n = 4 and n = 7: the load generator stayed under 20 % CPU in
+both ladders. The canary stays as a test of the chain.
 **Not affected:** the 9 baseline runs. They had not run yet.
 
 **Predictions touched.** None is edited.
