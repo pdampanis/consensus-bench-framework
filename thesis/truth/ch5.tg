@@ -13,14 +13,14 @@
 # ================================================================ opening
 
 [block method.lead]
-hash   = 71085d4fb7c8
+hash   = fc3b6e018cf3
 gist   = The chapter gives the method, fixed in writing before the campaign and after the predictions, that tests the predictions of Chapters 3 and 4.
 serves = ch5
 
 [claim method.lead#1]
 says  = The predictions were fixed in writing before the pilot, and the method before the campaign.
-ev    = contradicts repo | repo:docs/PREDICTIONS.md | line 5 | nothing here is registered
-review = Not true yet: docs/PREDICTIONS.md is a draft until the author freezes it. The text is written for the state after the freeze (AUTHOR CONFIRM AT FREEZE in ch5.tex). Report only.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | FROZEN by the author before the pilot
+review = Frozen in commit 6d27db6, 26 Dec 2026. The part on the method stays open: this chapter is frozen after the pilot.
 
 # ================================================================ 5.1 The harness
 
@@ -1277,14 +1277,14 @@ gist   = A claim also needs a mechanism in the protocol and its caveat in the sa
 serves = RQ3 RQ1
 
 [block method.claim.03]
-hash   = 606a2f36180c
+hash   = 0d6d70ec5b1f
 gist   = The predictions were registered in a commit before the pilot, each with experiment, metric and refuting result; a test has four outcomes.
 serves = ch5 RQ4 RQ5
 
 [claim method.claim.03#1]
 says  = The predictions were registered in writing before the pilot.
-ev    = contradicts repo | repo:docs/PREDICTIONS.md | line 5 | nothing here is registered
-review = Pending the freeze by the author; the text prints \PENDING for the commit. Report only.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | FROZEN by the author before the pilot
+review = Commit 6d27db6, 26 Dec 2026, before any run on the cloud testbed.
 
 [claim method.claim.03#2]
 says  = The registration names for each prediction its experiment, its metric and the result that would refute it.
@@ -1349,8 +1349,8 @@ ev    = supports repo | repo:analysis/analyse.py | line 86 | Thesis outputs (pla
 
 [claim method.repro.02#4]
 says  = The predictions were registered before the first run.
-ev    = contradicts repo | repo:docs/PREDICTIONS.md | line 5 | nothing here is registered
-review = As in method.claim.03: pending the freeze. Report only.
+ev    = supports repo | repo:docs/PREDICTIONS.md | line 3 | FROZEN by the author before the pilot
+review = As in method.claim.03: commit 6d27db6.
 
 # ================================================================ 5.9 Threats to validity
 

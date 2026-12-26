@@ -84,8 +84,7 @@ Chapters~\ref{ch:cft} and~\ref{ch:bft} ended with predictions. This
 chapter gives the method that tests them. The predictions were fixed in
 writing before the pilot, and the method before the campaign started
 (Section~\ref{sec:claimrule}).
-% AUTHOR CONFIRM AT FREEZE (review T5 M9): true once the freeze commit
-% exists (PLAN 5.7); its hash and date go into method.claim.03.
+% The freeze commit: 6d27db6, 26 Dec 2026 (method.claim.03).
 Section~\ref{sec:harness} describes the harness and how it measures one
 write, and Section~\ref{sec:testbed} the machines that it runs on.
 Section~\ref{sec:pilot} explains how the load levels are found, and
@@ -1326,7 +1325,7 @@ gives context, and it does not decide the claim.
 
 %%blk method.claim.03
 The predictions of Chapters~\ref{ch:cft} and~\ref{ch:bft} were
-registered in writing before the pilot, in the commit \PENDING{} of the
+registered in writing before the pilot, in the commit \texttt{6d27db6} (26 December 2026) of the
 repository of this thesis. The capacity parts of H-CFT-4 and H-BFT-2 are
 decided by the \(r_{\max}\) of the pilot, so a later registration would
 come after their result. For each
@@ -1353,9 +1352,7 @@ the stall. Some predictions state a bound and
 not a direction, such as the recovery of etcd in E5. There, the
 registered threshold decides.
 % Outcomes: docs/PREDICTIONS.md 1.1.
-% AUTHOR CONFIRM AT FREEZE (review T5 M9): replace \PENDING with the hash
-% and date of the commit that freezes docs/PREDICTIONS.md, before the
-% pilot (author, 22 Dec 2026). This chapter is frozen after the pilot.
+% This chapter is frozen after the pilot (author, 22 Dec 2026).
 
 % ---------------------------------------------------------------------
 %%blk method.repro.head

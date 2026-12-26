@@ -604,7 +604,7 @@ campaign (author, 22 Dec 2026).
 |---|---|
 | Frozen by | Panos Dampanis (author) |
 | Date (Europe/London) | 26 Dec 2026, 00:14 |
-| Commit of this file | _(the hash of the freeze commit; filled in by the next commit)_ |
+| Commit of this file | `6d27db6411bc4f3b85aff3b33b1af43363fe88ef` |
 | Chapter 5 commit, the method frozen after the pilot | _(to fill)_ |
 | Pilot started | _(to fill; must be after the commit of this file)_ |
 | First campaign run started | _(to fill; must be after the commits of this file and of Chapter 5)_ |

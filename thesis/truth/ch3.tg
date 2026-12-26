@@ -31,14 +31,14 @@ gist   = Four protocol sections with one four-part template: history, algorithm,
 serves = ch3.job
 
 [block cft.intro.pred]
-hash   = b9ef0ce8e7e9
+hash   = 9ff2e824daad
 gist   = The predictions are qualitative (a direction and a mechanism, no number); their exact tests are registered before the pilot.
 serves = ch3.job ch6
 
 [claim cft.intro.pred#1]
-says  = The exact test of each prediction, with its thresholds, will be registered in writing before the pilot starts.
+says  = The exact test of each prediction, with its thresholds, was registered in writing before the pilot started.
 ev    = supports repo | repo:docs/PREDICTIONS.md | freeze record | must be after the commit of this file
-review = PREDICTIONS.md is still a draft: the thresholds are set (22 Dec 2026), but the freeze record is empty. The statement becomes true only at the freeze.
+review = Frozen in commit 6d27db6, 26 Dec 2026.
 
 [block cft.intro.03]
 hash   = 7b6e7550d389
@@ -1334,14 +1334,14 @@ ev    = supports repo | repo:docs/PREDICTIONS.md | section 2.2 | E1, E2, E3, E5
         supports repo | repo:docs/PREDICTIONS.md | section 2.2 | E1, E4, E5
 
 [block cft.summary.02]
-hash   = 0ab760ea9e26
-gist   = The chapter hands five predictions to Chapter 6, to be registered before the pilot.
+hash   = 4c313677279e
+gist   = The chapter hands five predictions to Chapter 6, registered before the pilot.
 serves = ch3.job ch6 RQ3 RQ4 RQ5
 
 [claim cft.summary.02#1]
-says  = The five predictions H-CFT-1 to H-CFT-5, in short, will be registered before the pilot starts.
+says  = The five predictions H-CFT-1 to H-CFT-5, in short, were registered before the pilot started.
 ev    = supports repo | repo:docs/PREDICTIONS.md | section 2.1 | H-CFT-1, H-CFT-3, H-CFT-5, H-BFT-1, H-BFT-3
-review = PREDICTIONS.md is a draft; its freeze record is empty (22 Dec 2026).
+review = Frozen in commit 6d27db6, 26 Dec 2026.
 
 [block cft.summary.03]
 hash   = a78acdade532

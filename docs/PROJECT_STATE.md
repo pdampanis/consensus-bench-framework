@@ -13,8 +13,8 @@ wins (see §8).
 account limits are no longer an open step: the AWS quota is 32 vCPUs and the
 shape needs 18. The AWS Terraform and scripts are on `main` (D54, D55). Still
 open before anything is billed: the account steps (G2 was accepted on
-26 Dec); before the pilot, the predictions freeze (the list "Left before the AWS
-canary" below). Nothing has run on real AWS yet.
+26 Dec, and the predictions are frozen since 26 Dec, `6d27db6`; the list
+"Left before the AWS canary" below). Nothing has run on real AWS yet.
 
 **Last verified: 2026-12-25.** `mvn21 clean verify` on `61d515d` (D54, D55),
 22:55–23:04 UK: **`Tests run: 543, Failures: 0, Errors: 0, Skipped: 0`**, BUILD
@@ -266,11 +266,10 @@ step as soon as the one before it is done).
      in runbook §2).
 
    Only the author runs `terraform apply` and `terraform destroy`.
-3. **The predictions freeze, before the pilot** (D51). **Open on 25 Dec.** The author reads
-   `docs/PREDICTIONS.md`, fills in its freeze record and commits it on
-   `main`. H-CFT-4 and H-BFT-2 are judged on the pilot's `r_max`, so a later
-   freeze would register a result that is already known. It can go beside
-   G2 now, because the account limits are known (item 2); it must be on `main` before the first ladder.
+3. **The predictions freeze, before the pilot** (D51). **Done on 26 Dec 2026, 00:14 UK, on the author's word: commit
+   `6d27db6` on `main`.** `docs/PREDICTIONS.md` is append-only from there: a
+   later change is a dated addendum. H-CFT-4 and H-BFT-2 are judged on the pilot's `r_max`, so a later
+   freeze would have registered a result that is already known.
 4. **The canary** (7 runs, runbook §8 step 0) with its clock-sync check
    (D35), then G3, then the pilot. It is also the first test of what D54
    lists as not verified on real AWS.
