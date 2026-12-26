@@ -169,6 +169,34 @@ class PaxiDriverTest {
     }
 
     @Test
+    void writesTakeTurnsOverSeveralHttpClients() throws Exception {
+        // The JDK client keeps every connection that a stall opened, and it
+        // walks the list of all idle ones for each request. One list made the
+        // load generator the limit (docs/PILOT_CHANGES.md, C2). Writes one
+        // after the other reuse one connection per client, so the stub sees
+        // as many client ports as there are clients.
+        Queue<Integer> ports = new ConcurrentLinkedQueue<>();
+        HttpServer node = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        node.createContext("/", ex -> {
+            ports.add(ex.getRemoteAddress().getPort());
+            ex.getRequestBody().readAllBytes();
+            ex.sendResponseHeaders(200, -1);
+            ex.close();
+        });
+        node.start();
+        try (var driver = new PaxiDriver(SystemUnderTest.PAXOS,
+                List.of("http://127.0.0.1:" + node.getAddress().getPort()))) {
+            driver.connect();
+            for (int i = 0; i < 160; i++) {
+                driver.write(7, new byte[8]).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            }
+        } finally {
+            node.stop(0);
+        }
+        assertEquals(16, new HashSet<>(ports).size(), "one reused connection per client");
+    }
+
+    @Test
     void epaxosEjectsADeadEndpointAfterConnectFailure() throws Exception {
         // F8 (Q2): EPaxos round-robin must not keep 1/n of the writes on a
         // dead node; a connect failure takes it out for 1 s.

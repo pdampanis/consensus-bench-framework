@@ -69,7 +69,18 @@ public final class PaxiDriver implements ConsensusDriver {
     private final AtomicLong rr = new AtomicLong();
     private final AtomicLong commandId = new AtomicLong(); // seeded at connect()
     private final Ejections ejections;
-    private HttpClient client;
+    /**
+     * Writes take turns over this many clients. The JDK client keeps every
+     * connection that a stall opened, and it walks the list of all idle ones,
+     * under one lock, for each request. After a stall that made the load
+     * generator the limit (docs/PILOT_CHANGES.md, C2). 16 clients keep each
+     * list short; the JDK's own limit is one setting for the whole JVM, so it
+     * would change CometBFT's client too.
+     */
+    private static final int CLIENTS = 16;
+
+    private final HttpClient[] clients = new HttpClient[CLIENTS];
+    private final AtomicLong turn = new AtomicLong();
     private URI[][] putUris; // [endpoint][keyId], precomputed at connect()
 
     public PaxiDriver(SystemUnderTest system, List<String> baseUrls) {
@@ -131,10 +142,12 @@ public final class PaxiDriver implements ConsensusDriver {
             for (int k = 0; k < KEY_SPACE; k++)
                 putUris[e][k] = endpoints.get(e).resolve(keyPath(k));
         commandId.set(System.nanoTime()); // command ids unique across runs on one cluster
-        client = HttpClient.newBuilder()
-                .connectTimeout(OP_BACKSTOP)
-                .version(HttpClient.Version.HTTP_1_1)
-                .build();
+        for (int i = 0; i < CLIENTS; i++) {
+            clients[i] = HttpClient.newBuilder()
+                    .connectTimeout(OP_BACKSTOP)
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .build();
+        }
         // Fail closed HERE, not at the first measured op — and warm the
         // pooled connection, so no latency sample ever includes a TCP
         // handshake (the flaw-B lesson).
@@ -150,6 +163,7 @@ public final class PaxiDriver implements ConsensusDriver {
         // F8: skip an endpoint for 1 s after it refused a connection. Only
         // EPAXOS has a choice; PAXOS keeps its one entry.
         int e = ejections.pick(() -> endpointIndexFor(system, rr.getAndIncrement(), endpoints.size()));
+        HttpClient client = clients[(int) (turn.getAndIncrement() % CLIENTS)];
         return client.sendAsync(put(e, keyId, value), HttpResponse.BodyHandlers.ofString())
                 .handle((resp, err) -> {
                     if (err != null) {
@@ -210,7 +224,7 @@ public final class PaxiDriver implements ConsensusDriver {
      *  thread (injection time), so one probe write lands inside the
      *  measurement window — a single unrecorded op, stated not hidden. */
     private HttpResponse<Void> probePut(int endpointIdx) throws Exception {
-        return ConnectProbe.send(client, put(endpointIdx, PROBE_KEY, new byte[8]));
+        return ConnectProbe.send(clients[0], put(endpointIdx, PROBE_KEY, new byte[8]));
     }
 
     /** Every PUT, measured or probe, carries its own command id (F9). */
@@ -228,10 +242,12 @@ public final class PaxiDriver implements ConsensusDriver {
         // HttpClient.close() waits for every request, and a request whose
         // reply body stalls has no bound (JDK 21: OP_BACKSTOP ends at the
         // headers). The run is over, so what is left is dropped (CR-13).
-        if (client != null) {
-            client.shutdownNow();
-            client.close();
+        for (int i = 0; i < CLIENTS; i++) {
+            if (clients[i] != null) {
+                clients[i].shutdownNow();
+                clients[i].close();
+            }
+            clients[i] = null;
         }
-        client = null;
     }
 }
