@@ -617,3 +617,17 @@ campaign (author, 22 Dec 2026).
 Before this freeze, the author had seen functional test runs on a laptop,
 including leader kills. They are not data and enter no result. No run on the
 cloud testbed had taken place.
+
+**26 Dec 2026, 18:11 (Europe/London), after the first ladders of the pilot,
+before any repeated ladder and before any campaign run.** The load generator
+changes from `m8id.large` (2 vCPUs) to `m8id.2xlarge` (8 vCPUs) (D60). At this
+time the author had seen the canary, three rounds of G3 and the first ladders:
+etcd n = 3 kept up to 18190 writes/s, the top step of its ladder; Paxos to 9095,
+also its top step; EPaxos to 5821; CometBFT n = 4 to 745. CometBFT n = 7 was
+still running and had kept up to 477. In the ladders of etcd, Paxos and EPaxos,
+the CPU of the load generator passed its limit of 70 %, which was set before the
+pilot. These three ladders run again with the same steps, and only the new ones
+set r_max and the windows, also when a new r_max is lower (D61). The ladders of
+CometBFT stay. The ladders of etcd at n = 3, 5 and 7 all use the new machine. No
+prediction, no threshold and no rule of this file changes. The thesis reports
+both sets of ladders.
