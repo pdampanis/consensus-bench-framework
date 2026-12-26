@@ -12,7 +12,7 @@ campaign, and every change is reported with its cause. The validity limits, the
 | | Change | State |
 |---|---|---|
 | C1 | Load generator: `m8id.large` → `m8id.2xlarge` | decided 17:44 (D60); effect on AWS **OPEN** |
-| C2 | HTTP client of the harness (Paxos, EPaxos) | **OPEN**, not decided |
+| C2 | HTTP client of the harness (Paxos, EPaxos) | cause found; change ready, used only if C1 is not enough: **OPEN** |
 | C3 | The ladders of etcd, Paxos and EPaxos run again | rules decided 18:11 (D61); ladders **OPEN** |
 | C4 | G3 on the new load generator | **OPEN** |
 
@@ -125,8 +125,9 @@ its CPU at the last two steps is read). The canary stays as a test of the chain.
 ### Acceptance test: **OPEN**
 
 Script: `~/thesis-archives/acceptance/accept.py`, sha256
-`f073a9cffeeb45ece3b4b5e0896b6ace8c93648dfa3fa9f2a547307a9c769a18`, written
-before any run on the new machine. Same jar as the first ladders (`d3dec62f…`).
+`0e711353d22098a21b65db6dbbe03063f0f214c540004fb8e40941cb7898b2d1`, written
+before any run on the new machine. It also prints the open connections, the
+writes in flight and the median, without a limit. Same jar as the first ladders (`d3dec62f…`).
 
 | Limit | etcd 22737 | Paxos 9095 | EPaxos 7276 |
 |---|---|---|---|
@@ -135,8 +136,11 @@ before any run on the new machine. Same jar as the first ladders (`d3dec62f…`)
 | CPU, last 30 s ≤ 1.25 × first 30 s | | | |
 | Send delay p99 < 1 ms | | | |
 
-Result: ______  Date: ______  If one step fails, the author decides before any
-ladder starts.
+One Paxos leader kill at 4548 writes/s (50 % of 9095) runs too. It passes if the
+run is valid by the harness's own checks and no write lacked a local port.
+
+Result: ______  Date: ______  If one step fails, no ladder starts before the
+cause is known.
 
 ---
 
@@ -146,8 +150,46 @@ ladder starts.
 a run of Paxos (9095: 38 → 76 %) and EPaxos (7276: 47 → 100 %). In etcd at 18190
 it stays flat. The failed EPaxos steps end with "Cannot assign requested
 address": no local port was left.
-**Cause:** ______ (proved / inferred)
-**What changed:** ______  Commit: ______  New jar: ______
+In the same runs the open connections of the load generator climb too
+(Prometheus, `node_sockstat_TCP_alloc`, start to end of the run):
+
+| Run | Open connections | CPU |
+|---|---|---|
+| etcd 18190 | 20 to 21 | flat, about 40 % |
+| Paxos 5821 | 90 to 665 | 28 to 37 % |
+| Paxos 9095 | 121 to 1,943 | 46 to 77 % |
+| EPaxos 7276 | 124 to 66,127 | 38 to 100 % |
+
+**Cause.**
+- *Proved on the laptop:* the HTTP client of Java 21 keeps every connection that
+  a short stall opened, and for each request it walks the list of all idle ones,
+  under one lock. 87 % of the Java samples after a stall were in these two
+  methods. With only these two methods patched, the CPU stayed at 48 to 57 %
+  instead of 80 %, with as many connections.
+- *Inferred for AWS:* connections and CPU rise together there. No profile was
+  taken there.
+- *Not known:* what starts the first stall on AWS.
+
+**It can also slow the writes while the CPU check passes.** Laptop, client on 4
+CPUs with 8 GB of heap, stub server, one stall, one run per case:
+
+| Rate, stall | Client | Median | CPU at the end |
+|---|---|---|---|
+| 5821, 1 s | as in the pilot | 3.5 ms | 42 % |
+| 5821, 1 s | 16 clients | 0.88 ms | 24 % |
+| 7276, 1.5 s | as in the pilot | 726 ms | 49 % |
+| 7276, 1.5 s | 16 clients | 0.91 ms | 41 % |
+
+**After a leader kill** (4548 writes/s, a server that never answers again), 16
+clients alone are not enough: CPU 99 %, 5,505 writes without a local port. With
+two kernel settings on the load generator as well
+(`net.ipv4.ip_local_port_range = 1024 65535`, `net.ipv4.tcp_tw_reuse = 1`) the
+CPU peaked at 62 %, and no write lacked a port.
+
+**Change that is ready, not merged:** `PaxiDriver` takes turns over 16 HTTP
+clients (`w/paxi-client`, test first). The driver of CometBFT does not change.
+It goes in only if the acceptance test of C1 fails for Paxos or EPaxos, and then
+every ladder and run of both systems uses it.
 
 **Before it is accepted.** The harness runs all systems in one JVM, and CometBFT
 uses the same Java HTTP client. A setting of the whole JVM (for example
