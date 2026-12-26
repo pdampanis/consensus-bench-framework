@@ -319,7 +319,10 @@ public final class CsvResultsWriter {
                   "p50_measure_first30_us": %s,
                   "p99_success": %s,
                   "p50_all": %s,
-                  "p99_all": %s,%s
+                  "p99_all": %s,
+                  "send_delay_p50_us": %s,
+                  "send_delay_p99_us": %s,
+                  "p50_from_send_us": %s,%s
                   "loss_percent": %s,
                   "fault_injected_at_ms": %s,
                   "failover_ms": %s,
@@ -363,6 +366,10 @@ public final class CsvResultsWriter {
                               lat.countAfterWarmup() == 0 ? "null"
                                       : Long.toString(lat.percentileMicros(99.0)),
                               allPercentile(lat, 50.0), allPercentile(lat, 99.0),
+                              // G3: what the open-loop clock adds to the
+                              // latency, and the median without it.
+                              orNull(lat.sendDelayMicros(50.0)), orNull(lat.sendDelayMicros(99.0)),
+                              orNull(lat.fromSendMicros(50.0)),
                               // R6: absent, not null, while a class is empty.
                               firstCause("first_cause_rejected", o.firstRejected())
                                       + firstCause("first_cause_indeterminate",
@@ -391,7 +398,12 @@ public final class CsvResultsWriter {
     }
 
     private static String edgeMedian(java.util.OptionalLong median, boolean wholeWindow) {
-        return wholeWindow && median.isPresent() ? Long.toString(median.getAsLong()) : "null";
+        return wholeWindow ? orNull(median) : "null";
+    }
+
+    /** A value as the manifest writes it; absent stays null, never zero. */
+    private static String orNull(java.util.OptionalLong v) {
+        return v.isPresent() ? Long.toString(v.getAsLong()) : "null";
     }
 
     private static long at(long[] perSecond, int t) {

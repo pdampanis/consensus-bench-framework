@@ -28,7 +28,8 @@ out) and the two other nodes ran at 99 % CPU until the teardown, as on the
 laptop; its log collection took about 9 minutes.
 
 **G3 ran twice after the canary and missed the 15 % band for etcd (26 Dec,
-02:07–02:39 UK); the pilot has NOT started, the author decides.** All four
+02:07–02:39 UK). The author decided to go on (13:21 UK, D59): the band stays, the
+miss is reported, and every run records its own send delay.** All four
 harness runs are valid. Both rounds are reported:
 
 | Round (UTC) | etcd p50, harness / native | Paxos p50, harness / native | Throughput ratios |
@@ -43,13 +44,14 @@ loop at 225/s, not inside a run. About 0.07 ms of the etcd gap has no proven
 cause; Paxos has no such rest. So the harness adds more to etcd (0.16–0.18 ms)
 than to Paxos (0.05–0.09 ms), which can bias H-CFT-2 (b), the one prediction that
 divides by the etcd–Paxos gap. Archives: `~/thesis-archives/g3/`, 99 files each,
-sealed; round 1 ran with the jar of `2fdd276`, round 2 with that of D35.
+sealed; round 1 ran with the jar of `2fdd276`, round 2 with that of D35. Neither
+jar recorded the send delay, so `g3.py` prints "not recorded" for these rounds.
 
-**Last verified: 2026-12-26.** `mvn21 clean verify` on `5edf4dd` plus the
-stricter clock gate (D35), finished 02:15 UK: **`Tests run: 546, Failures: 0,
-Errors: 0, Skipped: 0`**, BUILD SUCCESS, 06:29, shaded jar built; all nine
-goldens unchanged and matching `.goldens.sha256`. Before it, `3902734` without
-`KafkaPerfTestParityTest` (D57): 542 tests, 0 failures.
+**Last verified: 2026-12-26.** `mvn21 clean verify` on `e075c31` plus the send
+delay record (D59), finished 13:35 UK: **`Tests run: 550, Failures: 0,
+Errors: 0, Skipped: 0`**, BUILD SUCCESS, 06:39, shaded jar built; all nine
+goldens unchanged and matching `.goldens.sha256`. Before it, `5edf4dd` plus the
+stricter clock gate (D35): 546 tests, 0 failures.
 **The pilot and the campaign need a jar with the clock gate of D35:** an older
 jar judges the clock by the kernel offset only.
 
@@ -139,7 +141,7 @@ and 23 cells, `test_ops.sh` all cases pass, and all nine goldens match
 `.goldens.sha256`. (The run before the cut, on `main` at `3d2d6c6`: 432
 tests, the one skip being that calibration test.)
 
-Decisions taken since 14 Dec are D34–D52 and D54–D56 in §4. Open issues are in §5.0.
+Decisions taken since 14 Dec are D34–D52 and D54–D59 in §4. Open issues are in §5.0.
 
 **Merged since 14 Dec** (`git log --first-parent --oneline 24b9069..main`):
 - `f00fc76` `collect.sh` keeps failed attempts as evidence beside
@@ -644,6 +646,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D56** | R = 8 (author, 25 Dec 2026): each of the 17 base cells of E1 to E3 has 8 planned runs, and a base cell runs once in each of 8 blocks; E4 (20 per cell) and E5 (30, 30, 3) stay and spread over the 8 blocks. 279 runs instead of 245. **Why:** the analysis needs 6 valid runs (`MIN_R`, unchanged) and never repeats an invalid one, so with 6 planned runs one invalid run emptied a cell; if 2 % of the runs are invalid, all 17 cells survive with a probability of 13 % at 6 runs and 99 % at 8. **Every valid run counts**; the interval stays the range (coverage 96.9 % at 6, 98.4 % at 7, 99.2 % at 8), so for cells that lose no run a claim gets harder, not easier (simulated chance of a claim at a true shift of 3 standard deviations: 59 % at 8 against 8, 71 % at 6 against 6). A cell can now lose two runs and still support a claim, so a claim names the valid runs and the failed checks, all 279 rows are run, and no run is added later (PREDICTIONS 1.2). Decided before the freeze and before any cloud run. Time: about 20 to 21 h, at worst about 32 h; the campaign's deadline is +36 h |
 | **D57** | `KafkaPerfTestParityTest` is removed (author, 26 Dec 2026). **Why:** Kafka and KRaft are covered from the literature only (D19), so no measured number depends on it, and it failed under laptop load several times (N3, the last time on 26 Dec beside another job). What it checked for the measured systems, the harness against a native tool, is G3 (etcd and Paxos, on the campaign servers). The suite has 542 tests. The class and its javadoc are last in `3902734` |
 | **D58** | Only nodes 1 to 4 are in the spread placement group; nodes 5 to 7 have no group; the default zone is `eu-north-1c` (26 Dec 2026, the author left the choice to the tooling: "decide what"). **Why:** the first three applies failed with `InsufficientInstanceCapacity`. With all 7 nodes on different racks AWS placed 3 of 7 nodes in `eu-north-1a`, 3 of 7 in `eu-north-1b`, 4 of 7 in `eu-north-1c` (00:43 to 00:54 UK). A test reservation of 4 more `m8id.large` in `eu-north-1b` without the group was given at once, so the racks were the limit, not the servers (EC2 user guide: a launch in a spread group fails when there is "insufficient unique hardware"). **Effect:** the 7 canary runs and 255 of the 279 campaign runs use nodes 1 to 4 only and keep the design of D54. In the 24 runs of E3 two nodes can share a rack or a host; Chapter 5 names this limitation. No frozen prediction, golden, server type or price changed |
+| **D59** | G3 outside the band for etcd (author, 26 Dec 2026, 13:21 UK): go on to the pilot, **keep the 15 % band, report the miss**; no frozen prediction changes. Every run now records what the open-loop clock adds: `send_delay_p50_us`, `send_delay_p99_us` (planned moment to real send) and `p50_from_send_us` (the median timed from the real send, as the native tools time it) in `manifest.json`, over the committed post-warmup ops, `null` when there is none. No reported latency changes. `g3.py` prints them beside the median; no limit and no exit code reads them. They are stated next to H-CFT-2 (b), the one prediction that divides by the etcd–Paxos gap. G3 runs again in the pilot, once at 225 ops/s and once at 75 % of etcd's measured maximum; all rounds are reported. **Also:** `harness_rate` and `harness_errors` use `[30s]`: with `[5s]` over a 5 s scrape both files were empty in all 11 AWS runs (replayed on the canary's snapshot: 0 samples before, 35 after, 225.0 ops/s); a test now refuses a rate window shorter than four scrapes |
 
 ---
 

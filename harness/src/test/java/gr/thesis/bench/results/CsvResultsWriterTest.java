@@ -277,6 +277,27 @@ class CsvResultsWriterTest {
     }
 
     @Test
+    void theManifestCarriesTheSendDelayAndTheMedianFromTheRealSend() throws IOException {
+        // G3 (26 Dec 2026): what the open-loop clock adds to the median, so a
+        // comparison with a tool that times from the real send can state it.
+        var rec = new LatencyRecorder();
+        for (int i = 0; i < 90; i++) { rec.recordAt(1_000, i); rec.recordSendAt(100, 900, i); }
+        for (int i = 0; i < 10; i++) { rec.recordAt(5_000, i); rec.recordSendAt(400, 4_600, i); }
+        writeRun(ID, new WorkloadEngine.Result(tenGoodSeconds(), rec, 0), CFG);
+        var m = json(manifest(ID));
+        assertTrue(Math.abs(m.path("send_delay_p50_us").asLong(-1) - 100) <= 1, m.toString());
+        assertTrue(Math.abs(m.path("send_delay_p99_us").asLong(-1) - 400) <= 1, m.toString());
+        assertTrue(Math.abs(m.path("p50_from_send_us").asLong(-1) - 900) <= 1, m.toString());
+
+        // No committed op: absent, not zero.
+        writeRun(ID, result(new long[15], 0, 0), CFG);
+        m = json(manifest(ID));
+        for (String key : new String[]{"send_delay_p50_us", "send_delay_p99_us", "p50_from_send_us"}) {
+            assertTrue(m.has(key) && m.get(key).isNull(), key + ": " + m);
+        }
+    }
+
+    @Test
     void edgeMediansAreInTheManifestNullWhenAWindowIsEmptyOrNotWhole() throws IOException {
         // PLAN 5.5 step 4: the median of the last 30 s of warmup and of the
         // first 30 s of measurement (committed ops, by intended send time).

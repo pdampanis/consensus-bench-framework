@@ -65,5 +65,7 @@ cmt_block_intvl  | rate(cometbft_consensus_block_interval_seconds_sum[30s]) / ra
 
 # --- harness self-metrics (client-side story on the same timeline) ---------
 harness_inflight | bench_inflight_current
-harness_rate     | rate(bench_ops_submitted_total[5s])
-harness_errors   | rate(bench_ops_failed_total[5s])
+# [30s] as above: a [5s] window over a 5 s scrape holds one sample, and rate()
+# needs two (both series were empty in the 11 AWS runs of 26 Dec 2026).
+harness_rate     | rate(bench_ops_submitted_total[30s])
+harness_errors   | rate(bench_ops_failed_total[30s])
