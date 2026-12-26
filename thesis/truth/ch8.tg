@@ -41,7 +41,7 @@ ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etc
         supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: paxos, size: 3, scenario: baseline, rate_pct: 75, reps: 8
         supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, reps: 8
         supports repo | repo:infra/aws/main.tf | variable consensus_node_type | default = "m8id.large" # 1 core, 2 threads, fixed performance, local NVMe; D54: every node
-        supports repo | repo:infra/aws/main.tf | variable location, one value for every node | default = "eu-north-1a" # one availability zone
+        supports repo | repo:infra/aws/main.tf | variable location, one value for every node | default = "eu-north-1c" # one availability zone
 review = All paxos and epaxos cells of matrix.yaml have size 3. One observability machine is of another type (t3.medium) and off the measured path.
 
 [claim conclusions.limits.design#2]

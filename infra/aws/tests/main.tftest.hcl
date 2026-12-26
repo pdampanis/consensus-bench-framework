@@ -52,12 +52,14 @@ run "nine_servers_of_the_right_types" {
     condition     = length(distinct([for v in aws_instance.vm : v.ami])) == 1 && aws_subnet.thesis.availability_zone == var.location
     error_message = "one pinned image, one zone"
   }
-  # AWS: at most 7 running instances per zone in one spread group.
+  # 26 Dec: AWS had at most 4 racks with m8id.large in a zone, so nodes 1 to 4 (all of
+  # the n = 3 and n = 4 cells) are spread; nodes 5 to 7 have no group (D58).
   assert {
-    condition = (length([for v in aws_instance.vm : v if v.placement_group == "thesis-spread-nodes"]) == 7
-      && length([for v in aws_instance.vm : v if v.placement_group == "thesis-spread-support"]) == 2
+    condition = (alltrue([for k in ["node1", "node2", "node3", "node4"] : aws_instance.vm[k].placement_group == "thesis-spread-nodes"])
+      && alltrue([for k in ["loadgen", "obs"] : aws_instance.vm[k].placement_group == "thesis-spread-support"])
+      && join(",", sort(keys(local.spread_group))) == "loadgen,node1,node2,node3,node4,obs"
     && alltrue([for g in aws_placement_group.spread : g.strategy == "spread"]))
-    error_message = "7 nodes in one spread group, loadgen and obs in the other"
+    error_message = "nodes 1 to 4 in one spread group, loadgen and obs in the other, nodes 5 to 7 in none"
   }
 }
 
@@ -165,7 +167,7 @@ run "the_inventory" {
       [for k in ["NODE1", "NODE2", "NODE3", "NODE4", "NODE5", "NODE6", "NODE7", "LOADGEN", "OBS"] :
       can(regex("(?m)^PUBLIC_${k}=198\\.51\\.100\\.7$", local_file.inventory.content))],
       [for l in ["PRIVATE_NODE1=10.0.0.11", "PRIVATE_NODE7=10.0.0.17", "PRIVATE_LOADGEN=10.0.0.20", "PRIVATE_OBS=10.0.0.21",
-        "CONSENSUS_NODE_COUNT=7", "CONSENSUS_NODE_TYPE=m8id.large", "LOCATION=eu-north-1a", "ENVIRONMENT=aws",
+        "CONSENSUS_NODE_COUNT=7", "CONSENSUS_NODE_TYPE=m8id.large", "LOCATION=eu-north-1c", "ENVIRONMENT=aws",
     "SSH_KEY=../tests/fixtures/id_test"] : contains(split("\n", local_file.inventory.content), l)]))
     error_message = "a line is missing or wrong:\n${local_file.inventory.content}"
   }
