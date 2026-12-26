@@ -11,10 +11,11 @@ campaign, and every change is reported with its cause. The validity limits, the
 
 | | Change | State |
 |---|---|---|
-| C1 | Load generator: `m8id.large` → `m8id.2xlarge` | decided 17:44 (D60); effect on AWS **OPEN** |
-| C2 | HTTP client of the harness (Paxos, EPaxos) | cause found; change ready, used only if C1 is not enough: **OPEN** |
+| C1 | Load generator: `m8id.large` → `m8id.2xlarge` | decided 17:44 (D60); in use since 18:32; enough for etcd, not for Paxos and EPaxos |
+| C2 | HTTP client of the harness (Paxos, EPaxos): 16 clients | needed (test 1 below), in `main`; effect on AWS **OPEN** |
 | C3 | The ladders of etcd, Paxos and EPaxos run again | rules decided 18:11 (D61); ladders **OPEN** |
 | C4 | G3 on the new load generator | **OPEN** |
+| C5 | More local ports on the load generator | needed (test 1 below), in `main`; effect on AWS **OPEN** |
 
 ## Timeline of 26 December 2026
 
@@ -44,6 +45,9 @@ to UK time in winter.
 | 18:11 | 20:11 | Decision: which ladder counts, and the addendum to the predictions (D61) |
 | 18:23 | 20:23 | Ladder of CometBFT n = 7 ends: kept up to 931 |
 | 18:31 | 20:31 | Deployment 2 deleted, zero servers proved |
+| 18:32 | 20:32 | Deployment 3: 9 servers up, with the larger load generator |
+| 18:41 – 19:02 | 20:41 – 21:02 | Acceptance test 1, jar of the first ladders: etcd passes, Paxos fails at 11369, EPaxos at 7276 |
+| 19:02 – 19:06 | 21:02 – 21:06 | Acceptance test 1, Paxos leader kill at 4548: not valid |
 
 ## Decisions of the author after the freeze
 
@@ -119,11 +123,10 @@ both ladders. The canary stays as a test of the chain.
   and 12.5 % of 8. So on the new machine a low value does not prove that the
   client is not the limit. For the step above each r_max, note also the busiest
   core (Prometheus), the send delay p99 (manifest) and the CPU of the nodes.
-- E5, Paxos leader kill, at 50 % of r_max: about 5 s of writes hang, each on its
-  own connection. From an r_max of 11369 these are 28,420 writes, more than the
-  local ports. Then "no commit" can come from the client and not from Paxos
-  (H-CFT-1 (b), all 3 trials needed). *Computed, not measured.* The Paxos kill
-  of the baselines, at the new rate, shows it: read `first_cause_rejected`.
+- E5, Paxos leader kill, at 50 % of r_max: about 6 s of writes hang, each on its
+  own connection. The request ends only after 6 s, so from an r_max of about
+  9410 these are more than the 28,232 local ports. Then "no commit" can come from the client and not from Paxos
+  (H-CFT-1 (b), all 3 trials needed). Test 1 below measured it; see C5.
 
 ### Acceptance test: **OPEN**
 
@@ -132,22 +135,37 @@ Script: `~/thesis-archives/acceptance/accept.py`, sha256
 before any run on the new machine. It also prints the open connections, the
 writes in flight and the median, without a limit. Same jar as the first ladders (`d3dec62f…`).
 
-| Limit | etcd 22737 | Paxos 9095 | EPaxos 7276 |
-|---|---|---|---|
-| Mean CPU, peak < 70 % | | | |
-| Busiest core < 90 % | | | |
-| CPU, last 30 s ≤ 1.25 × first 30 s | | | |
-| Send delay p99 < 1 ms | | | |
+**Test 1, 26 Dec, 18:41 to 19:12, larger load generator, jar `d3dec62f…`**
+(archives `~/thesis-archives/accept-1/2026-12-26T191217Z` and
+`accept-kill-1/2026-12-26T191256Z`):
 
-One Paxos leader kill at 4548 writes/s (50 % of 9095) runs too. It passes if the
-run is valid by the harness's own checks and no write lacked a local port.
+| Run | Mean CPU, peak | Busiest core | CPU, first / last 30 s | Send delay p99 | Open connections at the end | CPU of the nodes | Result |
+|---|---|---|---|---|---|---|---|
+| etcd 22737 | 18 % | 27 % | 17 / 18 % | 0.07 ms | 20 | 72 to 87 % | pass |
+| etcd 28422 (1) | 20 % | 29 % | 18 / 19 % | 0.07 ms | 20 | 70 to 87 % | pass |
+| Paxos 7276 | 21 % | 22 % | 21 / 21 % | 0.08 ms | 1,354 | 72, 22, 20 % | pass |
+| Paxos 9095 | 27 % | 27 % | 25 / 26 % | 0.08 ms | 1,533 | 81, 24, 24 % | pass |
+| Paxos 11369 (1) | 98 % | 98 % | 57 / 97 % | 67 s | 27,336 at the peak | 39, 7, 6 % | **fail** |
+| EPaxos 5821 | – | – | – | – | – | – | did not start: no local port, 1 s after Paxos 11369 |
+| EPaxos 7276 | 63 % | 46 % | 24 / 45 % | 0.4 ms | 65,177 | 52, 66, 52 % | **fail** |
+| EPaxos 9095 (1) | – | – | – | – | – | – | skipped by the ladder rule |
 
-Result: ______  Date: ______  If one step fails, no ladder starts before the
-cause is known.
+(1) One step above the named speeds, for information.
+
+The Paxos leader kill at 4548 was not valid: the load generator reached 97 %,
+160,368 writes got no local port, and node 2 ran out of memory (C6).
+
+**So:** the larger machine is enough for etcd. For Paxos and EPaxos, C2 and C5
+are needed too. In Paxos 11369 the writes in flight jumped to 14,842 while the
+load generator was at 35 % and node 1 at 89 %. After that the load generator
+went to 97 % and node 1 fell to about 25 %. So the first stall did not come from
+the load generator, but it kept the run from recovering.
+
+**Test 2, with C2 and C5: OPEN.**
 
 ---
 
-## C2. The HTTP client of the harness: **OPEN**
+## C2. The HTTP client of the harness
 
 **What we saw.** At a constant rate, the CPU of the load generator climbs during
 a run of Paxos (9095: 38 → 76 %) and EPaxos (7276: 47 → 100 %). In etcd at 18190
@@ -189,22 +207,17 @@ two kernel settings on the load generator as well
 (`net.ipv4.ip_local_port_range = 1024 65535`, `net.ipv4.tcp_tw_reuse = 1`) the
 CPU peaked at 62 %, and no write lacked a port.
 
-**Change that is ready, not merged:** `PaxiDriver` takes turns over 16 HTTP
-clients (`w/paxi-client`, test first). The driver of CometBFT does not change.
-It goes in only if the acceptance test of C1 fails for Paxos or EPaxos, and then
-every ladder and run of both systems uses it.
+**What changed.** `PaxiDriver` takes turns over 16 HTTP clients (commit
+`4e1211f`; test first: red with 1 connection, green with 16). An independent
+review found no error in it. Every ladder and run of Paxos and EPaxos from now
+on uses it. The driver of CometBFT does not change: it keeps one client, with
+the same weakness, at rates and connection counts where the load generator
+stayed under 20 % CPU. Raw output of the laptop tests:
+`~/thesis-archives/paxi-client-laptop-2026-12-26`.
 
-**Before it is accepted.** The harness runs all systems in one JVM, and CometBFT
-uses the same Java HTTP client. A setting of the whole JVM (for example
-`jdk.httpclient.connectionPoolSize`) therefore changes the client of CometBFT
-too. Its ladders would then come from another client than its campaign runs.
-Chapter 5 says that a changed CometBFT driver repeats these ladders. The frozen
-H-BFT-2 says that the pilot measures r_max once per size. So, in this order:
-1. If the acceptance test of C1 passes without the fix, do not add it.
-2. If the fix is needed, show that CometBFT does not change: the limit must be
-   above its largest window (4 × 899 = 3,596 at n = 4, 7 × 899 = 6,293 at n = 7).
-3. If that is not possible, repeat both CometBFT ladders and say so in an
-   addendum. The author decides.
+**Why not the limit of the JDK itself.** `jdk.httpclient.connectionPoolSize` is
+one setting for the whole JVM, and one JVM runs all systems. It would change the
+client of CometBFT too, and its ladders would then have to run again.
 
 ---
 
@@ -255,6 +268,43 @@ campaign: one round at 225 ops/s and the round at 75 % of the r_max of etcd (D59
 |---|---|---|---|---|
 | 4 | `m8id.2xlarge` | 225 | | |
 | 5 | `m8id.2xlarge` | 75 % of r_max of etcd | | |
+
+---
+
+## C5. More local ports on the load generator
+
+**What we saw.** In the leader kill of test 1, every write after the kill waits
+on a connection of its own until it times out, and 160,368 writes got no local
+port. They were never sent, so "no commit" came partly from the client.
+**What changed.** On the load generator only (`scripts/bootstrap_loadgen.sh`,
+commit `001a535`, test first): `net.ipv4.ip_local_port_range = 10000 65535`
+instead of 32768 to 60999, and `net.ipv4.tcp_tw_reuse = 1`. The range starts
+above ports 9100 and 9400, where node_exporter and the harness listen.
+**Effect on the other systems:** none expected, etcd uses about 20 connections
+and CometBFT at most about 8,400. *Not measured.*
+
+---
+
+## C6. Memory of the Paxi nodes: found, nothing changed
+
+Paxi never removes a committed command from memory. Peak memory of the nodes
+(8 GB each, about 0.7 GB at the start), runs of 180 s:
+
+| Run | Peak memory | Growth per write |
+|---|---|---|
+| EPaxos 2980 | 2.6 GB | 3.5 to 3.8 KB |
+| EPaxos 5821 | 5.4 GB | 3.8 to 4.8 KB |
+| EPaxos 7276, test 1 | 6.4 GB | 3.9 to 4.6 KB |
+| Paxos 9095 | 0.8 GB | under 0.1 KB |
+
+- EPaxos: *computed*, a run of 180 s fills a node at about 9,000 writes/s. If its
+  ladder ends there, the memory of the prototype can be the reason, not the
+  protocol. Read the memory and `events/` of its last two steps.
+- Paxos leader kill: the clients enter through node 2, which forwards to the
+  leader. Its memory grew to about 4.6 GB before the kill, and 119 s after the
+  kill the kernel ended it (out of memory). The check `container_restarts` then
+  fails, and H-CFT-1 (b) needs all three trials. **OPEN:** test 2 runs the kill
+  at 4548 (50 % of 9095) and at 2274 (25 %). The author decides from its result.
 
 ---
 
