@@ -12,8 +12,8 @@ wins (see §8).
 **Update 2026-12-25: all cloud runs move from Hetzner to AWS (D54, §4).** The
 account limits are no longer an open step: the AWS quota is 32 vCPUs and the
 shape needs 18. The AWS Terraform and scripts are on `main` (D54, D55). Still
-open before anything is billed: G2 (the golden read-through) and the account
-steps; before the pilot, the predictions freeze (the list "Left before the AWS
+open before anything is billed: the account steps (G2 was accepted on
+26 Dec); before the pilot, the predictions freeze (the list "Left before the AWS
 canary" below). Nothing has run on real AWS yet.
 
 **Last verified: 2026-12-25.** `mvn21 clean verify` on `61d515d` (D54, D55),
@@ -226,7 +226,15 @@ Laptop numbers are functional evidence only, never thesis data:
 gates are fixed; the planned dates are not deadlines (author, 22 Dec: each
 step as soon as the one before it is done).
 1. **G2, the author's read-through** of the four new or changed goldens
-   (D18). **Open on 25 Dec.** D54 changes no golden:
+   (D18). **Accepted by the author on 26 Dec 2026**, at
+   `17a6db5`, for the six files of the campaign: `etcd-size3-start-stop`,
+   `etcd-size3-nofsync-start-stop`, `tendermint-size4-start-stop`,
+   `tendermint-size7-start-stop`, `etcd-size3-faults` (only the leader kill) and
+   `paxos-size3-start-stop`. How: an explanation of the six files, `etcd-size3-start-stop`
+   in detail, then an independent check of all 400 commands (26 Dec, "safe to
+   run", no must-fix; `sha256sum -c .goldens.sha256`: 9 OK). kraft, kafka_zk
+   and hotstuff: not used (D19). A change to any of the six needs a new
+   acceptance. The files that changed in December (D54 changes none):
    - `etcd-size3-start-stop.txt`, changed: N-20 quota and compaction
      (`4874d14`);
    - `etcd-size3-nofsync-start-stop.txt`, new (`d4e254f`);
@@ -236,7 +244,6 @@ step as soon as the one before it is done).
    - `tendermint-size7-start-stop.txt`, new (`e8ef9aa`), then changed by
      `3d7a4bc`.
 
-   The kraft, kafka_zk and hotstuff goldens are not used (D19).
 2. **The AWS setup (D54).** **Solved: the account limits.** The quota is 32
    vCPUs (read on the author's screen, 25 Dec) and the shape needs 18
    (8 × m8id.large and 1 × t3.medium), so H-CFT-4 and H-BFT-2 keep their
@@ -624,6 +631,7 @@ update.
 | **Outlier window** | One outlier p99 at any qualifying step sets the campaign window (D40), for example a first step that hits JIT or a leader election. No tool path lowers it: `rates` keeps the largest p99 over all trees, so a rerun does not help (runbook §8, `afa4ea5`). For CometBFT a large window can trip `gen_plan.py`'s T12 refusal (window per live node ≥ 900; a `leader_kill` row has n − 1 live nodes). The refusal is loud, not silent | Read `p99_step` before `gen_plan`. Decide only if the T12 refusal trips in the pilot, for example with a named, recorded run exclusion in `rates` |
 | **Java review 22 Dec, left open** | Outside the measured campaign (D19, D23): Paxos and EPaxos runs with a fault that kills nothing carry no evidence of it (D48); a timed-out Kafka write at a low rate can still miss `latency_timedout.hlog` (D48). HotStuff keeps no logs when its client does not start, and no docker events. Small: the host-fault sweep at start-up stops at the first node that SSH cannot reach (the start still fails closed) | After the campaign |
 | **SSH from anywhere** (infrastructure review, point 7) | The security group admits port 22 from every address. Since D54 no VM holds a cloud token, but the loadgen holds the private thesis key. The login needs the author's key. Closing it to the author's own address can lock them out when that address changes | The author decides before the apply: leave it, or an `admin_cidrs` variable |
+| **Logs of a failed cluster start** (G2 check, 26 Dec) | When a cluster does not start, no container log is collected and the next run's sweep removes the containers: `RemoteRunner` calls `startCluster` outside its evidence step. Only the exception text stays | No measurement is at risk. If a start fails on AWS, read `docker logs` on the nodes before the next launch |
 | **`loadgen_cpu` judges the warmup** | As `window_headroom` did before D47. On the laptop 6 of its 32 FAILs come from the warmup alone, and all 6 runs fail another gate too (review CR-A). A change relaxes the gate | The author decides at the pilot read-out |
 | **CometBFT T12 at E5** | If CometBFT's `r_max` at n = 4 is 900 ops/s or more, its E5 cell at 50 % fails T12 after the kill (open since 14 Dec) | Decide at the pilot: lower that cell's rate, or raise CometBFT's RPC connection limit (a golden change, read again at G2) |
 | **PROVISIONAL thresholds** | `baseline_error_rate` 0.01, `window_headroom` 0.95, `convergence` 0.20, and the warm-up drift limit 0.10 (D39) are not yet set from measured data | The author sets each from the pilot read-out (§0); a constant change is test-first, before the campaign |

@@ -16,7 +16,7 @@ services:
     image: prom/prometheus:v2.53.0
     user: "${REPLAY_UID:?set REPLAY_UID to the owner of SNAPSHOT_DIR, id -u}"
     ports:
-      - "9090:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ${SNAPSHOT_DIR:?set SNAPSHOT_DIR to the collected prometheus-snapshot dir}:/prometheus
       - ./prometheus-offline.yml:/etc/prometheus/prometheus.yml:ro
@@ -29,7 +29,7 @@ services:
   grafana:
     image: grafana/grafana:11.1.0
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
