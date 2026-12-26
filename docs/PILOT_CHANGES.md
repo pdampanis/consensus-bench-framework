@@ -340,7 +340,19 @@ that stay open. CometBFT used at most about 8,400.
 
 ## C6. Memory of the Paxi nodes: found, nothing changed
 
-Paxi never removes a committed command from memory. Peak memory of the nodes
+Read in the source of the pinned commit `6823d0b` (copy with checksums:
+`~/thesis-archives/paxi-source-6823d0b`). These are properties of the Paxi
+prototype, not of Paxos or EPaxos:
+
+| What the code does | Where | What we measured |
+|---|---|---|
+| EPaxos never deletes an entry of its log | `epaxos/replica.go`, no `delete` | memory grows about 4 KB per write on every node |
+| Paxos deletes each executed entry | `paxos/paxos.go:364` | memory stays at 0.7 GB |
+| A node that forwards writes keeps every one of them | `node.go:169`, map `forwards`, no `delete` | leader kill: node 2 grows before the kill too |
+| A write without an answer is held for ever | `http.go`, `reply := <-req.c`, no time limit | the server never closes the connection (C5) |
+| A lost connection is read again without a pause | `transport.go`, `continue` after an error | nodes 2 and 3 at 98 to 99 % CPU after the kill, logs over 1 GB |
+
+More load generators would not change any of this. Peak memory of the nodes
 (8 GB each, about 0.7 GB at the start), runs of 180 s:
 
 | Run | Peak memory | Growth per write |
