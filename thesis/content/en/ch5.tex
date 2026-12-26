@@ -519,7 +519,11 @@ on the nodes, Prometheus and Grafana on the observability machine \\
 Preflight & \texttt{preflight.sh} & Computer, over SSH &
 A report with a pass or a fail for each check \\
 \addlinespace
-Plan & \texttt{gen\_plan.py} & Computer &
+Comparison with the native tools (pilot) & \texttt{g3.sh} & Computer, over
+SSH & The files of both sides and \texttt{g3.tsv} with their ratios \\
+\addlinespace
+Plan & \texttt{step\_test.py} for the ladders of the pilot,
+\texttt{gen\_plan.py} for all other runs & Computer &
 \texttt{plan.tsv}, one row per run \\
 \addlinespace
 Start of the plan & \texttt{campaign-run} of the harness, started over

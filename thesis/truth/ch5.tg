@@ -506,7 +506,7 @@ says  = The plan runs detached on the load generator, so it continues when the a
 ev    = supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | launch() | nohup java -jar consensus-bench.jar campaign-run
 
 [block method.testbed.machines.tab]
-hash   = 6654d7d84b63
+hash   = 2ba9a26cde9f
 gist   = Table: each step of the campaign, its command, the machine that runs it and what it leaves.
 serves = RQ4 ch5
 
@@ -538,6 +538,11 @@ ev    = supports repo | repo:scripts/gen_plan.py | line 5 | writes plan.tsv: one
         supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 400 | campaign-run on the loadgen, detached
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 301 | earlier attempts are counted from journal.jsonl
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 797 | out.resolve("heartbeat.json.tmp")
+
+[claim method.testbed.machines.tab#8]
+says  = In the pilot, g3.sh compares the harness with the native tools and step_test.py writes the plan of the ladders.
+ev    = supports repo | repo:scripts/g3.sh | line 2 | the harness against the native tools, at one rate
+        supports repo | repo:scripts/step_test.py | line 2 | the pilot's step test
 
 [claim method.testbed.machines.tab#5]
 says  = The harness writes latency.hlog, throughput.csv, outcomes.csv and manifest.json for each run.
