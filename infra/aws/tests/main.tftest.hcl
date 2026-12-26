@@ -34,10 +34,16 @@ run "nine_servers_of_the_right_types" {
   }
   assert {
     condition = alltrue([
-      for k in ["node1", "node2", "node3", "node4", "node5", "node6", "node7", "loadgen"] :
+      for k in ["node1", "node2", "node3", "node4", "node5", "node6", "node7"] :
       aws_instance.vm[k].instance_type == "m8id.large"
     ]) && aws_instance.vm["obs"].instance_type == "t3.medium"
-    error_message = "the nodes and the loadgen are m8id.large (D54, D11), obs is t3.medium"
+    error_message = "the nodes are m8id.large (D54), obs is t3.medium"
+  }
+  # Pilot, 26 Dec: with 2 vCPUs the loadgen, not the system, stopped the etcd,
+  # Paxos and EPaxos ladders (D60).
+  assert {
+    condition     = aws_instance.vm["loadgen"].instance_type == "m8id.2xlarge"
+    error_message = "the loadgen is m8id.2xlarge: fixed performance (D11), 8 vCPUs (D60)"
   }
   assert {
     condition = alltrue([
@@ -193,11 +199,11 @@ run "an_expanded_key_path_gets_its_tilde_back" {
   }
 }
 
-# 8 x 0.1386 + 0.0432 + 9 x 0.005 + 9 x 40 GB x 0.0836/730 = 1.238
+# 7 x 0.1386 + 0.5544 + 0.0432 + 9 x 0.005 + 9 x 40 GB x 0.0836/730 = 1.654
 run "the_price_is_stated" {
   command = plan
   assert {
-    condition     = can(regex("^\\$1\\.238/hour", output.hourly_cost_estimate_usd))
+    condition     = can(regex("^\\$1\\.654/hour", output.hourly_cost_estimate_usd))
     error_message = "hourly estimate changed: ${output.hourly_cost_estimate_usd}"
   }
 }

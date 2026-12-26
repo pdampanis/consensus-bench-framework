@@ -80,7 +80,7 @@ variable "consensus_node_type" {
 
 variable "loadgen_type" {
   type    = string
-  default = "m8id.large" # D11: the measuring instrument is not on burstable CPUs
+  default = "m8id.2xlarge" # D11: not on burstable CPUs; D60: 8 vCPUs, so the instrument is not the limit
 }
 
 variable "obs_type" {
@@ -109,9 +109,10 @@ locals {
 
   # USD without VAT, eu-north-1, on-demand Linux (AWS price list, 2026-12-24).
   hourly_usd = {
-    "m8id.large" = 0.1386
-    "m5d.large"  = 0.1200 # second choice with a local NVMe disk
-    "t3.medium"  = 0.0432
+    "m8id.large"   = 0.1386
+    "m8id.2xlarge" = 0.5544 # the loadgen (D60); price of 2026-12-26
+    "m5d.large"    = 0.1200 # second choice with a local NVMe disk
+    "t3.medium"    = 0.0432
   }
   ipv4_hourly_usd  = 0.005
   gp3_gb_month_usd = 0.0836
