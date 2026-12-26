@@ -458,11 +458,134 @@ runs in a container with host networking \\
 \end{table}
 
 %%blk method.testbed.02
-The crash-fault systems use nodes 1 to 3, CometBFT uses nodes 1 to 4,
+Figure~\ref{fig:topology} shows the machines and what flows between
+them. The crash-fault systems use nodes 1 to 3, CometBFT uses nodes 1 to 4,
 and the scaling cells use nodes 1 to 5 or 1 to 7. The crash-fault
 and the Byzantine systems therefore run on the same type of machine. At
 \(f = 1\), the comparison thus sets three crash-fault nodes against four
 validators on identical hardware (Section~\ref{sec:quorums}).
+
+%%blk method.testbed.topology
+\dgfigure{fig:topology}%
+{The machines of the testbed and the flows between them.}%
+{The machines of the testbed and the flows between them. One cluster runs
+at a time, and the bars show the nodes that it uses. The load generator
+starts the cluster over SSH, sends the writes and, in E5, kills a node.
+Prometheus collects the metrics of every machine every 5~s, and the load
+generator reads back those of each run. The author's computer sets up all
+machines, starts the plan on the load generator and receives the results.
+It is never on the path of a write.}%
+{\input{figures/src/fig-topology}}
+
+%%blk method.testbed.machines
+Table~\ref{tab:machines} lists the steps of the campaign, with the
+command of each step and the machine that runs it. During a run, every
+command comes from the load generator, so the campaign continues when the
+author's computer is off.
+% Sources: runbook §8, launch(): nohup, detached on the loadgen.
+
+%%blk method.testbed.machines.tab
+\begin{table}[tbp]
+\centering
+\caption[What runs where, step by step.]%
+{What runs where, step by step. \enquote{Computer} is the author's
+computer. With \enquote{over SSH}, the script runs there and sends its
+commands to the servers. The steps between the lines repeat for every run.}
+\label{tab:machines}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash}p{2.2cm}
+    >{\raggedright\arraybackslash\hsize=0.95\hsize}X
+    >{\raggedright\arraybackslash}p{2.5cm}
+    >{\raggedright\arraybackslash\hsize=1.05\hsize}X@{}}
+\toprule
+\textbf{Step} & \textbf{Command or script} & \textbf{Runs on} &
+\textbf{What it leaves} \\
+\midrule
+Create the servers & \texttt{terraform apply} & Computer &
+Nine servers and a file with their addresses \\
+\addlinespace
+Safety switch & \texttt{deadman.sh}, every 10 minutes;
+\texttt{install\_deadman.sh} checks it over SSH & Every server &
+Nodes that delete themselves at a deadline; the other two servers follow
+24 hours later \\
+\addlinespace
+Set-up & \texttt{bootstrap\_loadgen.sh}, \texttt{ship\_images.sh},
+\texttt{deploy\_obs.sh} & Computer, over SSH &
+The harness and the hardware record on the load generator, the Paxi image
+on the nodes, Prometheus and Grafana on the observability machine \\
+\addlinespace
+Preflight & \texttt{preflight.sh} & Computer, over SSH &
+A report with a pass or a fail for each check \\
+\addlinespace
+Comparison with the native tools (pilot) & \texttt{g3.sh} & Computer, over
+SSH & The files of both sides and \texttt{g3.tsv} with their ratios \\
+\addlinespace
+Plan & \texttt{step\_test.py} for the ladders of the pilot,
+\texttt{gen\_plan.py} for all other runs & Computer &
+\texttt{plan.tsv}, one row per run \\
+\addlinespace
+Start of the plan & \texttt{campaign-run} of the harness, started over
+SSH & Load generator &
+A journal of all attempts and a heartbeat file \\
+\midrule
+Start of a run & \texttt{docker run}, sent by the harness over SSH &
+Nodes of the cell & A fresh cluster \\
+\addlinespace
+Load & Workload engine and driver of the harness & Load generator &
+\texttt{latency.hlog}, \texttt{throughput.csv}, \texttt{outcomes.csv},
+\texttt{manifest.json} \\
+\addlinespace
+Fault (E5) & \texttt{docker kill}, sent by the harness over SSH &
+Target node & The time of the kill in the manifest, and a
+\enquote{die} event in the Docker audit \\
+\addlinespace
+Monitoring & Prometheus and Grafana & Observability machine &
+One sample of every metric every 5~s \\
+\addlinespace
+Export of a run & Queries of \texttt{export\_queries.txt},
+\mbox{\texttt{docker logs}}, \mbox{\texttt{docker events}}, validity checks &
+Load generator & \texttt{metrics/}, \texttt{logs/}, \texttt{events/} and
+\texttt{validity.json} in the folder of the run \\
+\midrule
+Copy and checksums & \texttt{collect.sh}, then \texttt{verify.sh} &
+Computer, over SSH & The archive: results with checksums, a snapshot of
+Prometheus, records of the deployment \\
+\addlinespace
+Analysis & \texttt{analyse.py}; \texttt{evidence.py} for the pictures of
+the dashboards & Computer & The values, plots and pictures of
+Chapter~\ref{ch:results} \\
+\addlinespace
+Delete the servers & \texttt{terraform destroy}, then
+\texttt{zero\_aws.sh} & Computer & A check that no server,
+disk, address or schedule is left \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%%blk method.testbed.grafana
+Prometheus and Grafana run on the observability machine. After each run,
+the harness sends a fixed list of queries to Prometheus for the time of
+that run. It writes each answer as a CSV file into the folder of the run,
+beside the latency files. The archive holds these folders and a snapshot
+of the whole Prometheus database (Section~\ref{sec:repro}). The dashboards
+are files in the repository, so a reader with the archive can replay them.
+A second configuration starts Prometheus and Grafana on any computer with
+Docker and shows the same panels from a copy of the snapshot.
+
+%%blk method.testbed.verdicts
+Grafana helps to explain a result, but it decides nothing. Prometheus
+holds one sample every 5~s, and no dashboard shows the latency that the
+client measured. Every latency, throughput and failover time comes from
+the files that the harness writes, and \texttt{analyse.py} computes the
+statistics from them. In the campaign, the exported series of Prometheus
+count in two places only. The validity checks read the CPU use of the load
+generator, the steal time, the clocks and the occupancy of the window. In
+E5 they also read the metric of etcd or CometBFT that confirms the kill
+(Table~\ref{tab:gates}). The analysis reads the CPU use of the nodes, for
+H-CFT-1~(a) and the CPU-normalized throughput. For H-BFT-1 it reads the
+chain height of CometBFT, which gives the block interval.
 
 %%blk method.testbed.config
 Each system keeps its defaults on the consensus path:
@@ -1389,7 +1512,7 @@ confirms that every row of the plan has a run directory, or is listed
 with a reason. It also confirms that the archive carries the file of
 \(r_{\max}\) and windows that the plan came from, with a value for every
 system and size of the plan. Only then are the machines deleted. Fourth, one
-command of the analysis script rebuilds every figure and every measured
+command of the analysis script rebuilds every plot and every measured
 value of Chapter~\ref{ch:results} from the archive. The predictions,
 finally, were registered in writing before the first run
 (Section~\ref{sec:claimrule}), so the results cannot reshape them.

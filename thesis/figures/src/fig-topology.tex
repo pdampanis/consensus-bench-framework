@@ -1,0 +1,67 @@
+% fig-topology — the machines of one deployment and what flows between them.
+% Structure figure: dgflow. An arrow points where the data or the command
+% goes. The load generator is the subject (dgboxkey): it starts the cluster,
+% sends the writes and stores the results. The frame is the private network;
+% only the author's computer is outside it. No public address is shown.
+% The bars under the nodes show which nodes each cluster size uses (one
+% cluster at a time). A bar names its systems in the family color, dgCFT or
+% dgBFT, and the size in words, so the color is never the only sign.
+%
+% Boxes are rectangles between coordinates (the standard forbids widths in a
+% figure); x is tied to \dgwidth, 12.9 units across, as in fig-rqmap.
+% Sources: infra/aws/main.tf (machines, network), campaign/matrix.yaml
+% (nodes per size), scripts/{bootstrap_loadgen,ship_images,deploy_obs,
+% collect}.sh, docs/CAMPAIGN_RUNBOOK.md §8 (launch), observability/
+% prometheus.yml (scrape), harness/.../results/PrometheusExporter.java
+% (export), topology/{RemoteSshProvider,SshFaultInjector}.java (SSH).
+\begin{dgflow}[x={\dgwidth/12.9}]
+  % --- outside the private network ----------------------------------------
+  \draw[dgbox] (3.5, 0.0) rectangle (9.4,-1.15);
+  \node at (6.45,-0.575) {\fl{topology.computer}};
+
+  % --- the private network ------------------------------------------------
+  \draw[dgbox, dashed, fill=dgPaper] (0.0,-2.75) rectangle (12.9,-11.55);
+  \node[dgnote] at (6.45,-3.1) {\fl{topology.net}};
+
+  \draw[dgboxkey] (0.3,-3.75) rectangle (4.6,-5.45);
+  \node at (2.45,-4.6) {\fl{topology.loadgen}};
+  \draw[dgbox] (8.3,-3.75) rectangle (12.6,-5.45);
+  \node at (10.45,-4.6) {\fl{topology.obs}};
+
+  % --- the consensus nodes --------------------------------------------------
+  \draw[dgbox] (0.3,-7.15) rectangle (12.6,-8.6);
+  \foreach \i in {1,...,7}{
+    \draw[dgbox, fill=dgPaper] ({0.5+1.74*(\i-1)},-7.4) rectangle ({1.96+1.74*(\i-1)},-8.35);
+    \node at ({1.23+1.74*(\i-1)},-7.875) {\fl{topology.node}~\i};}
+
+  % --- which nodes a cluster uses -------------------------------------------
+  \draw[dgbox] (0.5,-8.85) rectangle (5.44,-9.4);
+  \node[text=dgCFT] at (2.97,-9.125) {\(n = 3\): etcd, Paxos, EPaxos};
+  \draw[dgbox] (0.5,-9.5)  rectangle (7.18,-10.05);
+  \node[text=dgBFT] at (3.84,-9.775) {\(n = 4\): CometBFT};
+  \draw[dgbox] (0.5,-10.15) rectangle (8.92,-10.7);
+  \node[text=dgCFT] at (4.71,-10.425) {\(n = 5\): etcd (E3)};
+  \draw[dgbox] (0.5,-10.8) rectangle (12.4,-11.35);
+  \node at (6.45,-11.075)
+       {\textcolor{dgCFT}{\(n = 7\): etcd}, \textcolor{dgBFT}{CometBFT} (E3)};
+
+  % --- the author's computer: set-up down, evidence up ----------------------
+  \draw[dgarrow] (6.45,-1.15) -- (6.45,-2.75)
+       node[dgtag, midway] {\fl{topology.tag.setup}};
+  \draw[dgarrow] (1.6,-3.75) |- (3.5,-0.575)
+       node[dgtag, pos=0.25] {\fl{topology.tag.results}};
+  \draw[dgarrow] (11.3,-3.75) |- (9.4,-0.575)
+       node[dgtag, pos=0.25] {\fl{topology.tag.snapshot}};
+
+  % --- one run ----------------------------------------------------------------
+  \draw[dgarrowkey, <->] (1.1,-5.45) -- (1.1,-7.15)
+       node[dgtag, midway] {\fl{topology.tag.write}};
+  \draw[dgarrow] (3.2,-5.45) -- (3.2,-7.15)
+       node[dgtag, midway] {\fl{topology.tag.ssh}};
+  \draw[dgarrow] (10.65,-7.15) -- (10.65,-5.45)
+       node[dgtag, midway] {\fl{topology.tag.scrape}};
+  \draw[dgarrow] (4.6,-4.2) -- (8.3,-4.2)
+       node[dgtag, midway] {\fl{topology.tag.scrape}};
+  \draw[dgarrow] (8.3,-5.0) -- (4.6,-5.0)
+       node[dgtag, midway] {\fl{topology.tag.export}};
+\end{dgflow}
