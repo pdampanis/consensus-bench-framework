@@ -191,6 +191,42 @@ class ValidityCheckerTest {
         assertEquals(State.FAIL, stateOf(r, "clock_discipline"), "9 ms > 5 ms");
     }
 
+    /** D35: with chrony the kernel offset is 0 by construction, so gate 6 also
+     *  needs the sync flag and chrony's own error estimate. null = no series. */
+    private static State clockGate(Path dir, String sync, String estError) throws IOException {
+        baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});
+        metric(dir, "clock_offset", "1000,10.0.0.11,0\n1005,10.0.0.12,0\n");
+        if (sync != null) metric(dir, "clock_sync", sync);
+        if (estError != null) metric(dir, "clock_est_error", estError);
+        return stateOf(ValidityChecker.check(dir), "clock_discipline");
+    }
+
+    private static final String SYNCED = "1000,10.0.0.11,1\n1005,10.0.0.12,1\n";
+    private static final String SMALL_ERROR = "1000,10.0.0.11,0.000023\n1005,10.0.0.12,0.000011\n";
+
+    @Test
+    void aDisciplinedClockPasses(@TempDir Path dir) throws IOException {
+        assertEquals(State.PASS, clockGate(dir, SYNCED, SMALL_ERROR));
+    }
+
+    @Test
+    void oneUnsynchronisedSampleFailsTheClock(@TempDir Path dir) throws IOException {
+        assertEquals(State.FAIL, clockGate(dir, "1000,10.0.0.11,1\n1005,10.0.0.12,0\n", SMALL_ERROR),
+                "an unsynchronised kernel reports an offset of 0");
+    }
+
+    @Test
+    void anEstimatedErrorOfFiveMillisFailsTheClock(@TempDir Path dir) throws IOException {
+        assertEquals(State.FAIL, clockGate(dir, SYNCED, "1000,10.0.0.11,0.000023\n1005,10.0.0.12,0.005\n"));
+    }
+
+    @Test
+    void aMissingClockEvidenceSeriesIsBrokenRetrieval(@TempDir Path noSync, @TempDir Path noEstimate)
+            throws IOException {
+        assertEquals(State.FAIL, clockGate(noSync, null, SMALL_ERROR));
+        assertEquals(State.FAIL, clockGate(noEstimate, SYNCED, null));
+    }
+
     @Test
     void baselineRunHasNoFaultToCorroborate(@TempDir Path dir) throws IOException {
         baseline(dir, 100, new int[]{100, 100, 100, 100, 100, 100});

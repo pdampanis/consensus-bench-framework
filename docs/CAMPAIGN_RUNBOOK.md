@@ -272,22 +272,16 @@ Mechanics, in order:
    count); paxi/hotstuff
    have no server metrics and SKIP loudly until the P4.5 docker-events
    audit (methodology §4.3, F41).
-7. **Clock sync flag (F-S6), exported but not yet a gate:** `metrics/clock_sync.csv`
-   is `node_timex_sync_status` (1 = kernel clock synchronised). On an
-   unsynchronised kernel `clock_offset` reads 0, so gate 6 passes with no
-   evidence (fake cloud, 2026-12-17 16:03–16:05Z).
-   **CANARY CHECK (PLAN 5.3):** after the canary plan, every `clock_sync`
-   sample on every VM must be 1:
+7. **Clock evidence (F-S6, D35), part of gate 6 since the canary of 26 Dec 2026:**
+   gate 6 needs `clock_sync` (`node_timex_sync_status`) = 1 in every sample and
+   `clock_est_error` (chrony's estimate) below 5 ms, beside `clock_offset`. The
+   offset alone is no evidence on a VM: chrony zeroes it at its start and steers
+   by frequency (chrony 4.5, `sys_timex.c`), and an unsynchronised kernel reads 0
+   too (fake cloud, 2026-12-17). The canary: 1 in all 3186 samples of the 9 VMs,
+   estimate at most 0.023 ms. To read the values of a tree:
    `find results -name clock_sync.csv -exec awk -F, 'FNR>1 && $NF!=1' {} +` prints
-   nothing. If so, make gate 6 also require `clock_sync` = 1 (test-first,
-   before the pilot). If chrony leaves it at 0, gate 6 stays as it is and the
-   methodology states the limitation. **The offset itself is no evidence on a
-   VM:** chrony zeroes it at its start and steers by frequency (chrony 4.5,
-   `sys_timex.c`), so gate 6 reads 0.0 ms there whatever the error is. So
-   the same change should also require `clock_est_error` (chrony's estimate)
-   below 5 ms: read its values first
-   (`find results -name clock_est_error.csv`), with `chronyc tracking` of
-   every VM in the archive's `provenance/host_state.txt`. On AWS chrony follows Amazon Time Sync
+   nothing; `chronyc tracking` of every VM is in the archive's
+   `provenance/host_state.txt`. On AWS chrony follows Amazon Time Sync
    (169.254.169.123).
 
 Worked example — leader-change corroboration for a leader_kill run:

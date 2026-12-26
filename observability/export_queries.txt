@@ -25,14 +25,13 @@ loadgen_cpu_steal | avg by (instance) (rate(node_cpu_seconds_total{mode="steal",
 # Live-verify at the canary: the series must be nonzero-noise, never absent.
 clock_offset      | node_timex_offset_seconds
 # clock_sync (F-S6): 1 = kernel clock synchronised. On an unsynchronised
-# kernel node_timex_offset_seconds reads 0 and gate 6 passes on no evidence
-# (fake cloud 2026-12-17: 0 from 16:03 to 16:05Z). Exported only, NOT a gate:
-# gate 6 requires 1 once the AWS canary shows chrony sets it (runbook).
+# kernel clock_offset reads 0. Gate 6 needs 1 in every sample (D35): the
+# canary of 26 Dec 2026 showed 1 in all 3186 samples of 9 VMs.
 clock_sync        | node_timex_sync_status
 # chrony zeroes the kernel offset at its start and steers by frequency
 # (chrony 4.5, sys_timex.c), so on a VM with chrony clock_offset is always 0
-# and gate 6 cannot fail. chrony writes its own error estimate here.
-# Exported only; the gate-6 decision at the canary uses it (runbook 5, 7).
+# and proves nothing. chrony's own error estimate does: gate 6 needs it below
+# 5 ms too (D35; at most 0.023 ms in the canary).
 clock_est_error   | node_timex_estimated_error_seconds
 node_cpu          | 1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle",job="node"}[30s]))
 node_cpu_steal    | avg by (instance) (rate(node_cpu_seconds_total{mode="steal",role="consensus"}[30s]))

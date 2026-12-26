@@ -522,7 +522,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/Remo
         supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/RemoteSshProvider.java | line 549 | latest_block_height >= 1
 
 [block method.testbed.provenance]
-hash   = 5e9bce30b929
+hash   = e154fc29813c
 gist   = A record per deployment and a hardware fingerprint per run tie each run to its hardware; clock skew cannot change a latency.
 serves = RQ4 ch5
 
@@ -542,12 +542,13 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/Workload
         supports repo | repo:harness/src/main/java/gr/thesis/bench/core/EventLog.java | line 20 | System.nanoTime in this JVM, so the gap is exact
 
 [claim method.testbed.provenance#4]
-says  = The clock-synchronization flag and chrony's error estimate are recorded and become part of the check only after the canary.
-ev    = supports repo | repo:observability/export_queries.txt | line 29 | Exported only, NOT a gate: gate 6 requires 1 once
+says  = The clock check also needs the synchronization flag and a small error estimate of chrony, since the canary showed their values.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | gateClock | clock_sync samples are not 1
+        supports repo | repo:docs/PROJECT_STATE.md | row D35 | 1 in all 3186 samples of the 9 VMs
         supports repo | repo:observability/export_queries.txt | line 36 | clock_est_error   | node_timex_estimated_error_seconds
 
 [claim method.testbed.provenance#5]
-says  = chrony keeps the kernel's clock offset at zero, so the present check on it is weak.
+says  = chrony keeps the kernel's clock offset at zero, so the offset alone is weak evidence.
 ev    = supports repo | repo:observability/export_queries.txt | line 32 | chrony zeroes the kernel offset at its start and steers by frequency
 review = Read in the source of chrony 4.5 (sys_timex.c, initialise_timex), not measured on a VM.
 
@@ -959,7 +960,7 @@ ev    = supports repo | repo:scripts/verify.sh | line 8 | manifest.json, latency
 review = verify.sh checks that the metrics directory exists, not that it holds series; an empty series fails its check in validity.json.
 
 [block method.validity.tab]
-hash   = 70527f05cb51
+hash   = db899d0ddaee
 gist   = Table: the validity checks and the threshold of each.
 serves = RQ4 ch5
 
@@ -996,8 +997,9 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/Vali
 review = The difference is divided by the throughput of the warmup part.
 
 [claim method.validity.tab#6]
-says  = Every clock offset that the kernel reports stays below 5 ms.
+says  = Every kernel reports its clock as synchronized in every sample, and the clock offset and chrony's estimated error stay below 5 ms.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 92 | CLOCK_OFFSET_MAX_S = 0.005
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | gateClock | List.of("clock_offset", "clock_sync", "clock_est_error")
 
 [claim method.validity.tab#7]
 says  = Fault witness in the 60 s after the kill: the etcd leader-change counter, or in CometBFT a rise of the round, or of the missing validators in three consecutive samples, above the last value before the kill.

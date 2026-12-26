@@ -103,7 +103,7 @@ public final class ValidityChecker {
      *  consults a name no query produces would FAIL every run via the
      *  meta-rule with a FALSE "broken retrieval" diagnosis (F40). */
     static final List<String> CONSULTED_METRICS = List.of(
-            "loadgen_cpu", "loadgen_cpu_steal", "node_cpu_steal", "clock_offset",
+            "loadgen_cpu", "loadgen_cpu_steal", "node_cpu_steal", "clock_offset", "clock_sync", "clock_est_error",
             "etcd_leader_chg", "cmt_rounds", "cmt_missing_vals", "kafka_urp",
             "harness_inflight");
 
@@ -181,7 +181,8 @@ public final class ValidityChecker {
                     "a fault scenario's OWN kill is an expected restart — the audit must"
                             + " be read against the run's scenario, never in isolation")),
             java.util.Map.entry("clock_discipline", new GateSpec(
-                    "max |offset| < " + CLOCK_OFFSET_MAX_S + " s", "§4.6",
+                    "clock_sync = 1 in every sample; max |offset| and max estimated error < "
+                            + CLOCK_OFFSET_MAX_S + " s", "§4.6 / D35",
                     "chrony steps hard after a VM resumes; a single spike at boot does"
                             + " not invalidate a window that is otherwise disciplined")),
             java.util.Map.entry("fault_ground_truth", new GateSpec(
@@ -795,16 +796,29 @@ public final class ValidityChecker {
                                 max * 100, STEAL_MAX * 100));
     }
 
+    /** Gate 6 (§4.6, D35): chrony keeps the kernel's offset at 0, so the sync
+     *  flag and chrony's own error estimate must also be there and be good. */
     private static GateResult gateClock(Path dir, boolean hasMetrics) throws IOException {
-        if (!hasMetrics) return GateResult.skip("clock_discipline", "no metrics/ dir (M5.4 not run)");
-        List<double[]> s = metricValues(dir, "clock_offset");
-        if (s.isEmpty()) return GateResult.fail("clock_discipline",
-                "metrics/ present but clock_offset series empty — broken retrieval (§4 meta-rule)");
-        double max = s.stream().mapToDouble(v -> Math.abs(v[1])).max().orElse(0);
-        return max < CLOCK_OFFSET_MAX_S
-                ? GateResult.pass("clock_discipline", String.format("max |offset| %.1f ms < 5 ms", max * 1000))
-                : GateResult.fail("clock_discipline",
-                        String.format("max |offset| %.1f ms ≥ 5 ms — cross-node alignment suspect", max * 1000));
+        String gate = "clock_discipline";
+        if (!hasMetrics) return GateResult.skip(gate, "no metrics/ dir (M5.4 not run)");
+        for (String name : List.of("clock_offset", "clock_sync", "clock_est_error")) {
+            if (metricValues(dir, name).isEmpty()) return GateResult.fail(gate,
+                    "metrics/ present but " + name + " series empty — broken retrieval (§4 meta-rule)");
+        }
+        long notSynced = metricValues(dir, "clock_sync").stream().filter(v -> v[1] != 1).count();
+        if (notSynced > 0) return GateResult.fail(gate,
+                notSynced + " clock_sync samples are not 1 — a kernel clock was not synchronised");
+        double offset = maxAbs(dir, "clock_offset");
+        double error = maxAbs(dir, "clock_est_error");
+        String detail = String.format("max |offset| %.3f ms, max estimated error %.3f ms",
+                offset * 1000, error * 1000);
+        return Math.max(offset, error) < CLOCK_OFFSET_MAX_S
+                ? GateResult.pass(gate, detail + ", both < 5 ms; every clock synchronised")
+                : GateResult.fail(gate, detail + ", limit 5 ms — cross-node alignment suspect");
+    }
+
+    private static double maxAbs(Path dir, String metric) throws IOException {
+        return metricValues(dir, metric).stream().mapToDouble(v -> Math.abs(v[1])).max().orElse(0);
     }
 
     /**

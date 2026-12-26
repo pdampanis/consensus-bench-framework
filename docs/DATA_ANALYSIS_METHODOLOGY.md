@@ -402,11 +402,12 @@ at all SKIPs those gates, with the reason.)
    the fault does to throughput is not a ramp. A mark that leaves no whole
    second between the warmup's end and the fault fails the gate (no
    pre-fault window to judge).
-6. **Clock discipline**: `node_timex_offset_seconds` under 5 ms on all VMs.
-   With chrony this value is 0 by construction (chrony steers by frequency),
-   so on a VM the gate cannot fail; every run also exports `clock_sync` and
-   `clock_est_error`, chrony's own estimate, and the author decides at the
-   canary to require both (runbook §5, item 7). Latency is
+6. **Clock discipline**: on all VMs `clock_sync` = 1 in every sample, and
+   both `node_timex_offset_seconds` and `clock_est_error` (chrony's own
+   estimate) under 5 ms. With chrony the offset is 0 by construction (chrony
+   steers by frequency), so alone it proves nothing; the other two became
+   part of the gate after the canary of 26 Dec 2026 (D35; `clock_sync` = 1 in
+   all 3186 samples, estimate at most 0.023 ms). Latency is
    measured on a single clock (the client's), so skew cannot corrupt it;
    skew only affects cross-node event alignment, and 5 ms is ample for the
    60 s fault window.

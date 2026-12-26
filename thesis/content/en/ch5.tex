@@ -514,12 +514,12 @@ valid (Section~\ref{sec:validity}). The clocks matter less than they
 seem: every latency is the difference of two times read on the load
 generator, so the skew between machines cannot change it. The clocks are
 checked only because the node metrics are matched to a run by time. The
-present check, on the clock offset that the kernel reports, is weak:
-chrony corrects the speed of the clock and keeps that offset at zero. So
-every run also records whether each kernel reports its clock as
-synchronized, and the error that chrony estimates. Both become part of
-the clock check only after the canary of Section~\ref{sec:pilot} has
-shown their values on the testbed.
+clock offset that the kernel reports is weak evidence: chrony corrects
+the speed of the clock and keeps that offset at zero. So the check also
+needs every kernel to report its clock as synchronized, and the error
+that chrony estimates to stay small. These two conditions became part of
+the check after the canary of Section~\ref{sec:pilot} had shown their
+values on the testbed.
 
 % ---------------------------------------------------------------------
 %%blk method.pilot.head
@@ -977,9 +977,9 @@ Convergence & The mean throughput of the last 60~s of the warmup and of
 the first 60~s of the measurement differ by at most 20\%; in a fault
 run, only the seconds before the kill count \\
 \addlinespace
-Clock discipline & Every clock offset that the kernel reports stays
-below 5~ms; the synchronization flag and chrony's estimated error are
-recorded, and become part of the check only after the canary \\
+Clock discipline & In every sample of every machine, the kernel reports
+its clock as synchronized, and both the clock offset and chrony's
+estimated error stay below 5~ms \\
 \addlinespace
 Fault ground truth & In a fault run, an independent witness confirms the
 kill. A node metric counts only if it moves in the 60~s after the kill:
