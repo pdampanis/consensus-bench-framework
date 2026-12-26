@@ -33,8 +33,8 @@ CometBFT needs height ≥ 1, HotStuff needs boot lines) → *measurement*
 (the -v per-second counter should sit near the target rate) → *teardown*
 (`docker ps` must be empty of thesis-* afterwards — always).
 
-**VM phase (campaign):** open `cb-campaign` (Campaign Overview) first —
-its embedded text panel is the checklist; then the algorithm's own
+**VM phase (campaign):** open `cb-campaign` (Campaign overview) first —
+its text panel says how to read it; then the algorithm's own
 dashboard. Correlate ONLY via the run's `manifest.json` timestamps
 (`started_at`/`ended_at`/`fault_injected_at_ms`); pad ±15 s (scrape
 alignment, runbook §5).

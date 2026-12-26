@@ -1,6 +1,6 @@
 {
   "uid": "cb-etcd",
-  "title": "etcd / Raft — protocol internals",
+  "title": "etcd (Raft): protocol metrics",
   "description": "Explanation layer for etcd cells (metrics listener :2381, standard etcd 3.4 names — live-verified at M5.2). The harness CSVs are the result; this explains WHY.",
   "tags": ["consensus-bench", "etcd"],
   "schemaVersion": 39,
@@ -11,33 +11,33 @@
   "editable": true,
   "panels": [
     {
-      "id": 1, "type": "text", "title": "How to read an etcd run",
+      "id": 1, "type": "text", "title": "How to read this dashboard",
       "gridPos": {"h": 7, "w": 24, "x": 0, "y": 0},
-      "options": {"mode": "markdown", "content": "**Baseline expectation (corpus anchors: Raft paper / 'Raft Refloated' / Paxi's etcd runs):** exactly one member with `has_leader`=1 view across all members and ZERO leader changes for the whole window; proposals-committed rate ≈ the offered rate; proposals FAILED ≈ 0; WAL fsync p99 in the low-ms band on the local NVMe disk of an m8id.large (D54) — fsync IS etcd's per-commit durability cost, the structural difference vs in-memory Paxi (D6).\n\n**leader_kill:** leader-change counter steps +1 within seconds of `fault_injected_at_ms`; committed-rate gap of well under a second (compare `failover_ms` in the manifest — Raft's sub-second re-election is the contrast anchor for the Paxi wedge). **A leader_kill with NO counter step = you killed a follower** (gate 3 reclassifies).\n\n**Suspect signs:** proposals_pending climbing while committed-rate falls = quorum stress (check which member is gone); fsync p99 jumping ×10 = disk contention on that VM (environment, not protocol — note and rerun); has_leader flapping with no fault = real instability, stop and investigate."}
+      "options": {"mode": "markdown", "content": "Each line is one member of the etcd cluster. A member has a leader when its value is 1. Leader changes seen counts the changes of leader that a member saw, and in a leader kill run the harness checks that it moves in the 60 s after the kill. WAL fsync p99 is the time within which 99 % of the log flushes to disk finish. The manifest.json of the run gives the time of the kill."}
     },
     {
-      "id": 2, "type": "timeseries", "title": "has_leader per member (1 = this member sees a leader)",
+      "id": 2, "type": "timeseries", "title": "Member has a leader (1 = yes)",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 7},
       "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1}, "overrides": []},
       "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "etcd_server_has_leader", "legendFormat": "{{instance}}", "refId": "A"}]
     },
     {
-      "id": 3, "type": "timeseries", "title": "Leader changes seen (gate-3 corroboration for leader_kill)",
+      "id": 3, "type": "timeseries", "title": "Leader changes seen (count)", "description": "Number of leader changes that each member saw since it started.",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 7},
       "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
       "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "etcd_server_leader_changes_seen_total", "legendFormat": "{{instance}}", "refId": "A"}]
     },
     {
-      "id": 4, "type": "timeseries", "title": "Proposals committed /s (should track the offered rate)",
+      "id": 4, "type": "timeseries", "title": "Proposals committed (per second)",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 15},
       "fieldConfig": {"defaults": {"unit": "ops", "min": 0}, "overrides": []},
       "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(etcd_server_proposals_committed_total[30s])", "legendFormat": "{{instance}}", "refId": "A"}]
     },
     {
-      "id": 5, "type": "timeseries", "title": "Proposals pending & failed (pending climbs = quorum stress; failed > 0 = investigate)",
+      "id": 5, "type": "timeseries", "title": "Proposals pending (count) and failed (per second)", "description": "A proposal is a write that waits for agreement of the cluster.",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 15},
       "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
@@ -47,14 +47,14 @@
       ]
     },
     {
-      "id": 6, "type": "timeseries", "title": "WAL fsync p99 (the durability cost Paxi does not pay — D6)",
+      "id": 6, "type": "timeseries", "title": "WAL fsync p99 (s)", "description": "99th percentile of the time to flush the write-ahead log to disk. etcd flushes before it commits.",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 23},
       "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
       "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "histogram_quantile(0.99, rate(etcd_disk_wal_fsync_duration_seconds_bucket[30s]))", "legendFormat": "{{instance}}", "refId": "A"}]
     },
     {
-      "id": 7, "type": "timeseries", "title": "Member CPU busy (single-leader protocols: expect the leader's line on top — F8)",
+      "id": 7, "type": "timeseries", "title": "Member CPU busy (%)", "description": "Share of the CPU time of each node that is not idle.",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 23},
       "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0}, "overrides": []},
