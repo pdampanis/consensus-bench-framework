@@ -1,8 +1,6 @@
 # Predictions registered before the pilot and the campaign
 
-> **DRAFT — to be committed as frozen by the author before the pilot.**
-> Until the freeze commit, nothing here is registered. That commit replaces
-> these two sentences with "FROZEN by the author before the pilot." After the freeze the file is append-only
+> **FROZEN by the author before the pilot.** After the freeze the file is append-only
 > (PROJECT_STATE task 3.8): a later change is a dated addendum, and it never
 > edits a frozen line. Only the empty fields of the freeze record are filled in later.
 
@@ -22,7 +20,7 @@ Wording of each prediction is quoted from the chapter block named in its
 this file follows it. Each "Statement" reproduces the text of its
 prediction item word for word, without the LaTeX markup and the citation
 numbers, with cross-references printed as numbers. Last compared with the
-chapters on 22 Dec 2026 (branch `w/thesis-int`).
+chapters on 26 Dec 2026, at the freeze.
 
 ---
 
@@ -596,14 +594,7 @@ Paxi's EPaxos applies conflicting commands was decided on 18 Dec (H-CFT-5
 caveat). The predictions are frozen before the pilot, because the pilot's
 r_max decides part of H-CFT-4 and H-BFT-2. The method (Chapter 5) is frozen
 after the pilot, which sets its provisional check thresholds, and before the
-campaign (author, 22 Dec 2026). Two steps are left:
-
-1. Check that the wording of each "Statement" still matches its chapter
-   block.
-2. The author reads the file and gives the word for the freeze commit. It
-   changes the note at the top as the note says, and deletes the sentence
-   "Two steps are left" and these two steps. Its
-   own hash goes into the freeze record with the next commit.
+campaign (author, 22 Dec 2026).
 
 ---
 
@@ -611,8 +602,8 @@ campaign (author, 22 Dec 2026). Two steps are left:
 
 | Field | Value |
 |---|---|
-| Frozen by | _(author)_ |
-| Date (Europe/London) | _(to fill)_ |
+| Frozen by | Panos Dampanis (author) |
+| Date (Europe/London) | 26 Dec 2026, 00:14 |
 | Commit of this file | _(the hash of the freeze commit; filled in by the next commit)_ |
 | Chapter 5 commit, the method frozen after the pilot | _(to fill)_ |
 | Pilot started | _(to fill; must be after the commit of this file)_ |
