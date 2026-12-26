@@ -535,9 +535,10 @@ for i in 1 2 3; do
   [ -n "$w" ] && [ -n "$nf" ] && [ "$w" -lt "$nf" ] && booted=$((booted + 1))
 done
 check "bootstrap: nodes 1-3 finish first boot before node_facts (got $booted of 3)" test "$booted" = 3
-# A Paxos leader kill leaves up to 27,000 writes open, one local port each (PILOT_CHANGES C5).
+# A Paxos leader kill leaves up to 27,000 writes open, one local port each (PILOT_CHANGES C5). While
+# the server does not close its side, Linux keeps the port for tcp_fin_timeout (default 60 s), reuse or not.
 check "bootstrap: the loadgen, and only it, gets more local ports, from above :9100 and :9400" \
-  sh -c "grep '^root@192.0.2.20 .*sysctl' '$B/log' | grep -q 'ip_local_port_range = 10000 65535.*tcp_tw_reuse = 1' \
+  sh -c "grep '^root@192.0.2.20 .*sysctl' '$B/log' | grep -q 'ip_local_port_range = 10000 65535.*tcp_tw_reuse = 1.*tcp_fin_timeout = 1' \
          && ! grep '^root@192.0.2.1[0-9] .*sysctl' '$B/log'"
 sed 's/ENVIRONMENT=compose/ENVIRONMENT=aws/' "$B/inv.env" > "$B/aws.env"; : > "$B/log"
 boot_aws() { env "$@" PATH="$B/bin:$PATH" "$S/bootstrap_loadgen.sh" "$B/aws.env" "$B/fake.jar"; }

@@ -36,7 +36,9 @@ on "$LG" 'java -version 2>&1 | grep -q "version \"21" \
 
 echo "== local ports: a Paxos leader kill leaves up to 27,000 writes open, one port each"
 # From 10000: below it, the harness (:9400) and node_exporter (:9100) listen.
-on "$LG" "printf 'net.ipv4.ip_local_port_range = 10000 65535\nnet.ipv4.tcp_tw_reuse = 1\n' \
+# fin_timeout: a stuck server does not close its side, and tcp_tw_reuse does not take such a port. With the
+# default of 60 s all ports were blocked, and the search for a free one took 98 % of the CPU.
+on "$LG" "printf 'net.ipv4.ip_local_port_range = 10000 65535\nnet.ipv4.tcp_tw_reuse = 1\nnet.ipv4.tcp_fin_timeout = 1\n' \
   > /etc/sysctl.d/99-loadgen-ports.conf && sysctl -p /etc/sysctl.d/99-loadgen-ports.conf"
 
 echo "== key, jar, inventory, export queries"
