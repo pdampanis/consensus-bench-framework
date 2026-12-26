@@ -73,9 +73,9 @@ public final class PaxiDriver implements ConsensusDriver {
      * Writes take turns over this many clients. The JDK client keeps every
      * connection that a stall opened, and it walks the list of all idle ones,
      * under one lock, for each request. After a stall that made the load
-     * generator the limit (docs/PILOT_CHANGES.md, C2). 16 clients keep each
-     * list short; the JDK's own limit is one setting for the whole JVM, so it
-     * would change CometBFT's client too.
+     * generator the limit (docs/PILOT_CHANGES.md, C2). With 16 clients each
+     * list is 16 times shorter. The JDK's own limit is one setting for the
+     * whole JVM, so it would change CometBFT's client too.
      */
     private static final int CLIENTS = 16;
 
@@ -148,9 +148,9 @@ public final class PaxiDriver implements ConsensusDriver {
                     .version(HttpClient.Version.HTTP_1_1)
                     .build();
         }
-        // Fail closed HERE, not at the first measured op — and warm the
-        // pooled connection, so no latency sample ever includes a TCP
-        // handshake (the flaw-B lesson).
+        // Fail closed HERE, not at the first measured op. The probe opens
+        // one connection of the first client; every other one opens on its
+        // first write, inside the warmup, so before any measured sample.
         HttpResponse<Void> probe = probePut(0);
         if (probe.statusCode() != 200) {
             throw new IllegalStateException(
