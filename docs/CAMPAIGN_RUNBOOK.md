@@ -21,7 +21,7 @@ this file has run on real AWS yet.
      terraform apply/destroy · ssh admin (tunnels) · rsync results · git archive
           │ AWS API                                        ▲ results tree
           ▼                                                │ (rsync per phase)
-┌─ AWS eu-north-1a ── 2 spread placement groups ── from outside: SSH, ping ─────┐
+┌─ AWS eu-north-1c ── 2 spread placement groups ── from outside: SSH, ping ─────┐
 │                                                                               │
 │              private network 10.0.0.0/24  ("thesis-net")                      │
 │                                                                               │
@@ -46,7 +46,7 @@ this file has run on real AWS yet.
 
 Resources per apply (the `infra/aws` defaults, D21 and D54): **30**. They are
 9 servers (7 nodes, loadgen, obs), the network with its subnet, gateway and
-routes, 1 security group, 2 spread placement groups (nodes; loadgen and obs),
+routes, 1 security group, 2 spread placement groups (nodes 1 to 4; loadgen and obs; none for nodes 5 to 7, D58),
 1 key pair, the dead-man schedules with their role, and 1 generated inventory
 file. There are no Elastic IPs and no separate volumes: each root disk is
 deleted with its server. After `terraform destroy`, `scripts/zero_aws.sh`
@@ -124,6 +124,13 @@ thesis-deadman.timer`), then apply with `$(date -d '+3 minutes' +%s)` (0 to add,
 **If an apply ends with an error**, some servers may run without the schedules
 of point 2 and without an inventory file; only their own timer protects them.
 Run the same apply again, or destroy at once and run `scripts/zero_aws.sh`.
+
+**If the apply prints only `Still creating...` for more than 1 minute,** AWS
+refuses servers and Terraform tries again without a message. Press Ctrl-C one
+time and read the reason:
+`aws cloudtrail lookup-events --region eu-north-1 --lookup-attributes AttributeKey=EventName,AttributeValue=RunInstances --max-results 5 --query 'Events[].CloudTrailEvent'`.
+`InsufficientInstanceCapacity` means that the zone has too few free racks for
+nodes 1 to 4 or too few servers: destroy, then use another zone (D58).
 
 Another zone: only as `location = "eu-north-1b"` in
 `infra/aws/terraform.tfvars`, before the first apply. Do not use `-var

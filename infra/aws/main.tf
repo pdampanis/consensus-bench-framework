@@ -33,7 +33,7 @@ terraform {
 
 variable "location" {
   type    = string
-  default = "eu-north-1a" # one availability zone
+  default = "eu-north-1c" # one availability zone
 }
 
 # Pinned by id, not by "most recent": every apply boots the same image.
@@ -102,6 +102,8 @@ locals {
     obs     = { type = var.obs_type, ip = "10.0.0.21", role = "obs" }
   }
   vms = merge(local.consensus_nodes, local.support)
+  # A VM without an entry has no placement group (see aws_placement_group.spread).
+  spread_group = { node1 = "nodes", node2 = "nodes", node3 = "nodes", node4 = "nodes", loadgen = "support", obs = "support" }
 
   root_gb = 40
 
@@ -195,9 +197,11 @@ resource "aws_route_table_association" "thesis" {
   route_table_id = aws_route_table.thesis.id
 }
 
-# Spread placement: each VM of a group on its own rack. AWS allows 7 running
-# instances per zone in one group, so the loadgen and obs have a second one;
-# AWS promises nothing between the two groups.
+# Spread placement: each VM of a group on its own rack. On 26 Dec 2026 AWS had at
+# most 4 racks with m8id.large in a zone of eu-north-1 (1a and 1b: 3), so the
+# group holds nodes 1 to 4, all nodes of the n = 3 and n = 4 cells; nodes 5 to 7
+# have no group and can share a rack or a host (D58). The loadgen and obs have a
+# second group; AWS promises nothing between the two groups.
 resource "aws_placement_group" "spread" {
   for_each = toset(["nodes", "support"])
   name     = "thesis-spread-${each.key}"
@@ -249,7 +253,7 @@ resource "aws_instance" "vm" {
   associate_public_ip_address          = true
   vpc_security_group_ids               = [aws_security_group.thesis.id]
   key_name                             = aws_key_pair.thesis.key_name
-  placement_group                      = aws_placement_group.spread[each.value.role == "node" ? "nodes" : "support"].name
+  placement_group                      = try(aws_placement_group.spread[local.spread_group[each.key]].name, null)
   instance_initiated_shutdown_behavior = "terminate" # poweroff on the VM deletes it (D25)
   user_data                            = local.user_data[each.value.role]
 

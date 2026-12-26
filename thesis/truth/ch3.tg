@@ -48,7 +48,7 @@ serves = ch3.job
 [claim cft.intro.03#1]
 says  = Zab, ZooKeeper and KRaft are not measured, and all experiments run in one datacenter.
 ev    = supports repo | repo:docs/PREDICTIONS.md | section 2.2, By system | None — literature only (Chapter 3, block cft.zk.pred.01
-        supports repo | repo:infra/aws/main.tf | variable location, one value for every node | default = "eu-north-1a" # one availability zone
+        supports repo | repo:infra/aws/main.tf | variable location, one value for every node | default = "eu-north-1c" # one availability zone
 
 # ================================================================ Paxos
 

@@ -397,7 +397,7 @@ serves = RQ3 RQ4
 says  = Every consensus node and the load generator run on machines of a fixed-performance type, with one core and two threads each, in one availability zone.
 ev    = supports repo | repo:infra/aws/main.tf | variable consensus_node_type | default = "m8id.large" # 1 core, 2 threads, fixed performance, local NVMe; D54: every node
         supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.large" # D11: the measuring instrument is not on burstable CPUs
-        supports repo | repo:infra/aws/main.tf | variable location | default = "eu-north-1a" # one availability zone
+        supports repo | repo:infra/aws/main.tf | variable location | default = "eu-north-1c" # one availability zone
 
 [claim method.testbed.01#2]
 says  = The provider assigns physical CPU cores to a fixed-performance machine for its lifetime and runs no work of another customer on them.
@@ -407,21 +407,23 @@ ev    = supports aws2024nitro | web:https://docs.aws.amazon.com/whitepapers/late
 review = Read on 25 Dec 2026. The paper names no m8id type. Its two categories (fixed performance, burstable) cover every virtualized type, and the EC2 user guide lists only T types as burstable (read the same day), so m8id.large is a fixed-performance type. It is the provider's own statement; the steal check of every run tests its effect.
 
 [block method.testbed.tab]
-hash   = f661058f80d8
+hash   = 84a1f065be18
 gist   = Table: the testbed (provider, machines, network, software).
 serves = RQ4 ch5
 
 [claim method.testbed.tab#1]
-says  = 7 consensus nodes and the load generator are m8id.large with 2 vCPUs (one core), and the observability machine is a burstable t3.medium, in eu-north-1a by default.
+says  = 7 consensus nodes and the load generator are m8id.large with 2 vCPUs (one core), and the observability machine is a burstable t3.medium, in eu-north-1c by default.
 ev    = supports repo | repo:infra/aws/main.tf | variable consensus_node_type | default = "m8id.large" # 1 core, 2 threads, fixed performance, local NVMe; D54: every node
         supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.large" # D11: the measuring instrument is not on burstable CPUs
         supports repo | repo:infra/aws/main.tf | variable obs_type | default = "t3.medium" # burstable is fine: Prometheus/Grafana are not measured
-        supports repo | repo:infra/aws/main.tf | variable location | default = "eu-north-1a" # one availability zone
+        supports repo | repo:infra/aws/main.tf | variable location | default = "eu-north-1c" # one availability zone
 review = 8 GiB, one core with two threads, Intel Xeon and one local NVMe volume of 118 GB: AWS instance type tables (docs.aws.amazon.com/ec2/latest/instancetypes/gp.html), read on 25 Dec 2026.
 
 [claim method.testbed.tab#2]
-says  = Two spread placement groups, the private network 10.0.0.0/24, and machines that accept only SSH and ping from the internet.
+says  = Two spread placement groups, for nodes 1 to 4 and for the load generator and the observability machine, no group for nodes 5 to 7, the private network 10.0.0.0/24, and machines that accept only SSH and ping from the internet.
 ev    = supports repo | repo:infra/aws/main.tf | aws_placement_group | strategy = "spread"
+        supports repo | repo:infra/aws/main.tf | local spread_group | spread_group = { node1 = "nodes", node2 = "nodes", node3 = "nodes", node4 = "nodes", loadgen = "support", obs = "support" }
+        supports repo | repo:docs/PROJECT_STATE.md | row D58 | 3 of 7 nodes in `eu-north-1a`, 3 of 7 in `eu-north-1b`, 4 of 7 in `eu-north-1c`
         supports repo | repo:infra/aws/main.tf | aws_subnet | cidr_block = "10.0.0.0/24"
         supports repo | repo:infra/aws/main.tf | aws_security_group | protocol = "icmp"
 review = Each machine of a spread group is on a different rack, at most seven in one zone, and two groups are not spread against each other: EC2 user guide, page placement-strategies, read on 25 Dec 2026.
@@ -1360,8 +1362,8 @@ gist   = The section names the threats known before the campaign, by the kind of
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = 32de61388d71
-gist   = Internal threats: laptop runs, shared hosts and the load generator's own placement group, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
+hash   = 26e5382e9fea
+gist   = Internal threats: laptop runs, shared hosts, the load generator's own placement group, nodes 5 to 7 without a group, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
 serves = RQ4 E1 E3 E5
 
 [claim method.threats.internal#1]
@@ -1399,8 +1401,13 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Step
 
 [claim method.threats.internal#8]
 says  = The two placement groups are not spread against each other, so the load generator can share a rack or a host with a node.
-ev    = supports repo | repo:infra/aws/main.tf | line 199 | AWS promises nothing between the two groups.
+ev    = supports repo | repo:infra/aws/main.tf | comment of aws_placement_group | AWS promises nothing between the two groups.
 review = Inference from the AWS documentation: a spread group separates only its own instances.
+
+[claim method.threats.internal#11]
+says  = Nodes 5 to 7 are in no placement group, so in a cluster of five or seven nodes two nodes can share a rack or a host, and E3 has this limitation.
+ev    = supports repo | repo:infra/aws/main.tf | comment of aws_placement_group | have no group and can share a rack or a host (D58)
+review = Inference: faster messages and shared bandwidth are possible effects; nobody measured them here.
 
 [claim method.threats.internal#9]
 says  = The network bursts above a base rate on a credit, and above its limits packets are queued or dropped.
