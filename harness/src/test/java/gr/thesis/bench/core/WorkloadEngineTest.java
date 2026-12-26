@@ -609,6 +609,8 @@ class WorkloadEngineTest {
         // no timed-out value, or it would pull p99_all DOWN and hide a stall.
         assertEquals(0, rec.timedOutCountAfterWarmup(),
                 "only an op unanswered for the whole bound is a timed-out value");
+        // The send delay describes the ops of the reported latency: none here.
+        assertTrue(rec.sendDelayMicros(50).isEmpty(), "no commit, no send delay");
     }
 
     @Test
@@ -748,6 +750,27 @@ class WorkloadEngineTest {
     private static WorkloadEngine.Parker late(long lateMillis) {
         return nanos -> java.util.concurrent.locks.LockSupport.parkNanos(
                 nanos + lateMillis * 1_000_000L);
+    }
+
+    @Test
+    @Timeout(30)
+    void aLateWakeIsRecordedAsSendDelayAndStaysInTheReportedLatency() throws Exception {
+        // 2 s at 10 ops/s, 1 s of warmup, a service time of 5 ms and a parker
+        // that wakes 40 ms late: every measured op leaves 40 ms after its slot.
+        // The reported latency still counts from the slot (coordinated
+        // omission); the 40 ms are now also a number of their own.
+        var driver = FakeDriver.responding(5);
+        var cfg = new WorkloadEngine.Config(2, 1, 10, 1024, 8, 0.0);
+        var rec = new LatencyRecorder();
+        new WorkloadEngine(driver, cfg, rec, null, WorkloadEngine.OP_BOUND_MILLIS, late(40)).run();
+
+        assertEquals(10, rec.countAfterWarmup());
+        long delay = rec.sendDelayMicros(50).getAsLong();
+        long fromSend = rec.fromSendMicros(50).getAsLong();
+        long reported = rec.percentileMicros(50);
+        assertTrue(delay >= 39_900 && delay < 80_000, "the wake is 40 ms late, got " + delay);
+        assertTrue(fromSend >= 4_900 && fromSend < 35_000, "the service takes 5 ms, got " + fromSend);
+        assertTrue(reported >= 44_800, "the reported p50 counts from the slot, got " + reported);
     }
 
     @Test

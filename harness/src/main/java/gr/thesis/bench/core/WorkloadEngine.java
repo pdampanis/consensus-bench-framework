@@ -298,6 +298,10 @@ public final class WorkloadEngine {
                         // INTENDED start, not minus actual send.
                         final long latencyMicros = (completed - intended) / 1_000L;
                         recorder.recordAt(latencyMicros, sinceWarmupEnd);
+                        // The same latency, split at the real send: how much
+                        // of it is the client's own schedule (G3).
+                        recorder.recordSendAt((issued - intended) / 1_000L,
+                                (completed - issued) / 1_000L, sinceWarmupEnd);
                         countIn(perSecondCommits, second);
                         // D46: the same commit in the second its op was DUE,
                         // if it landed within the bound of that time. A

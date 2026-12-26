@@ -125,6 +125,31 @@ class LatencyRecorderTest {
     }
 
     @Test
+    void theSendDelayAndTheLatencyFromTheRealSendAreKeptApartFromTheReportedLatency() {
+        // G3 (26 Dec 2026): the harness charges from the planned moment, the
+        // native tools from the real send. The difference is recorded, so the
+        // reported latency can stay as it is.
+        var rec = new LatencyRecorder();
+        assertTrue(rec.sendDelayMicros(50).isEmpty(), "no op yet: absent, not zero");
+        assertTrue(rec.fromSendMicros(50).isEmpty(), "no op yet: absent, not zero");
+
+        rec.recordAt(9_000, -1);
+        rec.recordSendAt(8_000, 1_000, -1);          // a warmup op: not kept
+        for (int i = 0; i < 99; i++) {
+            rec.recordAt(1_000, i);
+            rec.recordSendAt(100, 900, i);
+        }
+        rec.recordAt(1_000, 100);
+        rec.recordSendAt(0, 1_000, 100);             // sent on the dot: a real 0
+
+        assertWithinPrecision(100, rec.sendDelayMicros(50).getAsLong(), "send delay p50");
+        assertEquals(0, rec.sendDelayMicros(0).getAsLong(), "0 is a value, not clamped to 1");
+        assertWithinPrecision(900, rec.fromSendMicros(50).getAsLong(), "p50 from the real send");
+        assertEquals(100, rec.countAfterWarmup(), "the reported histogram is untouched");
+        assertWithinPrecision(1_000, rec.percentileMicros(50), "the reported p50 is untouched");
+    }
+
+    @Test
     void snapshotMergingEqualsPoolingTheRawSamples() {
         // The methodology's pooling path: per-run histograms are MERGED, and
         // the pooled distribution must equal a histogram of all raw samples.

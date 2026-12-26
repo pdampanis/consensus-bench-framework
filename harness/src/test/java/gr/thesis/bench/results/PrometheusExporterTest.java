@@ -80,6 +80,29 @@ class PrometheusExporterTest {
     }
 
     @Test
+    void everyRateWindowHoldsAtLeastFourScrapes() throws Exception {
+        // rate() needs two samples. A window as long as the scrape interval
+        // holds one: harness_rate and harness_errors ([5s] over a 5 s scrape)
+        // were empty in all 11 AWS runs of 26 Dec 2026.
+        var scrape = java.util.regex.Pattern.compile("(?m)^\\s*scrape_interval:\\s*(\\d+)s")
+                .matcher(Files.readString(Path.of("../observability/prometheus.yml")));
+        assertTrue(scrape.find(), "prometheus.yml states the scrape interval in seconds");
+        final int scrapeSecs = Integer.parseInt(scrape.group(1));
+        var window = java.util.regex.Pattern.compile("\\[(\\d+)s]");
+        int windows = 0;
+        for (var q : PrometheusExporter.parseQueries(QUERIES)) {
+            var w = window.matcher(q.promql());
+            while (w.find()) {
+                windows++;
+                assertTrue(Integer.parseInt(w.group(1)) >= 4 * scrapeSecs,
+                        q.name() + ": " + w.group() + " is shorter than four scrapes of "
+                                + scrapeSecs + " s");
+            }
+        }
+        assertTrue(windows > 0, "the query set has rate windows to judge");
+    }
+
+    @Test
     void aMalformedQueryLineFailsClosedRatherThanBeingSkipped(@TempDir Path dir) throws Exception {
         Path f = dir.resolve("q.txt");
         Files.writeString(f, "# fine\ngood | up\nthis line has no bar\n");
