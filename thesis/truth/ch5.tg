@@ -450,7 +450,7 @@ ev    = supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 460 | If the E3 lad
 review = Procedure of the runbook, still to be carried out.
 
 [block method.testbed.02]
-hash   = 5c493382ccb6
+hash   = 60b841049d7b
 gist   = At f = 1 three crash-fault nodes meet four validators on identical hardware.
 serves = RQ3 RQ4 RQ5
 
@@ -459,6 +459,144 @@ says  = Crash-fault systems use 3 nodes, CometBFT 4, the scaling cells 5 or 7, o
 ev    = supports repo | repo:campaign/matrix.yaml | line 11 | 4 systems x {25, 75, 100} % of r_max (CFT n=3, CometBFT n=4)
         supports repo | repo:campaign/matrix.yaml | line 32 | {exp: E3, system: tendermint, size: 7
         supports repo | repo:analysis/analyse.py | line 938 | Two systems pair at equal tolerated faults f (etcd n = 3 with CometBFT n = 4; etcd n = 5 with CometBFT n = 7)
+
+[block method.testbed.topology]
+hash   = 38fe6a92a4ed
+gist   = Figure: the author's computer, the load generator, the observability machine and the seven nodes, with the flows between them.
+serves = RQ4 ch5
+
+[figure fig-topology]
+fighash    = 2434daffda2f
+structural = topology.node
+
+[claim method.testbed.topology#1]
+says  = The load generator starts the cluster over SSH, sends the writes and kills a node in E5.
+covers = topology.loadgen topology.tag.write topology.tag.ssh
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/RemoteSshProvider.java | line 258 | "docker run -d --name " + containerName(SystemUnderTest.ETCD, i) + " --network host "
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/SshFaultInjector.java | line 87 | ssh.execOrThrow(node.host(), SSH_PORT, "docker kill " + node.containerName())
+        supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 400 | campaign-run on the loadgen, detached
+
+[claim method.testbed.topology#2]
+says  = Prometheus on the observability machine collects the metrics of every machine every 5 s, and the load generator reads back those of each run.
+covers = topology.obs topology.tag.scrape topology.tag.export
+ev    = supports repo | repo:observability/prometheus.yml | line 4 | scrape_interval: 5s
+        supports repo | repo:scripts/deploy_obs.sh | line 5 | EVERY target of the `node` job (each consensus node, the loadgen, obs) is
+        supports repo | repo:observability/export_queries.txt | line 1 | the fixed PromQL set the harness's PrometheusExporter
+
+[claim method.testbed.topology#3]
+says  = The author's computer sets up all machines, starts the plan and receives the results and the snapshot.
+covers = topology.computer topology.tag.setup topology.tag.results topology.tag.snapshot
+ev    = supports repo | repo:scripts/deploy_obs.sh | line 2 | puts Prometheus and Grafana on the obs VM
+        supports repo | repo:scripts/collect.sh | line 12 | SHA256SUMS (built ON the loadgen)
+        supports repo | repo:scripts/collect.sh | line 19 | a TSDB snapshot from obs
+
+[claim method.testbed.topology#4]
+says  = All servers share one private network in one availability zone.
+covers = topology.net
+ev    = supports repo | repo:infra/aws/main.tf | aws_subnet | cidr_block = "10.0.0.0/24"
+        supports repo | repo:infra/aws/main.tf | variable location | default = "eu-north-1c" # one availability zone
+
+[block method.testbed.machines]
+hash   = 941747dd0d98
+gist   = The table lists every step with its command and machine; during a run all commands come from the load generator.
+serves = RQ4 ch5
+
+[claim method.testbed.machines#1]
+says  = The plan runs detached on the load generator, so it continues when the author's computer is off.
+ev    = supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | launch() | nohup java -jar consensus-bench.jar campaign-run
+
+[block method.testbed.machines.tab]
+hash   = 6654d7d84b63
+gist   = Table: each step of the campaign, its command, the machine that runs it and what it leaves.
+serves = RQ4 ch5
+
+[claim method.testbed.machines.tab#1]
+says  = Terraform creates the servers and the file with their addresses, and deletes them; a script then checks that nothing is left.
+ev    = supports repo | repo:infra/aws/main.tf | line 4 | terraform apply -> everything exists, identically, every time
+        supports repo | repo:infra/aws/main.tf | line 341 | filename = "${path.module}/../../deploy/inventory.env"
+        supports repo | repo:infra/aws/main.tf | line 5 | terraform destroy -> everything gone, billing stops
+        supports repo | repo:scripts/zero_aws.sh | line 29 | ZERO: no instances, no volumes, no Elastic IPs, no schedules
+
+[claim method.testbed.machines.tab#2]
+says  = Every server checks its own deadline every 10 minutes and deletes itself, the load generator and the observability machine 24 h later.
+ev    = supports repo | repo:infra/aws/deadman.sh | line 2 | run every 10 min by
+        supports repo | repo:infra/aws/deadman.sh | line 7 | 24 h later (they hold the uncollected results and TSDB)
+        supports repo | repo:infra/deadman/thesis-deadman.timer | line 7 | OnUnitActiveSec=10min
+review = main.tf also sets one schedule of the provider per server, 15 minutes after the same deadline, as a second switch.
+
+[claim method.testbed.machines.tab#3]
+says  = Three scripts on the author's computer set up the load generator, the images and the monitoring, and preflight.sh writes a report.
+ev    = supports repo | repo:scripts/bootstrap_loadgen.sh | line 6 | the harness jar as /root/consensus-bench.jar, sha256 equal on both ends
+        supports repo | repo:scripts/bootstrap_loadgen.sh | line 12 | node_facts.tsv beside the inventory: scripts/node_facts.sh
+        supports repo | repo:scripts/ship_images.sh | line 4 | paxi:6823d0b -> every consensus node
+        supports repo | repo:scripts/deploy_obs.sh | line 2 | puts Prometheus and Grafana on the obs VM
+        supports repo | repo:scripts/preflight.sh | line 13 | The report also goes to <inventory>.preflight.txt
+
+[claim method.testbed.machines.tab#4]
+says  = gen_plan.py writes plan.tsv, and campaign-run on the load generator executes it with a journal and a heartbeat.
+ev    = supports repo | repo:scripts/gen_plan.py | line 5 | writes plan.tsv: one row per run, in execution order
+        supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 400 | campaign-run on the loadgen, detached
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 301 | earlier attempts are counted from journal.jsonl
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 797 | out.resolve("heartbeat.json.tmp")
+
+[claim method.testbed.machines.tab#5]
+says  = The harness writes latency.hlog, throughput.csv, outcomes.csv and manifest.json for each run.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvResultsWriter.java | line 197 | writeHlog(dir.resolve("latency.hlog")
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvResultsWriter.java | line 163 | dir.resolve("throughput.csv")
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvResultsWriter.java | line 180 | dir.resolve("outcomes.csv")
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvResultsWriter.java | line 151 | dir.resolve("manifest.json")
+
+[claim method.testbed.machines.tab#6]
+says  = After each run the load generator exports the metrics, copies the logs and Docker events and runs the validity checks.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | line 565 | PrometheusExporter.parseQueries(EXPORT_QUERIES)
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteLogs.java | line 32 | "docker logs " + container
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteLogs.java | line 101 | "docker events --since "
+
+[claim method.testbed.machines.tab#7]
+says  = collect.sh builds the archive, verify.sh checks it, analyse.py computes the values and evidence.py takes the pictures.
+ev    = supports repo | repo:scripts/collect.sh | line 19 | a TSDB snapshot from obs
+        supports repo | repo:scripts/verify.sh | line 3 | It prints SAFE TO DESTROY only if EVERY check passes
+        supports repo | repo:analysis/analyse.py | line 86 | Thesis outputs (plan 3.3): PDF figures in <out>/figures
+        supports repo | repo:scripts/evidence.py | line 11 | The pictures come from the Prometheus snapshot in the archive, replayed on the
+
+[block method.testbed.grafana]
+hash   = fee634f5a7ff
+gist   = Prometheus and Grafana run on the observability machine, each run keeps its own export, and the archive lets a reader replay the dashboards.
+serves = RQ4 ch5
+
+[claim method.testbed.grafana#1]
+says  = After each run the harness sends a fixed list of queries for the time of the run and writes each answer as a CSV file into its folder.
+ev    = supports repo | repo:observability/export_queries.txt | line 1 | the fixed PromQL set the harness's PrometheusExporter
+        supports repo | repo:observability/export_queries.txt | line 3 | writing metrics/<name>.csv into the run directory
+review = PrometheusExporter pads the window by 15 s on each side.
+
+[claim method.testbed.grafana#2]
+says  = The offline configuration replays a copy of the snapshot with the same dashboards.
+ev    = supports repo | repo:observability/offline/docker-compose.yml | line 5 | SNAPSHOT_DIR=/path/to/copy-of-prometheus-snapshot docker compose up
+        supports repo | repo:observability/offline/docker-compose.yml | line 37 | ../grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+
+[block method.testbed.verdicts]
+hash   = 341be4a7bfd0
+gist   = Grafana explains and decides nothing; the statistics come from the harness's files, and exported series count only in the validity checks and in two metrics of the analysis.
+serves = RQ4 ch5
+
+[claim method.testbed.verdicts#1]
+says  = Prometheus is not the instrument for latency, and the pictures only illustrate.
+ev    = supports repo | repo:observability/prometheus.yml | line 5 | latency instrument (that is the harness)
+        supports repo | repo:scripts/evidence.py | line 13 | They illustrate; every number of the thesis comes from analyse.py
+review = No panel of observability/grafana reads a bench_* metric or a client latency (all panel queries read on 26 Dec 2026).
+
+[claim method.testbed.verdicts#2]
+says  = The validity checks read the CPU use of the load generator, the steal time, the clocks, the window occupancy and the metric that confirms a kill.
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | CONSULTED_METRICS | "loadgen_cpu", "loadgen_cpu_steal", "node_cpu_steal", "clock_offset", "clock_sync", "clock_est_error"
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | CONSULTED_METRICS | "etcd_leader_chg", "cmt_rounds", "cmt_missing_vals", "kafka_urp", "harness_inflight"
+
+[claim method.testbed.verdicts#3]
+says  = The analysis reads two exported series: the CPU use of the nodes and the chain height of CometBFT.
+ev    = supports repo | repo:analysis/analyse.py | SEALED_FILES | "metrics/node_cpu.csv", "metrics/cmt_height.csv", "outcomes.csv"
+        supports repo | repo:analysis/analyse.py | line 75 | aggregate CPU % of the cluster's consensus nodes, from metrics/node_cpu.csv
+        supports repo | repo:analysis/analyse.py | line 329 | read_block_interval(d, run) # H-BFT-1, CometBFT
+review = The step test of the pilot also reads harness_inflight.csv, so the sentence is limited to the campaign.
 
 [block method.testbed.config]
 hash   = 73db46726757
@@ -1331,8 +1469,8 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvRe
         supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvResultsWriter.java | line 138 | digest-pinned image the cluster ran
 
 [block method.repro.02]
-hash   = 7db8d2d982de
-gist   = The archive is sealed with checksums and verified before the machines are deleted, and one command rebuilds every figure and value.
+hash   = 9fa7312492c6
+gist   = The archive is sealed with checksums and verified before the machines are deleted, and one command rebuilds every plot and value.
 serves = ch5 RQ4
 
 [claim method.repro.02#1]
@@ -1347,7 +1485,7 @@ ev    = supports repo | repo:scripts/verify.sh | line 3 | It prints SAFE TO DEST
         supports repo | repo:scripts/verify.sh | line 18 | r_max > 0 for each (system, size) of those rows
 
 [claim method.repro.02#3]
-says  = One command of the analysis rebuilds the figures and the measured values.
+says  = One command of the analysis rebuilds the plots and the measured values.
 ev    = supports repo | repo:analysis/analyse.py | line 86 | Thesis outputs (plan 3.3): PDF figures in <out>/figures
         supports repo | repo:analysis/analyse.py | line 57 | every key of thesis/data/measurements.tex that has an analysis rule
 

@@ -11,6 +11,12 @@
 %  blocks or the frozen file change, these restatements follow them.
 %  Figure slots: replace each \fbox with \includegraphics of the named
 %  analyse.py figure once the campaign archive exists.
+%  Dashboard slots (results.eN.graf, one per experiment): a picture that
+%  scripts/evidence.py takes from the archived Prometheus snapshot. Show
+%  only the panels that the caption names: the text panel of each dashboard
+%  and some panel titles hold working notes and expected values.
+%  Reading blocks (results.eN.read): the same three sentences in every
+%  section. Fill the \PENDING parts after the campaign, never before.
 %  Not yet in the register (no key): the counts of planned, complete,
 %  valid and excluded runs (excluded.csv), the E1 pairs at 25 % and
 %  100 % (comparisons.csv), the CometBFT block interval at 25 % and 100 %
@@ -35,6 +41,96 @@ Section~\ref{sec:claimrule}: supported, refuted, no clear difference
 (at six to eight runs, or at 20 in E4), or not testable. Section~\ref{sec:respilot} reports the pilot,
 Sections~\ref{sec:rese1} to~\ref{sec:rese5} report the experiments E1 to
 E5, and Section~\ref{sec:resverdicts} collects the outcomes.
+
+%%blk results.guide
+Table~\ref{tab:resguide} shows how to read each experiment. The script
+\texttt{analyse.py} computes the intervals, the effect sizes and the
+\(p\)-values from the files of the runs. The claim rule of
+Section~\ref{sec:claimrule} then turns them into an outcome. Each section
+has one picture of a Grafana dashboard and ends with the same three
+statements. They say what ran, what the data shows, and what it means for a
+reader who must choose a system. A picture illustrates one run
+and decides nothing (Section~\ref{sec:testbed}). It always shows the first
+valid run of its cell in the order of the plan, so no picture is chosen
+for its result. The panels of node metrics draw all seven nodes, also
+those that the run does not use.
+% AUTHOR CONFIRM: the rule "first valid run of its cell in plan order" is
+% new (26 Dec 2026). evidence.py takes the pictures of every run.
+
+%%blk results.guide.tab
+\begin{table}[tbp]
+\centering
+\caption[How to read each experiment.]%
+{How to read each experiment. The \emph{latency files} of a run are
+\mbox{\texttt{latency.hlog}} and \mbox{\texttt{latency\_timedout.hlog}}, and
+the manifest holds their percentiles. The tests are functions of
+\texttt{analyse.py}. The last column names the Grafana dashboard and, in
+quotation marks, the panel.}
+\label{tab:resguide}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash}p{2.9cm}
+    >{\raggedright\arraybackslash\hsize=1.05\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.95\hsize}X
+    >{\raggedright\arraybackslash}p{2.75cm}
+    >{\raggedright\arraybackslash}p{2.85cm}@{}}
+\toprule
+\textbf{Question} & \textbf{What ran} & \textbf{Files} &
+\textbf{Test} & \textbf{Dashboard} \\
+\midrule
+\textbf{E1.} How do the four systems behave under a steady load?\par
+Decides H-CFT-1~(a), H-BFT-1 &
+etcd, Paxos and EPaxos at \(n = 3\), CometBFT at \(n = 4\); 25, 75 and
+100\% of \(r_{\max}\) &
+Latency files; \texttt{throughput.csv}; CPU use in
+\texttt{node\_cpu.csv}; chain height in \texttt{cmt\_height.csv} &
+\texttt{median\_ci}, \texttt{compare\_cells}, \texttt{leader\_cpu},
+\texttt{read\_block\_}\allowbreak\texttt{interval} &
+Paxi: \enquote{Node CPU busy}\par CometBFT: \enquote{Block interval} \\
+\addlinespace
+\textbf{E2.} What do the flush and the forwarding hop cost etcd?\par
+Decides H-CFT-2~(a), (b), (c) &
+etcd at \(n = 3\) and 75\%: without the flush (E2a), and with every write
+sent to the leader (E2b); compared with etcd and Paxos in E1 &
+Latency files &
+\texttt{median\_ci}, \texttt{compare\_cells}, \texttt{flush\_share},
+\texttt{delta} &
+etcd: \enquote{WAL fsync p99}\par No panel shows the forwarding hop \\
+\addlinespace
+\textbf{E3.} How do capacity and latency change with the number of
+nodes?\par Decides H-CFT-4, H-BFT-2 &
+etcd at \(n = 5\) and 7, CometBFT at \(n = 7\), each at its own
+\(r_{\max}\); compared with the cells of E1 at 100\% &
+\texttt{rates.json} with every \(r_{\max}\) of the pilot; latency files &
+\texttt{capacity\_}\allowbreak\texttt{verdict}, \texttt{median\_ci},
+\texttt{delta} &
+etcd: \enquote{Member CPU busy}\par CometBFT: \enquote{Validator CPU busy},
+\enquote{Private-NIC traffic} \\
+\addlinespace
+\textbf{E4.} Does EPaxos fall behind Paxos when writes conflict?\par
+Decides H-CFT-5~(a), (b) &
+Paxos and EPaxos at \(n = 3\), with 0 and 50\% conflicts, at one shared
+rate; 20 runs per cell &
+Latency files &
+\texttt{compare\_cells} with \texttt{mann\_whitney} and \texttt{holm},
+\texttt{median\_ci} &
+Paxi: \enquote{Node CPU busy}, \enquote{Private-NIC tx} \\
+\addlinespace
+\textbf{E5.} What happens to the writes when a node dies?\par
+Decides H-CFT-1~(b), H-CFT-3, H-BFT-3 &
+\texttt{docker kill} of the etcd leader (30 trials), of one CometBFT
+validator (30) and of the Paxos leader (3), at 50\% of \(r_{\max}\) &
+Kill and failover time in \texttt{manifest.json}; commits per second in
+\texttt{outcomes.csv} and \texttt{throughput.csv}; Docker audit in
+\texttt{events/} &
+\texttt{recovery}, \texttt{ecdf\_quantile}, \texttt{failover\_ci},
+\texttt{gap\_summary} &
+etcd: \enquote{Leader changes seen}\par CometBFT: \enquote{Rounds},
+\enquote{Consensus height}\par Paxi: node metrics only \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 % ---------------------------------------------------------------------
 %%blk results.pilot.head
@@ -218,6 +314,25 @@ EPaxos and \meas{tendermint.tpcpu.n4.rmax} for CometBFT, in writes per
 second for each percent of CPU. Section~\ref{sec:rese4} uses the values
 of Paxos and EPaxos.
 
+%%blk results.e1.graf
+% SLOT: scripts/evidence.py <out dir>/pictures/*_cb-cometbft.png
+\dgfigure{fig:rese1graf}%
+{E1: the CometBFT dashboard over one run}%
+{E1: the CometBFT dashboard over one run at 75\% of \(r_{\max}\). The panel
+\enquote{Block interval} shows the mean time between two blocks. The
+analysis computes this time from the chain height, which the panel
+\enquote{Consensus height} shows.}%
+{\fbox{\parbox{0.8\linewidth}{\centering\small\PENDING\par
+Picture of the dashboard, from the campaign archive.}}}
+
+%%blk results.e1.read
+\textbf{What ran.} E1 ran the four systems at 25, 75 and 100\% of their own
+\(r_{\max}\), and \PENDING\ of its 96 planned runs are valid.
+\textbf{What the data shows.} The latency files give \PENDING, and the
+panels \enquote{Block interval} (Figure~\ref{fig:rese1graf}) and
+\enquote{Node CPU busy} show \PENDING. \textbf{What it means.} For a
+reader who must choose a system for a steady load, this means \PENDING.
+
 % ---------------------------------------------------------------------
 %%blk results.e2.head
 \section{E2: durability and routing}
@@ -274,6 +389,27 @@ E2b & \meas{etcd.p50.pinned} & \meas{etcd.p99.pinned} &
 \bottomrule
 \end{tabular}
 \end{table}
+
+%%blk results.e2.graf
+% SLOT: scripts/evidence.py <out dir>/pictures/*_cb-etcd.png
+% E2a draws no line: etcd v3.4.30, wal.go, sync() returns on unsafeNoSync
+% before it starts the timer of the flush.
+\dgfigure{fig:rese2graf}%
+{E2: the etcd dashboard over one run of the baseline}%
+{E2: the etcd dashboard over one run of the baseline, the E1 cell at 75\%
+of \(r_{\max}\). The panel \enquote{WAL fsync p99} shows the 99th
+percentile of the time of a flush. In a run of E2a this panel draws no
+line, because etcd then skips the flush and does not time it.}%
+{\fbox{\parbox{0.8\linewidth}{\centering\small\PENDING\par
+Picture of the dashboard, from the campaign archive.}}}
+
+%%blk results.e2.read
+\textbf{What ran.} E2 ran etcd at 75\% of \(r_{\max}\) without the flush
+and with every write sent to the leader, and \PENDING\ of its 16 planned
+runs are valid. \textbf{What the data shows.} The latency files give
+\PENDING, and the panel \enquote{WAL fsync p99}
+(Figure~\ref{fig:rese2graf}) shows \PENDING. \textbf{What it means.} For a
+reader who must choose between durability and latency, this means \PENDING.
 
 % ---------------------------------------------------------------------
 %%blk results.e3.head
@@ -381,6 +517,26 @@ with the median as a bar.}%
 {\fbox{\parbox{0.8\linewidth}{\centering\small\PENDING\par
 Figure from the campaign archive.}}}
 
+%%blk results.e3.graf
+% SLOT: scripts/evidence.py <out dir>/pictures/*_cb-etcd.png
+\dgfigure{fig:rese3graf}%
+{E3: the etcd dashboard over one run at seven nodes}%
+{E3: the etcd dashboard over one run at \(n = 7\) and \(r_{\max}\). The panel
+\enquote{Member CPU busy} shows the CPU use of every node. It can help to
+explain a change of capacity, but the capacity itself comes from the ladders
+of the pilot.}%
+{\fbox{\parbox{0.8\linewidth}{\centering\small\PENDING\par
+Picture of the dashboard, from the campaign archive.}}}
+
+%%blk results.e3.read
+\textbf{What ran.} E3 ran etcd with five and seven nodes and CometBFT with
+seven, each at its own \(r_{\max}\), and \PENDING\ of its 24 planned runs
+are valid. \textbf{What the data shows.} The ladders of the pilot and the
+latency files give \PENDING, and the panels \enquote{Member CPU busy}
+(Figure~\ref{fig:rese3graf}) and \enquote{Validator CPU busy} show \PENDING.
+\textbf{What it means.} For a reader who must choose the size of a cluster,
+this means \PENDING.
+
 % ---------------------------------------------------------------------
 %%blk results.e4.head
 \section{E4: conflicts}
@@ -471,6 +627,25 @@ of the cells. An open marker is a lower bound.}%
 {\fbox{\parbox{0.8\linewidth}{\centering\small\PENDING\par
 Figure from the campaign archive.}}}
 
+%%blk results.e4.graf
+% SLOT: scripts/evidence.py <out dir>/pictures/*_cb-paxi-hs.png
+\dgfigure{fig:rese4graf}%
+{E4: the Paxi dashboard over one run of EPaxos}%
+{E4: the Paxi dashboard over one run of EPaxos at 50\% conflicts. The panel
+\enquote{Node CPU busy} shows how the work spreads over the nodes. Paxi
+exports no metrics of its own, so no panel shows a conflict or the path of a
+command.}%
+{\fbox{\parbox{0.8\linewidth}{\centering\small\PENDING\par
+Picture of the dashboard, from the campaign archive.}}}
+
+%%blk results.e4.read
+\textbf{What ran.} E4 ran Paxos and EPaxos at one shared rate, with 0\% and
+50\% conflicting commands, and \PENDING\ of its 80 planned runs are valid.
+\textbf{What the data shows.} The latency files give \PENDING, and the
+panels \enquote{Node CPU busy} (Figure~\ref{fig:rese4graf}) and
+\enquote{Private-NIC tx} show \PENDING. \textbf{What it means.} For a reader
+who must choose between a single leader and no leader, this means \PENDING.
+
 % ---------------------------------------------------------------------
 %%blk results.e5.head
 \section{E5: node kill}
@@ -543,6 +718,25 @@ of the kill command to the first commit, over all decided trials of each system;
 gives the number of trials that recovered.}%
 {\fbox{\parbox{0.8\linewidth}{\centering\small\PENDING\par
 Figure from the campaign archive.}}}
+
+%%blk results.e5.graf
+% SLOT: scripts/evidence.py <out dir>/pictures/*_cb-etcd.png
+\dgfigure{fig:rese5graf}%
+{E5: the etcd dashboard over one trial}%
+{E5: the etcd dashboard over one trial. The panel \enquote{Leader changes
+seen} counts the changes of leader that each member has seen. The validity
+check needs this counter to rise in the 60~s after the kill. The failover
+time cannot be read here, because the panel has one point every 5~s.}%
+{\fbox{\parbox{0.8\linewidth}{\centering\small\PENDING\par
+Picture of the dashboard, from the campaign archive.}}}
+
+%%blk results.e5.read
+\textbf{What ran.} E5 killed one node in the middle of each trial, and
+\PENDING\ of its 63 planned trials are valid. \textbf{What the data shows.}
+The completion times of the harness give \PENDING, and the panels
+\enquote{Leader changes seen} (Figure~\ref{fig:rese5graf}) and
+\enquote{Rounds} show \PENDING. \textbf{What it means.} For a reader who must
+choose a system that survives a dead node, this means \PENDING.
 
 % ---------------------------------------------------------------------
 %%blk results.verdicts.head
