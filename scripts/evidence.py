@@ -121,6 +121,20 @@ def record(archive: Path, out: Path, camera, jobs: int = 1) -> list[str]:
     return missing
 
 
+def commits_line(folder: Path, kill: float | None) -> str:
+    """The run's committed operations per second (throughput.csv) as a small line; the kill in red."""
+    try:
+        points = [tuple(map(float, line.split(","))) for line in (folder / "throughput.csv").read_text().split()]
+        end, top = max(x for x, _ in points) or 1, max(y for _, y in points) or 1
+    except (OSError, ValueError):
+        return ""
+    line = " ".join(f"{160 * x / end:.1f},{40 - 40 * y / top:.1f}" for x, y in points)
+    mark = f'<path d="M{160 * kill / end:.1f} 0V40" stroke="red"/>' if kill is not None else ""
+    title = f"0 to {top:g} commits/s, 0 to {end:g} s" + (f", kill at {kill:g} s" if kill is not None else "")
+    return (f'<svg width="240" height="60" viewBox="0 -2 160 44"><title>{title}</title>{mark}'
+            f'<polyline fill="none" stroke="#06c" points="{line}"/></svg><br>{title}')
+
+
 def write_index(archive: Path, out: Path, rows: list[dict]) -> None:
     with (out / "index.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, FIELDS)
@@ -131,8 +145,10 @@ def write_index(archive: Path, out: Path, rows: list[dict]) -> None:
     for r in rows:
         paths = [html.escape(f"pictures/{n}") for n in r["pictures"].split()]
         links = "".join(f'<a href="{p}"><img loading="lazy" src="{p}"></a>' for p in paths)
-        lines.append("<tr>" + "".join(cell(r[k]) for k in FIELDS[:-2]) + f"<td>{links}</td></tr>")
-    head = "".join(f"<th>{html.escape(k)}</th>" for k in [*FIELDS[:-2], "pictures"])
+        kill = (when(r["kill_utc"]) - when(r["start_utc"])).total_seconds() if r["kill_utc"] else None
+        lines.append("<tr>" + "".join(cell(r[k]) for k in FIELDS[:-2])
+                     + f"<td>{commits_line(archive / r['folder'], kill)}</td><td>{links}</td></tr>")
+    head = "".join(f"<th>{html.escape(k)}</th>" for k in [*FIELDS[:-2], "commits per second", "pictures"])
     counted = sum(r["counts"] == "yes" for r in rows)
     (out / "index.html").write_text(
         "<!doctype html><meta charset=utf-8><title>Record of the runs</title><style>"
@@ -225,6 +241,7 @@ def selftest() -> None:
             {"valid": False, "gates": [{"gate": "clock_discipline", "state": "FAIL"}, {"gate": "x", "state": "PASS"}]},
             started_at="2027-01-02T10:00:00.250000001Z", ended_at="2027-01-02T10:05:00Z",
             scenario="leader_kill", fault_injected_at_ms=120500)
+        (a / "results/etcd/leader_kill/size3/k1/throughput.csv").write_text("0,0\n1,200\n2,100\n")
         run(a, "results/paxos/baseline/size3/p1", {"valid": True, "gates": []},
             started_at="2027-01-02T09:00:00Z", ended_at="2027-01-02T09:03:00.5Z", system="paxos")
         run(a, "failed-attempts/k1-1", None, started_at="2027-01-02T09:30:00Z", ended_at="2027-01-02T09:31:00Z",
@@ -262,6 +279,8 @@ def selftest() -> None:
         assert [r["run_id"] for r in index] == ["p1", "k1-1", "k1", "k2-1"]
         assert index[0]["pictures"] == "20270102T090000Z_p1_cb-campaign.png", "only pictures that exist"
         page = (out / "index.html").read_text()
+        assert page.count("<svg") == 1 and 'points="0.0,40.0 80.0,0.0 160.0,20.0"' in page, "commits per second of k1"
+        assert "<title>0 to 200 commits/s, 0 to 2 s, kill at 120.5 s</title>" in page
         assert "clock_discipline" in page and "pictures/20270102T100000Z_k1_cb-etcd.png" in page
         sums = dict(reversed(line.split("  ", 1)) for line in (out / "SHA256SUMS").read_text().splitlines())
         assert set(sums) == {"index.csv", "index.html"} | {f"pictures/{x.name}" for x in (out / "pictures").iterdir()}

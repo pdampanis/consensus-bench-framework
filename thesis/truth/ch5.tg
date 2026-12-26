@@ -459,7 +459,7 @@ ev    = supports repo | repo:campaign/matrix.yaml | line 11 | 4 systems x {25, 7
         supports repo | repo:analysis/analyse.py | line 938 | Two systems pair at equal tolerated faults f (etcd n = 3 with CometBFT n = 4; etcd n = 5 with CometBFT n = 7)
 
 [block method.testbed.config]
-hash   = 1679f4b7ce2f
+hash   = 73db46726757
 gist   = Each system keeps its defaults on the consensus path; the few changed settings are off that path and are listed.
 serves = RQ3 RQ4
 
@@ -471,9 +471,10 @@ ev    = supports etcd34tuning | web:https://etcd.io/docs/v3.4/tuning/ | page tex
 review = The golden sets neither flag.
 
 [claim method.testbed.config#2]
-says  = etcd: quota 8 GiB and automatic compaction that keeps 1,000 revisions; E2a adds only --unsafe-no-fsync.
+says  = etcd: quota 8 GiB and automatic compaction, every five minutes, that keeps 1,000 revisions; E2a adds only --unsafe-no-fsync.
 ev    = supports repo | repo:harness/src/test/resources/goldens/etcd-size3-start-stop.txt | line 68 | --quota-backend-bytes 8589934592 --auto-compaction-mode revision --auto-compaction-retention 1000
         supports repo | repo:harness/src/test/resources/goldens/etcd-size3-nofsync-start-stop.txt | line 7 | --unsafe-no-fsync
+        supports etcd-source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/etcdserver/api/v3compactor/revision.go | line 61 | const revInterval = 5 * time.Minute
 review = 8,589,934,592 bytes = 8 GiB (recomputed). The two goldens were compared: the flag is the only difference of the start commands.
 
 [claim method.testbed.config#3]

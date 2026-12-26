@@ -466,7 +466,7 @@ Each system keeps its defaults on the consensus path:
   \item[etcd.] The heartbeat interval stays at 100~ms and the election
   timeout at 1,000~ms~\cite{etcd34tuning}\grey. Two settings off the
   commit path change. The storage quota is set to 8~GiB, and automatic
-  compaction keeps the last 1,000 revisions. A long run at a high rate
+  compaction, which runs every five minutes, keeps the last 1,000 revisions. A long run at a high rate
   therefore cannot fill the quota and make etcd refuse writes. The E2a
   variant adds one flag, \mbox{\texttt{-{}-unsafe-no-fsync}}, and nothing
   else.
