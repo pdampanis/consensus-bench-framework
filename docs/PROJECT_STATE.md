@@ -14,15 +14,26 @@ account limits are no longer an open step: the AWS quota is 32 vCPUs and the
 shape needs 18. The AWS Terraform and scripts are on `main` (D54, D55). Still
 open before anything is billed: the account steps (G2 was accepted on
 26 Dec, and the predictions are frozen since 26 Dec, `6d27db6`; the list
-"Left before the AWS canary" below). Nothing has run on real AWS yet.
+"Left before the AWS canary" below).
 
-**Last verified: 2026-12-26.** `mvn21 clean verify` on `3902734` plus the
-removal of `KafkaPerfTestParityTest` (D57), finished 00:41 UK: **`Tests run:
-542, Failures: 0, Errors: 0, Skipped: 0`**, BUILD SUCCESS, 07:32, shaded jar
-built; all nine goldens unchanged and matching `.goldens.sha256`. The run
-before it (543 tests, a loaded laptop) had one failure, the removed test (N3).
-**The loadgen jar must be built from `61d515d` or later:** an older jar refuses
-`ENVIRONMENT=aws` or misses the thread fix (D55).
+**The canary ran on real AWS on 26 Dec 2026** (`eu-north-1c`, 01:06–01:44 UK,
+jar of `2fdd276`, seed 20261226; functional evidence, never thesis data). Three
+applies had failed before it (D58). Preflight 66 of 66. 7 of 7 runs complete, 0
+retries, every gate PASS or NA; 289 files collected and checked, `SAFE TO
+DESTROY`; `analyse.py` read 7 runs and excluded 0. Seven equal nodes (Xeon
+6975P-C), `fsync` median 107–130 µs, round trips 0.25–0.44 ms, no network limit
+reached. `clock_sync` = 1 in all 3186 samples, estimated error at most 0.023 ms
+(so D35 is applied). After the Paxos kill nothing committed (17,990 writes timed
+out) and the two other nodes ran at 99 % CPU until the teardown, as on the
+laptop; its log collection took about 9 minutes.
+
+**Last verified: 2026-12-26.** `mvn21 clean verify` on `5edf4dd` plus the
+stricter clock gate (D35), finished 02:15 UK: **`Tests run: 546, Failures: 0,
+Errors: 0, Skipped: 0`**, BUILD SUCCESS, 06:29, shaded jar built; all nine
+goldens unchanged and matching `.goldens.sha256`. Before it, `3902734` without
+`KafkaPerfTestParityTest` (D57): 542 tests, 0 failures.
+**The pilot and the campaign need a jar with the clock gate of D35:** an older
+jar judges the clock by the kernel offset only.
 
 **Rehearsed on the fake cloud with the AWS scripts** (25 Dec, 21:55–22:16 UK;
 functional evidence only; `/space/cbt-rehearsal-out/aws-2026-12-25/`), with a
@@ -592,7 +603,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | **D32** | Claim rule (confirmed by the author, 22 Dec): a direction is claimed only when the order-statistic CIs do not overlap, with Cliff's δ beside it; E4 also needs Holm-adjusted p < 0.05 |
 | **D33** | Fault targets: Paxos `leader_kill` kills node 1 and the client enters via node 2; EPaxos `leader_kill` is refused; a leader-pinned client runs baseline only. CometBFT E5 keeps round-robin routing: the 0.2–0.5 % of post-kill writes sent to the stopped validator are reported, not avoided |
 | **D34** | Gate 3 (fault witness): a metric witness counts only when it moves in [mark, mark + 60 s] (F-S8, `4303925`). A counter is compared with its last sample before the mark. Since D47 every witness is compared that way, and `node_up` is none. CometBFT passes on a rise of `cmt_rounds` in that window, or of `cmt_missing_vals` for at least 3 consecutive samples (15 s at the 5 s scrape; `75424e2`). Paxos and EPaxos have no server metric: the run's docker-events audit stays their witness (`ValidityChecker.gateFaultGroundTruth`) |
-| **D35** | Every run exports the kernel clock-sync flag: `clock_sync` = `node_timex_sync_status`, 1 = synchronised (F-S6, `cb4c987`). It is not a gate. Gate 6 requires `clock_sync` = 1 only after the canary shows that chrony sets it (runbook §5 item 7; the gate change is test-first, before the pilot) |
+| **D35** | Every run exports the kernel clock-sync flag: `clock_sync` = `node_timex_sync_status`, 1 = synchronised (F-S6, `cb4c987`). It is not a gate. Gate 6 requires `clock_sync` = 1 only after the canary shows that chrony sets it (runbook §5 item 7; the gate change is test-first, before the pilot). **Done 26 Dec 2026:** the canary on AWS showed `clock_sync` = 1 in all 3186 samples of the 9 VMs and an estimated error of at most 0.023 ms, so gate 6 now needs `clock_sync` = 1 and `clock_est_error` < 5 ms beside the offset (4 new tests, 546 in all). The canary ran before this change; its values meet the new gate |
 | **D36** | Seeded key stream (`89268a9`): op i's key = `keyFor(keySeed, i, c)` (`WorkloadEngine`). A plan row's key seed = `keySeedFor(planSeed, block, rep)`; rep is the row's replicate index among the block's rows of the same system and cell (`Plan.parse`). So the k-th replicates of the systems' cells in a block share keys, and the replicates of one cell do not. The manifest records `key_seed` and `rep`; `key_seed` is not in `config_hash`. A run without a plan uses key seed 0. HotStuff's upstream client makes its own keys |
 | **D37** | Pilot step test (`c6b1ef6`): step rows (exp STEP) are never retried. A ladder stops after 2 consecutive non-qualifying steps; its remaining steps go to the `skipped.tsv` ledger, and `verify.sh` accepts them as skipped by design. A step's errors are counted on [warmup, end). The D22 qualifying rule is one rule in Java (`StepLadder.notQualifying`) and Python (`step_test.py`), pinned by the shared cases in `harness/src/test/resources/step-qualification/cases.tsv`. Since D49 the rule includes `rate_adherence` |
 | **D38** | Capacity is judged on the pilot `r_max` with the one-step rule: "higher" only when one `r_max` reaches the step at which the other ladder failed (its `next_rate`; ladders rise ×1.25), else "within one step" (`analyse.py capacity_verdict`, `3aeff8e`). `rates.json` is archived as `results/rates.json`, and `verify.sh` check 3 requires it for a plan with E1–E5 rows (`1383e87`). The analysis pairs systems at equal f (CFT n = 2f + 1, BFT n = 3f + 1) at every load level (`pairing`) |
@@ -638,7 +649,7 @@ update.
 | **`loadgen_cpu` judges the warmup** | As `window_headroom` did before D47. On the laptop 6 of its 32 FAILs come from the warmup alone, and all 6 runs fail another gate too (review CR-A). A change relaxes the gate | The author decides at the pilot read-out |
 | **CometBFT T12 at E5** | If CometBFT's `r_max` at n = 4 is 900 ops/s or more, its E5 cell at 50 % fails T12 after the kill (open since 14 Dec) | Decide at the pilot: lower that cell's rate, or raise CometBFT's RPC connection limit (a golden change, read again at G2) |
 | **PROVISIONAL thresholds** | `baseline_error_rate` 0.01, `window_headroom` 0.95, `convergence` 0.20, and the warm-up drift limit 0.10 (D39) are not yet set from measured data | The author sets each from the pilot read-out (§0); a constant change is test-first, before the campaign |
-| **Clock-sync gate (F-S6)** | `clock_sync` is exported, not gated (D35). On Compose, gate 6 passed once on an unsynchronised kernel clock, because the offset then reads 0 | Canary check (runbook §5 item 7): every `clock_sync` sample is 1. Then gate 6 also requires it, test-first, before the pilot |
+| **Clock-sync gate (F-S6)** | DONE 26 Dec 2026: gate 6 needs `clock_sync` = 1 and `clock_est_error` < 5 ms (D35) | none |
 | **N1** | A fault run's status is its pre-mark window (D29), so no `error_rate > 0.5 ⇒ failed` rule remains. `step_test.py readout` prints one N1 line per `leader_kill` run (`e251f67`) | At the pilot: the Paxos `leader_kill` line says `kept`. If it says EXCLUDED, decide before the campaign |
 | **Mixed-jar tree** (review B-R7 R2) | Attempts set aside by a jar older than `6b51488` are in the flat `/root/failed-attempts/`, and `collect.sh` no longer copies them. `verify.sh` does not check them | Deploy a new jar only on a fresh tree. The pilot and the campaign use fresh VMs and one jar |
 | **Plan-done line** (review B-R7 L1) | A row whose budget is spent is counted under "skipped (resume)" in the plan-done line and the heartbeat. The runbook says so, and `verify.sh` prints the row's journal reason | Optional: count spent rows apart |
