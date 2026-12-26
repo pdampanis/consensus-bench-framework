@@ -1,6 +1,6 @@
 {
   "uid": "node-overview",
-  "title": "Node Overview (health & validity)",
+  "title": "Node overview: CPU, memory and network",
   "tags": ["consensus-bench", "starter"],
   "timezone": "browser",
   "schemaVersion": 39,
@@ -25,8 +25,8 @@
     {
       "id": 1,
       "type": "timeseries",
-      "title": "CPU busy %  (validity gate 1: loadgen < 70%)",
-      "description": "Fraction of each node's CPU that is NOT idle. High on a consensus node at saturation is expected; high on the LOADGEN means the measuring instrument is the bottleneck and the run is invalid.",
+      "title": "Node CPU busy (%)",
+      "description": "Share of the CPU time of each node that is not idle. A run is valid only if the load generator is busy less than 70 %.",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
@@ -41,8 +41,8 @@
     {
       "id": 2,
       "type": "timeseries",
-      "title": "CPU steal %  (validity gate 4: dedicated vCPU should be ~0)",
-      "description": "Time the hypervisor stole from this VM. On dedicated vCPUs (consensus nodes, loadgen) this must sit near zero; a spike means a noisy neighbour corrupted the measurement — the run is a validity threat.",
+      "title": "Node CPU steal (%)",
+      "description": "CPU time that the hypervisor took from the server. On dedicated vCPUs it stays near zero.",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
@@ -57,8 +57,8 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Memory used %",
-      "description": "1 - available/total. Watch for a climb across a long run (a leak) or a ceiling (paging, which wrecks tails).",
+      "title": "Memory used (%)",
+      "description": "1 minus available memory divided by total memory.",
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
@@ -73,8 +73,8 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Network throughput (rx/tx, real NIC)",
-      "description": "Bytes/s in and out, excluding loopback and docker interfaces. On a consensus node this is the replication traffic; a sudden drop to zero during a fault run is what a kill/partition looks like.",
+      "title": "Network traffic, received and sent (bytes/s)",
+      "description": "Bytes per second in and out of each node, without loopback and docker interfaces.",
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": { "defaults": { "unit": "Bps" }, "overrides": [] },

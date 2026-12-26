@@ -184,16 +184,16 @@ is the entire idea of Prometheus: numbers over time you can query.
 
 Grafana auto-loads a starter dashboard from the repo (dashboards-as-code —
 the repo is the source of truth, not the browser). Open the menu
-(top-left) → **Dashboards** → **Node Overview (health & validity)**.
+(top-left) → **Dashboards** → **Node overview: CPU, memory and network**.
 
 **You should see** four panels updating live:
 
 | Panel | What it shows | What "healthy" looks like |
 |-------|---------------|---------------------------|
-| **CPU busy %** | how loaded each node is | on a *consensus node* under load: high is fine. On the **loadgen**: must stay **< 70%** or the instrument itself is the bottleneck (validity gate 1) |
-| **CPU steal %** | time the cloud stole from your VM | **~0** on a fixed-performance type (the nodes and the loadgen); any real spike = a noisy neighbour corrupting the measurement (validity gate 4) |
-| **Memory used %** | RAM in use | flat is good; a steady climb across a long run hints at a leak |
-| **Network rx/tx** | bytes in/out on the real NIC | steady during load; a **drop to zero** on one node during a fault run is what a kill/partition *looks like* |
+| **Node CPU busy (%)** | how loaded each node is | on a *consensus node* under load: high is fine. On the **loadgen**: must stay **< 70%** or the instrument itself is the bottleneck (validity gate 1) |
+| **Node CPU steal (%)** | time the cloud stole from your VM | **~0** on a fixed-performance type (the nodes and the loadgen); any real spike = a noisy neighbour corrupting the measurement (validity gate 4) |
+| **Memory used (%)** | RAM in use | flat is good; a steady climb across a long run hints at a leak |
+| **Network traffic, received and sent (bytes/s)** | bytes in/out on the real NIC | steady during load; a **drop to zero** on one node during a fault run is what a kill/partition *looks like* |
 
 Every panel has an ⓘ in its title — hover it for the same explanation
 in-place.

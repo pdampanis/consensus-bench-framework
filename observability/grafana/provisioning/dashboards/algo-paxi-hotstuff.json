@@ -1,6 +1,6 @@
 {
   "uid": "cb-paxi-hs",
-  "title": "Paxi (Paxos/EPaxos) & HotStuff — node view",
+  "title": "Paxi (Paxos and EPaxos): node metrics",
   "description": "HONESTY FIRST: neither Paxi nor asonnino/HotStuff exposes server metrics — for these systems the server-side account is node_exporter plus parsed logs (methodology §2 says so in every figure). This dashboard is therefore RESOURCES + the harness timeline, and the per-run logs/ directory is the protocol evidence.",
   "tags": ["consensus-bench", "paxos", "epaxos", "hotstuff"],
   "schemaVersion": 39,
@@ -11,33 +11,33 @@
   "editable": true,
   "panels": [
     {
-      "id": 1, "type": "text", "title": "How to read Paxi and HotStuff runs (logs are the metrics)",
+      "id": 1, "type": "text", "title": "How to read this dashboard",
       "gridPos": {"h": 10, "w": 24, "x": 0, "y": 0},
-      "options": {"mode": "markdown", "content": "**Paxi baseline (corpus anchor: Ailijiang et al. SIGMOD'19 — in-memory commits, so NO disk-write signal is EXPECTED; that asymmetry vs etcd/Kafka is D6, documented not equalized):** PAXOS = single leader, so node1's CPU and NIC-tx sit visibly above the followers (it fans out Phase-2a to both); EPAXOS = leaderless round-robin, so all three lines should be roughly SYMMETRIC — visible asymmetry in an EPaxos run means the round-robin is not reaching all replicas (check endpoints). The D7 conflict sweep (c=2/10%) should show CPU rising with c on EPaxos (dependency tracking) — the fast-path effect the thesis measures.\n\n**Paxi leader_kill = THE WEDGE (F26, preregistered):** commits STOP and never recover; the dead node's CPU and network fall to idle (its server stays `up`), and the survivors idle too. That flatline is the honest result (no failure detector in stock paxi) — contrast with etcd's sub-second recovery. `failover_ms: null` is CORRECT.\n\n**HotStuff baseline (corpus anchor: Yin et al. '19 — linear message complexity; published runs used 16-vCPU nodes, ours have 2 (m8id.large, D54): absolute numbers are OURS, only direction/order compares):** all four nodes' CPU/NIC roughly symmetric (rotating leadership); the client's target node slightly busier (it batches the client's txs). Result = summary.txt + logs/ in the run dir; if `rate too high` appears in client.log, the offered rate exceeded the client — lower it, the cell is not evidence of a system ceiling.\n\n**Suspect signs (both):** any disk-write surge on a Paxi node = something else is writing on that VM (stationarity violation, gate 4); one HotStuff node at zero CPU while others commit = it never joined (committee mismatch — regenerate, check `docker logs thesis-hs<i>` for 'panic')."}
+      "options": {"mode": "markdown", "content": "Paxi exports no metrics of its own, so these panels show only the nodes, and the commits are in the result files of the run. Paxos has one leader and EPaxos has none, so compare how CPU use and sent traffic spread over the nodes. The conflict experiment E4 runs at 0 and 50 % conflicts. After a kill of the Paxos leader the survivors commit nothing but stay busy on the CPU. The panels draw all consensus nodes, also those that the run does not use."}
     },
     {
-      "id": 2, "type": "timeseries", "title": "Node CPU busy (PAXOS: leader on top; EPAXOS/HotStuff: symmetric)",
+      "id": 2, "type": "timeseries", "title": "Node CPU busy (%)", "description": "Share of the CPU time of each node that is not idle.",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 10},
       "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0}, "overrides": []},
       "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\",role=\"consensus\"}[30s]))", "legendFormat": "{{instance}}", "refId": "A"}]
     },
     {
-      "id": 3, "type": "timeseries", "title": "Private-NIC tx (fan-out shape: PAXOS leader ≈ 2x; EPaxos symmetric)",
+      "id": 3, "type": "timeseries", "title": "Private-NIC tx (bytes/s)", "description": "Bytes per second that each node sends.",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 10},
       "fieldConfig": {"defaults": {"unit": "Bps", "min": 0}, "overrides": []},
       "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(node_network_transmit_bytes_total{role=\"consensus\",device!~\"lo|docker.*\"}[30s])", "legendFormat": "{{instance}}", "refId": "A"}]
     },
     {
-      "id": 4, "type": "timeseries", "title": "Disk writes — Paxi should be ~FLAT (in-memory, D6); a surge = stationarity violation",
+      "id": 4, "type": "timeseries", "title": "Disk writes (bytes/s)", "description": "Paxi keeps its log in memory, so its commits need no disk write.",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 18},
       "fieldConfig": {"defaults": {"unit": "Bps", "min": 0}, "overrides": []},
       "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(node_disk_written_bytes_total{role=\"consensus\"}[30s])", "legendFormat": "{{instance}} {{device}}", "refId": "A"}]
     },
     {
-      "id": 5, "type": "timeseries", "title": "Servers up (stays 1 in a kill run: only the container dies; the commits per second are in throughput.csv)",
+      "id": 5, "type": "timeseries", "title": "Servers up (1 = up)", "description": "A leader kill ends the container and not the server, so this stays 1. The commits per second are in throughput.csv.",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 18},
       "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1}, "overrides": []},
