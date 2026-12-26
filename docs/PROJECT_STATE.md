@@ -265,7 +265,9 @@ step as soon as the one before it is done).
    - `m8id.large` and `t3.medium` offered in the chosen zone (the command is
      in runbook §2).
 
-   Only the author runs `terraform apply` and `terraform destroy`.
+   `terraform apply` and `terraform destroy`: on 26 Dec 2026 the author handed
+   both to the tooling for the canary, the pilot and the campaign, after G2 and
+   the freeze. The login stays with the author.
 3. **The predictions freeze, before the pilot** (D51). **Done on 26 Dec 2026, 00:14 UK, on the author's word: commit
    `6d27db6` on `main`.** `docs/PREDICTIONS.md` is append-only from there: a
    later change is a dated addendum. H-CFT-4 and H-BFT-2 are judged on the pilot's `r_max`, so a later

@@ -608,3 +608,12 @@ campaign (author, 22 Dec 2026).
 | Chapter 5 commit, the method frozen after the pilot | _(to fill)_ |
 | Pilot started | _(to fill; must be after the commit of this file)_ |
 | First campaign run started | _(to fill; must be after the commits of this file and of Chapter 5)_ |
+
+---
+
+## Addenda
+
+**26 Dec 2026, 00:28 (Europe/London), after the freeze commit `6d27db6`.**
+Before this freeze, the author had seen functional test runs on a laptop,
+including leader kills. They are not data and enter no result. No run on the
+cloud testbed had taken place.
