@@ -53,6 +53,7 @@ to UK time in winter.
 | 19:41 – 20:01 | 21:41 – 22:01 | Acceptance test 2, Paxos leader kill at 4548 and at 2274: both not valid |
 | 20:05 | 22:05 | The ladders of etcd, Paxos and EPaxos start again |
 | 20:09 | 22:09 | `tcp_fin_timeout = 1` on the load generator (C5), during the etcd step at 1250 |
+| 20:20 | 22:20 | Author decides the rule for the speed of the Paxos leader kill (D62, see C6) |
 
 ## Decisions of the author after the freeze
 
@@ -370,8 +371,15 @@ More load generators would not change any of this. Peak memory of the nodes
   leader. Its memory grew to about 4.6 GB before the kill, and 119 s after the
   kill the kernel ended it (out of memory). The check `container_restarts` then
   fails, and H-CFT-1 (b) needs all three trials. At 2274 node 2 lived to the
-  end with 7.1 GB, but part of the writes never reached it (C5). **OPEN:** both
-  speeds run again after the ladders. The author decides from that result.
+  end with 7.1 GB, but part of the writes never reached it (C5). **OPEN:** the
+  kill runs again after the ladders, at 4548, 2274 and 1137.
+
+**Decision D62** (author, 26 Dec, 20:20 UK, 22:20 Greek time, before those runs): the
+three Paxos leader kills of the campaign run at 50 % of r_max, as planned. If the
+kill is not valid there, they run at the highest of the tested speeds that gives
+a valid run. The checks and the text of H-CFT-1 (b) do not change. If the lower
+speed is used, `PREDICTIONS.md` gets a dated addendum. If no speed gives a valid
+run, the author decides again.
 
 ---
 
