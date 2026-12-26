@@ -34,6 +34,11 @@ wait_ready "$LG"
 on "$LG" 'java -version 2>&1 | grep -q "version \"21" \
   || { apt-get update -q && apt-get install -y -q openjdk-21-jre-headless; }; java -version 2>&1 | head -1'
 
+echo "== local ports: a Paxos leader kill leaves up to 27,000 writes open, one port each"
+# From 10000: below it, the harness (:9400) and node_exporter (:9100) listen.
+on "$LG" "printf 'net.ipv4.ip_local_port_range = 10000 65535\nnet.ipv4.tcp_tw_reuse = 1\n' \
+  > /etc/sysctl.d/99-loadgen-ports.conf && sysctl -p /etc/sysctl.d/99-loadgen-ports.conf"
+
 echo "== key, jar, inventory, export queries"
 on "$LG" "install -d -m 700 $(dirname "$remote_key") && mkdir -p /root/deploy /root/observability"
 put "$SSH_KEY" "$LG:$remote_key"
