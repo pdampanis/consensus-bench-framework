@@ -11,11 +11,12 @@ campaign, and every change is reported with its cause. The validity limits, the
 
 | | Change | State |
 |---|---|---|
-| C1 | Load generator: `m8id.large` → `m8id.2xlarge` | decided 17:44 (D60); in use since 18:32; enough for etcd, not for Paxos and EPaxos |
-| C2 | HTTP client of the harness (Paxos, EPaxos): 16 clients | needed (test 1 below), in `main`; effect on AWS **OPEN** |
+| C1 | Load generator: `m8id.large` → `m8id.2xlarge` | decided 17:44 (D60); in use since 18:32; accepted with C2 (test 2) |
+| C2 | HTTP client of the harness (Paxos, EPaxos): 16 clients | in `main`; works on AWS (test 2) |
 | C3 | The ladders of etcd, Paxos and EPaxos run again | rules decided 18:11 (D61); ladders **OPEN** |
 | C4 | G3 on the new load generator | **OPEN** |
-| C5 | More local ports on the load generator | needed (test 1 below), in `main`; effect on AWS **OPEN** |
+| C5 | More local ports on the load generator, freed after 1 s | in `main`; effect on the leader kill **OPEN** |
+| C6 | Memory of the Paxi nodes | found, nothing changed; Paxos leader kill **OPEN** |
 
 ## Timeline of 26 December 2026
 
@@ -48,6 +49,10 @@ to UK time in winter.
 | 18:32 | 20:32 | Deployment 3: 9 servers up, with the larger load generator |
 | 18:41 – 19:02 | 20:41 – 21:02 | Acceptance test 1, jar of the first ladders: etcd passes, Paxos fails at 11369, EPaxos at 7276 |
 | 19:02 – 19:06 | 21:02 – 21:06 | Acceptance test 1, Paxos leader kill at 4548: not valid |
+| 19:19 – 19:41 | 21:19 – 21:41 | Acceptance test 2, with C2 and C5: passes at the three named speeds |
+| 19:41 – 20:01 | 21:41 – 22:01 | Acceptance test 2, Paxos leader kill at 4548 and at 2274: both not valid |
+| 20:05 | 22:05 | The ladders of etcd, Paxos and EPaxos start again |
+| 20:09 | 22:09 | `tcp_fin_timeout = 1` on the load generator (C5), during the etcd step at 1250 |
 
 ## Decisions of the author after the freeze
 
@@ -128,7 +133,7 @@ both ladders. The canary stays as a test of the chain.
   9410 these are more than the 28,232 local ports. Then "no commit" can come from the client and not from Paxos
   (H-CFT-1 (b), all 3 trials needed). Test 1 below measured it; see C5.
 
-### Acceptance test: **OPEN**
+### Acceptance test: passed in test 2
 
 Script: `~/thesis-archives/acceptance/accept.py`, sha256
 `0e711353d22098a21b65db6dbbe03063f0f214c540004fb8e40941cb7898b2d1`, written
@@ -161,7 +166,25 @@ load generator was at 35 % and node 1 at 89 %. After that the load generator
 went to 97 % and node 1 fell to about 25 %. So the first stall did not come from
 the load generator, but it kept the run from recovering.
 
-**Test 2, with C2 and C5: OPEN.**
+**Test 2, 26 Dec, 19:19 to 19:41, with C2 and the first two settings of C5, jar
+`56715a49…`** (archive `~/thesis-archives/accept-2/2026-12-26T200130Z`):
+
+| Run | Mean CPU, peak | Busiest core | CPU, first / last 30 s | Send delay p99 | Open connections, peak | CPU of the nodes | Result |
+|---|---|---|---|---|---|---|---|
+| EPaxos 5821 | 18 % | 18 % | 18 / 17 % | 0.08 ms | 3,743 | 49, 59, 50 % | pass |
+| EPaxos 7276 | 26 % | 26 % | 23 / 26 % | 0.10 ms | 43,955 | 55, 70, 56 % | pass (2) |
+| EPaxos 9095 (1) | 99 % | 99 % | 67 / 97 % | 1.8 ms | 57,649 | 13, 17, 14 % | **fail** |
+| Paxos 9095 | 26 % | 26 % | 25 / 26 % | 0.09 ms | 1,670 | 80, 23, 23 % | pass |
+| Paxos 11369 (1) | 100 % | 100 % | 57 / 99 % | 0.09 ms | 43,509 | 19, 4, 3 % | **fail** |
+| Paxos 14211 (1) | 100 % | 100 % | 100 / 99 % | – | 36,834 | 5 % | **fail** |
+
+(1) Above the named speeds, for information. (2) The load generator passes; the
+run itself is `failed`, because EPaxos did not keep up. So 7276 is above the
+limit of EPaxos, and not of the load generator.
+
+**So:** the load generator is accepted at the three named speeds. At the steps
+that fail, the system stalls first, with the load generator at 25 to 32 % CPU.
+Then the ports run out and the load generator goes to 100 %. C5 has the cause.
 
 ---
 
@@ -271,17 +294,47 @@ campaign: one round at 225 ops/s and the round at 75 % of the r_max of etcd (D59
 
 ---
 
-## C5. More local ports on the load generator
+## C5. The local ports of the load generator
 
-**What we saw.** In the leader kill of test 1, every write after the kill waits
-on a connection of its own until it times out, and 160,368 writes got no local
-port. They were never sent, so "no commit" came partly from the client.
-**What changed.** On the load generator only (`scripts/bootstrap_loadgen.sh`,
-commit `001a535`, test first): `net.ipv4.ip_local_port_range = 10000 65535`
-instead of 32768 to 60999, and `net.ipv4.tcp_tw_reuse = 1`. The range starts
-above ports 9100 and 9400, where node_exporter and the harness listen.
-**Effect on the other systems:** none expected, etcd uses about 20 connections
-and CometBFT at most about 8,400. *Not measured.*
+**What we saw.** After a leader kill of Paxos every write waits on a connection
+of its own until it times out (6 s). In test 1, 160,368 writes got no local port.
+They were never sent, so "no commit" came partly from the client.
+
+**First change** (commit `001a535`, test first), on the load generator only:
+`net.ipv4.ip_local_port_range = 10000 65535` instead of 32768 to 60999, and
+`net.ipv4.tcp_tw_reuse = 1`. The range starts above ports 9100 and 9400, where
+node_exporter and the harness listen.
+
+**It was not enough** (test 2, valid = the checks of the harness):
+
+| Paxos leader kill | Valid | Load generator, peak CPU | Writes without a port | Commits after the kill | Node 2 |
+|---|---|---|---|---|---|
+| 4548, test 1 | no | 97 % | 160,368 | 0 | out of memory after 119 s |
+| 4548, test 2 | no | 99 % | 489,703 | 0 | out of memory after 60 s |
+| 2274, test 2 | no | 99 % | 54,578 | 0 | 7.1 of 8 GB at the end |
+
+**Cause.** A stuck server does not close its side of the connection. Linux then
+keeps the port for `tcp_fin_timeout`, 60 s by default, and `tcp_tw_reuse` does not
+take it. All 55,535 ports were blocked. The CPU of the load generator was 98 %
+*system* time and 1 to 4 % user time, so it was the kernel and not the harness.
+The search for a free port fits this; *it was not profiled.*
+
+**Proof of the cause**, 10 ports in a separate network on the monitoring server
+(Linux 7.0) and on the laptop (6.8), same result on both. Connections that work
+again 2.5 s after the client closed all 10:
+
+| Case | Work again |
+|---|---|
+| The server closes too | 10 of 10 |
+| The server never closes, 60 s (default) | 0 of 10, "Cannot assign requested address" |
+| The server never closes, 1 s (Linux 7.0 only) | 10 of 10 |
+
+**Second change** (commit `fc35e5b`, test first): `net.ipv4.tcp_fin_timeout = 1` on
+the load generator only. *Computed:* 6 s of waiting plus 1 s fit in the ports up to
+about 7,900 writes/s. **OPEN:** a new leader kill after the ladders must show it.
+
+**Effect on the other systems:** none expected. etcd uses about 20 connections
+that stay open. CometBFT used at most about 8,400.
 
 ---
 
@@ -293,8 +346,9 @@ Paxi never removes a committed command from memory. Peak memory of the nodes
 | Run | Peak memory | Growth per write |
 |---|---|---|
 | EPaxos 2980 | 2.6 GB | 3.5 to 3.8 KB |
-| EPaxos 5821 | 5.4 GB | 3.8 to 4.8 KB |
-| EPaxos 7276, test 1 | 6.4 GB | 3.9 to 4.6 KB |
+| EPaxos 5821 | 5.4 GB | 3.8 to 4.7 KB |
+| EPaxos 7276, test 1 | 6.4 GB | 3.8 to 4.6 KB |
+| EPaxos 7276, test 2 | 6.9 GB | 3.9 to 5.0 KB |
 | Paxos 9095 | 0.8 GB | under 0.1 KB |
 
 - EPaxos: *computed*, a run of 180 s fills a node at about 9,000 writes/s. If its
@@ -303,8 +357,9 @@ Paxi never removes a committed command from memory. Peak memory of the nodes
 - Paxos leader kill: the clients enter through node 2, which forwards to the
   leader. Its memory grew to about 4.6 GB before the kill, and 119 s after the
   kill the kernel ended it (out of memory). The check `container_restarts` then
-  fails, and H-CFT-1 (b) needs all three trials. **OPEN:** test 2 runs the kill
-  at 4548 (50 % of 9095) and at 2274 (25 %). The author decides from its result.
+  fails, and H-CFT-1 (b) needs all three trials. At 2274 node 2 lived to the
+  end with 7.1 GB, but part of the writes never reached it (C5). **OPEN:** both
+  speeds run again after the ladders. The author decides from that result.
 
 ---
 
