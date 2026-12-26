@@ -54,6 +54,14 @@ lower-bound value as in `p50_all`, so a warmup that ends in timeouts shows
 as drift; null when a window is not whole or holds no such op; `scripts/step_test.py readout` reports |head − tail| / head (the warmup's
 end within 10 % of the measurement's start) against 0.10. A larger drift lengthens the warmup; it is not a per-run gate.
 
+**What the open-loop clock adds** (D59). Every reported latency counts from the
+planned send time. Each manifest also has the delay from the planned to the real
+send (`send_delay_p50_us`, `send_delay_p99_us`: the schedule thread's wake lag,
+and any wait for the window) and the median counted from the real send
+(`p50_from_send_us`), over the committed post-warmup ops; null when there is
+none. They explain a comparison with a tool that times from its own send (G3)
+and are stated next to H-CFT-2 (b). No test and no gate reads them.
+
 **Campaign matrix** (plan, D20–D23, D28):
 
 | Exp | Question | Base cells (× 8) | Extra runs |

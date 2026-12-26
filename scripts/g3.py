@@ -86,7 +86,9 @@ def harness(run_dir: Path) -> dict:
     if not secs or "p50" not in lat:
         raise Missing(f"harness run {run_dir}: no measured seconds or no p50")
     return {"rate": float(m["rate_ops_s"]), "status": m.get("status"),
-            "errors": m.get("errors"), "tput": sum(secs) / len(secs), "p50_ms": lat["p50"] / 1000}
+            "errors": m.get("errors"), "tput": sum(secs) / len(secs), "p50_ms": lat["p50"] / 1000,
+            # None in a run made before the record (26 Dec 2026).
+            "send_delay_us": m.get("send_delay_p50_us"), "from_send_us": m.get("p50_from_send_us")}
 
 
 def measured_pass(text: str, path: Path) -> str:
@@ -137,7 +139,14 @@ def compare(system: str, h: dict, n: dict) -> list[dict]:
             note = (note + "; " if note else "") + f"the harness run had {h['errors']} errors"
         rows.append({"system": system, "metric": metric, "rate_ops_s": f"{rate:g}",
                      "harness": f"{hv:.3f}", "native": f"{nv:.3f}", "ratio": f"{r:.3f}",
-                     "within_15pct": b15, "within_0.8_1.25": b8, "note": note})
+                     "within_15pct": b15, "within_0.8_1.25": b8, "note": note,
+                     "send_delay_ms": "", "harness_from_send": "", "ratio_from_send": ""})
+        # Beside the median, for the explanation only: no limit reads these.
+        if metric == "median_ms" and None not in (h["send_delay_us"], h["from_send_us"]):
+            sent = h["from_send_us"] / 1000
+            rows[-1].update(send_delay_ms=f"{h['send_delay_us'] / 1000:.3f}",
+                            harness_from_send=f"{sent:.3f}",
+                            ratio_from_send=f"{sent / nv if nv > 0 else float('inf'):.3f}")
     return rows
 
 
@@ -168,6 +177,12 @@ def report(g3: Path) -> int:
         print(f"{r['system']:6} {r['metric']:17} harness {r['harness']:>10}  native"
               f" {r['native']:>10}  ratio {r['ratio']:>7}  15%: {r['within_15pct']:4}"
               f" 0.8-1.25: {r['within_0.8_1.25']:4} {r['note']}")
+        if r["metric"] == "median_ms":
+            print(f"{'':6} for the explanation, not judged: "
+                  + (f"send delay {r['send_delay_ms']} ms (median, planned moment to real send);"
+                     f" harness median from the real send {r['harness_from_send']} ms,"
+                     f" ratio {r['ratio_from_send']}" if r["send_delay_ms"]
+                     else "send delay not recorded by this run"))
     print(f"-> {g3 / 'g3.tsv'}")
     return 0 if all(r["within_15pct"] == "yes" for r in rows) else 1
 
@@ -199,12 +214,12 @@ median = 1.800000
 
 
 def fixture(root: Path, system: str, tput: list[float], p50_us: int, rate=225, warmup=2,
-            errors=0):
+            errors=0, **manifest):
     d = root / "harness" / system / "baseline" / "size3" / f"g3-{system}"
     d.mkdir(parents=True)
     (d / "manifest.json").write_text(json.dumps({"rate_ops_s": rate, "warmup_secs": warmup,
                                                  "duration_secs": len(tput), "status": "complete",
-                                                 "errors": errors}))
+                                                 "errors": errors, **manifest}))
     (d / "validity.json").write_text(json.dumps({"valid": True, "gates": []}))
     (d / "throughput.csv").write_text("".join(f"{t},{v:g}\n" for t, v in enumerate(tput)))
     (d / "latency.csv").write_text(f"metric,value_us\navg,{p50_us}\np50,{p50_us}\n")
@@ -290,9 +305,30 @@ def selftest() -> None:
         with contextlib.redirect_stdout(out):
             report(g)
         assert "by construction" in out.getvalue() and "one run per side" in out.getvalue()
-    print("selftest OK: 10 cases (pass, outside 15 % only, fell behind, no measured pass,"
+
+        # Plan step 9 (26 Dec): the harness's own send delay is printed beside the
+        # median, and changes no limit and no verdict. 2.5 ms against 2.0 ms is
+        # outside 15 % although the median from the real send, 2.2 ms, is inside.
+        assert e["median_ms"]["send_delay_ms"] == "", "a run made before the record has none"
+        assert "not recorded" in out.getvalue()
+        shutil.rmtree(g / "harness" / "etcd")
+        fixture(g, "etcd", [0, 0, 225, 225, 225, 225], 2500, send_delay_p50_us=300,
+                send_delay_p99_us=400, p50_from_send_us=2200)
+        (g / "native-etcd.txt").write_text(ETCD_OUT)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            assert report(g) == 1, "the send delay excuses nothing"
+        e = {r["metric"]: r for r in csv.DictReader((g / "g3.tsv").open(), delimiter="\t")
+             if r["system"] == "etcd"}
+        m = e["median_ms"]
+        assert (m["ratio"], m["within_15pct"]) == ("1.250", "NO"), m
+        assert (m["send_delay_ms"], m["harness_from_send"], m["ratio_from_send"]) == (
+            "0.300", "2.200", "1.100"), m
+        assert e["throughput_ops_s"]["send_delay_ms"] == "", "a delay is no throughput"
+        assert "send delay 0.300 ms" in out.getvalue(), out.getvalue()
+    print("selftest OK: 11 cases (pass, outside 15 % only, fell behind, no measured pass,"
           " missing run, run not complete, run not valid, harness errors, --precise output,"
-          " the stated limits)")
+          " the stated limits, the send delay beside an unchanged verdict)")
 
 
 if __name__ == "__main__":

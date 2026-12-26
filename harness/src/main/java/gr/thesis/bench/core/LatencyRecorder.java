@@ -29,6 +29,11 @@ import java.util.OptionalLong;
  * the engine's bound ended (R4): intended send to give-up time. Such an op
  * may still commit later, so each value is a lower bound (right-censored at
  * the bound) — kept apart, so the success statistics stay what they were.
+ * Two more split the latency of the ops in warm at the real send (G3, 26 Dec
+ * 2026): sendDelay (planned moment to real send: the schedule thread's wake
+ * lag, and any wait for the window) and fromSend (real send to completion,
+ * what a tool that times from its own send reports). No reported latency
+ * comes from them.
  *
  * ConcurrentHistogram: wait-free recording from the driver completion
  * threads (the per-op hot path), no locks, no allocation per record.
@@ -48,6 +53,8 @@ public final class LatencyRecorder {
     private final ConcurrentHistogram timedOut = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
     private final ConcurrentHistogram warmupTail = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
     private final ConcurrentHistogram measureHead = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
+    private final ConcurrentHistogram sendDelay = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
+    private final ConcurrentHistogram fromSend = new ConcurrentHistogram(SIGNIFICANT_DIGITS);
     private final int edgeSecs;
     private final long edgeNanos;
 
@@ -75,6 +82,14 @@ public final class LatencyRecorder {
     public void recordTimedOutAt(long micros, long sinceWarmupEndNanos) {
         recordTimedOut(micros, sinceWarmupEndNanos >= 0);
         recordEdge(micros, sinceWarmupEndNanos);
+    }
+
+    /** The two parts of a committed op's {@link #recordAt} latency, post-warmup
+     *  only: planned moment to real send, and real send to completion. */
+    public void recordSendAt(long sendDelayMicros, long fromSendMicros, long sinceWarmupEndNanos) {
+        if (sinceWarmupEndNanos < 0) return;
+        sendDelay.recordValue(Math.max(0, sendDelayMicros));
+        fromSend.recordValue(Math.max(1, fromSendMicros));
     }
 
     private void recordEdge(long micros, long sinceWarmupEndNanos) {
@@ -147,9 +162,24 @@ public final class LatencyRecorder {
         return median(measureHead);
     }
 
+    /** Percentile of the planned moment to real send delay of the committed
+     *  post-warmup ops; empty when there is none. */
+    public OptionalLong sendDelayMicros(double p) {
+        return percentile(sendDelay, p);
+    }
+
+    /** Percentile of their real send to completion time; empty when there is none. */
+    public OptionalLong fromSendMicros(double p) {
+        return percentile(fromSend, p);
+    }
+
     private static OptionalLong median(Histogram h) {
+        return percentile(h, 50.0);
+    }
+
+    private static OptionalLong percentile(Histogram h, double p) {
         return h.getTotalCount() == 0 ? OptionalLong.empty()
-                : OptionalLong.of(h.getValueAtPercentile(50.0));
+                : OptionalLong.of(h.getValueAtPercentile(p));
     }
 
     /** Copy of the post-warmup timed-out histogram (latency_timedout.hlog). */
