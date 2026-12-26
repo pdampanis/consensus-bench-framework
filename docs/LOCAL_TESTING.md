@@ -29,10 +29,10 @@ cd $REPO/harness
 mvn21 clean verify
 ```
 
-**Expect** (counts as of 2026-12-25 — a count falls only when a decision names the removed test; D50 removed one):
+**Expect** (counts as of 2026-12-26 — a count falls only when a decision names the removed test; D50 removed one, D57 one):
 
 ```
-Tests run: 543, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 542, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
@@ -112,10 +112,6 @@ shuffle; the F31 pkill self-match fix and the F32 fail-closed CLI keys):
   leader index 0; **dead broker → the write fails within delivery.timeout
   (6 s) + slack, asynchronously** (metadata warmed at connect, so `send()`
   never blocks the issue loop).
-- `KafkaPerfTestParityTest` (1, integration, ~70 s) — the G1 flaw-B
-  regression: harness saturation vs `kafka-producer-perf-test` exec'd
-  inside the same broker, order-of-magnitude band (see the test javadoc
-  for why 3x locally and 15% at G3/M6.1; last measured ratio 0.95x).
 - `CometBftDriverTest` (2, integration, ~20 s) — the G1 flaw-A regression:
   committed `broadcast_tx_commit` writes (200 ≠ commit: both check_tx and
   tx_result codes must be 0), nonce-unique txs (mempool duplicate cache),

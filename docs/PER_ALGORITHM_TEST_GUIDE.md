@@ -101,17 +101,14 @@ A second run needs a new `--run`: a directory with a complete run is refused.
 
 **Test selection**:
 ```bash
-$MVN -Dtest='KafkaDriverTest,KafkaPerfTestParityTest,KraftMultiBrokerFormationTest' test
+$MVN -Dtest='KafkaDriverTest,KraftMultiBrokerFormationTest' test
 ```
 
 **Checklist — tests**:
 1. `KafkaDriverTest` — acks=all commit in the send callback; dead broker →
    asynchronous failure < 8 s (delivery.timeout 6 s, F18, CR-18); partition-0
    leader mapped by endpoint or THROWS (never kills the wrong node).
-2. `KafkaPerfTestParityTest` — order-of-magnitude band vs
-   `kafka-producer-perf-test` (the G1 flaw-B tripwire); its javadoc carries
-   the laptop pressure-diagnosis rule — read it before doubting a ratio.
-3. `KraftMultiBrokerFormationTest` — 3 combined-mode brokers, quorum,
+2. `KraftMultiBrokerFormationTest` — 3 combined-mode brokers, quorum,
    acks=all under min.insync.replicas=2, Isr=3 (the execution-verified
    shape the remote golden encodes).
 

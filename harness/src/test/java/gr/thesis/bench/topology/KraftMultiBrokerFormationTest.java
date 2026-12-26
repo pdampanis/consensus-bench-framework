@@ -29,8 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the host KafkaDriver: the brokers advertise their network ALIAS
  * (k1/k2/k3), which the campaign loadgen — on the private network —
  * resolves, but the host JVM does not. This mirrors the campaign (loadgen
- * is on-network) and matches how KafkaPerfTestParityTest already drives
- * Kafka. The transferable knowledge captured here is the WIRING; the
+ * is on-network). The transferable knowledge captured here is the WIRING; the
  * remote golden swaps alias-advertised for {@code --network host} +
  * private-IP-advertised.
  *

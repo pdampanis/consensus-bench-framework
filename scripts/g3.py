@@ -21,7 +21,7 @@ What is compared, honestly:
   95 % of the offered rate (the D22 qualify threshold), the median row says
   NOT COMPARABLE, never a ratio verdict.
 - The band, confirmed by the author on 22 Dec 2026: within 15 %
-  (0.85–1.15x; IMPLEMENTATION_PLAN M6.1, KafkaPerfTestParityTest), the
+  (0.85–1.15x; IMPLEMENTATION_PLAN M6.1), the
   higher authority; the 0.8–1.25x band of PLAN 5.4 and PROJECT_STATE 4.2 is
   printed beside it.
 

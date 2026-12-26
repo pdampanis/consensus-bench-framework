@@ -550,7 +550,7 @@ value (so the harness's Paxos run uses `--valsize 10`). Both tools are
 rate-limited **closed** loops: a client waits for its reply, and a request
 is timed from its actual send. So a native median is compared only when
 both sides achieved ≥ 95 % of the rate; else the row says NOT COMPARABLE.
-The band: within 15 % (IMPLEMENTATION_PLAN M6.1, KafkaPerfTestParityTest),
+The band: within 15 % (IMPLEMENTATION_PLAN M6.1),
 with 0.8–1.25× (PLAN 5.4, PROJECT_STATE 4.2) printed beside it. A harness
 run that is not valid (its validity.json) gives no comparison (exit 2);
 its errors, if any, are named on its rows. What G3 cannot show: below

@@ -597,7 +597,7 @@ says  = The rate check of the 100 % cells shows whether each system sustains r_m
 ev    = supports repo | repo:analysis/analyse.py | line 1508 | they show that r_max held
 
 [block method.pilot.03]
-hash   = d4885494071c
+hash   = 812f7086ce3d
 gist   = The canary (seven runs at fixed low rates) tests the chain, and the calibration compares the harness with two native tools within 15 %.
 serves = RQ3 ch5
 

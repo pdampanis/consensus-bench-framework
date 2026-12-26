@@ -69,6 +69,7 @@ consensus-bench-thesis/
     ├── MASTER_PLAN.md             decision rationale D1–D15
     ├── DATA_ANALYSIS_METHODOLOGY.md  wins on methodology (stats, validity, threats)
     ├── IMPLEMENTATION_PLAN.md     wins on acceptance criteria (M0–M6, gates G1–G3)
+    ├── REPLICATE.md               from git clone to the tables, on any machine
     ├── CAMPAIGN_RUNBOOK.md        topology, phases, cost, retrieval protocol
     ├── EXECUTION_AND_COST_MODEL.md one-system-at-a-time model, per-system cost
     ├── GIT_WORKFLOW.md            branch convention, the 9-item merge gate

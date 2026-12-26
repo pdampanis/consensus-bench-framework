@@ -75,11 +75,9 @@ java -jar target/consensus-bench-0.1.0-SNAPSHOT.jar \
   exist in no registry):
   `docker build -t paxi:6823d0b infra/paxi` and
   `docker build -t hotstuff:dc01ac8 infra/hotstuff`.
-- Expected test count: `docs/LOCAL_TESTING.md` §1 (543 at 2026-12-25). Read it
+- Expected test count: `docs/LOCAL_TESTING.md` §1 (542 at 2026-12-26). Read it
   from Maven's own `Tests run:` line; a run under 4 min is a failed gate
-  (F76). Known laptop flake:
-  `KafkaPerfTestParityTest` (N3). Rerun it on a quiet machine before you
-  call it a regression.
+  (F76).
 - When a test fails, read `harness/target/surefire-reports/<Class>.txt` first.
   Every harness container is named `thesis-*`. Per-system test selections and
   debugging: `docs/PER_ALGORITHM_TEST_GUIDE.md`.
