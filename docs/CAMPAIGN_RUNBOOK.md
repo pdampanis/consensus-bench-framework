@@ -208,7 +208,17 @@ Flow: written on **loadgen** during the run → `scripts/collect.sh
 `<dest_root>/<UTC timestamp>/` (results with a `SHA256SUMS` built on the
 loadgen, the Prometheus snapshot, provenance; it checks the sums and the
 manifest count on both ends) → `scripts/verify.sh <archive>` prints SAFE
-TO DESTROY or why not → the laptop copy is archived (offline copy). **Also collected
+TO DESTROY or why not → the laptop copy is archived (offline copy).
+
+`scripts/evidence.py <archive> ~/thesis-archives/evidence` then writes a
+record of the runs: one line per run with its UTC times (start, end of the
+warm-up, kill, end), its checks, and the folder of its raw metrics and logs,
+plus two Grafana pictures of its time window. The pictures are taken on the
+laptop from a copy of the archive's Prometheus snapshot, so no server is
+touched. They illustrate; every number comes from `analyse.py`. Run it after
+each collection: it takes only the pictures that are missing.
+
+**Also collected
 before destroy (EXECUTION_AND_COST_MODEL §6): per-block SUT container logs
 and the docker-events audit (P4.5 — HotStuff's metrics ARE its logs) and the
 campaign runner's own log.** The Prometheus TSDB

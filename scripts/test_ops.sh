@@ -25,6 +25,7 @@ deletes() { "$S/deadman.sh" --dry-run --servers "$FIX" --now "$1" 2>&1 | sed -n 
 check "gen_plan.py runs directly (executable, shebang)" "$S/gen_plan.py" --selftest
 check "step_test.py runs directly (executable, shebang)" "$S/step_test.py" --selftest
 check "g3.py runs directly (executable, shebang)" "$S/g3.py" --selftest
+check "evidence.py runs directly (executable, shebang)" "$S/evidence.py" --selftest
 
 # From here on ~ is a throwaway home, so no script can meet a real key. The
 # inventories below name ~/.ssh/none.
