@@ -229,7 +229,7 @@ cites = ongaro2014raft
 ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 3 | sketched possible approaches to multi-Paxos, but many details are missing
 
 [block cft.paxos.gaps.02]
-hash   = 4eaa8fb84989
+hash   = 13278febfa6c
 gist   = Four gaps matter in practice, missing or only sketched in the papers: leader election and failure detection, gaps in the log, log compaction, membership changes.
 serves = RQ1 RQ3
 
@@ -239,6 +239,13 @@ cites = lamport1998parttime lamport2001simple
 ev    = supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 15 (section 2.4) | sent a message containing his name to every other priest at least once every
         supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 15 (section 2.4) | but they are undoubtedly not the ones used in Paxos
         supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | must use either randomness or real time
+
+[claim cft.paxos.gaps.02#6]
+says  = The papers only sketch the election, the compaction of the log and the change of members.
+cites = lamport1998parttime
+ev    = supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 15 (section 2.4) | I have described simple methods for selecting a president
+        supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 18 (section 3.3.2) | convert their ledgers from lists of decrees into law books that contained only the current state of the law
+        supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 23 (section 3.3.6) | add and remove members of Parliament by decree
 
 [claim cft.paxos.gaps.02#2]
 says  = A failed leader can leave gaps in the log, which its successor fills with no-ops.

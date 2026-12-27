@@ -274,7 +274,9 @@ made the same point: Lamport ``sketched possible approaches to
 multi-Paxos, but many details are missing''~\cite[p.~306]{ongaro2014raft}.
 
 %%blk cft.paxos.gaps.02
-Four gaps matter most in practice:
+Four gaps matter most in practice. The papers describe how to close the
+second one, and they only sketch the other
+three~\cite[\S\S2.4, 3.3]{lamport1998parttime}:
 \begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
   \item \textbf{Leader election and failure detection.} Progress needs a
   distinguished proposer, but the papers do not specify its election.
