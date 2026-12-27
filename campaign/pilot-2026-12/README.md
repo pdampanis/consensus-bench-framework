@@ -15,7 +15,7 @@ rules, use `scripts/step_test.py` and `scripts/gen_plan.py` (`docs/REPLICATE.md`
 | 6 | `acceptance-kill.tsv`, `-kill25.tsv`, `-kill12.tsv` | `accept-kill-3`, `accept-kill25-3`, `accept-kill12-3` | the speed of the Paxos leader kill (C6, D62) |
 | 7 | none: `scripts/g3.sh` | `g3/<UTC>` | the harness against the native tools (C4) |
 | 8 | `etcd-size-1.tsv` to `-3.tsv` | `etcd-size-1` to `-3` | etcd above its storage limit, short runs (C7, D63) |
-| 9 | `pilot-baselines.tsv` (not in this folder yet) | `pilot-baselines` | two runs per system at 75 % of r_max, one Paxos leader kill |
+| 9 | `pilot-baselines.tsv` | `pilot-baselines` | two runs per system at 75 % of r_max, one Paxos leader kill |
 
 `rates-e1.json` holds r_max and the windows of all seven pairs of system and size.
 Plans 8 and 9 and the campaign use it. The check of the load generator after a run
