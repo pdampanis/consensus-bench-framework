@@ -14,6 +14,7 @@ Find the document for your question. If two documents disagree, the code wins, t
 | Which statistics, which runs count? | `DATA_ANALYSIS_METHODOLOGY.md` |
 | What must each task deliver? The gates | `IMPLEMENTATION_PLAN.md` |
 | What happens inside each system on a write? | `MEASUREMENT_DIAGRAMS.md` |
+| What happens in each experiment, step by step? (animated pictures) | [assets/experiments/](assets/experiments/SOURCES.md) |
 | What does each metric mean? | `METRICS_AND_SOURCES.md` |
 | What should each system show? | `OBSERVABILITY_AND_EXPECTATIONS.md` |
 | How do I check everything on a laptop? | `LOCAL_TESTING.md` |

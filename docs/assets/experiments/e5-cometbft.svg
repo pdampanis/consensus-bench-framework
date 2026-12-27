@@ -1,0 +1,310 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" role="img" aria-labelledby="e5-cometbft-t e5-cometbft-d" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif">
+<title id="e5-cometbft-t">E5, CometBFT: one of four is killed</title>
+<desc id="e5-cometbft-d">Four validators take turns to propose a block, and each block needs three of four votes, twice. One validator is killed 120 seconds after the start. Three of four still agree, so heights go on. Each time the turn of the killed validator comes, the others wait for a timeout and the next one proposes.</desc>
+<defs><marker id="e5-cometbft-ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>
+<style>
+@keyframes e5-cometbft-1{0.00%{opacity:0;stroke-dashoffset:81.0}2.29%{opacity:0;stroke-dashoffset:81.0}2.34%{opacity:1;stroke-dashoffset:81.0}4.57%{opacity:1;stroke-dashoffset:0.0}5.71%{opacity:1;stroke-dashoffset:0.0}6.29%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-1{animation:e5-cometbft-1 35s linear infinite}
+@keyframes e5-cometbft-2{0.00%{opacity:0}4.29%{opacity:0}4.86%{opacity:1}5.71%{opacity:1}6.29%{opacity:0}100.00%{opacity:0}}.e5-cometbft-2{animation:e5-cometbft-2 35s linear infinite}
+@keyframes e5-cometbft-3{0.00%{transform:translate(277.0px,87.0px);opacity:0}2.26%{transform:translate(277.0px,87.0px);opacity:0}2.29%{transform:translate(277.0px,87.0px);opacity:1}4.57%{transform:translate(365.0px,87.0px);opacity:1}5.00%{transform:translate(365.0px,87.0px);opacity:0}100.00%{transform:translate(365.0px,87.0px);opacity:0}}.e5-cometbft-3{animation:e5-cometbft-3 35s linear infinite}
+@keyframes e5-cometbft-4{0.00%{opacity:0;stroke-dashoffset:105.4}2.29%{opacity:0;stroke-dashoffset:105.4}2.34%{opacity:1;stroke-dashoffset:105.4}4.57%{opacity:1;stroke-dashoffset:0.0}5.71%{opacity:1;stroke-dashoffset:0.0}6.29%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-4{animation:e5-cometbft-4 35s linear infinite}
+@keyframes e5-cometbft-5{0.00%{opacity:0}4.29%{opacity:0}4.86%{opacity:1}5.71%{opacity:1}6.29%{opacity:0}100.00%{opacity:0}}.e5-cometbft-5{animation:e5-cometbft-5 35s linear infinite}
+@keyframes e5-cometbft-6{0.00%{transform:translate(277.0px,106.0px);opacity:0}2.26%{transform:translate(277.0px,106.0px);opacity:0}2.29%{transform:translate(277.0px,106.0px);opacity:1}4.57%{transform:translate(365.0px,176.0px);opacity:1}5.00%{transform:translate(365.0px,176.0px);opacity:0}100.00%{transform:translate(365.0px,176.0px);opacity:0}}.e5-cometbft-6{animation:e5-cometbft-6 35s linear infinite}
+@keyframes e5-cometbft-7{0.00%{opacity:0;stroke-dashoffset:49.0}2.29%{opacity:0;stroke-dashoffset:49.0}2.34%{opacity:1;stroke-dashoffset:49.0}4.57%{opacity:1;stroke-dashoffset:0.0}5.71%{opacity:1;stroke-dashoffset:0.0}6.29%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-7{animation:e5-cometbft-7 35s linear infinite}
+@keyframes e5-cometbft-8{0.00%{opacity:0}4.29%{opacity:0}4.86%{opacity:1}5.71%{opacity:1}6.29%{opacity:0}100.00%{opacity:0}}.e5-cometbft-8{animation:e5-cometbft-8 35s linear infinite}
+@keyframes e5-cometbft-9{0.00%{transform:translate(224.0px,113.0px);opacity:0}2.26%{transform:translate(224.0px,113.0px);opacity:0}2.29%{transform:translate(224.0px,113.0px);opacity:1}4.57%{transform:translate(224.0px,169.0px);opacity:1}5.00%{transform:translate(224.0px,169.0px);opacity:0}100.00%{transform:translate(224.0px,169.0px);opacity:0}}.e5-cometbft-9{animation:e5-cometbft-9 35s linear infinite}
+@keyframes e5-cometbft-10{0.00%{opacity:0}6.86%{opacity:0}7.43%{opacity:1}9.43%{opacity:1}10.00%{opacity:0}100.00%{opacity:0}}.e5-cometbft-10{animation:e5-cometbft-10 35s linear infinite}
+@keyframes e5-cometbft-11{0.00%{opacity:0}11.43%{opacity:0}12.00%{opacity:1}14.00%{opacity:1}14.57%{opacity:0}100.00%{opacity:0}}.e5-cometbft-11{animation:e5-cometbft-11 35s linear infinite}
+@keyframes e5-cometbft-12{0.00%{opacity:0;stroke-dashoffset:81.0}18.00%{opacity:0;stroke-dashoffset:81.0}18.06%{opacity:1;stroke-dashoffset:81.0}19.43%{opacity:1;stroke-dashoffset:0.0}20.86%{opacity:1;stroke-dashoffset:0.0}21.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-12{animation:e5-cometbft-12 35s linear infinite}
+@keyframes e5-cometbft-13{0.00%{opacity:0}19.14%{opacity:0}19.71%{opacity:1}20.86%{opacity:1}21.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-13{animation:e5-cometbft-13 35s linear infinite}
+@keyframes e5-cometbft-14{0.00%{transform:translate(365.0px,87.0px);opacity:0}17.97%{transform:translate(365.0px,87.0px);opacity:0}18.00%{transform:translate(365.0px,87.0px);opacity:1}19.43%{transform:translate(277.0px,87.0px);opacity:1}19.86%{transform:translate(277.0px,87.0px);opacity:0}100.00%{transform:translate(277.0px,87.0px);opacity:0}}.e5-cometbft-14{animation:e5-cometbft-14 35s linear infinite}
+@keyframes e5-cometbft-15{0.00%{opacity:0;stroke-dashoffset:49.0}18.00%{opacity:0;stroke-dashoffset:49.0}18.06%{opacity:1;stroke-dashoffset:49.0}19.43%{opacity:1;stroke-dashoffset:0.0}20.86%{opacity:1;stroke-dashoffset:0.0}21.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-15{animation:e5-cometbft-15 35s linear infinite}
+@keyframes e5-cometbft-16{0.00%{opacity:0}19.14%{opacity:0}19.71%{opacity:1}20.86%{opacity:1}21.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-16{animation:e5-cometbft-16 35s linear infinite}
+@keyframes e5-cometbft-17{0.00%{transform:translate(418.0px,113.0px);opacity:0}17.97%{transform:translate(418.0px,113.0px);opacity:0}18.00%{transform:translate(418.0px,113.0px);opacity:1}19.43%{transform:translate(418.0px,169.0px);opacity:1}19.86%{transform:translate(418.0px,169.0px);opacity:0}100.00%{transform:translate(418.0px,169.0px);opacity:0}}.e5-cometbft-17{animation:e5-cometbft-17 35s linear infinite}
+@keyframes e5-cometbft-18{0.00%{opacity:0;stroke-dashoffset:105.4}18.00%{opacity:0;stroke-dashoffset:105.4}18.06%{opacity:1;stroke-dashoffset:105.4}19.43%{opacity:1;stroke-dashoffset:0.0}20.86%{opacity:1;stroke-dashoffset:0.0}21.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-18{animation:e5-cometbft-18 35s linear infinite}
+@keyframes e5-cometbft-19{0.00%{opacity:0}19.14%{opacity:0}19.71%{opacity:1}20.86%{opacity:1}21.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-19{animation:e5-cometbft-19 35s linear infinite}
+@keyframes e5-cometbft-20{0.00%{transform:translate(365.0px,106.0px);opacity:0}17.97%{transform:translate(365.0px,106.0px);opacity:0}18.00%{transform:translate(365.0px,106.0px);opacity:1}19.43%{transform:translate(277.0px,176.0px);opacity:1}19.86%{transform:translate(277.0px,176.0px);opacity:0}100.00%{transform:translate(277.0px,176.0px);opacity:0}}.e5-cometbft-20{animation:e5-cometbft-20 35s linear infinite}
+@keyframes e5-cometbft-21{0.00%{opacity:0;stroke-dashoffset:105.4}22.00%{opacity:0;stroke-dashoffset:105.4}22.06%{opacity:1;stroke-dashoffset:105.4}23.43%{opacity:1;stroke-dashoffset:0.0}24.86%{opacity:1;stroke-dashoffset:0.0}25.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-21{animation:e5-cometbft-21 35s linear infinite}
+@keyframes e5-cometbft-22{0.00%{opacity:0}23.14%{opacity:0}23.71%{opacity:1}24.86%{opacity:1}25.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-22{animation:e5-cometbft-22 35s linear infinite}
+@keyframes e5-cometbft-23{0.00%{transform:translate(365.0px,176.0px);opacity:0}21.97%{transform:translate(365.0px,176.0px);opacity:0}22.00%{transform:translate(365.0px,176.0px);opacity:1}23.43%{transform:translate(277.0px,106.0px);opacity:1}23.86%{transform:translate(277.0px,106.0px);opacity:0}100.00%{transform:translate(277.0px,106.0px);opacity:0}}.e5-cometbft-23{animation:e5-cometbft-23 35s linear infinite}
+@keyframes e5-cometbft-24{0.00%{opacity:0;stroke-dashoffset:37.0}22.00%{opacity:0;stroke-dashoffset:37.0}22.06%{opacity:1;stroke-dashoffset:37.0}23.43%{opacity:1;stroke-dashoffset:0.0}24.86%{opacity:1;stroke-dashoffset:0.0}25.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-24{animation:e5-cometbft-24 35s linear infinite}
+@keyframes e5-cometbft-25{0.00%{opacity:0}23.14%{opacity:0}23.71%{opacity:1}24.86%{opacity:1}25.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-25{animation:e5-cometbft-25 35s linear infinite}
+@keyframes e5-cometbft-26{0.00%{transform:translate(418.0px,157.0px);opacity:0}21.97%{transform:translate(418.0px,157.0px);opacity:0}22.00%{transform:translate(418.0px,157.0px);opacity:1}23.43%{transform:translate(418.0px,113.0px);opacity:1}23.86%{transform:translate(418.0px,113.0px);opacity:0}100.00%{transform:translate(418.0px,113.0px);opacity:0}}.e5-cometbft-26{animation:e5-cometbft-26 35s linear infinite}
+@keyframes e5-cometbft-27{0.00%{opacity:0;stroke-dashoffset:81.0}22.00%{opacity:0;stroke-dashoffset:81.0}22.06%{opacity:1;stroke-dashoffset:81.0}23.43%{opacity:1;stroke-dashoffset:0.0}24.86%{opacity:1;stroke-dashoffset:0.0}25.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-27{animation:e5-cometbft-27 35s linear infinite}
+@keyframes e5-cometbft-28{0.00%{opacity:0}23.14%{opacity:0}23.71%{opacity:1}24.86%{opacity:1}25.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-28{animation:e5-cometbft-28 35s linear infinite}
+@keyframes e5-cometbft-29{0.00%{transform:translate(365.0px,195.0px);opacity:0}21.97%{transform:translate(365.0px,195.0px);opacity:0}22.00%{transform:translate(365.0px,195.0px);opacity:1}23.43%{transform:translate(277.0px,195.0px);opacity:1}23.86%{transform:translate(277.0px,195.0px);opacity:0}100.00%{transform:translate(277.0px,195.0px);opacity:0}}.e5-cometbft-29{animation:e5-cometbft-29 35s linear infinite}
+@keyframes e5-cometbft-30{0.00%{opacity:0;stroke-dashoffset:37.0}26.00%{opacity:0;stroke-dashoffset:37.0}26.06%{opacity:1;stroke-dashoffset:37.0}27.43%{opacity:1;stroke-dashoffset:0.0}28.86%{opacity:1;stroke-dashoffset:0.0}29.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-30{animation:e5-cometbft-30 35s linear infinite}
+@keyframes e5-cometbft-31{0.00%{opacity:0}27.14%{opacity:0}27.71%{opacity:1}28.86%{opacity:1}29.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-31{animation:e5-cometbft-31 35s linear infinite}
+@keyframes e5-cometbft-32{0.00%{transform:translate(224.0px,157.0px);opacity:0}25.97%{transform:translate(224.0px,157.0px);opacity:0}26.00%{transform:translate(224.0px,157.0px);opacity:1}27.43%{transform:translate(224.0px,113.0px);opacity:1}27.86%{transform:translate(224.0px,113.0px);opacity:0}100.00%{transform:translate(224.0px,113.0px);opacity:0}}.e5-cometbft-32{animation:e5-cometbft-32 35s linear infinite}
+@keyframes e5-cometbft-33{0.00%{opacity:0;stroke-dashoffset:105.4}26.00%{opacity:0;stroke-dashoffset:105.4}26.06%{opacity:1;stroke-dashoffset:105.4}27.43%{opacity:1;stroke-dashoffset:0.0}28.86%{opacity:1;stroke-dashoffset:0.0}29.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-33{animation:e5-cometbft-33 35s linear infinite}
+@keyframes e5-cometbft-34{0.00%{opacity:0}27.14%{opacity:0}27.71%{opacity:1}28.86%{opacity:1}29.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-34{animation:e5-cometbft-34 35s linear infinite}
+@keyframes e5-cometbft-35{0.00%{transform:translate(277.0px,176.0px);opacity:0}25.97%{transform:translate(277.0px,176.0px);opacity:0}26.00%{transform:translate(277.0px,176.0px);opacity:1}27.43%{transform:translate(365.0px,106.0px);opacity:1}27.86%{transform:translate(365.0px,106.0px);opacity:0}100.00%{transform:translate(365.0px,106.0px);opacity:0}}.e5-cometbft-35{animation:e5-cometbft-35 35s linear infinite}
+@keyframes e5-cometbft-36{0.00%{opacity:0;stroke-dashoffset:81.0}26.00%{opacity:0;stroke-dashoffset:81.0}26.06%{opacity:1;stroke-dashoffset:81.0}27.43%{opacity:1;stroke-dashoffset:0.0}28.86%{opacity:1;stroke-dashoffset:0.0}29.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-36{animation:e5-cometbft-36 35s linear infinite}
+@keyframes e5-cometbft-37{0.00%{opacity:0}27.14%{opacity:0}27.71%{opacity:1}28.86%{opacity:1}29.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-37{animation:e5-cometbft-37 35s linear infinite}
+@keyframes e5-cometbft-38{0.00%{transform:translate(277.0px,195.0px);opacity:0}25.97%{transform:translate(277.0px,195.0px);opacity:0}26.00%{transform:translate(277.0px,195.0px);opacity:1}27.43%{transform:translate(365.0px,195.0px);opacity:1}27.86%{transform:translate(365.0px,195.0px);opacity:0}100.00%{transform:translate(365.0px,195.0px);opacity:0}}.e5-cometbft-38{animation:e5-cometbft-38 35s linear infinite}
+@keyframes e5-cometbft-39{0.00%{opacity:0;stroke-dashoffset:240.3}31.71%{opacity:0;stroke-dashoffset:240.3}31.77%{opacity:1;stroke-dashoffset:240.3}34.29%{opacity:1;stroke-dashoffset:0.0}41.71%{opacity:1;stroke-dashoffset:0.0}42.29%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-39{animation:e5-cometbft-39 35s linear infinite}
+@keyframes e5-cometbft-40{0.00%{opacity:0}34.00%{opacity:0}34.57%{opacity:1}41.71%{opacity:1}42.29%{opacity:0}100.00%{opacity:0}}.e5-cometbft-40{animation:e5-cometbft-40 35s linear infinite}
+@keyframes e5-cometbft-41{0.00%{transform:translate(121px,138px);opacity:0}31.69%{transform:translate(121px,138px);opacity:0}31.71%{transform:translate(121px,138px);opacity:1}34.29%{transform:translate(365px,178px);opacity:1}34.71%{transform:translate(365px,178px);opacity:0}100.00%{transform:translate(365px,178px);opacity:0}}.e5-cometbft-41{animation:e5-cometbft-41 35s linear infinite}
+@keyframes e5-cometbft-42{0.00%{opacity:0;stroke-dashoffset:81.0}42.57%{opacity:0;stroke-dashoffset:81.0}42.63%{opacity:1;stroke-dashoffset:81.0}44.00%{opacity:1;stroke-dashoffset:0.0}46.86%{opacity:1;stroke-dashoffset:0.0}47.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-42{animation:e5-cometbft-42 35s linear infinite}
+@keyframes e5-cometbft-43{0.00%{opacity:0}43.71%{opacity:0}44.29%{opacity:1}46.86%{opacity:1}47.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-43{animation:e5-cometbft-43 35s linear infinite}
+@keyframes e5-cometbft-44{0.00%{transform:translate(277.0px,87.0px);opacity:0}42.54%{transform:translate(277.0px,87.0px);opacity:0}42.57%{transform:translate(277.0px,87.0px);opacity:1}44.00%{transform:translate(365.0px,87.0px);opacity:1}44.43%{transform:translate(365.0px,87.0px);opacity:0}100.00%{transform:translate(365.0px,87.0px);opacity:0}}.e5-cometbft-44{animation:e5-cometbft-44 35s linear infinite}
+@keyframes e5-cometbft-45{0.00%{opacity:0;stroke-dashoffset:49.0}42.57%{opacity:0;stroke-dashoffset:49.0}42.63%{opacity:1;stroke-dashoffset:49.0}44.00%{opacity:1;stroke-dashoffset:0.0}46.86%{opacity:1;stroke-dashoffset:0.0}47.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-45{animation:e5-cometbft-45 35s linear infinite}
+@keyframes e5-cometbft-46{0.00%{opacity:0}43.71%{opacity:0}44.29%{opacity:1}46.86%{opacity:1}47.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-46{animation:e5-cometbft-46 35s linear infinite}
+@keyframes e5-cometbft-47{0.00%{transform:translate(224.0px,113.0px);opacity:0}42.54%{transform:translate(224.0px,113.0px);opacity:0}42.57%{transform:translate(224.0px,113.0px);opacity:1}44.00%{transform:translate(224.0px,169.0px);opacity:1}44.43%{transform:translate(224.0px,169.0px);opacity:0}100.00%{transform:translate(224.0px,169.0px);opacity:0}}.e5-cometbft-47{animation:e5-cometbft-47 35s linear infinite}
+@keyframes e5-cometbft-48{0.00%{opacity:0}44.29%{opacity:0}44.86%{opacity:1}46.86%{opacity:1}47.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-48{animation:e5-cometbft-48 35s linear infinite}
+@keyframes e5-cometbft-49{0.00%{opacity:0;stroke-dashoffset:81.0}48.57%{opacity:0;stroke-dashoffset:81.0}48.63%{opacity:1;stroke-dashoffset:81.0}50.00%{opacity:1;stroke-dashoffset:0.0}52.00%{opacity:1;stroke-dashoffset:0.0}52.57%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-49{animation:e5-cometbft-49 35s linear infinite}
+@keyframes e5-cometbft-50{0.00%{opacity:0}49.71%{opacity:0}50.29%{opacity:1}52.00%{opacity:1}52.57%{opacity:0}100.00%{opacity:0}}.e5-cometbft-50{animation:e5-cometbft-50 35s linear infinite}
+@keyframes e5-cometbft-51{0.00%{transform:translate(365.0px,87.0px);opacity:0}48.54%{transform:translate(365.0px,87.0px);opacity:0}48.57%{transform:translate(365.0px,87.0px);opacity:1}50.00%{transform:translate(277.0px,87.0px);opacity:1}50.43%{transform:translate(277.0px,87.0px);opacity:0}100.00%{transform:translate(277.0px,87.0px);opacity:0}}.e5-cometbft-51{animation:e5-cometbft-51 35s linear infinite}
+@keyframes e5-cometbft-52{0.00%{opacity:0;stroke-dashoffset:105.4}48.57%{opacity:0;stroke-dashoffset:105.4}48.63%{opacity:1;stroke-dashoffset:105.4}50.00%{opacity:1;stroke-dashoffset:0.0}52.00%{opacity:1;stroke-dashoffset:0.0}52.57%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-52{animation:e5-cometbft-52 35s linear infinite}
+@keyframes e5-cometbft-53{0.00%{opacity:0}49.71%{opacity:0}50.29%{opacity:1}52.00%{opacity:1}52.57%{opacity:0}100.00%{opacity:0}}.e5-cometbft-53{animation:e5-cometbft-53 35s linear infinite}
+@keyframes e5-cometbft-54{0.00%{transform:translate(365.0px,106.0px);opacity:0}48.54%{transform:translate(365.0px,106.0px);opacity:0}48.57%{transform:translate(365.0px,106.0px);opacity:1}50.00%{transform:translate(277.0px,176.0px);opacity:1}50.43%{transform:translate(277.0px,176.0px);opacity:0}100.00%{transform:translate(277.0px,176.0px);opacity:0}}.e5-cometbft-54{animation:e5-cometbft-54 35s linear infinite}
+@keyframes e5-cometbft-55{0.00%{opacity:0;stroke-dashoffset:37.0}65.14%{opacity:0;stroke-dashoffset:37.0}65.20%{opacity:1;stroke-dashoffset:37.0}67.14%{opacity:1;stroke-dashoffset:0.0}70.86%{opacity:1;stroke-dashoffset:0.0}71.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-55{animation:e5-cometbft-55 35s linear infinite}
+@keyframes e5-cometbft-56{0.00%{opacity:0}66.86%{opacity:0}67.43%{opacity:1}70.86%{opacity:1}71.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-56{animation:e5-cometbft-56 35s linear infinite}
+@keyframes e5-cometbft-57{0.00%{transform:translate(224.0px,157.0px);opacity:0}65.11%{transform:translate(224.0px,157.0px);opacity:0}65.14%{transform:translate(224.0px,157.0px);opacity:1}67.14%{transform:translate(224.0px,113.0px);opacity:1}67.57%{transform:translate(224.0px,113.0px);opacity:0}100.00%{transform:translate(224.0px,113.0px);opacity:0}}.e5-cometbft-57{animation:e5-cometbft-57 35s linear infinite}
+@keyframes e5-cometbft-58{0.00%{opacity:0;stroke-dashoffset:105.4}65.14%{opacity:0;stroke-dashoffset:105.4}65.20%{opacity:1;stroke-dashoffset:105.4}67.14%{opacity:1;stroke-dashoffset:0.0}70.86%{opacity:1;stroke-dashoffset:0.0}71.43%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-cometbft-58{animation:e5-cometbft-58 35s linear infinite}
+@keyframes e5-cometbft-59{0.00%{opacity:0}66.86%{opacity:0}67.43%{opacity:1}70.86%{opacity:1}71.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-59{animation:e5-cometbft-59 35s linear infinite}
+@keyframes e5-cometbft-60{0.00%{transform:translate(277.0px,176.0px);opacity:0}65.11%{transform:translate(277.0px,176.0px);opacity:0}65.14%{transform:translate(277.0px,176.0px);opacity:1}67.14%{transform:translate(365.0px,106.0px);opacity:1}67.57%{transform:translate(365.0px,106.0px);opacity:0}100.00%{transform:translate(365.0px,106.0px);opacity:0}}.e5-cometbft-60{animation:e5-cometbft-60 35s linear infinite}
+@keyframes e5-cometbft-61{0.00%{opacity:1}17.14%{opacity:1}17.71%{opacity:0}30.29%{opacity:0}30.86%{opacity:1}47.43%{opacity:1}48.00%{opacity:0}76.57%{opacity:0}77.14%{opacity:1}79.43%{opacity:1}80.00%{opacity:0}100.00%{opacity:0}}.e5-cometbft-61{animation:e5-cometbft-61 35s linear infinite}
+@keyframes e5-cometbft-62{0.00%{opacity:0}17.71%{opacity:0}18.29%{opacity:1}21.14%{opacity:1}21.71%{opacity:0}48.00%{opacity:0}48.57%{opacity:1}52.57%{opacity:1}53.14%{opacity:0}80.00%{opacity:0}80.57%{opacity:1}82.86%{opacity:1}83.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-62{animation:e5-cometbft-62 35s linear infinite}
+@keyframes e5-cometbft-63{0.00%{opacity:0}34.29%{opacity:0}34.86%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-63{animation:e5-cometbft-63 35s linear infinite}
+@keyframes e5-cometbft-64{0.00%{opacity:0}21.71%{opacity:0}22.29%{opacity:1}25.14%{opacity:1}25.71%{opacity:0}100.00%{opacity:0}}.e5-cometbft-64{animation:e5-cometbft-64 35s linear infinite}
+@keyframes e5-cometbft-65{0.00%{opacity:0}34.86%{opacity:0}35.43%{opacity:1}53.14%{opacity:1}53.71%{opacity:0}64.57%{opacity:0}65.14%{opacity:1}82.86%{opacity:1}83.43%{opacity:0}89.14%{opacity:0}89.71%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-65{animation:e5-cometbft-65 35s linear infinite}
+@keyframes e5-cometbft-66{0.00%{opacity:0}53.71%{opacity:0}54.29%{opacity:1}64.00%{opacity:1}64.57%{opacity:0}83.43%{opacity:0}84.00%{opacity:1}88.57%{opacity:1}89.14%{opacity:0}100.00%{opacity:0}}.e5-cometbft-66{animation:e5-cometbft-66 35s linear infinite}
+@keyframes e5-cometbft-67{0.00%{opacity:0}25.71%{opacity:0}26.29%{opacity:1}29.14%{opacity:1}29.71%{opacity:0}64.00%{opacity:0}64.57%{opacity:1}71.43%{opacity:1}72.00%{opacity:0}72.57%{opacity:0}73.14%{opacity:1}76.00%{opacity:1}76.57%{opacity:0}89.14%{opacity:0}89.71%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-67{animation:e5-cometbft-67 35s linear infinite}
+@keyframes e5-cometbft-68{0.00%{opacity:0}8.29%{opacity:0}8.86%{opacity:1}17.14%{opacity:1}17.71%{opacity:0}45.43%{opacity:0}46.00%{opacity:1}52.57%{opacity:1}53.14%{opacity:0}67.71%{opacity:0}68.29%{opacity:1}82.86%{opacity:1}83.43%{opacity:0}90.00%{opacity:0}90.57%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-68{animation:e5-cometbft-68 35s linear infinite}
+@keyframes e5-cometbft-69{0.00%{opacity:0}58.29%{opacity:0}58.86%{opacity:1}64.00%{opacity:1}64.57%{opacity:0}85.71%{opacity:0}86.29%{opacity:1}88.57%{opacity:1}89.14%{opacity:0}100.00%{opacity:0}}.e5-cometbft-69{animation:e5-cometbft-69 35s linear infinite}
+@keyframes e5-cometbft-70{0.00%{opacity:0}8.29%{opacity:0}8.86%{opacity:1}17.14%{opacity:1}17.71%{opacity:0}45.43%{opacity:0}46.00%{opacity:1}52.57%{opacity:1}53.14%{opacity:0}67.71%{opacity:0}68.29%{opacity:1}82.86%{opacity:1}83.43%{opacity:0}90.00%{opacity:0}90.57%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-70{animation:e5-cometbft-70 35s linear infinite}
+@keyframes e5-cometbft-71{0.00%{opacity:0}58.29%{opacity:0}58.86%{opacity:1}64.00%{opacity:1}64.57%{opacity:0}85.71%{opacity:0}86.29%{opacity:1}88.57%{opacity:1}89.14%{opacity:0}100.00%{opacity:0}}.e5-cometbft-71{animation:e5-cometbft-71 35s linear infinite}
+@keyframes e5-cometbft-72{0.00%{opacity:0}8.29%{opacity:0}8.86%{opacity:1}17.14%{opacity:1}17.71%{opacity:0}100.00%{opacity:0}}.e5-cometbft-72{animation:e5-cometbft-72 35s linear infinite}
+@keyframes e5-cometbft-73{0.00%{opacity:0}34.86%{opacity:0}35.43%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-73{animation:e5-cometbft-73 35s linear infinite}
+@keyframes e5-cometbft-74{0.00%{opacity:0}8.29%{opacity:0}8.86%{opacity:1}17.14%{opacity:1}17.71%{opacity:0}45.43%{opacity:0}46.00%{opacity:1}52.57%{opacity:1}53.14%{opacity:0}67.71%{opacity:0}68.29%{opacity:1}82.86%{opacity:1}83.43%{opacity:0}90.00%{opacity:0}90.57%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-74{animation:e5-cometbft-74 35s linear infinite}
+@keyframes e5-cometbft-75{0.00%{opacity:0}58.29%{opacity:0}58.86%{opacity:1}64.00%{opacity:1}64.57%{opacity:0}85.71%{opacity:0}86.29%{opacity:1}88.57%{opacity:1}89.14%{opacity:0}100.00%{opacity:0}}.e5-cometbft-75{animation:e5-cometbft-75 35s linear infinite}
+@keyframes e5-cometbft-76{0.00%{opacity:0}9.43%{opacity:0}10.00%{opacity:1}17.14%{opacity:1}17.71%{opacity:0}46.29%{opacity:0}46.86%{opacity:1}52.57%{opacity:1}53.14%{opacity:0}68.57%{opacity:0}69.14%{opacity:1}82.86%{opacity:1}83.43%{opacity:0}90.57%{opacity:0}91.14%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-76{animation:e5-cometbft-76 35s linear infinite}
+@keyframes e5-cometbft-77{0.00%{opacity:0}12.86%{opacity:0}13.43%{opacity:1}17.14%{opacity:1}17.71%{opacity:0}46.57%{opacity:0}47.14%{opacity:1}52.57%{opacity:1}53.14%{opacity:0}69.14%{opacity:0}69.71%{opacity:1}82.86%{opacity:1}83.43%{opacity:0}90.86%{opacity:0}91.43%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-77{animation:e5-cometbft-77 35s linear infinite}
+@keyframes e5-cometbft-78{0.00%{opacity:0}59.71%{opacity:0}60.29%{opacity:1}64.00%{opacity:1}64.57%{opacity:0}86.57%{opacity:0}87.14%{opacity:1}88.57%{opacity:1}89.14%{opacity:0}100.00%{opacity:0}}.e5-cometbft-78{animation:e5-cometbft-78 35s linear infinite}
+@keyframes e5-cometbft-79{0.00%{opacity:0}12.86%{opacity:0}13.43%{opacity:1}17.14%{opacity:1}17.71%{opacity:0}46.57%{opacity:0}47.14%{opacity:1}52.57%{opacity:1}53.14%{opacity:0}69.14%{opacity:0}69.71%{opacity:1}82.86%{opacity:1}83.43%{opacity:0}90.86%{opacity:0}91.43%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-79{animation:e5-cometbft-79 35s linear infinite}
+@keyframes e5-cometbft-80{0.00%{opacity:0}59.71%{opacity:0}60.29%{opacity:1}64.00%{opacity:1}64.57%{opacity:0}86.57%{opacity:0}87.14%{opacity:1}88.57%{opacity:1}89.14%{opacity:0}100.00%{opacity:0}}.e5-cometbft-80{animation:e5-cometbft-80 35s linear infinite}
+@keyframes e5-cometbft-81{0.00%{opacity:0}12.86%{opacity:0}13.43%{opacity:1}17.14%{opacity:1}17.71%{opacity:0}100.00%{opacity:0}}.e5-cometbft-81{animation:e5-cometbft-81 35s linear infinite}
+@keyframes e5-cometbft-82{0.00%{opacity:0}34.86%{opacity:0}35.43%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-82{animation:e5-cometbft-82 35s linear infinite}
+@keyframes e5-cometbft-83{0.00%{opacity:0}12.86%{opacity:0}13.43%{opacity:1}17.14%{opacity:1}17.71%{opacity:0}46.57%{opacity:0}47.14%{opacity:1}52.57%{opacity:1}53.14%{opacity:0}69.14%{opacity:0}69.71%{opacity:1}82.86%{opacity:1}83.43%{opacity:0}90.86%{opacity:0}91.43%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-83{animation:e5-cometbft-83 35s linear infinite}
+@keyframes e5-cometbft-84{0.00%{opacity:0}59.71%{opacity:0}60.29%{opacity:1}64.00%{opacity:1}64.57%{opacity:0}86.57%{opacity:0}87.14%{opacity:1}88.57%{opacity:1}89.14%{opacity:0}100.00%{opacity:0}}.e5-cometbft-84{animation:e5-cometbft-84 35s linear infinite}
+@keyframes e5-cometbft-85{0.00%{opacity:0}14.00%{opacity:0}14.57%{opacity:1}17.14%{opacity:1}17.71%{opacity:0}47.43%{opacity:0}48.00%{opacity:1}52.57%{opacity:1}53.14%{opacity:0}70.00%{opacity:0}70.57%{opacity:1}82.86%{opacity:1}83.43%{opacity:0}91.43%{opacity:0}92.00%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-85{animation:e5-cometbft-85 35s linear infinite}
+@keyframes e5-cometbft-86{0.00%{opacity:0}53.71%{opacity:0}54.29%{opacity:1}64.00%{opacity:1}64.57%{opacity:0}83.43%{opacity:0}84.00%{opacity:1}88.57%{opacity:1}89.14%{opacity:0}100.00%{opacity:0}}.e5-cometbft-86{animation:e5-cometbft-86 35s linear infinite}
+@keyframes e5-cometbft-87{0.00%{opacity:1}53.14%{opacity:1}53.71%{opacity:0}64.57%{opacity:0}65.14%{opacity:1}82.86%{opacity:1}83.43%{opacity:0}89.14%{opacity:0}89.71%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-87{animation:e5-cometbft-87 35s linear infinite}
+@keyframes e5-cometbft-88{0.00%{transform:translate(122px,0);opacity:1}17.14%{transform:translate(163px,0);opacity:1}21.14%{transform:translate(204px,0);opacity:1}25.14%{transform:translate(245px,0);opacity:1}29.14%{transform:translate(286px,0);opacity:1}34.29%{transform:translate(290px,0);opacity:1}46.86%{transform:translate(327px,0);opacity:1}52.57%{transform:translate(368px,0);opacity:1}53.71%{transform:translate(368px,0);opacity:1}64.00%{transform:translate(460px,0);opacity:1}71.43%{transform:translate(501px,0);opacity:1}76.00%{transform:translate(542px,0);opacity:1}79.43%{transform:translate(583px,0);opacity:1}82.86%{transform:translate(624px,0);opacity:1}83.43%{transform:translate(624px,0);opacity:1}88.57%{transform:translate(716px,0);opacity:1}92.00%{transform:translate(757px,0);opacity:1}98.86%{transform:translate(757px,0);opacity:1}99.43%{transform:translate(757px,0);opacity:0}100.00%{transform:translate(122px,0);opacity:1}}.e5-cometbft-88{animation:e5-cometbft-88 35s linear infinite}
+@keyframes e5-cometbft-89{0.00%{opacity:0}48.00%{opacity:0}48.57%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-89{animation:e5-cometbft-89 35s linear infinite}
+@keyframes e5-cometbft-90{0.00%{opacity:0}48.00%{opacity:0}48.57%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-90{animation:e5-cometbft-90 35s linear infinite}
+@keyframes e5-cometbft-91{0.00%{opacity:0}72.57%{opacity:0}73.14%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-91{animation:e5-cometbft-91 35s linear infinite}
+@keyframes e5-cometbft-92{0.00%{opacity:0}92.57%{opacity:0}93.14%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-92{animation:e5-cometbft-92 35s linear infinite}
+@keyframes e5-cometbft-93{0.00%{opacity:0}72.57%{opacity:0}73.14%{opacity:1}98.86%{opacity:1}99.43%{opacity:0}100.00%{opacity:0}}.e5-cometbft-93{animation:e5-cometbft-93 35s linear infinite}
+@keyframes e5-cometbft-94{0.00%{opacity:1}17.43%{opacity:1}18.00%{opacity:0}100.00%{opacity:0}}.e5-cometbft-94{animation:e5-cometbft-94 35s linear infinite}
+@keyframes e5-cometbft-95{0.00%{opacity:0}17.43%{opacity:0}18.00%{opacity:1}29.71%{opacity:1}30.29%{opacity:0}100.00%{opacity:0}}.e5-cometbft-95{animation:e5-cometbft-95 35s linear infinite}
+@keyframes e5-cometbft-96{0.00%{opacity:0}29.71%{opacity:0}30.29%{opacity:1}42.00%{opacity:1}42.57%{opacity:0}100.00%{opacity:0}}.e5-cometbft-96{animation:e5-cometbft-96 35s linear infinite}
+@keyframes e5-cometbft-97{0.00%{opacity:0}42.00%{opacity:0}42.57%{opacity:1}53.14%{opacity:1}53.71%{opacity:0}100.00%{opacity:0}}.e5-cometbft-97{animation:e5-cometbft-97 35s linear infinite}
+@keyframes e5-cometbft-98{0.00%{opacity:0}53.14%{opacity:0}53.71%{opacity:1}72.00%{opacity:1}72.57%{opacity:0}100.00%{opacity:0}}.e5-cometbft-98{animation:e5-cometbft-98 35s linear infinite}
+@keyframes e5-cometbft-99{0.00%{opacity:0}72.00%{opacity:0}72.57%{opacity:1}100.00%{opacity:1}}.e5-cometbft-99{animation:e5-cometbft-99 35s linear infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<rect x=".5" y=".5" width="799" height="449" rx="10" fill="#fff" stroke="#d0d7de"/>
+<text x="20" y="30" font-size="18" fill="#1f2328" font-weight="700" >E5, CometBFT: one of four is killed</text>
+<text x="780" y="30" font-size="14" fill="#59636e" text-anchor="end" >4 nodes, 50 % of r_max, 30 trials</text>
+<rect x="20" y="112" width="100" height="64" rx="6" fill="#eaf3fa" stroke="#0072B2" stroke-width="1.2" />
+<text x="32" y="140" font-size="15" fill="#1f2328" font-weight="700" >Load</text>
+<text x="32" y="160" font-size="15" fill="#1f2328" font-weight="700" >machine</text>
+<text x="20" y="196" font-size="14" fill="#1f2328" >writes go to all</text>
+<text x="20" y="214" font-size="14" fill="#1f2328" >nodes in turn</text>
+<line x1="418.0" y1="87.0" x2="224.0" y2="87.0" stroke="#d0d7de" stroke-width="1.6" />
+<line x1="418.0" y1="195.0" x2="224.0" y2="87.0" stroke="#d0d7de" stroke-width="1.6" />
+<line x1="418.0" y1="195.0" x2="418.0" y2="87.0" stroke="#d0d7de" stroke-width="1.6" />
+<line x1="224.0" y1="195.0" x2="224.0" y2="87.0" stroke="#d0d7de" stroke-width="1.6" />
+<line x1="224.0" y1="195.0" x2="418.0" y2="87.0" stroke="#d0d7de" stroke-width="1.6" />
+<line x1="224.0" y1="195.0" x2="418.0" y2="195.0" stroke="#d0d7de" stroke-width="1.6" />
+<line x1="277.0" y1="87.0" x2="358.0" y2="87.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="81.0" class="e5-cometbft-1"/>
+<path d="M365.0 87.0L355.0 92.0L355.0 82.0z" fill="#0072B2" class="e5-cometbft-2"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-3"/>
+<line x1="277.0" y1="106.0" x2="359.5" y2="171.6" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="105.4" class="e5-cometbft-4"/>
+<path d="M365.0 176.0L354.1 173.7L360.3 165.9z" fill="#0072B2" class="e5-cometbft-5"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-6"/>
+<line x1="224.0" y1="113.0" x2="224.0" y2="162.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="49.0" class="e5-cometbft-7"/>
+<path d="M224.0 169.0L219.0 159.0L229.0 159.0z" fill="#0072B2" class="e5-cometbft-8"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-9"/>
+<g opacity="0" class="e5-cometbft-10"><line x1="365.0" y1="87.0" x2="277.0" y2="87.0" stroke="#D55E00" stroke-width="3" /><line x1="365.0" y1="176.0" x2="277.0" y2="106.0" stroke="#D55E00" stroke-width="3" /><line x1="418.0" y1="169.0" x2="418.0" y2="113.0" stroke="#D55E00" stroke-width="3" /><line x1="224.0" y1="169.0" x2="224.0" y2="113.0" stroke="#D55E00" stroke-width="3" /><line x1="277.0" y1="176.0" x2="365.0" y2="106.0" stroke="#D55E00" stroke-width="3" /><line x1="277.0" y1="195.0" x2="365.0" y2="195.0" stroke="#D55E00" stroke-width="3" /></g>
+<g opacity="0" class="e5-cometbft-11"><line x1="365.0" y1="87.0" x2="277.0" y2="87.0" stroke="#D55E00" stroke-width="3" /><line x1="365.0" y1="176.0" x2="277.0" y2="106.0" stroke="#D55E00" stroke-width="3" /><line x1="418.0" y1="169.0" x2="418.0" y2="113.0" stroke="#D55E00" stroke-width="3" /><line x1="224.0" y1="169.0" x2="224.0" y2="113.0" stroke="#D55E00" stroke-width="3" /><line x1="277.0" y1="176.0" x2="365.0" y2="106.0" stroke="#D55E00" stroke-width="3" /><line x1="277.0" y1="195.0" x2="365.0" y2="195.0" stroke="#D55E00" stroke-width="3" /></g>
+<line x1="365.0" y1="87.0" x2="284.0" y2="87.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="81.0" opacity="0" class="e5-cometbft-12"/>
+<path d="M277.0 87.0L287.0 82.0L287.0 92.0z" fill="#0072B2" opacity="0" class="e5-cometbft-13"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-14"/>
+<line x1="418.0" y1="113.0" x2="418.0" y2="162.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="49.0" opacity="0" class="e5-cometbft-15"/>
+<path d="M418.0 169.0L413.0 159.0L423.0 159.0z" fill="#0072B2" opacity="0" class="e5-cometbft-16"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-17"/>
+<line x1="365.0" y1="106.0" x2="282.5" y2="171.6" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="105.4" opacity="0" class="e5-cometbft-18"/>
+<path d="M277.0 176.0L281.7 165.9L287.9 173.7z" fill="#0072B2" opacity="0" class="e5-cometbft-19"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-20"/>
+<line x1="365.0" y1="176.0" x2="282.5" y2="110.4" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="105.4" opacity="0" class="e5-cometbft-21"/>
+<path d="M277.0 106.0L287.9 108.3L281.7 116.1z" fill="#0072B2" opacity="0" class="e5-cometbft-22"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-23"/>
+<line x1="418.0" y1="157.0" x2="418.0" y2="120.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="37.0" opacity="0" class="e5-cometbft-24"/>
+<path d="M418.0 113.0L423.0 123.0L413.0 123.0z" fill="#0072B2" opacity="0" class="e5-cometbft-25"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-26"/>
+<line x1="365.0" y1="195.0" x2="284.0" y2="195.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="81.0" opacity="0" class="e5-cometbft-27"/>
+<path d="M277.0 195.0L287.0 190.0L287.0 200.0z" fill="#0072B2" opacity="0" class="e5-cometbft-28"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-29"/>
+<line x1="224.0" y1="157.0" x2="224.0" y2="120.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="37.0" opacity="0" class="e5-cometbft-30"/>
+<path d="M224.0 113.0L229.0 123.0L219.0 123.0z" fill="#0072B2" opacity="0" class="e5-cometbft-31"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-32"/>
+<line x1="277.0" y1="176.0" x2="359.5" y2="110.4" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="105.4" opacity="0" class="e5-cometbft-33"/>
+<path d="M365.0 106.0L360.3 116.1L354.1 108.3z" fill="#0072B2" opacity="0" class="e5-cometbft-34"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-35"/>
+<line x1="277.0" y1="195.0" x2="358.0" y2="195.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="81.0" opacity="0" class="e5-cometbft-36"/>
+<path d="M365.0 195.0L355.0 200.0L355.0 190.0z" fill="#0072B2" opacity="0" class="e5-cometbft-37"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-38"/>
+<line x1="121.0" y1="138.0" x2="358.1" y2="176.9" stroke="#C62828" stroke-width="3" stroke-dasharray="240.3" opacity="0" class="e5-cometbft-39"/>
+<path d="M365.0 178.0L354.3 181.3L355.9 171.4z" fill="#C62828" opacity="0" class="e5-cometbft-40"/>
+<circle r="8" fill="#C62828" opacity="0" class="e5-cometbft-41"/>
+<line x1="277.0" y1="87.0" x2="358.0" y2="87.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="81.0" opacity="0" class="e5-cometbft-42"/>
+<path d="M365.0 87.0L355.0 92.0L355.0 82.0z" fill="#0072B2" opacity="0" class="e5-cometbft-43"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-44"/>
+<line x1="224.0" y1="113.0" x2="224.0" y2="162.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="49.0" opacity="0" class="e5-cometbft-45"/>
+<path d="M224.0 169.0L219.0 159.0L229.0 159.0z" fill="#0072B2" opacity="0" class="e5-cometbft-46"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-47"/>
+<g opacity="0" class="e5-cometbft-48"><line x1="365.0" y1="87.0" x2="277.0" y2="87.0" stroke="#D55E00" stroke-width="3" /><line x1="224.0" y1="169.0" x2="224.0" y2="113.0" stroke="#D55E00" stroke-width="3" /><line x1="277.0" y1="176.0" x2="365.0" y2="106.0" stroke="#D55E00" stroke-width="3" /></g>
+<line x1="365.0" y1="87.0" x2="284.0" y2="87.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="81.0" opacity="0" class="e5-cometbft-49"/>
+<path d="M277.0 87.0L287.0 82.0L287.0 92.0z" fill="#0072B2" opacity="0" class="e5-cometbft-50"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-51"/>
+<line x1="365.0" y1="106.0" x2="282.5" y2="171.6" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="105.4" opacity="0" class="e5-cometbft-52"/>
+<path d="M277.0 176.0L281.7 165.9L287.9 173.7z" fill="#0072B2" opacity="0" class="e5-cometbft-53"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-54"/>
+<line x1="224.0" y1="157.0" x2="224.0" y2="120.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="37.0" opacity="0" class="e5-cometbft-55"/>
+<path d="M224.0 113.0L229.0 123.0L219.0 123.0z" fill="#0072B2" opacity="0" class="e5-cometbft-56"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-57"/>
+<line x1="277.0" y1="176.0" x2="359.5" y2="110.4" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="105.4" opacity="0" class="e5-cometbft-58"/>
+<path d="M365.0 106.0L360.3 116.1L354.1 108.3z" fill="#0072B2" opacity="0" class="e5-cometbft-59"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-cometbft-60"/>
+<rect x="172" y="62" width="104" height="50" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="224.0" y="95" font-size="15" fill="#1f2328" font-weight="700" text-anchor="middle" >node 1</text>
+<g class="e5-cometbft-61"><rect x="183.6" y="50" width="80.8" height="24" rx="12" fill="#0072B2" stroke="#0072B2" stroke-width="1.2" /><text x="224.0" y="67" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >proposes</text></g>
+<rect x="366" y="62" width="104" height="50" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="418.0" y="95" font-size="15" fill="#1f2328" font-weight="700" text-anchor="middle" >node 2</text>
+<g opacity="0" class="e5-cometbft-62"><rect x="377.6" y="50" width="80.8" height="24" rx="12" fill="#0072B2" stroke="#0072B2" stroke-width="1.2" /><text x="418.0" y="67" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >proposes</text></g>
+<rect x="366" y="170" width="104" height="50" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<g opacity="0" class="e5-cometbft-63"><rect x="366" y="170" width="104" height="50" rx="6" fill="#fbe9e9" stroke="#C62828" stroke-width="2" /></g>
+<text x="418.0" y="203" font-size="15" fill="#1f2328" font-weight="700" text-anchor="middle" >node 3</text>
+<g opacity="0" class="e5-cometbft-64"><rect x="377.6" y="158" width="80.8" height="24" rx="12" fill="#0072B2" stroke="#0072B2" stroke-width="1.2" /><text x="418.0" y="175" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >proposes</text></g>
+<g opacity="0" class="e5-cometbft-65"><rect x="385.2" y="158" width="65.6" height="24" rx="12" fill="#C62828" stroke="#C62828" stroke-width="1.2" /><text x="418.0" y="175" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >killed</text></g>
+<g opacity="0" class="e5-cometbft-66"><rect x="347.2" y="158" width="141.6" height="24" rx="12" fill="#C62828" stroke="#C62828" stroke-width="1.2" /><text x="418.0" y="175" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >its turn: silent</text></g>
+<rect x="172" y="170" width="104" height="50" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="224.0" y="203" font-size="15" fill="#1f2328" font-weight="700" text-anchor="middle" >node 4</text>
+<g opacity="0" class="e5-cometbft-67"><rect x="183.6" y="158" width="80.8" height="24" rx="12" fill="#0072B2" stroke="#0072B2" stroke-width="1.2" /><text x="224.0" y="175" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >proposes</text></g>
+<text x="506" y="74" font-size="14" fill="#1f2328" font-weight="700" >votes for this height</text>
+<text x="506" y="109" font-size="14" fill="#1f2328" >prevote</text>
+<rect x="580" y="92" width="26" height="24" rx="4" fill="#fff" stroke="#afb8c1" stroke-width="1.2" />
+<text x="593" y="109" font-size="14" fill="#59636e" text-anchor="middle" >1</text>
+<g class="e5-cometbft-68"><rect x="580" y="92" width="26" height="24" rx="4" fill="#00805C" stroke="#00805C" stroke-width="1.2" /><text x="593" y="109" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >1</text></g>
+<g opacity="0" class="e5-cometbft-69"><rect x="580" y="92" width="26" height="24" rx="4" fill="#fdefe6" stroke="#D55E00" stroke-width="2" stroke-dasharray="4 2"/><text x="593" y="109" font-size="14" fill="#D55E00" text-anchor="middle" >nil</text></g>
+<rect x="612" y="92" width="26" height="24" rx="4" fill="#fff" stroke="#afb8c1" stroke-width="1.2" />
+<text x="625" y="109" font-size="14" fill="#59636e" text-anchor="middle" >2</text>
+<g class="e5-cometbft-70"><rect x="612" y="92" width="26" height="24" rx="4" fill="#00805C" stroke="#00805C" stroke-width="1.2" /><text x="625" y="109" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >2</text></g>
+<g opacity="0" class="e5-cometbft-71"><rect x="612" y="92" width="26" height="24" rx="4" fill="#fdefe6" stroke="#D55E00" stroke-width="2" stroke-dasharray="4 2"/><text x="625" y="109" font-size="14" fill="#D55E00" text-anchor="middle" >nil</text></g>
+<rect x="644" y="92" width="26" height="24" rx="4" fill="#fff" stroke="#afb8c1" stroke-width="1.2" />
+<text x="657" y="109" font-size="14" fill="#59636e" text-anchor="middle" >3</text>
+<g class="e5-cometbft-72"><rect x="644" y="92" width="26" height="24" rx="4" fill="#00805C" stroke="#00805C" stroke-width="1.2" /><text x="657" y="109" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >3</text></g>
+<g opacity="0" class="e5-cometbft-73"><path d="M648 95L666 113M666 95L648 113" stroke="#C62828" stroke-width="3" stroke-linecap="round"/></g>
+<rect x="676" y="92" width="26" height="24" rx="4" fill="#fff" stroke="#afb8c1" stroke-width="1.2" />
+<text x="689" y="109" font-size="14" fill="#59636e" text-anchor="middle" >4</text>
+<g class="e5-cometbft-74"><rect x="676" y="92" width="26" height="24" rx="4" fill="#00805C" stroke="#00805C" stroke-width="1.2" /><text x="689" y="109" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >4</text></g>
+<g opacity="0" class="e5-cometbft-75"><rect x="676" y="92" width="26" height="24" rx="4" fill="#fdefe6" stroke="#D55E00" stroke-width="2" stroke-dasharray="4 2"/><text x="689" y="109" font-size="14" fill="#D55E00" text-anchor="middle" >nil</text></g>
+<g class="e5-cometbft-76"><text x="714" y="109" font-size="14" fill="#00805C" font-weight="700" >enough</text></g>
+<text x="506" y="143" font-size="14" fill="#1f2328" >precommit</text>
+<rect x="580" y="126" width="26" height="24" rx="4" fill="#fff" stroke="#afb8c1" stroke-width="1.2" />
+<text x="593" y="143" font-size="14" fill="#59636e" text-anchor="middle" >1</text>
+<g class="e5-cometbft-77"><rect x="580" y="126" width="26" height="24" rx="4" fill="#00805C" stroke="#00805C" stroke-width="1.2" /><text x="593" y="143" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >1</text></g>
+<g opacity="0" class="e5-cometbft-78"><rect x="580" y="126" width="26" height="24" rx="4" fill="#fdefe6" stroke="#D55E00" stroke-width="2" stroke-dasharray="4 2"/><text x="593" y="143" font-size="14" fill="#D55E00" text-anchor="middle" >nil</text></g>
+<rect x="612" y="126" width="26" height="24" rx="4" fill="#fff" stroke="#afb8c1" stroke-width="1.2" />
+<text x="625" y="143" font-size="14" fill="#59636e" text-anchor="middle" >2</text>
+<g class="e5-cometbft-79"><rect x="612" y="126" width="26" height="24" rx="4" fill="#00805C" stroke="#00805C" stroke-width="1.2" /><text x="625" y="143" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >2</text></g>
+<g opacity="0" class="e5-cometbft-80"><rect x="612" y="126" width="26" height="24" rx="4" fill="#fdefe6" stroke="#D55E00" stroke-width="2" stroke-dasharray="4 2"/><text x="625" y="143" font-size="14" fill="#D55E00" text-anchor="middle" >nil</text></g>
+<rect x="644" y="126" width="26" height="24" rx="4" fill="#fff" stroke="#afb8c1" stroke-width="1.2" />
+<text x="657" y="143" font-size="14" fill="#59636e" text-anchor="middle" >3</text>
+<g class="e5-cometbft-81"><rect x="644" y="126" width="26" height="24" rx="4" fill="#00805C" stroke="#00805C" stroke-width="1.2" /><text x="657" y="143" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >3</text></g>
+<g opacity="0" class="e5-cometbft-82"><path d="M648 129L666 147M666 129L648 147" stroke="#C62828" stroke-width="3" stroke-linecap="round"/></g>
+<rect x="676" y="126" width="26" height="24" rx="4" fill="#fff" stroke="#afb8c1" stroke-width="1.2" />
+<text x="689" y="143" font-size="14" fill="#59636e" text-anchor="middle" >4</text>
+<g class="e5-cometbft-83"><rect x="676" y="126" width="26" height="24" rx="4" fill="#00805C" stroke="#00805C" stroke-width="1.2" /><text x="689" y="143" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >4</text></g>
+<g opacity="0" class="e5-cometbft-84"><rect x="676" y="126" width="26" height="24" rx="4" fill="#fdefe6" stroke="#D55E00" stroke-width="2" stroke-dasharray="4 2"/><text x="689" y="143" font-size="14" fill="#D55E00" text-anchor="middle" >nil</text></g>
+<g class="e5-cometbft-85"><text x="714" y="143" font-size="14" fill="#00805C" font-weight="700" >enough</text></g>
+<g opacity="0" class="e5-cometbft-86"><text x="506" y="184" font-size="14" fill="#C62828" font-weight="700" >the others wait (timeout_propose),</text><text x="506" y="203" font-size="14" fill="#C62828" font-weight="700" >vote nil, and wait once more</text></g>
+<g class="e5-cometbft-87"><text x="506" y="184" font-size="14" fill="#1f2328" >a block needs 3 of 4, twice</text><text x="506" y="203" font-size="14" fill="#59636e" >timeouts as in the CometBFT defaults</text></g>
+<text x="20" y="272" font-size="14" fill="#1f2328" >heights, with</text>
+<text x="20" y="290" font-size="14" fill="#1f2328" >the proposer</text>
+<rect x="122" y="259" width="38" height="34" rx="4" fill="#e3f3ee" stroke="#00805C" stroke-width="1.2" />
+<text x="135" y="281" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >1</text>
+<path d="M144 276l3.4 4l6.4-8" fill="none" stroke="#00805C" stroke-width="2.4"/>
+<rect x="163" y="259" width="38" height="34" rx="4" fill="#e3f3ee" stroke="#00805C" stroke-width="1.2" />
+<text x="176" y="281" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >2</text>
+<path d="M185 276l3.4 4l6.4-8" fill="none" stroke="#00805C" stroke-width="2.4"/>
+<rect x="204" y="259" width="38" height="34" rx="4" fill="#e3f3ee" stroke="#00805C" stroke-width="1.2" />
+<text x="217" y="281" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >3</text>
+<path d="M226 276l3.4 4l6.4-8" fill="none" stroke="#00805C" stroke-width="2.4"/>
+<rect x="245" y="259" width="38" height="34" rx="4" fill="#e3f3ee" stroke="#00805C" stroke-width="1.2" />
+<text x="258" y="281" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >4</text>
+<path d="M267 276l3.4 4l6.4-8" fill="none" stroke="#00805C" stroke-width="2.4"/>
+<rect x="286" y="259" width="38" height="34" rx="4" fill="#e3f3ee" stroke="#00805C" stroke-width="1.2" />
+<text x="299" y="281" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >1</text>
+<path d="M308 276l3.4 4l6.4-8" fill="none" stroke="#00805C" stroke-width="2.4"/>
+<rect x="327" y="259" width="38" height="34" rx="4" fill="#e3f3ee" stroke="#00805C" stroke-width="1.2" />
+<text x="340" y="281" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >2</text>
+<path d="M349 276l3.4 4l6.4-8" fill="none" stroke="#00805C" stroke-width="2.4"/>
+<rect x="368" y="259" width="92" height="34" rx="4" fill="#fbe9e9" stroke="#C62828" stroke-width="1.4" stroke-dasharray="4 3"/>
+<text x="414.0" y="281" font-size="14" fill="#C62828" font-weight="700" text-anchor="middle" >3: timeout</text>
+<rect x="460" y="259" width="38" height="34" rx="4" fill="#e3f3ee" stroke="#00805C" stroke-width="1.2" />
+<text x="473" y="281" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >4</text>
+<path d="M482 276l3.4 4l6.4-8" fill="none" stroke="#00805C" stroke-width="2.4"/>
+<rect x="501" y="259" width="38" height="34" rx="4" fill="#e3f3ee" stroke="#00805C" stroke-width="1.2" />
+<text x="514" y="281" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >4</text>
+<path d="M523 276l3.4 4l6.4-8" fill="none" stroke="#00805C" stroke-width="2.4"/>
+<rect x="542" y="259" width="38" height="34" rx="4" fill="#e3f3ee" stroke="#00805C" stroke-width="1.2" />
+<text x="555" y="281" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >1</text>
+<path d="M564 276l3.4 4l6.4-8" fill="none" stroke="#00805C" stroke-width="2.4"/>
+<rect x="583" y="259" width="38" height="34" rx="4" fill="#e3f3ee" stroke="#00805C" stroke-width="1.2" />
+<text x="596" y="281" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >2</text>
+<path d="M605 276l3.4 4l6.4-8" fill="none" stroke="#00805C" stroke-width="2.4"/>
+<rect x="624" y="259" width="92" height="34" rx="4" fill="#fbe9e9" stroke="#C62828" stroke-width="1.4" stroke-dasharray="4 3"/>
+<text x="670.0" y="281" font-size="14" fill="#C62828" font-weight="700" text-anchor="middle" >3: timeout</text>
+<rect x="716" y="259" width="38" height="34" rx="4" fill="#e3f3ee" stroke="#00805C" stroke-width="1.2" />
+<text x="729" y="281" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >4</text>
+<path d="M738 276l3.4 4l6.4-8" fill="none" stroke="#00805C" stroke-width="2.4"/>
+<g clip-path="url(#e5-cometbft-tl)"><g opacity="0" class="e5-cometbft-88"><rect x="0" y="254" width="680" height="44" fill="#fff"/><line y1="252" y2="300" stroke="#0072B2" stroke-width="3"/></g></g>
+<clipPath id="e5-cometbft-tl"><rect x="118" y="250" width="666" height="54"/></clipPath>
+<line x1="290" y1="238" x2="290" y2="338" stroke="#C62828" stroke-width="2" />
+<text x="296" y="250" font-size="14" fill="#C62828" font-weight="700" >120 s: kill</text>
+<text x="780" y="250" font-size="14" fill="#59636e" text-anchor="end" >240 s: end</text>
+<g class="e5-cometbft-89"><line x1="290" y1="316" x2="323" y2="316" stroke="#1f2328" stroke-width="2.4" /><line x1="290" y1="310" x2="290" y2="322" stroke="#1f2328" stroke-width="2.4" /><line x1="323" y1="310" x2="323" y2="322" stroke="#1f2328" stroke-width="2.4" /></g>
+<g class="e5-cometbft-90"><text x="282" y="321" font-size="14" fill="#1f2328" font-weight="700" text-anchor="end" >failover time</text></g>
+<g class="e5-cometbft-91"><line x1="368" y1="316" x2="497" y2="316" stroke="#C62828" stroke-width="2.4" /><line x1="368" y1="310" x2="368" y2="322" stroke="#C62828" stroke-width="2.4" /><line x1="497" y1="310" x2="497" y2="322" stroke="#C62828" stroke-width="2.4" /><rect x="417.1" y="307" width="30.8" height="18" rx="0" fill="#fff" stroke="none" stroke-width="0" /><text x="432.5" y="321" font-size="14" fill="#C62828" font-weight="700" text-anchor="middle" >gap</text></g>
+<g class="e5-cometbft-92"><line x1="624" y1="316" x2="753" y2="316" stroke="#C62828" stroke-width="2.4" /><line x1="624" y1="310" x2="624" y2="322" stroke="#C62828" stroke-width="2.4" /><line x1="753" y1="310" x2="753" y2="322" stroke="#C62828" stroke-width="2.4" /><rect x="673.1" y="307" width="30.8" height="18" rx="0" fill="#fff" stroke="none" stroke-width="0" /><text x="688.5" y="321" font-size="14" fill="#C62828" font-weight="700" text-anchor="middle" >gap</text></g>
+<text x="20" y="346" font-size="14" fill="#59636e" >a drawing, not to scale</text>
+<g class="e5-cometbft-93"><text x="780" y="346" font-size="14" fill="#1f2328" text-anchor="end" >every gap is recorded</text></g>
+<line x1="20" y1="361" x2="780" y2="361" stroke="#d0d7de" stroke-width="1" />
+<g opacity="0" class="e5-cometbft-94"><rect x="20" y="367" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="33" cy="379" r="10" fill="#1f2328"/>
+<text x="33" y="384" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >1</text>
+<text x="50" y="384" font-size="14" fill="#1f2328" >One node proposes; 3 of 4 votes, twice</text>
+<g opacity="0" class="e5-cometbft-95"><rect x="20" y="392" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="33" cy="404" r="10" fill="#1f2328"/>
+<text x="33" y="409" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >2</text>
+<text x="50" y="409" font-size="14" fill="#1f2328" >The next height has the next proposer</text>
+<g opacity="0" class="e5-cometbft-96"><rect x="20" y="417" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="33" cy="429" r="10" fill="#1f2328"/>
+<text x="33" y="434" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >3</text>
+<text x="50" y="434" font-size="14" fill="#1f2328" >At 120 s: one node is killed</text>
+<g opacity="0" class="e5-cometbft-97"><rect x="404" y="367" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="417" cy="379" r="10" fill="#1f2328"/>
+<text x="417" y="384" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >4</text>
+<text x="434" y="384" font-size="14" fill="#1f2328" >3 of 4 are enough: heights go on</text>
+<g opacity="0" class="e5-cometbft-98"><rect x="404" y="392" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="417" cy="404" r="10" fill="#1f2328"/>
+<text x="417" y="409" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >5</text>
+<text x="434" y="409" font-size="14" fill="#1f2328" >Its turn: a timeout, then the next one</text>
+<g opacity="0" class="e5-cometbft-99"><rect x="404" y="417" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="417" cy="429" r="10" fill="#1f2328"/>
+<text x="417" y="434" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >6</text>
+<text x="434" y="434" font-size="14" fill="#1f2328" >Again at every fourth height</text>
+</svg>

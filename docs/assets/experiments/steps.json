@@ -1,0 +1,205 @@
+{
+ "e1-load": {
+  "T": 27,
+  "steps": [
+   {
+    "t": 3.9,
+    "caption": "The plan fixes the time and the key of every write, in the same way for all four systems."
+   },
+   {
+    "t": 8.6,
+    "caption": "Each system gets 25 % of its own r_max, the highest rate that it holds."
+   },
+   {
+    "t": 13.0,
+    "caption": "At 75 % the systems are loaded but not at the edge: this is the main comparison."
+   },
+   {
+    "t": 17.4,
+    "caption": "At 100 % the test is whether each system still holds its r_max."
+   },
+   {
+    "t": 21.0,
+    "caption": "Each run is on a fresh cluster, and its first 60 seconds do not count."
+   },
+   {
+    "t": 25.6,
+    "caption": "Recorded: the latency of each write from its planned time, and the commits per second."
+   }
+  ]
+ },
+ "e2-disk-routing": {
+  "T": 31,
+  "steps": [
+   {
+    "t": 4.4,
+    "caption": "In the baseline, two of three writes reach a follower, which forwards them to the leader."
+   },
+   {
+    "t": 9.1,
+    "caption": "The leader copies the write, and each node flushes it to disk before it confirms."
+   },
+   {
+    "t": 13.0,
+    "caption": "Two of three nodes have it on disk: it is committed, and the client gets its answer."
+   },
+   {
+    "t": 20.4,
+    "caption": "Variant E2a: the nodes confirm without waiting for the disk."
+   },
+   {
+    "t": 26.2,
+    "caption": "Variant E2b: every write goes straight to the leader, so nothing is forwarded."
+   },
+   {
+    "t": 29.6,
+    "caption": "Each variant drops one part, so the difference to E1 estimates the cost of that part."
+   }
+  ]
+ },
+ "e3-cluster-size": {
+  "T": 30,
+  "steps": [
+   {
+    "t": 4.6,
+    "caption": "etcd: the leader sends each write to every other node, so 2, 4 or 6 copies."
+   },
+   {
+    "t": 9.0,
+    "caption": "A write commits when a majority has it on disk: 2 of 3, 3 of 5, 4 of 7."
+   },
+   {
+    "t": 13.6,
+    "caption": "CometBFT: one node sends a block with many writes to all the others."
+   },
+   {
+    "t": 19.0,
+    "caption": "Every node votes twice and each vote must reach all: 3 of 4 or 5 of 7 must agree."
+   },
+   {
+    "t": 24.2,
+    "caption": "The gain of a larger cluster: the rest still forms a quorum after more failures."
+   },
+   {
+    "t": 28.6,
+    "caption": "Each size runs at 100 % of its own r_max; the smallest sizes come from E1."
+   }
+  ]
+ },
+ "e4-one-key": {
+  "T": 32,
+  "steps": [
+   {
+    "t": 4.8,
+    "caption": "Paxos: every write goes to the leader and commits after one round trip to a majority."
+   },
+   {
+    "t": 10.4,
+    "caption": "EPaxos: every node takes writes; with different keys, one round trip is enough."
+   },
+   {
+    "t": 15.6,
+    "caption": "Two writes to one key change nothing for Paxos: its leader orders all writes anyway."
+   },
+   {
+    "t": 21.0,
+    "caption": "In EPaxos, node 2 already knows a write to the same key, so its answer differs."
+   },
+   {
+    "t": 25.6,
+    "caption": "Node 1 must ask again, so this write commits only after a second round trip."
+   },
+   {
+    "t": 30.6,
+    "caption": "All four cells run at one rate, 75 % of the smaller r_max; within a system, only the share of one key changes."
+   }
+  ]
+ },
+ "e5-etcd": {
+  "T": 31,
+  "steps": [
+   {
+    "t": 5.4,
+    "caption": "In normal operation the leader copies each write, and 2 of 3 on disk is a commit."
+   },
+   {
+    "t": 9.4,
+    "caption": "At 120 seconds the harness kills the leader, whichever node it is."
+   },
+   {
+    "t": 12.6,
+    "caption": "Nothing commits, but the client still sends every write at its planned time."
+   },
+   {
+    "t": 16.1,
+    "caption": "Node 2 hears no leader, asks for votes, and has 2 of 3 with its own."
+   },
+   {
+    "t": 21.2,
+    "caption": "The new leader commits again: the failover time ends at the first commit."
+   },
+   {
+    "t": 27.6,
+    "caption": "The longest gap counts full seconds without a commit; its real length is a result."
+   }
+  ]
+ },
+ "e5-cometbft": {
+  "T": 35,
+  "steps": [
+   {
+    "t": 5.6,
+    "caption": "One node proposes a block, and it needs 3 of 4 votes, twice."
+   },
+   {
+    "t": 9.8,
+    "caption": "Each new height has the next node as its proposer."
+   },
+   {
+    "t": 13.8,
+    "caption": "At 120 seconds one node is killed, here node 3; the choice rotates over the trials."
+   },
+   {
+    "t": 18.2,
+    "caption": "The other three are enough for both votes, so new heights still commit."
+   },
+   {
+    "t": 24.8,
+    "caption": "When it is the turn of node 3, the others wait for a timeout, and then node 4 proposes."
+   },
+   {
+    "t": 33.4,
+    "caption": "This comes back at every fourth height, and every gap is recorded."
+   }
+  ]
+ },
+ "e5-paxos": {
+  "T": 31,
+  "steps": [
+   {
+    "t": 4.8,
+    "caption": "The client sends every write to node 2, which forwards it to node 1, the leader."
+   },
+   {
+    "t": 10.4,
+    "caption": "The write commits when 2 of 3 nodes have it in memory; the answer goes back through node 2."
+   },
+   {
+    "t": 13.8,
+    "caption": "At 120 seconds the harness kills node 1, the leader."
+   },
+   {
+    "t": 19.4,
+    "caption": "Node 2 still forwards every write to node 1; after 5 seconds without an answer the client gives up."
+   },
+   {
+    "t": 24.0,
+    "caption": "Two of three nodes are alive, but Paxi has no failure detector and elects no new leader."
+   },
+   {
+    "t": 28.0,
+    "caption": "Expected: no write commits until the end of the run, a property of Paxi and not of Paxos."
+   }
+  ]
+ }
+}

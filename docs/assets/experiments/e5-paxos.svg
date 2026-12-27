@@ -1,0 +1,265 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" role="img" aria-labelledby="e5-paxos-t e5-paxos-d" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif">
+<title id="e5-paxos-t">E5, Paxos: what does Paxi do without its leader?</title>
+<desc id="e5-paxos-d">The client sends every write to node 2, which forwards it to node 1, the leader. The leader is killed 120 seconds after the start. Node 2 goes on forwarding to the dead leader, Paxi elects no other one, and no write commits until the end of the run.</desc>
+<defs><marker id="e5-paxos-ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>
+<style>
+@keyframes e5-paxos-1{0.00%{opacity:0;stroke-dashoffset:81.0}2.58%{opacity:0;stroke-dashoffset:81.0}2.65%{opacity:1;stroke-dashoffset:81.0}5.48%{opacity:1;stroke-dashoffset:0.0}16.77%{opacity:1;stroke-dashoffset:0.0}17.42%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-1{animation:e5-paxos-1 31s linear infinite}
+@keyframes e5-paxos-2{0.00%{opacity:0}5.16%{opacity:0}5.81%{opacity:1}16.77%{opacity:1}17.42%{opacity:0}100.00%{opacity:0}}.e5-paxos-2{animation:e5-paxos-2 31s linear infinite}
+@keyframes e5-paxos-3{0.00%{transform:translate(133px,136px);opacity:0}2.55%{transform:translate(133px,136px);opacity:0}2.58%{transform:translate(133px,136px);opacity:1}5.48%{transform:translate(221px,136px);opacity:1}5.97%{transform:translate(221px,136px);opacity:0}100.00%{transform:translate(221px,136px);opacity:0}}.e5-paxos-3{animation:e5-paxos-3 31s linear infinite}
+@keyframes e5-paxos-4{0.00%{opacity:0;stroke-dashoffset:106.7}6.77%{opacity:0;stroke-dashoffset:106.7}6.84%{opacity:1;stroke-dashoffset:106.7}10.32%{opacity:1;stroke-dashoffset:0.0}16.77%{opacity:1;stroke-dashoffset:0.0}17.42%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-4{animation:e5-paxos-4 31s linear infinite}
+@keyframes e5-paxos-5{0.00%{opacity:0}10.00%{opacity:0}10.65%{opacity:1}16.77%{opacity:1}17.42%{opacity:0}100.00%{opacity:0}}.e5-paxos-5{animation:e5-paxos-5 31s linear infinite}
+@keyframes e5-paxos-6{0.00%{transform:translate(347px,128px);opacity:0}6.74%{transform:translate(347px,128px);opacity:0}6.77%{transform:translate(347px,128px);opacity:1}10.32%{transform:translate(451px,82px);opacity:1}10.81%{transform:translate(451px,82px);opacity:0}100.00%{transform:translate(451px,82px);opacity:0}}.e5-paxos-6{animation:e5-paxos-6 31s linear infinite}
+@keyframes e5-paxos-7{0.00%{opacity:0;stroke-dashoffset:106.7}18.06%{opacity:0;stroke-dashoffset:106.7}18.13%{opacity:1;stroke-dashoffset:106.7}20.97%{opacity:1;stroke-dashoffset:0.0}22.58%{opacity:1;stroke-dashoffset:0.0}23.23%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-7{animation:e5-paxos-7 31s linear infinite}
+@keyframes e5-paxos-8{0.00%{opacity:0}20.65%{opacity:0}21.29%{opacity:1}22.58%{opacity:1}23.23%{opacity:0}100.00%{opacity:0}}.e5-paxos-8{animation:e5-paxos-8 31s linear infinite}
+@keyframes e5-paxos-9{0.00%{transform:translate(451px,98px);opacity:0}18.03%{transform:translate(451px,98px);opacity:0}18.06%{transform:translate(451px,98px);opacity:1}20.97%{transform:translate(347px,144px);opacity:1}21.45%{transform:translate(347px,144px);opacity:0}100.00%{transform:translate(347px,144px);opacity:0}}.e5-paxos-9{animation:e5-paxos-9 31s linear infinite}
+@keyframes e5-paxos-10{0.00%{opacity:0;stroke-dashoffset:31.0}18.06%{opacity:0;stroke-dashoffset:31.0}18.13%{opacity:1;stroke-dashoffset:31.0}20.97%{opacity:1;stroke-dashoffset:0.0}34.19%{opacity:1;stroke-dashoffset:0.0}34.84%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-10{animation:e5-paxos-10 31s linear infinite}
+@keyframes e5-paxos-11{0.00%{opacity:0}20.65%{opacity:0}21.29%{opacity:1}34.19%{opacity:1}34.84%{opacity:0}100.00%{opacity:0}}.e5-paxos-11{animation:e5-paxos-11 31s linear infinite}
+@keyframes e5-paxos-12{0.00%{transform:translate(500px,119px);opacity:0}18.03%{transform:translate(500px,119px);opacity:0}18.06%{transform:translate(500px,119px);opacity:1}20.97%{transform:translate(500px,157px);opacity:1}21.45%{transform:translate(500px,157px);opacity:0}100.00%{transform:translate(500px,157px);opacity:0}}.e5-paxos-12{animation:e5-paxos-12 31s linear infinite}
+@keyframes e5-paxos-13{0.00%{opacity:0;stroke-dashoffset:43.0}21.94%{opacity:0;stroke-dashoffset:43.0}22.00%{opacity:1;stroke-dashoffset:43.0}24.84%{opacity:1;stroke-dashoffset:0.0}34.19%{opacity:1;stroke-dashoffset:0.0}34.84%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-13{animation:e5-paxos-13 31s linear infinite}
+@keyframes e5-paxos-14{0.00%{opacity:0}24.52%{opacity:0}25.16%{opacity:1}34.19%{opacity:1}34.84%{opacity:0}100.00%{opacity:0}}.e5-paxos-14{animation:e5-paxos-14 31s linear infinite}
+@keyframes e5-paxos-15{0.00%{transform:translate(522px,169px);opacity:0}21.90%{transform:translate(522px,169px);opacity:0}21.94%{transform:translate(522px,169px);opacity:1}24.84%{transform:translate(522px,119px);opacity:1}25.32%{transform:translate(522px,119px);opacity:0}100.00%{transform:translate(522px,119px);opacity:0}}.e5-paxos-15{animation:e5-paxos-15 31s linear infinite}
+@keyframes e5-paxos-16{0.00%{opacity:0;stroke-dashoffset:106.7}23.23%{opacity:0;stroke-dashoffset:106.7}23.29%{opacity:1;stroke-dashoffset:106.7}25.81%{opacity:1;stroke-dashoffset:0.0}27.74%{opacity:1;stroke-dashoffset:0.0}28.39%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-16{animation:e5-paxos-16 31s linear infinite}
+@keyframes e5-paxos-17{0.00%{opacity:0}25.48%{opacity:0}26.13%{opacity:1}27.74%{opacity:1}28.39%{opacity:0}100.00%{opacity:0}}.e5-paxos-17{animation:e5-paxos-17 31s linear infinite}
+@keyframes e5-paxos-18{0.00%{transform:translate(347px,128px);opacity:0}23.19%{transform:translate(347px,128px);opacity:0}23.23%{transform:translate(347px,128px);opacity:1}25.81%{transform:translate(451px,82px);opacity:1}26.29%{transform:translate(451px,82px);opacity:0}100.00%{transform:translate(451px,82px);opacity:0}}.e5-paxos-18{animation:e5-paxos-18 31s linear infinite}
+@keyframes e5-paxos-19{0.00%{opacity:0;stroke-dashoffset:106.7}27.74%{opacity:0;stroke-dashoffset:106.7}27.81%{opacity:1;stroke-dashoffset:106.7}30.00%{opacity:1;stroke-dashoffset:0.0}34.19%{opacity:1;stroke-dashoffset:0.0}34.84%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-19{animation:e5-paxos-19 31s linear infinite}
+@keyframes e5-paxos-20{0.00%{opacity:0}29.68%{opacity:0}30.32%{opacity:1}34.19%{opacity:1}34.84%{opacity:0}100.00%{opacity:0}}.e5-paxos-20{animation:e5-paxos-20 31s linear infinite}
+@keyframes e5-paxos-21{0.00%{transform:translate(451px,98px);opacity:0}27.71%{transform:translate(451px,98px);opacity:0}27.74%{transform:translate(451px,98px);opacity:1}30.00%{transform:translate(347px,144px);opacity:1}30.48%{transform:translate(347px,144px);opacity:0}100.00%{transform:translate(347px,144px);opacity:0}}.e5-paxos-21{animation:e5-paxos-21 31s linear infinite}
+@keyframes e5-paxos-22{0.00%{opacity:0;stroke-dashoffset:81.0}30.32%{opacity:0;stroke-dashoffset:81.0}30.39%{opacity:1;stroke-dashoffset:81.0}32.58%{opacity:1;stroke-dashoffset:0.0}34.19%{opacity:1;stroke-dashoffset:0.0}34.84%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-22{animation:e5-paxos-22 31s linear infinite}
+@keyframes e5-paxos-23{0.00%{opacity:0}32.26%{opacity:0}32.90%{opacity:1}34.19%{opacity:1}34.84%{opacity:0}100.00%{opacity:0}}.e5-paxos-23{animation:e5-paxos-23 31s linear infinite}
+@keyframes e5-paxos-24{0.00%{transform:translate(221px,156px);opacity:0}30.29%{transform:translate(221px,156px);opacity:0}30.32%{transform:translate(221px,156px);opacity:1}32.58%{transform:translate(133px,156px);opacity:1}33.06%{transform:translate(133px,156px);opacity:0}100.00%{transform:translate(133px,156px);opacity:0}}.e5-paxos-24{animation:e5-paxos-24 31s linear infinite}
+@keyframes e5-paxos-25{0.00%{opacity:0;stroke-dashoffset:314.9}35.16%{opacity:0;stroke-dashoffset:314.9}35.23%{opacity:1;stroke-dashoffset:314.9}38.06%{opacity:1;stroke-dashoffset:0.0}46.45%{opacity:1;stroke-dashoffset:0.0}47.10%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-25{animation:e5-paxos-25 31s linear infinite}
+@keyframes e5-paxos-26{0.00%{opacity:0}37.74%{opacity:0}38.39%{opacity:1}46.45%{opacity:1}47.10%{opacity:0}100.00%{opacity:0}}.e5-paxos-26{animation:e5-paxos-26 31s linear infinite}
+@keyframes e5-paxos-27{0.00%{transform:translate(133px,122px);opacity:0}35.13%{transform:translate(133px,122px);opacity:0}35.16%{transform:translate(133px,122px);opacity:1}38.06%{transform:translate(451px,72px);opacity:1}38.55%{transform:translate(451px,72px);opacity:0}100.00%{transform:translate(451px,72px);opacity:0}}.e5-paxos-27{animation:e5-paxos-27 31s linear infinite}
+@keyframes e5-paxos-28{0.00%{opacity:0;stroke-dashoffset:81.0}47.74%{opacity:0;stroke-dashoffset:81.0}47.81%{opacity:1;stroke-dashoffset:81.0}50.00%{opacity:1;stroke-dashoffset:0.0}52.90%{opacity:1;stroke-dashoffset:0.0}53.55%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-28{animation:e5-paxos-28 31s linear infinite}
+@keyframes e5-paxos-29{0.00%{opacity:0}49.68%{opacity:0}50.32%{opacity:1}52.90%{opacity:1}53.55%{opacity:0}100.00%{opacity:0}}.e5-paxos-29{animation:e5-paxos-29 31s linear infinite}
+@keyframes e5-paxos-30{0.00%{transform:translate(133px,136px);opacity:0}47.71%{transform:translate(133px,136px);opacity:0}47.74%{transform:translate(133px,136px);opacity:1}50.00%{transform:translate(221px,136px);opacity:1}50.48%{transform:translate(221px,136px);opacity:0}100.00%{transform:translate(221px,136px);opacity:0}}.e5-paxos-30{animation:e5-paxos-30 31s linear infinite}
+@keyframes e5-paxos-31{0.00%{opacity:0;stroke-dashoffset:106.7}50.32%{opacity:0;stroke-dashoffset:106.7}50.39%{opacity:1;stroke-dashoffset:106.7}52.90%{opacity:1;stroke-dashoffset:0.0}53.23%{opacity:1;stroke-dashoffset:0.0}53.87%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-31{animation:e5-paxos-31 31s linear infinite}
+@keyframes e5-paxos-32{0.00%{opacity:0}52.58%{opacity:0}53.23%{opacity:1}53.23%{opacity:1}53.87%{opacity:0}100.00%{opacity:0}}.e5-paxos-32{animation:e5-paxos-32 31s linear infinite}
+@keyframes e5-paxos-33{0.00%{transform:translate(347px,128px);opacity:0}50.29%{transform:translate(347px,128px);opacity:0}50.32%{transform:translate(347px,128px);opacity:1}52.90%{transform:translate(451px,82px);opacity:1}53.39%{transform:translate(451px,82px);opacity:0}100.00%{transform:translate(451px,82px);opacity:0}}.e5-paxos-33{animation:e5-paxos-33 31s linear infinite}
+@keyframes e5-paxos-34{0.00%{opacity:0;stroke-dashoffset:81.0}53.55%{opacity:0;stroke-dashoffset:81.0}53.61%{opacity:1;stroke-dashoffset:81.0}55.81%{opacity:1;stroke-dashoffset:0.0}98.71%{opacity:1;stroke-dashoffset:0.0}99.35%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-34{animation:e5-paxos-34 31s linear infinite}
+@keyframes e5-paxos-35{0.00%{opacity:0}55.48%{opacity:0}56.13%{opacity:1}98.71%{opacity:1}99.35%{opacity:0}100.00%{opacity:0}}.e5-paxos-35{animation:e5-paxos-35 31s linear infinite}
+@keyframes e5-paxos-36{0.00%{transform:translate(133px,136px);opacity:0}53.52%{transform:translate(133px,136px);opacity:0}53.55%{transform:translate(133px,136px);opacity:1}55.81%{transform:translate(221px,136px);opacity:1}56.29%{transform:translate(221px,136px);opacity:0}100.00%{transform:translate(221px,136px);opacity:0}}.e5-paxos-36{animation:e5-paxos-36 31s linear infinite}
+@keyframes e5-paxos-37{0.00%{opacity:0;stroke-dashoffset:106.7}56.13%{opacity:0;stroke-dashoffset:106.7}56.19%{opacity:1;stroke-dashoffset:106.7}58.71%{opacity:1;stroke-dashoffset:0.0}98.71%{opacity:1;stroke-dashoffset:0.0}99.35%{opacity:0;stroke-dashoffset:0.0}100.00%{opacity:0;stroke-dashoffset:0.0}}.e5-paxos-37{animation:e5-paxos-37 31s linear infinite}
+@keyframes e5-paxos-38{0.00%{opacity:0}58.39%{opacity:0}59.03%{opacity:1}98.71%{opacity:1}99.35%{opacity:0}100.00%{opacity:0}}.e5-paxos-38{animation:e5-paxos-38 31s linear infinite}
+@keyframes e5-paxos-39{0.00%{transform:translate(347px,128px);opacity:0}56.10%{transform:translate(347px,128px);opacity:0}56.13%{transform:translate(347px,128px);opacity:1}58.71%{transform:translate(451px,82px);opacity:1}59.19%{transform:translate(451px,82px);opacity:0}100.00%{transform:translate(451px,82px);opacity:0}}.e5-paxos-39{animation:e5-paxos-39 31s linear infinite}
+@keyframes e5-paxos-40{0.00%{opacity:0}58.71%{opacity:0}59.35%{opacity:1}98.71%{opacity:1}99.35%{opacity:0}100.00%{opacity:0}}.e5-paxos-40{animation:e5-paxos-40 31s linear infinite}
+@keyframes e5-paxos-41{0.00%{opacity:1}100.00%{opacity:1}}.e5-paxos-41{animation:e5-paxos-41 31s linear infinite}
+@keyframes e5-paxos-42{0.00%{opacity:0}38.06%{opacity:0}38.71%{opacity:1}98.71%{opacity:1}99.35%{opacity:0}100.00%{opacity:0}}.e5-paxos-42{animation:e5-paxos-42 31s linear infinite}
+@keyframes e5-paxos-43{0.00%{opacity:1}38.06%{opacity:1}38.71%{opacity:0}100.00%{opacity:0}}.e5-paxos-43{animation:e5-paxos-43 31s linear infinite}
+@keyframes e5-paxos-44{0.00%{opacity:0}38.71%{opacity:0}39.35%{opacity:1}98.71%{opacity:1}99.35%{opacity:0}100.00%{opacity:0}}.e5-paxos-44{animation:e5-paxos-44 31s linear infinite}
+@keyframes e5-paxos-45{0.00%{opacity:1}100.00%{opacity:1}}.e5-paxos-45{animation:e5-paxos-45 31s linear infinite}
+@keyframes e5-paxos-46{0.00%{opacity:0}26.13%{opacity:0}26.77%{opacity:1}34.19%{opacity:1}34.84%{opacity:0}100.00%{opacity:0}}.e5-paxos-46{animation:e5-paxos-46 31s linear infinite}
+@keyframes e5-paxos-47{0.00%{opacity:0}66.45%{opacity:0}67.10%{opacity:1}98.71%{opacity:1}99.35%{opacity:0}100.00%{opacity:0}}.e5-paxos-47{animation:e5-paxos-47 31s linear infinite}
+@keyframes e5-paxos-48{0.00%{opacity:0}66.45%{opacity:0}67.10%{opacity:1}78.71%{opacity:1}79.35%{opacity:0}100.00%{opacity:0}}.e5-paxos-48{animation:e5-paxos-48 31s linear infinite}
+@keyframes e5-paxos-49{0.00%{transform:translate(190px,0);opacity:1}38.06%{transform:translate(330px,0);opacity:1}91.61%{transform:translate(783px,0);opacity:1}98.71%{transform:translate(783px,0);opacity:1}99.35%{transform:translate(783px,0);opacity:0}100.00%{transform:translate(190px,0);opacity:1}}.e5-paxos-49{animation:e5-paxos-49 31s linear infinite}
+@keyframes e5-paxos-50{0.00%{opacity:0}83.87%{opacity:0}84.52%{opacity:1}98.71%{opacity:1}99.35%{opacity:0}100.00%{opacity:0}}.e5-paxos-50{animation:e5-paxos-50 31s linear infinite}
+@keyframes e5-paxos-51{0.00%{opacity:1}17.42%{opacity:1}18.06%{opacity:0}100.00%{opacity:0}}.e5-paxos-51{animation:e5-paxos-51 31s linear infinite}
+@keyframes e5-paxos-52{0.00%{opacity:0}17.42%{opacity:0}18.06%{opacity:1}34.84%{opacity:1}35.48%{opacity:0}100.00%{opacity:0}}.e5-paxos-52{animation:e5-paxos-52 31s linear infinite}
+@keyframes e5-paxos-53{0.00%{opacity:0}34.84%{opacity:0}35.48%{opacity:1}47.10%{opacity:1}47.74%{opacity:0}100.00%{opacity:0}}.e5-paxos-53{animation:e5-paxos-53 31s linear infinite}
+@keyframes e5-paxos-54{0.00%{opacity:0}47.10%{opacity:0}47.74%{opacity:1}65.81%{opacity:1}66.45%{opacity:0}100.00%{opacity:0}}.e5-paxos-54{animation:e5-paxos-54 31s linear infinite}
+@keyframes e5-paxos-55{0.00%{opacity:0}65.81%{opacity:0}66.45%{opacity:1}82.58%{opacity:1}83.23%{opacity:0}100.00%{opacity:0}}.e5-paxos-55{animation:e5-paxos-55 31s linear infinite}
+@keyframes e5-paxos-56{0.00%{opacity:0}82.58%{opacity:0}83.23%{opacity:1}100.00%{opacity:1}}.e5-paxos-56{animation:e5-paxos-56 31s linear infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<rect x=".5" y=".5" width="799" height="449" rx="10" fill="#fff" stroke="#d0d7de"/>
+<text x="20" y="30" font-size="18" fill="#1f2328" font-weight="700" >E5, Paxos: what does Paxi do without its leader?</text>
+<text x="780" y="30" font-size="14" fill="#59636e" text-anchor="end" >3 nodes, 12.5 % of r_max, 3 trials</text>
+<rect x="20" y="112" width="112" height="64" rx="6" fill="#eaf3fa" stroke="#0072B2" stroke-width="1.2" />
+<text x="32" y="140" font-size="15" fill="#1f2328" font-weight="700" >Load</text>
+<text x="32" y="160" font-size="15" fill="#1f2328" font-weight="700" >machine</text>
+<line x1="133.0" y1="136.0" x2="214.0" y2="136.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="81.0" class="e5-paxos-1"/>
+<path d="M221.0 136.0L211.0 141.0L211.0 131.0z" fill="#0072B2" class="e5-paxos-2"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-paxos-3"/>
+<line x1="347.0" y1="128.0" x2="444.6" y2="84.8" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="106.7" class="e5-paxos-4"/>
+<path d="M451.0 82.0L443.9 90.6L439.8 81.5z" fill="#0072B2" class="e5-paxos-5"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-paxos-6"/>
+<line x1="451.0" y1="98.0" x2="353.4" y2="141.2" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="106.7" opacity="0" class="e5-paxos-7"/>
+<path d="M347.0 144.0L354.1 135.4L358.2 144.5z" fill="#0072B2" opacity="0" class="e5-paxos-8"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-paxos-9"/>
+<line x1="500.0" y1="119.0" x2="500.0" y2="150.0" stroke="#0072B2" stroke-width="2.2" stroke-dasharray="31.0" class="e5-paxos-10"/>
+<path d="M500.0 157.0L495.0 147.0L505.0 147.0z" fill="#0072B2" class="e5-paxos-11"/>
+<circle r="6" fill="#0072B2" opacity="0" class="e5-paxos-12"/>
+<line x1="522.0" y1="169.0" x2="522.0" y2="126.0" stroke="#00805C" stroke-width="2.2" stroke-dasharray="43.0" opacity="0" class="e5-paxos-13"/>
+<path d="M522.0 119.0L527.0 129.0L517.0 129.0z" fill="#00805C" opacity="0" class="e5-paxos-14"/>
+<circle r="6" fill="#00805C" opacity="0" class="e5-paxos-15"/>
+<line x1="347.0" y1="128.0" x2="444.6" y2="84.8" stroke="#00805C" stroke-width="2.2" stroke-dasharray="106.7" opacity="0" class="e5-paxos-16"/>
+<path d="M451.0 82.0L443.9 90.6L439.8 81.5z" fill="#00805C" opacity="0" class="e5-paxos-17"/>
+<circle r="6" fill="#00805C" opacity="0" class="e5-paxos-18"/>
+<line x1="451.0" y1="98.0" x2="353.4" y2="141.2" stroke="#00805C" stroke-width="2.2" stroke-dasharray="106.7" opacity="0" class="e5-paxos-19"/>
+<path d="M347.0 144.0L354.1 135.4L358.2 144.5z" fill="#00805C" opacity="0" class="e5-paxos-20"/>
+<circle r="6" fill="#00805C" opacity="0" class="e5-paxos-21"/>
+<line x1="221.0" y1="156.0" x2="140.0" y2="156.0" stroke="#00805C" stroke-width="2.2" stroke-dasharray="81.0" class="e5-paxos-22"/>
+<path d="M133.0 156.0L143.0 151.0L143.0 161.0z" fill="#00805C" class="e5-paxos-23"/>
+<circle r="6" fill="#00805C" opacity="0" class="e5-paxos-24"/>
+<line x1="133.0" y1="122.0" x2="444.1" y2="73.1" stroke="#C62828" stroke-width="3" stroke-dasharray="314.9" opacity="0" class="e5-paxos-25"/>
+<path d="M451.0 72.0L441.9 78.5L440.3 68.6z" fill="#C62828" opacity="0" class="e5-paxos-26"/>
+<circle r="8" fill="#C62828" opacity="0" class="e5-paxos-27"/>
+<line x1="133.0" y1="136.0" x2="214.0" y2="136.0" stroke="#59636e" stroke-width="2.2" stroke-dasharray="81.0" opacity="0" class="e5-paxos-28"/>
+<path d="M221.0 136.0L211.0 141.0L211.0 131.0z" fill="#59636e" opacity="0" class="e5-paxos-29"/>
+<circle r="6" fill="#59636e" opacity="0" class="e5-paxos-30"/>
+<line x1="347.0" y1="128.0" x2="444.6" y2="84.8" stroke="#59636e" stroke-width="2.2" stroke-dasharray="106.7" opacity="0" class="e5-paxos-31"/>
+<path d="M451.0 82.0L443.9 90.6L439.8 81.5z" fill="#59636e" opacity="0" class="e5-paxos-32"/>
+<circle r="6" fill="#59636e" opacity="0" class="e5-paxos-33"/>
+<line x1="133.0" y1="136.0" x2="214.0" y2="136.0" stroke="#59636e" stroke-width="2.2" stroke-dasharray="81.0" opacity="0" class="e5-paxos-34"/>
+<path d="M221.0 136.0L211.0 141.0L211.0 131.0z" fill="#59636e" opacity="0" class="e5-paxos-35"/>
+<circle r="6" fill="#59636e" opacity="0" class="e5-paxos-36"/>
+<line x1="347.0" y1="128.0" x2="444.6" y2="84.8" stroke="#59636e" stroke-width="2.2" stroke-dasharray="106.7" opacity="0" class="e5-paxos-37"/>
+<path d="M451.0 82.0L443.9 90.6L439.8 81.5z" fill="#59636e" opacity="0" class="e5-paxos-38"/>
+<circle r="6" fill="#59636e" opacity="0" class="e5-paxos-39"/>
+<g opacity="0" class="e5-paxos-40"><text x="396" y="146" font-size="14" fill="#C62828" font-weight="700" text-anchor="middle" >no answer</text></g>
+<rect x="222" y="116" width="124" height="56" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="234" y="147" font-size="15" fill="#1f2328" font-weight="700" >node 2</text>
+<text x="234" y="164" font-size="14" fill="#59636e" >log in memory</text>
+<g class="e5-paxos-41"><rect x="243.6" y="104" width="80.8" height="24" rx="12" fill="#fff" stroke="#afb8c1" stroke-width="1.2" /><text x="284.0" y="121" font-size="14" fill="#59636e" font-weight="700" text-anchor="middle" >follower</text></g>
+<rect x="452" y="62" width="124" height="56" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<g opacity="0" class="e5-paxos-42"><rect x="452" y="62" width="124" height="56" rx="6" fill="#fbe9e9" stroke="#C62828" stroke-width="2" /></g>
+<text x="464" y="93" font-size="15" fill="#1f2328" font-weight="700" >node 1</text>
+<text x="464" y="110" font-size="14" fill="#59636e" >log in memory</text>
+<g class="e5-paxos-43"><rect x="481.2" y="50" width="65.6" height="24" rx="12" fill="#0072B2" stroke="#0072B2" stroke-width="1.2" /><text x="514.0" y="67" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >leader</text></g>
+<g opacity="0" class="e5-paxos-44"><rect x="481.2" y="50" width="65.6" height="24" rx="12" fill="#C62828" stroke="#C62828" stroke-width="1.2" /><text x="514.0" y="67" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >killed</text></g>
+<rect x="452" y="170" width="124" height="56" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="464" y="201" font-size="15" fill="#1f2328" font-weight="700" >node 3</text>
+<text x="464" y="218" font-size="14" fill="#59636e" >log in memory</text>
+<g class="e5-paxos-45"><rect x="473.6" y="158" width="80.8" height="24" rx="12" fill="#fff" stroke="#afb8c1" stroke-width="1.2" /><text x="514.0" y="175" font-size="14" fill="#59636e" font-weight="700" text-anchor="middle" >follower</text></g>
+<g class="e5-paxos-46"><circle cx="574" cy="62" r="9" fill="#00805C"/><path d="M569.5 62l3.2 3.6l6-7" fill="none" stroke="#fff" stroke-width="2.2"/></g>
+<text x="610" y="84" font-size="14" fill="#1f2328" >node 2 is the entry</text>
+<text x="610" y="103" font-size="14" fill="#1f2328" >of every write</text>
+<g class="e5-paxos-47"><text x="610" y="136" font-size="14" fill="#1f2328" >nodes 2 and 3 are still</text><text x="610" y="155" font-size="14" fill="#1f2328" >a majority, but Paxi</text><text x="610" y="174" font-size="14" fill="#C62828" font-weight="700" >starts no election</text><text x="610" y="200" font-size="14" fill="#1f2328" >a property of Paxi,</text><text x="610" y="219" font-size="14" fill="#1f2328" >not of Paxos</text></g>
+<g opacity="0" class="e5-paxos-48"><path d="M222 180h124" stroke="#D55E00" stroke-width="4"/><path d="M452 232h124" stroke="#D55E00" stroke-width="4"/></g>
+<text x="20" y="272" font-size="14" fill="#1f2328" >writes planned</text>
+<text x="20" y="296" font-size="14" fill="#1f2328" >commits in</text>
+<text x="20" y="313" font-size="14" fill="#1f2328" >each second</text>
+<line x1="155.0" y1="261" x2="155.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="165.5" y1="261" x2="165.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="176.0" y1="261" x2="176.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="186.5" y1="261" x2="186.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="197.0" y1="261" x2="197.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="207.5" y1="261" x2="207.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="218.0" y1="261" x2="218.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="228.5" y1="261" x2="228.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="239.0" y1="261" x2="239.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="249.5" y1="261" x2="249.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="260.0" y1="261" x2="260.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="270.5" y1="261" x2="270.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="281.0" y1="261" x2="281.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="291.5" y1="261" x2="291.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="302.0" y1="261" x2="302.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="312.5" y1="261" x2="312.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="323.0" y1="261" x2="323.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="333.5" y1="261" x2="333.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="344.0" y1="261" x2="344.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="354.5" y1="261" x2="354.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="365.0" y1="261" x2="365.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="375.5" y1="261" x2="375.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="386.0" y1="261" x2="386.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="396.5" y1="261" x2="396.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="407.0" y1="261" x2="407.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="417.5" y1="261" x2="417.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="428.0" y1="261" x2="428.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="438.5" y1="261" x2="438.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="449.0" y1="261" x2="449.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="459.5" y1="261" x2="459.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="470.0" y1="261" x2="470.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="480.5" y1="261" x2="480.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="491.0" y1="261" x2="491.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="501.5" y1="261" x2="501.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="512.0" y1="261" x2="512.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="522.5" y1="261" x2="522.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="533.0" y1="261" x2="533.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="543.5" y1="261" x2="543.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="554.0" y1="261" x2="554.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="564.5" y1="261" x2="564.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="575.0" y1="261" x2="575.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="585.5" y1="261" x2="585.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="596.0" y1="261" x2="596.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="606.5" y1="261" x2="606.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="617.0" y1="261" x2="617.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="627.5" y1="261" x2="627.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="638.0" y1="261" x2="638.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="648.5" y1="261" x2="648.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="659.0" y1="261" x2="659.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="669.5" y1="261" x2="669.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="680.0" y1="261" x2="680.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="690.5" y1="261" x2="690.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="701.0" y1="261" x2="701.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="711.5" y1="261" x2="711.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="722.0" y1="261" x2="722.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="732.5" y1="261" x2="732.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="743.0" y1="261" x2="743.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="753.5" y1="261" x2="753.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="764.0" y1="261" x2="764.0" y2="273" stroke="#1f2328" stroke-width="2" />
+<line x1="774.5" y1="261" x2="774.5" y2="273" stroke="#1f2328" stroke-width="2" />
+<rect x="151" y="287" width="18" height="20" rx="3" fill="#00805C" stroke="#00805C" stroke-width="1.2" />
+<path d="M155 297l3.2 3.6l6-7" fill="none" stroke="#fff" stroke-width="2"/>
+<rect x="172" y="287" width="18" height="20" rx="3" fill="#00805C" stroke="#00805C" stroke-width="1.2" />
+<path d="M176 297l3.2 3.6l6-7" fill="none" stroke="#fff" stroke-width="2"/>
+<rect x="193" y="287" width="18" height="20" rx="3" fill="#00805C" stroke="#00805C" stroke-width="1.2" />
+<path d="M197 297l3.2 3.6l6-7" fill="none" stroke="#fff" stroke-width="2"/>
+<rect x="214" y="287" width="18" height="20" rx="3" fill="#00805C" stroke="#00805C" stroke-width="1.2" />
+<path d="M218 297l3.2 3.6l6-7" fill="none" stroke="#fff" stroke-width="2"/>
+<rect x="235" y="287" width="18" height="20" rx="3" fill="#00805C" stroke="#00805C" stroke-width="1.2" />
+<path d="M239 297l3.2 3.6l6-7" fill="none" stroke="#fff" stroke-width="2"/>
+<rect x="256" y="287" width="18" height="20" rx="3" fill="#00805C" stroke="#00805C" stroke-width="1.2" />
+<path d="M260 297l3.2 3.6l6-7" fill="none" stroke="#fff" stroke-width="2"/>
+<rect x="277" y="287" width="18" height="20" rx="3" fill="#00805C" stroke="#00805C" stroke-width="1.2" />
+<path d="M281 297l3.2 3.6l6-7" fill="none" stroke="#fff" stroke-width="2"/>
+<rect x="298" y="287" width="18" height="20" rx="3" fill="#00805C" stroke="#00805C" stroke-width="1.2" />
+<path d="M302 297l3.2 3.6l6-7" fill="none" stroke="#fff" stroke-width="2"/>
+<rect x="319" y="287" width="18" height="20" rx="3" fill="#00805C" stroke="#00805C" stroke-width="1.2" />
+<path d="M323 297l3.2 3.6l6-7" fill="none" stroke="#fff" stroke-width="2"/>
+<rect x="340" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="361" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="382" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="403" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="424" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="445" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="466" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="487" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="508" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="529" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="550" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="571" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="592" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="613" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="634" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="655" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="676" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="697" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="718" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="739" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<rect x="760" y="287" width="18" height="20" rx="3" fill="#fff" stroke="#C62828" stroke-width="1.4" stroke-dasharray="3 2"/>
+<g clip-path="url(#e5-paxos-tl)"><g opacity="0" class="e5-paxos-49"><rect x="0" y="256" width="640" height="54" fill="#fff"/><line y1="254" y2="312" stroke="#0072B2" stroke-width="3"/></g></g>
+<clipPath id="e5-paxos-tl"><rect x="146" y="250" width="638" height="66"/></clipPath>
+<line x1="330" y1="238" x2="330" y2="352" stroke="#C62828" stroke-width="2" />
+<line x1="192" y1="238" x2="192" y2="312" stroke="#59636e" stroke-width="1.4" stroke-dasharray="4 3"/>
+<text x="197" y="250" font-size="14" fill="#59636e" >60 s: count starts</text>
+<text x="336" y="250" font-size="14" fill="#C62828" font-weight="700" >120 s: kill</text>
+<text x="780" y="250" font-size="14" fill="#59636e" text-anchor="end" >240 s: end</text>
+<text x="20" y="346" font-size="14" fill="#59636e" >a drawing, not to scale</text>
+<g class="e5-paxos-50"><line x1="340" y1="330" x2="779" y2="330" stroke="#C62828" stroke-width="2.4" /><line x1="340" y1="324" x2="340" y2="336" stroke="#C62828" stroke-width="2.4" /><line x1="779" y1="324" x2="779" y2="336" stroke="#C62828" stroke-width="2.4" /><rect x="426.3" y="321" width="266.4" height="18" rx="0" fill="#fff" stroke="none" stroke-width="0" /><text x="559.5" y="335" font-size="14" fill="#C62828" font-weight="700" text-anchor="middle" >no commit until the end of the run</text></g>
+<line x1="20" y1="361" x2="780" y2="361" stroke="#d0d7de" stroke-width="1" />
+<g opacity="0" class="e5-paxos-51"><rect x="20" y="367" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="33" cy="379" r="10" fill="#1f2328"/>
+<text x="33" y="384" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >1</text>
+<text x="50" y="384" font-size="14" fill="#1f2328" >Node 2 takes the write, node 1 leads</text>
+<g opacity="0" class="e5-paxos-52"><rect x="20" y="392" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="33" cy="404" r="10" fill="#1f2328"/>
+<text x="33" y="409" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >2</text>
+<text x="50" y="409" font-size="14" fill="#1f2328" >2 of 3 have it in memory: committed</text>
+<g opacity="0" class="e5-paxos-53"><rect x="20" y="417" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="33" cy="429" r="10" fill="#1f2328"/>
+<text x="33" y="434" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >3</text>
+<text x="50" y="434" font-size="14" fill="#1f2328" >At 120 s: the leader is killed</text>
+<g opacity="0" class="e5-paxos-54"><rect x="404" y="367" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="417" cy="379" r="10" fill="#1f2328"/>
+<text x="417" y="384" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >4</text>
+<text x="434" y="384" font-size="14" fill="#1f2328" >Node 2 forwards to a dead node</text>
+<g opacity="0" class="e5-paxos-55"><rect x="404" y="392" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="417" cy="404" r="10" fill="#1f2328"/>
+<text x="417" y="409" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >5</text>
+<text x="434" y="409" font-size="14" fill="#1f2328" >Paxi elects no new leader</text>
+<g opacity="0" class="e5-paxos-56"><rect x="404" y="417" width="376" height="24" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" /></g>
+<circle cx="417" cy="429" r="10" fill="#1f2328"/>
+<text x="417" y="434" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" >6</text>
+<text x="434" y="434" font-size="14" fill="#1f2328" >Expected: no commit until the end</text>
+</svg>

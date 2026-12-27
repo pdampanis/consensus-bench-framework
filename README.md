@@ -50,6 +50,8 @@ node because it must also survive a node that lies. It needs more than two third
 | E4 | What do writes to one key cost? | 0 or 50 % of writes to one key | Paxos, EPaxos | 80 |
 | E5 | How long do writes stop? | leader or validator killed | etcd, CometBFT, Paxos | 63 |
 
+Each test, step by step, as an animated picture: [E1](docs/assets/experiments/e1-load.svg), [E2](docs/assets/experiments/e2-disk-routing.svg), [E3](docs/assets/experiments/e3-cluster-size.svg), [E4](docs/assets/experiments/e4-one-key.svg), E5 with [etcd](docs/assets/experiments/e5-etcd.svg), [CometBFT](docs/assets/experiments/e5-cometbft.svg) and [Paxos](docs/assets/experiments/e5-paxos.svg).
+
 The runs are shuffled across the systems, so a slow hour in the cloud does not hit one system only.
 The exact list: [campaign/matrix.yaml](campaign/matrix.yaml).
 
