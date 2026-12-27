@@ -26,7 +26,7 @@ serves = ch1.plan
 # ================================================================ §1.1
 
 [block intro.context.01]
-hash   = 518ba1358652
+hash   = 1a3897167764
 gist   = Services must keep working when machines fail; state machine replication is the standard way to build one reliable service.
 serves = ch1.why RQ2
 
@@ -99,7 +99,7 @@ cites = corbett2012spanner
 ev    = supports corbett2012spanner | note | open copy | replicated across many sets of Paxos state machines
 
 [block intro.context.raft]
-hash   = 29692bd5179e
+hash   = 036091fd9a5f
 gist   = Paxos left practical details open; Raft was designed for understandability and spread to etcd and Kafka's KRaft.
 serves = ch1.why RQ1
 

@@ -124,7 +124,7 @@ ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf
 review = Buchman's reference [19] is Chandra and Toueg (PDF p. 101).
 
 [block background.smr.consensus.list]
-hash   = 9d8d1aae544c
+hash   = e6881d126fc2
 gist   = The four properties of consensus: termination, integrity, agreement, validity (or external validity in Byzantine settings).
 serves = ch2.job RQ2
 
@@ -601,7 +601,7 @@ ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, 
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 5 | ability to punish misbehaving (Byzantine) validators
 
 [block background.faults.locking]
-hash   = 3bcb6c0b0263
+hash   = 9ab9de8f653d
 gist   = Several rounds can break safety by asynchrony alone; Tendermint's lock and its two rules prevent this.
 serves = RQ1 RQ2
 
@@ -1081,7 +1081,7 @@ ev    = supports herlihy1990linearizability | web:https://cs.brown.edu/people/mp
         supports herlihy1990linearizability | web:https://cs.brown.edu/people/mph/HerlihyW90/p463-herlihy.pdf | PDF p. 11 | transactions are restricted to consist of a single operation applied to a single object
 
 [block background.correctness.read.01]
-hash   = 5cc3f71c4930
+hash   = 19b915d43fe1
 gist   = The stale read is already in the Paxos paper, with the monotonicity condition as the answer.
 serves = ch2.job RQ2
 
@@ -1089,7 +1089,7 @@ serves = ch2.job RQ2
 says  = Decree 77, black goats, and the monotonicity condition of Sec. 3.3.4.
 cites = lamport1998parttime
 ev    = supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 20 | The sale of black goats is permitted
-        supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 20 | the second inquiry cannot reveal an earlier state of the law than the first
+        supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 20 | If one inquiry precedes a second inquiry, then the second inquiry cannot reveal an earlier state of the law than the first
 
 [block background.correctness.read.02]
 hash   = 8828bacaaf7a
@@ -1190,7 +1190,7 @@ cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | at the pace of actual (vs. maximum) network delay
 
 [block background.performance.tab.viewchange]
-hash   = 36453555c35b
+hash   = 8ecb3db71de2
 gist   = Table 2.4: view-change cost, responsiveness and phases of four protocols, valid only with the source's reservation.
 serves = RQ1 RQ2
 
@@ -1234,7 +1234,7 @@ ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/paper
 review = The delay count follows from the all-to-all multicast; the paper does not count delays.
 
 [block background.performance.tab.delays]
-hash   = f39b44fff140
+hash   = e0d9ef70b534
 gist   = Table 2.5: phases on the happy path, 1 for crash protocols, 2 or 3 for Byzantine ones.
 serves = RQ1 RQ2
 
@@ -1278,7 +1278,7 @@ gist   = The thesis's own additive latency model names the terms of a measured l
 serves = RQ1 RQ3
 
 [block background.lmin.terms]
-hash   = ec0e7c8a4b61
+hash   = e4797ca11f6c
 gist   = What each term of the model means for each system: client hop, k round trips, flush, batching timer, signatures.
 serves = RQ1 RQ3 E2 E4
 
@@ -1309,7 +1309,7 @@ says  = n = 3: the optimized EPaxos always commits in one round trip if PreAccep
 cites = moraru2013epaxos
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 9 (Sec. 4.4) | When not sending redundant PreAccepts
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 9 | there can be no disagreement in a set with only one acceptor
-        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 11 | With three replicas, an EPaxos replica can always commit after one round trip to its nearest peer
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 11 | With three replicas, an EPaxos replica can always commit after one round trip to its nearest peer even if that command interferes with other concurrent commands
 
 [claim background.lmin.terms#6]
 says  = Paxi's EPaxos sends PreAccept to every replica.

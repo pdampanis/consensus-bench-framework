@@ -51,7 +51,7 @@ the scope, the contributions and the structure of the thesis.
 
 %%blk intro.context.01
 Computers crash, corrupt data and slow down, and the networks that
-connect them can be more unpredictable than the computers
+connect them can be even harder to predict than the computers
 themselves~\cite{buchman2016masc}. Many services must nevertheless keep
 working when one of their machines fails: a cluster metadata store, a
 distributed lock manager, a replicated relational database or a
@@ -131,9 +131,9 @@ database~\cite{corbett2012spanner}.
 
 %%blk intro.context.raft
 Lamport only sketched how to extend Paxos to a log of many commands, and
-many details are missing~\cite{ongaro2014raft}. This under-specification
-has led to divergent interpretations and
-implementations~\cite{howard2015raftrefloated}, and Paxos is considered
+many details are missing~\cite{ongaro2014raft}. Because of this
+under-specification, Paxos has been interpreted and implemented in
+different ways~\cite{howard2015raftrefloated}, and it is considered
 hard to implement correctly~\cite{howard2020paxosraft}.
 Raft~\cite{ongaro2014raft} addressed this gap by designing explicitly for
 understandability. It decomposes consensus into leader election,
