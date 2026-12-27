@@ -756,7 +756,7 @@ For tens of organizations, the evidence comes from the literature. Over
 16 AWS regions, with a fixed number of clients, the throughput of
 Tendermint fell by 18\% from 16 to 128 validators. This is not a measured
 fall of its maximum rate (Section~\ref{sec:bftscale}). At 128 validators,
-a transaction took 3.45~s on average from its submission to the delivery
+a transaction took 3.45~s on average between its submission and the delivery
 of its block. About 40\% of the transactions took between 2 and 3~s, and a
 similar share about 4.5~s~\cite[p.~29]{cason2021tendermint}. Most writes
 therefore committed within the 5~s of the requirement.
@@ -826,9 +826,9 @@ commit within 50~ms.
   command up to its execution in the order of the dependency graph,
   which the EPaxos of Paxi does not use
   (Section~\ref{sec:paxiepaxos}). Tollman et al.\ state that, in their
-  setup, conflicts do not occur with three replicas. The originator
-  can agree with the first replica to
-  respond~\cite[p.~621]{tollman2021epaxosrevisited}. With PreAccept to
+  setup, conflicts do not occur with three replicas: ``the originator
+  can simply agree with the first replica to
+  respond''~\cite[p.~621]{tollman2021epaxosrevisited}. With PreAccept to
   every replica, the rule of the paper also compares that reply with the
   proposed attributes (Section~\ref{sec:epaxosalg}). The code of its
   authors does the same~\cite{epaxos791b115}\grey.

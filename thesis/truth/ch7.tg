@@ -538,7 +538,7 @@ ev    = supports repo | repo:thesis/content/en/ch2.tex | eq:cftquorum | At the m
 review = (3 - 1)/2 = 1 and (5 - 1)/2 = 2.
 
 [block decision.framework.ex.b]
-hash   = cebded534099
+hash   = 485427037cfc
 gist   = Example B, a ledger between organizations: over a wide-area network, CometBFT is the first candidate, because only its durability is confirmed; the measurements decide for a small group (open), and PBFT and HotStuff are the alternatives for more throughput.
 serves = ch7 RQ4 RQ5 E1 E3 E5
 
@@ -641,7 +641,7 @@ ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (
         supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 (Figure 8, curves read as an image) | WAN's throughput comparison in Virginia, California, Oregon, and Ohio
 
 [block decision.framework.ex.c]
-hash   = 656cedc1c111
+hash   = e8961f7e92ac
 gist   = Example C, a session store in one datacenter: all durability classes qualify; the Paxi prototypes answer whether one leader or many suits the workload (open), and etcd or ZooKeeper is the system that can run today.
 serves = ch7 RQ4 E1 E4 E5
 
