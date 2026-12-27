@@ -156,9 +156,11 @@ The median of the 16 trials is 1.31 s, inside the predicted 0.5 to 3 s.
 
 **What was done.** Nothing was changed.
 
-**For the thesis.** Give the longest time beside the median, with this cause. To check before Chapter 6 says it:
-in the source of etcd 3.4.30, that a request with a higher term restarts the timer of the server that refuses it,
-and that the option `pre-vote` is off by default in this version.
+**For the thesis.** Give the longest time beside the median, with this cause. The source of etcd
+3.4.30 confirms it (read on 27 Dec, tag `v3.4.30`): a vote request with a higher term makes the receiver a follower and
+restarts its election timer before it decides on the vote (`raft/raft.go`, lines 843 to 872 and 610 to 619), and `pre-vote`
+is off by default (`embed/config.go`, line 444). One exception: a server that heard from a leader less than one
+election timeout ago ignores the request.
 
 ## Observation 1. The median of etcd at 28422 writes/s has two levels (noted after block 5)
 

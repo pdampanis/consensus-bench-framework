@@ -1145,7 +1145,7 @@ review = Five in Table tab:cft (Multi-Paxos, Raft, EPaxos, Zab, KRaft) and five 
 
 [claim bft.summary.01#2]
 says  = Every cell comes from Chapter 3, this chapter or a cited source, except the counts marked a.
-ev    = supports repo | repo:thesis/content/en/ch3.tex | lines 976-977 | For each protocol it gives the commit path in the steady state, the quorum, the durability class and the failover mechanism
+ev    = supports repo | repo:thesis/content/en/ch3.tex | line 897 | compares the five crash-fault protocols of this chapter
 review = Checked cell by cell; see the claims of bft.summary.tab.cftbft.
 
 [block bft.summary.tab.cftbft]
@@ -1180,7 +1180,7 @@ review = floor(3n/4) = f + floor((f+1)/2) for odd n was recomputed for n = 3 to 
 [claim bft.summary.tab.cftbft#5]
 says  = Zab row: commit when a majority has stored and acknowledged the proposal; election, then the followers are brought up to date; literature only.
 ev    = supports repo | repo:thesis/content/en/ch3.tex | line 1031 | Leader election, then the leader brings the followers up to date
-        supports repo | repo:thesis/content/en/ch3.tex | line 895 | commits the proposal when a quorum, a majority, acknowledges it
+        supports repo | repo:thesis/content/en/ch3.tex | line 830 | the leader commits the proposal when a majority has acknowledged it
 
 [claim bft.summary.tab.cftbft#6]
 says  = KRaft row: Raft over the metadata log only, hot-standby controllers; literature only.
@@ -1189,7 +1189,7 @@ ev    = supports repo | repo:thesis/content/en/ch3.tex | line 1034 | Raft over t
 
 [claim bft.summary.tab.cftbft#7]
 says  = Note a: Raft, EPaxos, Zab and KRaft cost a constant number of messages between the leader and each other replica, so the count is linear in n.
-ev    = supports repo | repo:thesis/content/en/ch3.tex | line 895 | commits the proposal when a quorum, a majority, acknowledges it
+ev    = supports repo | repo:thesis/content/en/ch3.tex | line 830 | the leader commits the proposal when a majority has acknowledged it
         supports repo | repo:thesis/content/en/ch3.tex | line 1017 | No designated leader. 1 RTT fast, 2 RTT slow
 review = Derived by the thesis and marked so in the note; no source counts it.
 
@@ -1250,7 +1250,7 @@ ev    = supports repo | repo:thesis/content/en/ch2.tex | lines 851-852 | so that
 [claim bft.summary.rq2#2]
 says  = In Paxos Phase 1 learns the highest-numbered accepted proposal, and Raft elects only a leader with an up-to-date log.
 ev    = supports repo | repo:thesis/content/en/ch3.tex | line 195 | It replies with the highest-numbered proposal that it has
-        supports repo | repo:thesis/content/en/ch3.tex | line 438 | up-to-date as the log of each node that votes for it
+        supports repo | repo:thesis/content/en/ch3.tex | line 407 | A node refuses its vote to a candidate whose log is less up-to-date than its own
 
 [claim bft.summary.rq2#3]
 says  = PBFT carries prepared requests into the new view, Tendermint keeps its locks across rounds, HotStuff continues from the highest QC.
