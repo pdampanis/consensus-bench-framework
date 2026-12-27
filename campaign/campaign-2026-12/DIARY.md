@@ -8,6 +8,7 @@ The changes and decisions before the campaign are in `docs/PILOT_CHANGES.md`.
 | 1 | 37 | 37 | 1 (event 1) | 27 Dec, 06:50 |
 | 2 | 34 | 33 (`epaxos-n3-r100-b2` failed both attempts) | 2 (event 1, event 3) | 27 Dec, 09:13 |
 | 3 | 35 | 34 (`epaxos-n3-r100-b3` failed both attempts) | 1 (event 1) | 27 Dec, 11:26 |
+| 4 | 36 | 35 (`epaxos-n3-r100-b4` failed both attempts) | 1 (event 1) | 27 Dec, 13:49 |
 
 **Chapter 5 during the campaign.** The method is frozen at commit `1455a01`. On 27 Dec Figures 5.4 to 5.8,
 one per experiment, and one paragraph that points to them were added. No existing sentence, number or table of the
@@ -25,7 +26,7 @@ committed: 21.7 % of the measured writes were lost, and the run is `failed`.
 - no container stopped, no node ran out of memory (highest use 85 %), and the clocks were in step;
 - the load generator used 34 % of its CPU at most, and the window was 82 % full at most.
 
-It is not the first time. With the larger load generator EPaxos has now run nine times at 7276
+It is not the first time. With the larger load generator EPaxos has now run eleven times at 7276
 writes/s on AWS:
 
 | Start (UK) | Run | Result | Peak CPU of the load generator |
@@ -39,6 +40,8 @@ writes/s on AWS:
 | 27 Dec, 08:59 | campaign, block 2, repeat | stops at second 161 | 30 % |
 | 27 Dec, 09:37 | campaign, block 3 | stops at second 116 | 36 % |
 | 27 Dec, 11:18 | campaign, block 3, repeat | stops at second 167 | 28 % |
+| 27 Dec, 12:37 | campaign, block 4 | stops at second 140 | 35 % |
+| 27 Dec, 13:38 | campaign, block 4, repeat | stops at second 140 | 37 % |
 
 In the repeated ladder of the pilot 9095 and 11369 writes/s stopped for good at seconds 75 and 22.
 The logs of Paxi are empty, so the exact place in its code is not known.
@@ -55,15 +58,29 @@ and nobody was logged in to a node. In that minute before the first stop the mem
 59 % full, so a full memory is not needed for a stop. The watchdog's short check every five minutes came 42 to
 251 s before the stops of the campaign, at no fixed distance.
 
+**Block 4 (12:39 and 13:40).** Both attempts of `epaxos-n3-r100-b4` stopped: 34.87 % and 34.97 % of the
+measured writes did not commit. In the minute before both stops the CPU of the nodes was 48 to 75 %, and
+their memory was 38 to 74 % full. Nobody was logged in to a node.
+
+**A pattern before the stops.** In all eight campaign runs at 7276 writes/s, also in the one that held, the
+committed rate dips again and again. The time between two dips grows from about 4 s to about 14 s: it is always
+about a tenth of the time since the start of the load. The dips grow from 1 s to 5 to 7 s. Each stop begins in or
+right after such a dip: the rate falls and does not come back. The runs at 5457 writes/s have the same dips with the same
+rule, but shorter, and they recover from each one. This is where their high p99 (0.2 to 0.9 s) comes from.
+Runs of Paxos at 9095 writes/s, in the same program, do not show the pattern.
+A likely cause is the memory cleaning (garbage collection) of Go, the language of Paxi: it runs again each
+time the memory has grown by a fixed share, so the time between two runs grows with the memory. This is not proven. A
+test after the last run can show it (the same load with the trace of the garbage collector on).
+
 **What was done.** Nothing was changed. The plan repeats a run that is not `complete` once, at the end
 of its block. In block 1 the repeat (06:39:04) is complete and valid, with a p99 of 2.9 s. The failed
 first attempts are kept in `failed-attempts/`.
 
 **For the thesis.** 7276 writes/s is at the edge of what EPaxos holds: with the final client it held in
-2 of 8 attempts, and in 1 of 6 in the campaign. Chapter 6 gives the number
-of attempts beside the results of this cell, because the repeats alone would hide the stops. The cell needs 6 valid runs of 8. After block 3 it has 1, so each
-of the five rows that are left must succeed. If it ends with fewer, it is
-reported with the runs it has, as the frozen predictions say, and no runs are added.
+2 of 10 attempts, and in 1 of 8 in the campaign. Chapter 6 gives the number of attempts beside the results
+of this cell, because the repeats alone would hide the stops. The cell needs 6 valid runs of 8. After block 4 it has
+1 and four rows are left, so it can have at most 5: **the cell ends below its minimum.** It is reported with the
+runs it has, as the frozen predictions say, and no runs are added.
 
 ## Event 2. Node 2 out of memory after a Paxos leader kill (27 Dec, 07:41)
 
@@ -109,3 +126,29 @@ that is lost stays lost.
 
 **For the thesis.** EPaxos did not recover after one of its three servers was short of CPU for some
 seconds, although all three servers were up. This is one observation and not an experiment.
+
+## Event 4. One etcd election took six refused rounds (27 Dec, 13:10)
+
+**What happened.** In `etcd-n3-lk-r50-b4-3` the leader (node 3) was killed at 13:10:57. The first write after
+the kill committed 9.48 s later. The 15 other kills of blocks 1 to 4 took 0.93 to 2.08 s.
+
+**Cause.** The rule of Raft that only a server with an up-to-date log can win an election. When the leader
+stopped, the log of node 1 ended at entry 1,706,382 and the log of node 2 at entry 1,706,391. Node 1 asked for votes
+first, and node 2 refused, because the log of node 1 was 9 entries shorter. This happened six times, in terms 3 to 8
+(13:10:58 to 13:11:04). Each request carries a higher term and makes node 2 a follower again, so node 2 did not start
+its own election. At 13:11:05 node 2 did, in term 9, and won at once. The logs of all 16 kills agree:
+
+| Refused votes | Trials | Time to the first commit |
+|---|---|---|
+| 0 | 13 | 0.93 to 1.72 s |
+| 1 | 2 | 1.95 and 2.08 s |
+| 6 | 1 | 9.48 s |
+
+**Effect on the data.** None: the run is valid and counts. It is the behaviour that the experiment measures.
+The median of the 16 trials is 1.31 s, inside the predicted 0.5 to 3 s.
+
+**What was done.** Nothing was changed.
+
+**For the thesis.** Give the longest time beside the median, with this cause. To check before Chapter 6 says it:
+in the source of etcd 3.4.30, that a request with a higher term restarts the timer of the server that refuses it,
+and that the option `pre-vote` is off by default in this version.
