@@ -15,18 +15,17 @@
 # ================================================================ opening
 
 [block cft.intro.01]
-hash   = 6bb9912e8048
-gist   = Under crash faults, n = 2f+1 nodes tolerate f crashes, a write needs no signatures, and a stable leader commits it after one round trip to a majority.
+hash   = 9b8ced7547fc
+gist   = Under crash faults, n = 2f+1 nodes tolerate f crashes with quorums of f+1; in the example two of three nodes keep the store and the acknowledged write.
 serves = ch3.job RQ2
 
 [claim cft.intro.01#1]
-says  = 2f+1 nodes tolerate f crashes with quorums of f+1, and a stable leader commits after one round trip to a majority.
+says  = 2f+1 nodes tolerate f crashes with quorums of f+1.
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 4 | comprises N = 2F + 1 replicas, where F is the maximum number of tolerated failures
-        supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 13 | minimum possible cost of any algorithm for reaching agreement in the presence of faults
 review = The bound itself is derived and cited in Chapter 2 (eq:cftquorum); it is not derived again here.
 
 [block cft.intro.02]
-hash   = 6af9a4fafe57
+hash   = 4c7cad7f93ea
 gist   = Four protocol sections with one four-part template: history, algorithm, implementation or reason for absence, predictions; then a synthesis table.
 serves = ch3.job
 
@@ -53,13 +52,13 @@ ev    = supports repo | repo:docs/PREDICTIONS.md | section 2.2, By system | None
 # ================================================================ Paxos
 
 [block cft.paxos.lead]
-hash   = 21534b929e67
-gist   = Paxos is the reference point of the family; the section goes from one value to a log (Multi-Paxos) to Paxi and its prediction.
+hash   = 6d81d22c5748
+gist   = Paxos is the first protocol and the reference point of the family.
 serves = ch3.job
 
 [block cft.paxos.hist.01]
-hash   = 96eb5cc90822
-gist   = Paxos was hidden behind an allegory, was restated in plain terms in 2001, and still left the running system as a separate task.
+hash   = bff0721c5ea3
+gist   = Paxos was hidden behind an allegory and was restated in plain terms in 2001.
 serves = ch3.job RQ1
 
 [claim cft.paxos.hist.01#1]
@@ -79,20 +78,14 @@ ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.p
         supports lamportwritings | web:https://lamport.azurewebsites.net/pubs/pubs.html | entry on The Part-Time Parliament | distracted by the Greek parable that they didn't understand the algorithm
 
 [block cft.paxos.alg.roles]
-hash   = ea601d059ce3
-gist   = The Synod protocol chooses one value among competing proposals, with three roles that one process can combine.
+hash   = 6ee13ef46ca0
+gist   = The Synod protocol chooses one value among competing proposals, with three roles that each process combines.
 serves = ch3.job RQ2
 
 [claim cft.paxos.alg.roles#1]
-says  = One process can play more than one role, and in the implementation that Lamport describes each process plays all three.
+says  = In the implementation that Lamport describes, each process plays all three roles.
 cites = lamport2001simple
-ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 4 | a single process may act as more than one agent
-        supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | each process plays the role of proposer, acceptor, and learner
-
-[claim cft.paxos.alg.roles#2]
-says  = Howard and Mortier describe Paxos with a single kind of node.
-cites = howard2020paxosraft
-ev    = supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 4 | uses just one role, server, which incorporates all roles
+ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | each process plays the role of proposer, acceptor, and learner
 
 [block cft.paxos.alg.safety]
 hash   = 58a439b64a88
@@ -141,7 +134,7 @@ cites = lamport2001simple
 ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 11 | An acceptor records its intended response in stable storage before actually sending the response
 
 [block cft.paxos.alg.liveness]
-hash   = 3dc4577c6170
+hash   = 59e20a1357ca
 gist   = Paxos is always safe but can fail to progress; it needs a distinguished proposer whose election uses randomness or real time.
 serves = RQ2
 
@@ -161,7 +154,7 @@ cites = lamport2001simple
 ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | must use either randomness or real time
 
 [block cft.paxos.alg.multi]
-hash   = 0c6c9065f6d7
+hash   = d2dff8e8c3bb
 gist   = Multi-Paxos runs Phase 1 once for all later slots, so a stable leader commits each write in one round trip.
 serves = RQ1 RQ2
 
@@ -177,7 +170,7 @@ cites = lamport2001simple
 ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 12 | command that leaves the state unchanged
 
 [block cft.paxos.alg.optimal]
-hash   = bc1f421cbfba
+hash   = 8a58e4e0e1ca
 gist   = Phase 2 is as cheap as agreement can be; Flexible Paxos can shrink its quorum at the price of a larger election quorum, and no system here uses it.
 serves = RQ1 RQ2
 
@@ -198,38 +191,23 @@ says  = None of the systems in this thesis uses Flexible Paxos: Paxi's Multi-Pax
 ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/paxos.go | NewPaxos, lines 48-49 | func(q *paxi.Quorum) bool { return q.Majority() }
 
 [block cft.paxos.gaps.01]
-hash   = b4d4bd22b7a9
-gist   = Building Multi-Paxos needs much that the papers leave out, as the Google team behind Chubby reported.
+hash   = 7ef2693ebb9d
+gist   = Building Multi-Paxos needs much that the papers leave out or only sketch, as the team of Paxos Made Live reported.
 serves = RQ1 RQ3
 
 [claim cft.paxos.gaps.01#1]
-says  = Chandra, Griesemer and Redstone built a fault-tolerant database on Paxos at Google, for the Chubby lock service, and found it non-trivial.
-cites = burrows2006chubby chandra2007paxoslive
+says  = Chandra, Griesemer and Redstone built a fault-tolerant database on Paxos at Google.
+cites = chandra2007paxoslive
 ev    = supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 1 | building such a database proved to be non-trivial
         supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 2 | replace 3DB with our own solution based on the Paxos algorithm
-        supports burrows2006chubby | web:https://static.googleusercontent.com/media/research.google.com/en//archive/chubby-osdi06.pdf | PDF p. 3 | The replicas use a distributed consensus protocol to elect a master
 
 [claim cft.paxos.gaps.01#2]
 says  = They report "significant gaps between the description of the Paxos algorithm and the needs of a real-world system".
 cites = chandra2007paxoslive
 ev    = supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 14 | significant gaps between the description of the Paxos algorithm and the needs of a real-world system
 
-[claim cft.paxos.gaps.01#3]
-says  = Their solutions cover disk corruption, master leases, epoch numbers, group membership, snapshots and database transactions.
-cites = chandra2007paxoslive
-ev    = supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 6 | Handling disk corruption
-        supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 6 | Master leases
-        supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 7 | Epoch numbers
-        supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 9 | Database transactions
-review = The quotes are the section titles, because the claim is the list of topics itself.
-
-[claim cft.paxos.gaps.01#4]
-says  = Ongaro and Ousterhout: Lamport "sketched possible approaches to multi-Paxos, but many details are missing".
-cites = ongaro2014raft
-ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 3 | sketched possible approaches to multi-Paxos, but many details are missing
-
 [block cft.paxos.gaps.02]
-hash   = 13278febfa6c
+hash   = e1c7d8712d73
 gist   = Four gaps matter in practice, missing or only sketched in the papers: leader election and failure detection, gaps in the log, log compaction, membership changes.
 serves = RQ1 RQ3
 
@@ -263,13 +241,12 @@ cites = lamport2001simple
 ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 14 | The current set of servers can be made part of the state and can be changed with ordinary state-machine commands
 
 [claim cft.paxos.gaps.02#5]
-says  = The literature does not give the details of membership changes for Multi-Paxos or prove them correct; the Google team filled the gaps itself.
+says  = The literature does not give the details of membership changes for Multi-Paxos or prove them correct.
 cites = chandra2007paxoslive
 ev    = supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 7 | the literature does not spell this out, nor does it contain a proof of correctness
-        supports chandra2007paxoslive | web:https://static.googleusercontent.com/media/research.google.com/en//archive/paxos_made_live.pdf | PDF p. 7 | We had to fill in these gaps
 
 [block cft.paxos.impl.01]
-hash   = a2a090fb903c
+hash   = 1ecb1cffa9d7
 gist   = Paxi gives several protocols one code base, so a difference between two protocols in Paxi is not a difference of code base.
 serves = RQ3 E1 E4
 
@@ -289,7 +266,7 @@ ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b
         supports repo | repo:infra/paxi/Dockerfile | ARG PAXI_COMMIT | PAXI_COMMIT=6823d0b0fb1690a906391bcd5b4e0b01486ea2bd
 
 [block cft.paxos.impl.etcd]
-hash   = 51bf30075d5f
+hash   = c1f249ba0a2b
 gist   = The authors' own check: Paxi's Multi-Paxos saturates like etcd's Raft library without persistence, and has the lower latency below saturation.
 serves = RQ3 E1
 
@@ -299,7 +276,7 @@ cites = ailijiang2019dissecting
 ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | exposes a simple REST API for a key-value store
 
 [claim cft.paxos.impl.etcd#2]
-says  = 9 replicas in one availability zone, with persistent logging and snapshots disabled.
+says  = 9 replicas in one availability zone, with persistent logging disabled.
 cites = ailijiang2019dissecting
 ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | 9 replicas within the same availability zone
         supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | we disabled persistent logging and snapshots
@@ -310,13 +287,13 @@ cites = ailijiang2019dissecting
 ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | due to the single leader bottleneck, but Paxi exhibits lower latency when the system is not saturated
 
 [claim cft.paxos.impl.etcd#4]
-says  = The authors consider the difference likely due to HTTP between the nodes instead of TCP sockets, and to differences in message serialization.
+says  = The authors consider the transport between the nodes (HTTP instead of TCP sockets) and the message serialization as the likely causes.
 cites = ailijiang2019dissecting
 ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | The latency difference is likely due to etcd's use of http for inter-node communication
         supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | differences in message serialization
 
 [block cft.paxos.impl.02]
-hash   = a9bb90552bc1
+hash   = 2069e9dd191d
 gist   = In Paxi a write commits in memory after one round trip to a majority, the client is answered after execution, and the first replica asked becomes the leader.
 serves = RQ3 RQ4 E1
 
@@ -339,7 +316,7 @@ ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b
         supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/RemoteSshProvider.java | line 310 | election is lazy — the first request forms the leader
 
 [block cft.paxos.impl.03]
-hash   = d1fb7f409bb3
+hash   = 087547991c6c
 gist   = Paxi has no failure detector by default: when the leader stops, writes that enter through a follower stop and no new leader is elected.
 serves = RQ4 E5
 
@@ -350,7 +327,7 @@ ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b
 review = The missing timer is an absence: no timer in paxos/ at 6823d0b (read, 22 Dec 2026).
 
 [claim cft.paxos.impl.03#2]
-says  = When the leader has stopped, the follower only logs the failed send and the request waits for a reply that never comes.
+says  = When the leader has stopped, the request waits for a reply that never comes (the follower only logs the failed send).
 cites = paxi6823d0b
 ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/transport.go | lines 108-113 | err := encoder.Encode(&m)
         supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/http.go | line 101 | reply := <-req.c
@@ -367,7 +344,7 @@ ev    = supports repo | repo:thesis/content/en/ch5.tex | block method.testbed.co
         supports repo | repo:infra/paxi/Dockerfile | ARG PAXI_COMMIT | PAXI_COMMIT=6823d0b0fb1690a906391bcd5b4e0b01486ea2bd
 
 [block cft.paxos.impl.04]
-hash   = 2acf20f84a49
+hash   = 8842be184492
 gist   = The harness makes node 1 the leader; E1 and E4 write to it directly, and E5 enters through node 2 and kills node 1, so the trial records the stall.
 serves = RQ4 E1 E4 E5
 
@@ -392,7 +369,7 @@ cites = paxi6823d0b
 ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/node.go | Forward, lines 165-172 | n.forwards[m.Command.String()] = &m
 
 [block cft.paxos.pred.lead]
-hash   = bfbfdc333074
+hash   = e35da594d17e
 gist   = Two facts drive the prediction: the leader does most of the work, and Paxi has no failure detector.
 serves = ch3.job RQ4
 

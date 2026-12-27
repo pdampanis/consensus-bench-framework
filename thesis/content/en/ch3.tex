@@ -94,26 +94,23 @@
 A crash-fault-tolerant protocol assumes that a node can stop at any
 moment, but that it never sends a wrong message. A stopped node may
 restart later with what it saved to disk
-(Section~\ref{sec:durability}). In the running example of the
-three-node store \(A\), \(B\) and \(C\), the protocol must keep an
-acknowledged \texttt{PUT(x=5)} after \(A\) stops, while \(B\) and \(C\)
-go on serving clients. Under this assumption, \(n = 2f + 1\) nodes
-tolerate \(f\) crashes, and any \(f + 1\) of them form a quorum
-(Equation~\eqref{eq:cftquorum}), which for \(n = 3\) means any two
-nodes. No signature lies on the commit path, and a stable leader
-commits a write after one round trip to a majority.
+(Section~\ref{sec:durability}). Under this assumption, \(n = 2f + 1\)
+nodes tolerate \(f\) crashes, and any \(f + 1\) of them form a quorum
+(Equation~\eqref{eq:cftquorum}). In the running example of the
+three-node store \(A\), \(B\) and \(C\), any two nodes are a quorum. The
+protocol must keep an acknowledged \texttt{PUT(x=5)} after \(A\) stops,
+while \(B\) and \(C\) go on serving clients.
 
 %%blk cft.intro.02
-The chapter follows four steps in this family. Section~\ref{sec:paxos}
-gives Paxos and Multi-Paxos, Section~\ref{sec:raft} gives Raft and its
-implementation in etcd, and Section~\ref{sec:epaxos} gives the
-leaderless protocol EPaxos. Section~\ref{sec:zabkraft} gives the move of
-Apache Kafka from ZooKeeper and its protocol Zab to KRaft. Every section
+The chapter follows four steps in this family: Paxos and Multi-Paxos
+(Section~\ref{sec:paxos}), Raft and its implementation in etcd
+(Section~\ref{sec:raft}), the leaderless protocol EPaxos
+(Section~\ref{sec:epaxos}), and the move of Apache Kafka from ZooKeeper
+and its protocol Zab to KRaft (Section~\ref{sec:zabkraft}). Every section
 has the same four parts: the history and the primary sources, the
 algorithm, the implementation that this thesis measures or the reason
 why it measures none, and the predictions for the experiments.
-Section~\ref{sec:cftsummary} compares the protocols in one table and
-lists the predictions.
+Section~\ref{sec:cftsummary} compares the protocols in one table.
 
 %%blk cft.intro.pred
 The predictions are qualitative. Each one names a direction and the
@@ -134,9 +131,7 @@ all experiments run in one datacenter (Chapter~\ref{ch:method}).
 
 %%blk cft.paxos.lead
 Paxos is the first protocol of the family and the reference point for
-the others. This section gives its history, the algorithm for one value
-and its extension to a log (Multi-Paxos), the implementation in Paxi
-that this thesis measures, and the prediction for it.
+the others.
 
 %%blk cft.paxos.hist.head
 \subsection{History and primary sources}
@@ -146,12 +141,9 @@ Lamport introduced Paxos in \emph{The Part-Time
 Parliament}~\cite{lamport1998parttime}. The paper was first submitted in
 1990 and published in 1998~\cite{lamportwritings}\grey. It presents the
 algorithm as the parliament of the island of Paxos, whose part-time
-legislators come and go~\cite{lamport1998parttime}. The allegory hid
+legislators come and go~\cite{lamport1998parttime}. This allegory hid
 the algorithm from many readers, and Lamport later restated it in plain
-terms in \emph{Paxos Made Simple}~\cite{lamport2001simple}. Turning the
-algorithm into a running system proved to be a separate task, which
-Section~\ref{sec:paxi} takes up before it describes the implementation
-that this thesis measures.
+terms in \emph{Paxos Made Simple}~\cite{lamport2001simple}.
 
 %%blk cft.paxos.alg.head
 \subsection{The algorithm}
@@ -161,13 +153,10 @@ The core of Paxos is the Synod protocol, which chooses a single value.
 The difficulty is competition. In the running example, \(A\) may
 propose \texttt{PUT(x=5)} for the first slot of the log while \(C\)
 proposes \texttt{PUT(x=7)} for the same slot, and every node must learn
-the same winner. The Synod protocol has three roles: proposers propose
+the same winner. The protocol has three roles: proposers propose
 values, acceptors vote on them, and learners find out which value was
-chosen. One process can play more than one
-role~\cite[\S2.1]{lamport2001simple}, and in the implementation that
-Lamport describes, each process plays all
-three~\cite[\S2.5]{lamport2001simple}. Howard and Mortier take the same
-view, with a single kind of node~\cite{howard2020paxosraft}.
+chosen. In the implementation that Lamport describes, each process plays
+all three~\cite[\S2.5]{lamport2001simple}.
 
 %%blk cft.paxos.alg.safety
 Each proposal carries a proposal number, written \(b\) here (Lamport
@@ -226,21 +215,21 @@ Section~\ref{sec:durability}.
 Safety holds in every execution, but progress does not. Two proposers
 can issue higher and higher numbers in turn, so that the prepare
 request of each one stops the second phase of the other, and the
-execution never terminates. The FLP result shows that no deterministic
+execution never ends. The FLP result shows that no deterministic
 asynchronous protocol that tolerates a single crash can exclude every
-such execution~\cite{fischer1985impossibility}. Lamport therefore elects a
-distinguished proposer, and he notes that, by FLP, a reliable election
+such execution~\cite{fischer1985impossibility}. Lamport therefore elects
+a distinguished proposer, and he notes that, by FLP, a reliable election
 must use randomness or real time, for example
 timeouts~\cite[\S2.4]{lamport2001simple}.
 
 %%blk cft.paxos.alg.multi
-A replicated state machine needs a sequence of values, one for each log
-slot, and one Synod instance for each slot would cost two round trips
-for each command. In Multi-Paxos, one node is elected as the leader, the
+A replicated state machine needs one value for each slot of its log, and
+one Synod instance for each slot would cost two round trips for each
+command. In Multi-Paxos, one node is elected as the leader, the
 distinguished proposer, and it runs Phase~1 once for all later slots,
-with one proposal number~\cite[\S3]{lamport2001simple}. In this
-Phase~1 the acceptors report the proposals that they have accepted in
-those slots. The new leader completes Phase~2 for them and fills each
+with one proposal number~\cite[\S3]{lamport2001simple}. In this Phase~1
+the acceptors report the proposals that they have accepted in those
+slots. The new leader completes Phase~2 for them and fills each
 remaining gap with a no-op command, which does not change the
 state~\cite[\S3]{lamport2001simple}. After that, the leader runs only
 Phase~2 for each new command, so a write commits after one round trip
@@ -249,12 +238,12 @@ from the leader to a majority.
 %%blk cft.paxos.alg.optimal
 Lamport states that no algorithm that reaches agreement despite faults
 can cost less than Phase~2, and he calls Paxos ``essentially optimal''
-for this reason~\cite[\S3]{lamport2001simple}. Flexible Paxos relaxes the quorum
-rule: only a quorum of Phase~1 and a quorum of Phase~2 must intersect
-(Equation~\eqref{eq:flexquorum})~\cite{howard2016flexiblepaxos}. Because
-a stable leader runs only Phase~2, a smaller quorum for Phase~2
-shortens the common case, and a larger quorum for the election pays for
-it. None of the systems in this thesis uses Flexible Paxos.
+for this reason~\cite[\S3]{lamport2001simple}. Flexible Paxos
+(Section~\ref{sec:quorums}) can still make this common case shorter: a
+stable leader runs only Phase~2, so a smaller quorum for Phase~2 pays
+off, at the price of a larger quorum for the
+election~\cite{howard2016flexiblepaxos}. None of the systems in this
+thesis uses it.
 
 %%blk cft.paxos.impl.head
 \subsection{Implementation: Multi-Paxos in Paxi}
@@ -262,117 +251,94 @@ it. None of the systems in this thesis uses Flexible Paxos.
 
 %%blk cft.paxos.gaps.01
 An implementation of Multi-Paxos has to add much that the papers leave
-out or only sketch. Chandra, Griesemer and Redstone built a fault-tolerant database on
-Paxos at Google, for the Chubby lock
-service~\cite{burrows2006chubby}, and they found this
-``non-trivial''~\cite{chandra2007paxoslive}. They report ``significant
+out or only sketch. Chandra, Griesemer and Redstone built a
+fault-tolerant database on Paxos at Google, and they report ``significant
 gaps between the description of the Paxos algorithm and the needs of a
-real-world system''. Their own solutions cover disk corruption,
-master leases, epoch numbers, group membership, snapshots and database
-transactions~\cite{chandra2007paxoslive}. Ongaro and Ousterhout later
-made the same point: Lamport ``sketched possible approaches to
-multi-Paxos, but many details are missing''~\cite[p.~306]{ongaro2014raft}.
+real-world system''~\cite{chandra2007paxoslive}.
 
 %%blk cft.paxos.gaps.02
 Four gaps matter most in practice. The papers describe how to close the
 second one, and they only sketch the other
 three~\cite[\S\S2.4, 3.3]{lamport1998parttime}:
 \begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
-  \item \textbf{Leader election and failure detection.} Progress needs a
-  distinguished proposer, but the papers do not specify its election.
-  \emph{The Part-Time Parliament} sketches one method, in which each node
-  announces itself at regular intervals and the node with the highest name
-  leads, and says that the method really used is not
+  \item \textbf{Leader election and failure detection.} \emph{The
+  Part-Time Parliament} sketches one method, in which each node announces
+  itself at regular intervals and the node with the highest name leads,
+  and says that the method really used is not
   known~\cite[\S2.4]{lamport1998parttime}. \emph{Paxos Made Simple} says
-  only that a reliable election needs randomness or real
+  only that it needs randomness or real
   time~\cite[\S2.4]{lamport2001simple}.
   \item \textbf{Gaps in the log.} A leader can propose several slots
-  before the earlier ones are chosen. If it fails, gaps can remain, and
-  its successor must find them and fill them with
+  before the earlier ones are chosen. If it fails, its successor must
+  find the open slots and fill them with
   no-ops~\cite[\S3]{lamport2001simple}.
   \item \textbf{Log compaction.} A log that grows without bound needs
   snapshots, and a slow replica must catch up from
   them~\cite{chandra2007paxoslive}.
   \item \textbf{Membership changes.} Lamport proposes to keep the current
-  set of nodes in the state of the state machine and to change it with
-  ordinary commands~\cite[\S3]{lamport2001simple}. Chandra et al.\ report
-  that the literature does not give the details for Multi-Paxos or prove
-  them correct, and that they had to fill in these gaps
-  themselves~\cite{chandra2007paxoslive}.
+  set of nodes in the replicated state and to change it with ordinary
+  commands~\cite[\S3]{lamport2001simple}. Chandra et al.\ report that the
+  literature neither gives the details for Multi-Paxos nor proves them
+  correct~\cite{chandra2007paxoslive}.
 \end{enumerate}
 
 %%blk cft.paxos.impl.01
 This thesis measures the Multi-Paxos of Paxi, a framework in Go that
-Ailijiang, Charapko and Demirbas built for the comparison of strongly
-consistent replication protocols~\cite{ailijiang2019dissecting}. All
-protocols in Paxi share the networking layer, the client and an
-in-memory key-value store, so a difference between two
-protocols in Paxi is not a difference of code base. The thesis uses the
-Multi-Paxos and the EPaxos of Paxi at commit
-6823d0b~\cite{paxi6823d0b}\grey, without changes.
+Ailijiang, Charapko and Demirbas built to compare strongly consistent
+replication protocols~\cite{ailijiang2019dissecting}. All protocols in
+Paxi share the networking layer, the client and an in-memory key-value
+store, so a difference between two protocols in Paxi is not a difference
+of code base. The thesis uses the Multi-Paxos and the EPaxos of Paxi at
+commit 6823d0b~\cite{paxi6823d0b}\grey, without changes.
 
 %%blk cft.paxos.impl.etcd
-Ailijiang et al.\ also compared the Multi-Paxos of Paxi with Raft as
-implemented in etcd. They did not use the etcd server. They used the
-sample program of the etcd project, which runs the Raft library of etcd
-behind a simple key-value interface over the Hypertext Transfer
-Protocol (HTTP). They ran 9 replicas in one availability zone and
-disabled persistent logging and snapshots. Both systems reached a
-similar maximum throughput, which the single leader limited, and below
-saturation Paxi had the lower latency. The authors consider the
-difference likely due to the use of HTTP between the nodes, instead of
-Transmission Control Protocol (TCP) sockets, and to differences in
-message serialization~\cite[p.~1704]{ailijiang2019dissecting}.
+Ailijiang et al.\ also compared this Multi-Paxos with the Raft library of
+etcd, in the sample program of the etcd project and not in the etcd
+server. They ran 9 replicas in one availability zone, without persistent
+logging. Both systems reached a similar maximum throughput, which the
+single leader limited, and below saturation Paxi had the lower latency.
+The authors consider the transport between the nodes and the message
+serialization as the likely
+causes~\cite[p.~1704]{ailijiang2019dissecting}.
 
 %%blk cft.paxos.impl.02
 The commit path of a write in Paxi is short. The client sends the write
-as an HTTP request to the leader, which sends an accept request
-(Phase~2a) to every other replica. When a majority, the leader
+to the leader over the Hypertext Transfer Protocol (HTTP), and the leader
+sends an accept request (Phase~2a) to every other replica. When a majority, the leader
 included, has accepted, the leader marks the slot as committed and
 tells the others. By default, Paxi replies to the client only after it
-has also executed the command in slot order, not as soon as the command
-commits~\cite{paxi6823d0b}\grey. Paxi keeps its log and its key-value
-store in memory and never writes them to
-disk~\cite{paxi6823d0b}\grey, so it belongs to the memory-only class of
-Section~\ref{sec:durability}. The leader is elected lazily: the first
-replica that receives a client request while it knows no leader runs
-Phase~1 and becomes the leader~\cite{paxi6823d0b}\grey.
+has also executed the command in slot order. It keeps its log and its
+key-value store in memory and never writes them to disk, so it belongs
+to the memory-only class of Section~\ref{sec:durability}. The leader is
+elected lazily: the first replica that receives a client request while
+it knows no leader runs Phase~1 and becomes the
+leader~\cite{paxi6823d0b}\grey.
 
 %%blk cft.paxos.impl.03
 Of the four gaps above, the first one shapes the experiments. In its
 default mode, Paxi has no failure detector. A follower forwards every
 client request to the leader that it knows, and no timer ever starts a
-new election~\cite{paxi6823d0b}\grey. When the leader has stopped, the
-follower only logs the failed send, while the request waits for a reply
-that never comes. Writes that enter through a follower therefore stop,
-and no new leader is elected. Paxi has an optional mode in which a
-replica that receives a request tries to become the leader instead of
-forwarding it~\cite{paxi6823d0b}\grey.
-This thesis does not use that mode. Apart from the no-flush variant of
-Experiment~E2, it keeps the defaults of every system on the consensus
-path (Chapter~\ref{ch:method}), and it does not modify Paxi.
+new election. When the leader has stopped, the request waits for a reply
+that never comes, so writes that enter through a follower stop. In an
+optional mode, a replica that receives a request tries to become the
+leader instead of forwarding it~\cite{paxi6823d0b}\grey. This thesis does
+not use that mode. Apart from the no-flush variant of Experiment~E2, it
+keeps the defaults of every system on the consensus path
+(Chapter~\ref{ch:method}), and it does not modify Paxi.
 
 %%blk cft.paxos.impl.04
 The harness follows from these properties. When it starts a Paxi
 cluster, it sends one probe write to node~1, which therefore becomes the
-leader. In Experiments E1 and E4 the client then sends every
-Multi-Paxos write to node~1, so each write reaches the leader without a
-forwarding hop. In Experiment E5, Paxi runs at 12.5\% of its maximum
-sustainable rate, not at 50\% as etcd and CometBFT do. The reason is
-that a node that forwards a write never deletes it from its
+leader, and in Experiments E1 and E4 the client sends every Multi-Paxos
+write to this node. In Experiment E5, the client enters through node~2, a
+follower, and the harness kills node~1. Paxi runs there at 12.5\% of its
+maximum sustainable rate, not at 50\% as etcd and CometBFT do. The reason
+is that a node that forwards a write never deletes it from its
 memory~\cite{paxi6823d0b}\grey, and Section~\ref{sec:pilot} gives the
-rule that set the rate. There the client enters through node~2, a
-follower that forwards every write to the leader, and the harness kills
-node~1. Had the client
-entered through node~1, the kill would only have removed its single
-entry point, and the trial would not show what Paxi does without its
-leader. E5 runs three such trials, against 30 each for etcd and
-CometBFT, because their purpose is to record the stall: Paxi gives no
-failover time. Chapter~\ref{ch:results} reports the stall as a property
-of the prototype, not of the Paxos protocol. Section~\ref{sec:scope}
-states this limit among the boundaries of the evaluation, and
-Section~\ref{sec:threats} lists it, together with the memory-only log,
-among the threats to validity.
+rule that set the rate. E5 runs three such trials, against 30 each for
+etcd and CometBFT, because Paxi gives no failover time and the trials
+only record the stall. The stall is a property of the prototype, not of
+the Paxos protocol (Section~\ref{sec:threats}).
 
 %%blk cft.paxos.pred.head
 \subsection{Predictions}
@@ -381,11 +347,10 @@ among the threats to validity.
 Two facts of this section shape the prediction for the Multi-Paxos of
 Paxi. First, the leader does most of the work: it receives every write,
 sends it to both followers, collects their replies and sends the
-commit, while each follower only answers. Matte, Charapko and Aghayev
-saw this imbalance in their measurement of Multi-Paxos on five virtual
-machines, where the leader used all of its CPU and each follower about
-a quarter~\cite{matte2021wasteful}. Second, Paxi has no failure
-detector.
+commit. In the measurement of Matte, Charapko and Aghayev on five
+virtual machines, the leader of Multi-Paxos used all of its CPU and each
+follower about a quarter~\cite{matte2021wasteful}. Second, Paxi has no
+failure detector.
 
 %%blk cft.paxos.pred.01
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
