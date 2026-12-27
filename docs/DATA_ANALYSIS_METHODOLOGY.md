@@ -71,7 +71,7 @@ and are stated next to H-CFT-2 (b). No test and no gate reads them.
 | E2 | Durability and client routing | etcd @ 75 %: no-fsync; leader-pinned = 2 | — |
 | E3 | Scaling | @ `r_max` of that size: etcd n = 5, 7; CometBFT n = 7 = 3 | — |
 | E4 | Conflicts (D17, D28) | — | Paxos, EPaxos × c ∈ {0, 50 %} at one absolute rate = 4 cells × 20 runs, all labelled E4 |
-| E5 | Failover | — | `leader_kill` @ 50 %: etcd 30, CometBFT 30, Paxos 3 |
+| E5 | Failover | — | `leader_kill`: etcd 30 and CometBFT 30 @ 50 %, Paxos 3 @ 12.5 % (D62; 50 % until 26 Dec 2026) |
 
 **Repetitions and order** (D20, D56): R = 8, and a cell needs six valid runs.
 Every base cell runs once in each of eight blocks, and the order inside a block is a seeded shuffle across ALL
@@ -355,7 +355,7 @@ at all SKIPs those gates, with the reason.)
    ceiling, judged from the warmup's end (D47: a baseline to the end of the
    exported series, because a sample is up to 5 s old and a stall in the last
    seconds shows only after the end; a fault run to the mark); and for a `baseline` run, fewer than 1 % of the operations
-   failed (`baseline_error_rate`, F52; PROVISIONAL until the pilot). A
+   failed (`baseline_error_rate`, F52; final since 27 Dec 2026, D65). A
    baseline run with no `error_rate` in its manifest fails the gate (an
    unmeasured error rate is not zero). A fault run is judged on the part
    before the fault instead: fewer than 1 % of the operations that ended in

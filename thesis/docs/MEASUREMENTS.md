@@ -189,8 +189,8 @@ and nothing more.
 *Not in the register:* `pred.tput.ranking`, `pred.scaling.shape` and
 `pred.failover.ranking`. The register's header says why: the
 predictions are not measurements, so they have no key; they go into
-`PREDICTIONS.md`, committed before the campaign (the file does not
-exist yet).
+`PREDICTIONS.md`, committed before the campaign (frozen on 26 Dec
+2026, commit `6d27db6`).
 
 The abstract says: *"Predictions are registered before the measurements
 are taken."* That sentence is a claim about **process**, and it is

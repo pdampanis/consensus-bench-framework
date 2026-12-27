@@ -32,8 +32,8 @@ injector, and failover = first successful commit at-or-after the mark
 (sub-second resolution, 30 trials for etcd and CometBFT and 3 for Paxos, reported as ECDFs). Workload: K = 1000
 reused keys (Paxi Table 3), 1024 B values, conflict-ratio knob for the Paxi
 pair (D7). Each run writes a v2 manifest (params, environment, image digest,
-harness version, config hash, fault/failover ms) and is gated by the six
-validity checks (methodology §4).
+harness version, config hash, fault/failover ms) and is gated by the
+validity checks (methodology §4; 13 gates in `ValidityChecker`, 27 Dec 2026).
 
 The retired per-system tools below matter for two reasons: they document
 what the old numbers meant, and three of them return at **Gate G1/G3** as
@@ -53,7 +53,7 @@ cluster, or explain why.
 `acks=all`, commit timed in the send callback, driven by the shared engine.
 
 **Retired probe / G1+G3 oracle**: `kafka-producer-perf-test.sh` (ships inside
-`apache/kafka:3.9.0`). The driver must agree with it within 15% (the flaw-B
+`apache/kafka:3.9.0`; the harness uses 3.9.1). The driver must agree with it within 15% (the flaw-B
 regression gate).
 
 **Configuration** (oracle invocation; the driver uses the same broker-side
@@ -75,7 +75,7 @@ replication + WAL fsync + apply). `EtcdHttpDriver` (v3 JSON gateway) is the
 fallback and the same-cluster cross-check.
 
 **Retired probe / G3 oracle**: `benchmark put` from
-`quay.io/coreos/etcd:v3.5.15` (`--conns=6 --clients=6 --val-size=1024`).
+`quay.io/coreos/etcd:v3.5.15` (`--conns=6 --clients=6 --val-size=1024`); G3 used v3.4.30, the measured version (`infra/oracles`).
 Each completed PUT is a Raft-committed write — that semantic claim still
 holds and is why it works as an oracle.
 
@@ -119,7 +119,7 @@ sample, all traffic through paxi1 only).
 through paxi1, which for EPaxos never exercised the leaderless
 multi-entry-point design (throughput conservatively understated). The
 harness round-robins EPaxos writes across every replica; Paxos keeps one
-endpoint by design. The D7 conflict knob (0/2/10% of ops on a designated
+endpoint by design. The D7 conflict knob (0 and 50 % of ops, D28, on a designated
 shared key) is what lets EPaxos's fast path actually differ from Paxos.
 
 ### HotStuff (asonnino)
@@ -335,7 +335,7 @@ scenario.
 
 ## 5. Scalability (cluster size)
 
-Only tested for KRaft and etcd at sizes 3, 5, and 7.
+The July plan: only KRaft and etcd at sizes 3, 5, and 7. The campaign: etcd at 3, 5 and 7, CometBFT at 4 and 7 (E3).
 
 **Why these two**: Both are Raft implementations, so the scalability comparison isolates the implementation-level differences (Kafka's JVM overhead, etcd's Go efficiency, Kafka's partition-based parallelism) from the protocol itself.
 

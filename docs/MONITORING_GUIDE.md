@@ -13,10 +13,10 @@ this repo, and this guide keeps them separate so you are never fooled:
   clusters it starts, the results files it writes, and a small
   **Prometheus + Grafana learning demo** (§5) you can bring up in two
   commands.
-- 🔷 **Written but never run on a VM**: the whole cloud campaign — the
+- 🔷 **Not on your laptop**: the whole cloud campaign — the
   Terraform, the remote SSH provider, the fault injector, the campaign
-  Prometheus config. It is verified by *golden files and dry runs*, not by
-  a real server yet. The first time any of it touches a VM is the **canary**
+  Prometheus config. Here only *golden files and dry runs* check it. It has run
+  on AWS since 26 Dec 2026 (canary, pilot, campaign). Its first run is the **canary**
   (7 runs, about 4 h, about 5 USD on AWS), and this guide's §7 is the checklist for that day.
 
 Laptop numbers are **functional evidence only** — proof the machinery

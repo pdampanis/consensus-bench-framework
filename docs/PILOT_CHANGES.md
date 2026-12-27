@@ -494,6 +494,8 @@ compaction does not run within the 180 s of a run.
   difference". The storage limit ends all sizes at the same step, so this ladder
   could not show a fall. The runs at 44409 show none between n = 3 and n = 7. The
   fall at n = 5 is one run and has no known cause.
+  *Correction, 27 Dec:* the verdict only rules out "Supported". The campaign can still refute
+  H-CFT-4, if the median latency at n = 7 is clearly lower than at n = 3.
 - At "100 %", etcd is not at saturation, and Paxos and EPaxos are close to it.
   A comparison of the latency at 100 % must say so.
 

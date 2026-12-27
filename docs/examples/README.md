@@ -44,8 +44,8 @@ the v6 bug that silently ate scalability cells).
 ## SYNTHETIC-fault-run-example/ — the shape of a fault-run manifest
 
 What changes vs baseline: `scenario: "leader_kill"`,
-`fault_injected_at_ms: 240000` (240 s = warmup 180 + 60, the runbook's
-injection point) and `failover_ms: 890` — the client-measured gap from the
+`fault_injected_at_ms: 240000` (240 s = warmup 180 + 60, the July plan;
+the campaign kills at 120 s = 60 + 60) and `failover_ms: 890` — the client-measured gap from the
 kill to the first subsequent commit. For a Paxi leader_kill this field
 would be `null` WITH status complete — the preregistered F26 wedge
 (no failure detector = no recovery), a documented absence, not a bug.

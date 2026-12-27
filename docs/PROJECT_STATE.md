@@ -11,7 +11,7 @@ wins (see §8).
 
 **Update 2026-12-25: all cloud runs move from Hetzner to AWS (D54, §4).** The
 account limits are no longer an open step: the AWS quota is 32 vCPUs and the
-shape needs 18. The AWS Terraform and scripts are on `main` (D54, D55). Still
+shape needs 18 (24 since 26 Dec, D60). The AWS Terraform and scripts are on `main` (D54, D55). Still
 open before anything is billed: the account steps (G2 was accepted on
 26 Dec, and the predictions are frozen since 26 Dec, `6d27db6`; the list
 "Left before the AWS canary" below).
@@ -289,7 +289,7 @@ step as soon as the one before it is done).
 
 2. **The AWS setup (D54).** **Solved: the account limits.** The quota is 32
    vCPUs (read on the author's screen, 25 Dec) and the shape needs 18
-   (8 × m8id.large and 1 × t3.medium), so H-CFT-4 and H-BFT-2 keep their
+   (8 × m8id.large and 1 × t3.medium; since 26 Dec 24: 7 × m8id.large, 1 × m8id.2xlarge, 1 × t3.medium, D60), so H-CFT-4 and H-BFT-2 keep their
    n = 7. The account is on the Paid plan with the advanced features active
    (25 Dec, cannot be undone). They removed the spend limit, so the dead-man
    switch and `scripts/zero_aws.sh` are the protection against a forgotten
@@ -430,7 +430,7 @@ report files (F76) — which did **not** recur.
 
 A master's thesis: *Evolution and Comparison of Consensus Protocols in
 Distributed Systems*. Theoretical analysis plus an experimental benchmark of
-**seven systems** — KRaft, Kafka+ZooKeeper (ZAB), etcd (Raft), CometBFT
+**seven systems** (four are measured: etcd, Paxos, EPaxos, CometBFT, D19) — KRaft, Kafka+ZooKeeper (ZAB), etcd (Raft), CometBFT
 (Tendermint), Paxos, EPaxos (both via Paxi), and HotStuff. Metrics:
 consensus latency, throughput, fault tolerance, scalability.
 
@@ -505,7 +505,7 @@ evaluate**.
 
 ### Never done, and gating everything billed
 
-**No `terraform apply` has ever run.** Gate G2 is intact.
+**No `terraform apply` had run when this was written.** Since then: G2 accepted on 26 Dec 2026, and four deployments on AWS (canary, two for the pilot, campaign; timeline in `PILOT_CHANGES.md`).
 
 ---
 
@@ -606,7 +606,7 @@ Rationale for each lives in `MASTER_PLAN.md` §1. Index only:
 | D4 | The Java harness is the load generator; Paxi is a system under test **and** a cross-validation oracle, never the harness |
 | D5 | Harness = primary instrument; Prometheus = explanation + validity |
 | D6 | Paxi's in-memory commit vs fsync-backed etcd is **documented, not equalized**. Kafka does not fsync per write by default (`log.flush.interval.messages` = Long.MAX_VALUE in 3.9.1); D19 leaves Kafka to the literature |
-| D7 | Conflict ratio (0/2/10%) is a workload factor for the Paxi pair |
+| D7 | Conflict ratio (0/2/10%; 0 and 50 % since D28) is a workload factor for the Paxi pair |
 | D8 | Raft scalability {3,5,7} on 7 provisioned VMs |
 | D9 | BFT nodes upsized (CCX23/33) — the CFT/BFT hardware seam is an accepted, documented threat |
 | D10 | Kafka+ZK runs ZooKeeper **colocated** on the broker nodes, so F6 holds hardware constant |
@@ -686,8 +686,8 @@ update.
 | **SSH from anywhere** (infrastructure review, point 7) | The security group admits port 22 from every address. Since D54 no VM holds a cloud token, but the loadgen holds the private thesis key. The login needs the author's key. Closing it to the author's own address can lock them out when that address changes | The author decides before the apply: leave it, or an `admin_cidrs` variable |
 | **Logs of a failed cluster start** (G2 check, 26 Dec) | When a cluster does not start, no container log is collected and the next run's sweep removes the containers: `RemoteRunner` calls `startCluster` outside its evidence step. Only the exception text stays | No measurement is at risk. If a start fails on AWS, read `docker logs` on the nodes before the next launch |
 | **`loadgen_cpu` judges the warmup** | As `window_headroom` did before D47. On the laptop 6 of its 32 FAILs come from the warmup alone, and all 6 runs fail another gate too (review CR-A). A change relaxes the gate | The author decides at the pilot read-out |
-| **CometBFT T12 at E5** | If CometBFT's `r_max` at n = 4 is 900 ops/s or more, its E5 cell at 50 % fails T12 after the kill (open since 14 Dec) | Decide at the pilot: lower that cell's rate, or raise CometBFT's RPC connection limit (a golden change, read again at G2) |
-| **PROVISIONAL thresholds** | `baseline_error_rate` 0.01, `window_headroom` 0.95, `convergence` 0.20, and the warm-up drift limit 0.10 (D39) are not yet set from measured data | The author sets each from the pilot read-out (§0); a constant change is test-first, before the campaign |
+| **CometBFT T12 at E5** | If CometBFT's `r_max` at n = 4 is 900 ops/s or more, its E5 cell at 50 % fails T12 after the kill (open since 14 Dec) | **Closed 26 Dec 2026:** r_max is 745, E5 runs at 372 with 2232 / 3 = 744 writes in flight per live node. Before: Decide at the pilot: lower that cell's rate, or raise CometBFT's RPC connection limit (a golden change, read again at G2) |
+| **PROVISIONAL thresholds** | `baseline_error_rate` 0.01, `window_headroom` 0.95, `convergence` 0.20, and the warm-up drift limit 0.10 (D39) are not yet set from measured data | **Closed 27 Dec 2026 (D65):** they are the limits of the campaign. Before: The author sets each from the pilot read-out (§0); a constant change is test-first, before the campaign |
 | **Clock-sync gate (F-S6)** | DONE 26 Dec 2026: gate 6 needs `clock_sync` = 1 and `clock_est_error` < 5 ms (D35) | none |
 | **N1** | A fault run's status is its pre-mark window (D29), so no `error_rate > 0.5 ⇒ failed` rule remains. `step_test.py readout` prints one N1 line per `leader_kill` run (`e251f67`) | At the pilot: the Paxos `leader_kill` line says `kept`. If it says EXCLUDED, decide before the campaign |
 | **Mixed-jar tree** (review B-R7 R2) | Attempts set aside by a jar older than `6b51488` are in the flat `/root/failed-attempts/`, and `collect.sh` no longer copies them. `verify.sh` does not check them | Deploy a new jar only on a fresh tree. The pilot and the campaign use fresh VMs and one jar |
