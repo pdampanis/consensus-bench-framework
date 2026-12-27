@@ -21,7 +21,7 @@ The pilot began the same day at 13:58, the campaign on 27 Dec at 04:12. Results:
 | H-CFT-5 (a) | Without key conflicts, EPaxos is at least as fast as Paxos. | E4, 75 % of the smaller r_max, 20 runs each | median and 99th-percentile latency clearly lower | either clearly higher |
 | H-CFT-5 (b) | With 50 % of writes on one key, EPaxos is slower. | E4, as above | both clearly higher | either clearly lower |
 | H-BFT-1 | CometBFT has the highest median latency: a write waits for the next block. | E1, 25, 75, 100 % | clearly above the other three at each load, and 0.5 to 1.5 block intervals at 25 and 75 % | a system clearly above it, or outside 0.5 to 1.5 |
-| H-BFT-2 | From 4 to 7 nodes, CometBFT holds a slightly lower rate, with higher latency. | E1, E3, 100 % | r_max one step lower, and median latency clearly higher | r_max higher, or over one step lower, or latency clearly lower |
+| H-BFT-2 | From 4 to 7 nodes, CometBFT holds a slightly lower rate, with higher latency. | E1, E3, 100 % | r_max one step lower, and median latency clearly higher | r_max a step or more higher, or over one step lower, or latency clearly lower |
 | H-BFT-3 | With one node killed, CometBFT continues, with pauses of about 5 s, the sum of its timeouts. | E5, 50 %, 30 kills | all valid kills recover, median longest pause at most 7.5 s | one never recovers, or median above 7.5 s |
 
 ## How a verdict is made
@@ -30,7 +30,7 @@ The pilot began the same day at 13:58, the campaign on 27 Dec at 04:12. Results:
 - **Two other outcomes:** "No clear difference" (neither column is met) and "Not testable" (too few valid runs, or no value).
 - **A run that fails a check** is reported and does not count. No run is added. A cluster that never recovers does count.
 - **E4** also needs a Mann-Whitney p-value below 0.05 (Holm-adjusted).
-- **Parts:** one refuted part refutes the whole. H-CFT-5 needs (b) supported and (a) supported or not clear.
+- **Parts:** one refuted part refutes the whole, and the whole is supported only if every part is. H-CFT-5 needs (b) supported and (a) supported or not clear.
 
 ## What they cannot show
 
