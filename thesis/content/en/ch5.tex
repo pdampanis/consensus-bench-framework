@@ -1948,6 +1948,11 @@ results.
   \item \emph{One implementation per protocol.} Each result is about
   etcd v3.4.30, Paxos and EPaxos in Paxi, or CometBFT v0.38.17, and it
   is about a protocol only through that implementation.
+  The version of etcd is the one of the first functional tests, and
+  Ubuntu~24.04 distributes the same version~\cite{ubuntu2404etcd}\grey.
+  Since version 3.5, etcd turns pre-vote on by
+  default~\cite{etcd35changelog}\grey, so the failover times of newer
+  versions may differ.
   \item \emph{Four systems.} Kafka, in its ZooKeeper and KRaft modes,
   and HotStuff are covered from the literature, so no measurement of
   this thesis speaks for them.
