@@ -183,9 +183,9 @@ Toueg~\cite{chandra1996unreliable,buchman2016masc}, has four properties:
 
 %%blk background.smr.consensus.list
 \begin{enumerate}
-  \item \textbf{Termination.} Every correct process eventually decides.
-  \item \textbf{Integrity.} Every correct process decides at most once.
-  \item \textbf{Agreement.} No two correct processes decide different
+  \item \textbf{Termination.} Each correct process eventually reaches a decision.
+  \item \textbf{Integrity.} A correct process decides one time at most.
+  \item \textbf{Agreement.} Two correct processes never decide different
   values.
   \item \textbf{Validity.} If a correct process decides \(v\), then some process
   proposed \(v\). Byzantine settings often use \emph{external
@@ -570,7 +570,7 @@ all~\cite{buchman2016masc}. In some round, more than two thirds of the
 validators pre-vote for a block \(X\). \(A\) does not see these votes
 and pre-commits nil, while \(B\), \(C\) and \(D\) pre-commit \(X\). Only
 \(D\) receives all the pre-commits, so \(D\) commits \(X\), and the
-other three move to the next round. If a new proposer could now propose
+other three go to the next round. If a new proposer could now propose
 a different block \(Y\) and win the votes for it, the cluster could
 commit \(Y\) at the same height, and asynchrony alone would have broken
 safety. Tendermint prevents this with a \emph{lock}: a validator is
@@ -1061,8 +1061,9 @@ farmer obtains decree~77, which permits the sale of black goats, and a
 merchant then asks a legislator whether such a sale is legal. The
 legislator was absent from the Chamber and his ledger stops at
 decree~76, so he answers that the sale is illegal. The incident leads to
-a \emph{monotonicity condition}: if one inquiry precedes a second one,
-the second cannot reveal an earlier state of the law than the first.
+a \emph{monotonicity condition}: ``If one inquiry precedes a second
+inquiry, then the second inquiry cannot reveal an earlier state of the
+law than the first''~\cite[\S3.3.4]{lamport1998parttime}.
 
 %%blk background.correctness.read.02
 A Raft cluster such as etcd has the same failure. A client can receive
@@ -1236,9 +1237,8 @@ HotStuff-2~\cite{malkhi2023hotstuff2}\prep & $O(n)$ & yes & 2 \\
 \vspace{4pt}
 \begin{minipage}{0.94\linewidth}\setstretch{1.08}\small
 \textbf{The reservation of the source itself.} Malkhi and
-Nayak~\cite{malkhi2023hotstuff2}\prep\ state explicitly that PBFT and
-Tendermint have a view-change cost of $O(n^{3})$ and $O(n^{2})$
-respectively, and that the bounds of the table follow after both are
+Nayak~\cite{malkhi2023hotstuff2}\prep\ state explicitly that the view change
+costs $O(n^{3})$ in PBFT and $O(n^{2})$ in Tendermint, and that the bounds of the table follow after both are
 improved by a factor of $O(n)$. Elsewhere they name signature aggregation as
 the improvement that Tendermint needs. The detailed count of complexity
 of Yin et al.~\cite{yin2019hotstuff} (Table~1) gives PBFT $O(n^{2})$
@@ -1274,7 +1274,7 @@ Nayak~\cite{malkhi2023hotstuff2}\prep\ (Table~1) for the four Byzantine
 protocols, and Ongaro and Ousterhout~\cite[\S5.3]{ongaro2014raft} for
 the Multi-Paxos / Raft row. In the steady state, \enquote{a new entry can
 be replicated with a single round of RPCs to a majority of the
-cluster}.}
+cluster}~\cite[\S5.3]{ongaro2014raft}.}
 \label{tab:delays}
 \small
 \begin{tabular}{@{}l c c@{}}
@@ -1348,7 +1348,7 @@ not a prediction of the measured values.
 %%blk background.lmin.terms
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[\(\mathit{RTT}_{\mathrm{client}}\)] The round-trip time (RTT)
-  between the client and the replica that receives the request. In
+  from the client to the replica that receives the request. In
   etcd, a replica that is not the leader forwards the proposal to the
   leader, and it learns of the commit from a later message of the
   leader~\cite{etcd3430raft}\grey. This \emph{forwarding hop} therefore
@@ -1366,9 +1366,10 @@ not a prediction of the measured values.
   each. Chained HotStuff overlaps the phases of consecutive blocks. This
   raises the throughput, but a command still commits at the end of the
   third view after the view that proposes it~\cite{yin2019hotstuff}.
-  With \(n = 3\), the optimized EPaxos of the paper can always commit
-  after one round trip to its nearest peer, even when the command
-  interferes with others. The condition is that the command leader sends
+  The paper says this about its optimized EPaxos: ``With three
+  replicas, an EPaxos replica can always commit after one round trip to
+  its nearest peer even if that command interferes with other concurrent
+  commands''~\cite[\S7.2]{moraru2013epaxos}. The condition is that the command leader sends
   PreAccept only to its fast quorum~\cite[\S4.4]{moraru2013epaxos}. The EPaxos of Paxi
   that this thesis measures sends PreAccept to every
   replica~\cite{paxi6823d0b}\grey. At \(n = 3\), a conflict can then
@@ -1385,8 +1386,8 @@ not a prediction of the measured values.
   \item[\(t_{\mathrm{batch}}\)] Waiting that a protocol adds on purpose.
   In Tendermint, \texttt{timeout\_commit} delays the start of the next
   height after a commit. Cason et al.\ report this artificial delay of
-  1~s, and they state that it is intended to collect as many votes as
-  possible for the committed block~\cite{cason2021tendermint}. A
+  1~s, and they state that its purpose is to gather as many votes as it
+  can for the committed block~\cite{cason2021tendermint}. A
   transaction that misses a block waits for the next one, so the block
   interval, and not only the exchange of votes, sets its latency.
   CometBFT v0.38.17 keeps 1~s as the
@@ -1394,7 +1395,7 @@ not a prediction of the measured values.
   thesis does not change it.
   \item[\(t_{\mathrm{crypto}}\)] The CPU time to sign proposals and votes
   and to verify them. It is zero in the crash-fault systems. Tendermint
-  uses Schnorr signatures over the Ed25519 curve~\cite{buchman2016masc}.
+  signs with the Schnorr scheme over the Ed25519 curve~\cite{buchman2016masc}.
   The HotStuff paper assumes threshold signatures, but the original
   implementation of HotStuff uses elliptic-curve signatures (secp256k1)
   without aggregation~\cite{berger2023simulation}.
