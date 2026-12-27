@@ -721,12 +721,12 @@ ev    = supports repo | repo:docs/PREDICTIONS.md | H-CFT-4, Statement | The maxi
 # ================================================================ EPaxos
 
 [block cft.epaxos.lead]
-hash   = 469b968e3a95
-gist   = EPaxos drops the leader and orders only conflicting commands; the section covers the protocol, two critiques, Paxi's version and its prediction.
+hash   = f33a48fe335b
+gist   = EPaxos drops the leader and orders only conflicting commands.
 serves = ch3.job
 
 [block cft.epaxos.hist.01]
-hash   = 62c11a421ab6
+hash   = 8d03e7d8748f
 gist   = EPaxos (2013) answers the cost of a single leader, but later studies found costs in tail latency and CPU that its goals do not show.
 serves = ch3.job RQ1
 
@@ -749,7 +749,7 @@ ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more 
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | graceful performance degradation when replicas are slow or crash
 
 [block cft.epaxos.alg.01]
-hash   = 786cc1f6f36c
+hash   = 53f0d71dc393
 gist   = Only interfering commands need an order, and every replica leads the commands that it receives.
 serves = RQ1 RQ2
 
@@ -780,12 +780,12 @@ cites = moraru2013epaxos
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | slow-path quorum size is always F + 1
 
 [block cft.epaxos.alg.03]
-hash   = 5505d6ca5d8f
+hash   = c3d255576577
 gist   = At n = 3 the paper's fast path always succeeds only if PreAccept goes to the fast quorum alone; if it goes to every replica, a reply must match the proposed attributes.
 serves = RQ3 RQ2 E4
 
 [claim cft.epaxos.alg.03#1]
-says  = The basic protocol has a fast quorum of 2f; the optimized one has f + floor((f+1)/2) replicas, the command leader included: three at n = 5, two at n = 3.
+says  = The basic protocol has a fast quorum of 2f; the optimized one has f + floor((f+1)/2) replicas, two at n = 3 in both.
 cites = moraru2013epaxos
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 (section 4.3) | is 2F (out of the total of N = 2F + 1 replicas)
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | For three and five replicas, this fast path quorum is optimal (two and three replicas respectively)
@@ -805,20 +805,15 @@ ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more 
 review = The number is F + floor((F+1)/2) - 1 (page image of PDF p. 9), which is 1 for F = 1.
 
 [block cft.epaxos.alg.04]
-hash   = 17848a8b6ea7
+hash   = 06b650ff88e5
 gist   = Commit fixes the dependencies; execution then orders the dependency graph, and only recovery needs an extra phase.
 serves = RQ1 RQ2
 
 [claim cft.epaxos.alg.04#1]
-says  = Strongly connected components are executed in inverse topological order, and commands inside one by sequence number.
+says  = Strongly connected components are executed in inverse topological order (a component after those that it depends on), and commands inside one by sequence number.
 cites = moraru2013epaxos
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 7 | In inverse topological order, for each strongly connected component
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 7 | Execute every un-executed command in increasing sequence number order
-
-[claim cft.epaxos.alg.04#2]
-says  = Finding the components takes linear time.
-cites = moraru2013epaxos
-ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 9 | finding the strongly connected components has linear time complexity
 
 [claim cft.epaxos.alg.04#3]
 says  = Explicit Prepare runs only on failure recovery.
@@ -826,7 +821,7 @@ cites = moraru2013epaxos
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | is run only on failure recovery
 
 [block cft.epaxos.crit.01]
-hash   = 6faddb0a258b
+hash   = 300d3210f5f8
 gist   = Measured to execution, EPaxos keeps its median and mean advantage in the wide area but has a far worse tail when more than 1 % of the operations conflict.
 serves = RQ1 RQ4 E4
 
@@ -842,10 +837,9 @@ ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPa
         supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 10 | For EPaxos P99 latency to be better than Multi-Paxos, less than 1% of operations must encounter conflicts
 
 [claim cft.epaxos.crit.01#3]
-says  = Under highly skewed workloads the chains grew without bound, with tail latencies above 5 s; the system livelocked when all operations conflicted with no limit on outstanding ones; the authors then bounded the chains.
+says  = Under highly skewed workloads the chains grew without bound, with tail latencies above 5 s; the authors then bounded the chains.
 cites = tollman2021epaxosrevisited
 ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 2 | dependency chains can grow without bound, resulting in tail latencies above 5 seconds or even livelock
-        supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 11 | conflict' workload when we removed the cap on outstanding operations
         supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 2 | prevents unbounded dependency growth
 
 [claim cft.epaxos.crit.01#4]
@@ -859,7 +853,7 @@ cites = tollman2021epaxosrevisited
 ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 10 | decided to only include measurements for 5 replicas
 
 [block cft.epaxos.crit.02]
-hash   = 047c1c9a6a29
+hash   = 8a550a1d4363
 gist   = Per unit of CPU, Multi-Paxos is about twice as efficient as EPaxos, although EPaxos has more raw throughput.
 serves = RQ1 RQ4 E1
 
@@ -876,18 +870,13 @@ ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable bu
         supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 3 | up to a 10% conflict ratio
         supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 5 | Multi-Paxos is nearly twice as efficient than EPaxos
 
-[claim cft.epaxos.crit.02#3]
-says  = With five instances of each protocol on five shared machines, Multi-Paxos gave almost twice the aggregate throughput.
-cites = matte2021wasteful
-ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 6 | almost twice the aggregate throughput
-
 [claim cft.epaxos.crit.02#4]
 says  = The authors attribute the extra processing to the check of each operation against the dependency graph.
 cites = matte2021wasteful
 ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 5 | needs to check each operation against the dependency graph for possible conflicts
 
 [block cft.epaxos.impl.01]
-hash   = 52197143b301
+hash   = f09e12a98962
 gist   = Paxi's EPaxos differs from the paper in three ways (PreAccept to all, no dependency graph, no recovery); its fast quorum has the paper's size.
 serves = RQ3 E4
 
@@ -904,7 +893,7 @@ ev    = supports repo | repo:campaign/matrix.yaml | E4 | exp: E4, system: epaxos
         supports repo | repo:campaign/matrix.yaml | E1 | exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 100, reps: 8
 
 [block cft.epaxos.impl.fast]
-hash   = 95dc45abc9d4
+hash   = f0d250dc0c13
 gist   = First difference: Paxi sends PreAccept to every replica, so at n = 3 a conflicting command can take the slow path.
 serves = RQ3 E4
 
@@ -930,7 +919,7 @@ ev    = supports epaxos791b115 | web:https://raw.githubusercontent.com/efficient
 review = The other option (same page, for N <= 7) attaches updated deps to the Accept messages. Both serve the recovery.
 
 [block cft.epaxos.impl.02]
-hash   = 78ed0f2b0824
+hash   = 28bddf0d5043
 gist   = Second and third difference: Paxi executes in each leader's slot order, without the dependency graph, and has no recovery, so the results describe this implementation, not the protocol.
 serves = RQ3 E4
 
@@ -951,8 +940,8 @@ ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b
         supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | execute(), lines 372-378 | v := r.Execute(i.cmd) if i.request != nil { i.request.Reply
 
 [block cft.epaxos.impl.03]
-hash   = 92f606dd7e37
-gist   = The harness makes every replica a command leader; EPaxos has no kill test and no CPU experiment, only CPU-normalized throughput as a supporting metric.
+hash   = 798a62cbb3c2
+gist   = The harness makes every replica a command leader; EPaxos has no kill test.
 serves = RQ4 E1 E4 E5
 
 [claim cft.epaxos.impl.03#1]
@@ -963,12 +952,8 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/PaxiDr
 says  = E5 does not test EPaxos.
 ev    = supports repo | repo:scripts/gen_plan.py | lines 131-133 | epaxos has no leader to kill
 
-[claim cft.epaxos.impl.03#3]
-says  = The CPU use of every node is recorded in every run, and CPU-normalized throughput is a supporting metric.
-ev    = supports repo | repo:docs/DATA_ANALYSIS_METHODOLOGY.md | CPU-normalized throughput | aggregate CPU % of the cluster's consensus nodes over the measured window
-
 [block cft.epaxos.pred.lead]
-hash   = 3ad550486860
+hash   = 2715b885be5a
 gist   = One published Paxi result, with a similar key set-up but larger clusters, contradicts the 0 % part of H-CFT-5; the prediction follows from the protocol, and E4 tests whether the processing cost outweighs it.
 serves = RQ4 E4
 

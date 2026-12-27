@@ -587,36 +587,32 @@ failover, and the size of the majority grows with \(n\).
 
 %%blk cft.epaxos.lead
 EPaxos removes the single leader of Multi-Paxos and Raft and orders only
-the commands that conflict. This section gives its history, the
-algorithm with two later critiques, the EPaxos of Paxi that this thesis
-measures, and the prediction for it.
+the commands that conflict.
 
 %%blk cft.epaxos.hist.head
 \subsection{History and primary source}
 
 %%blk cft.epaxos.hist.01
-Multi-Paxos and Raft send every write through one leader. Moraru,
-Andersen and Kaminsky name several consequences. Two of them are that
-the leader processes more messages than the other replicas, which limits
-scalability, and that in geo-replication, clients far from the leader
-pay additional latency~\cite{moraru2013epaxos}. In 2013 they proposed
-Egalitarian Paxos (EPaxos), which has no designated leader. EPaxos has
-three goals. The first is the lowest possible commit latency across a
-wide area in a system that tolerates one or two failures, that is, with
-three or five replicas. The others are an equal load on all replicas and
-a performance that falls only gradually when some replicas are slow or
-stop~\cite{moraru2013epaxos}. Two later studies measured EPaxos again
-and found costs that its goals do not show, in the tail latency and in
-the CPU use (Section~\ref{sec:epaxosalg}).
+Moraru, Andersen and Kaminsky name several consequences of a single
+leader. Two of them are that the leader processes more messages than the
+other replicas, which limits scalability, and that in geo-replication,
+clients far from the leader pay additional
+latency~\cite{moraru2013epaxos}. In 2013 they proposed Egalitarian Paxos
+(EPaxos), which has no designated leader. Its first goal is the lowest
+possible commit latency across a wide area in a system that tolerates
+one or two failures. The others are an equal load on all replicas and a
+performance that falls only gradually when some replicas are slow or
+stop~\cite{moraru2013epaxos}. Two later studies found costs that these
+goals do not show, in the tail latency and in the CPU use
+(Section~\ref{sec:epaxosalg}).
 
 %%blk cft.epaxos.alg.head
 \subsection{The algorithm}
 \label{sec:epaxosalg}
 
 %%blk cft.epaxos.alg.01
-EPaxos orders only the commands that need an order. Two commands
-interfere if some sequence of commands exists after which their two
-orders give different states or different read
+Two commands interfere if some sequence of commands exists after which
+their two orders give different states or different read
 results~\cite{moraru2013epaxos}. In a key-value store, two writes to the
 same key interfere, and two writes to different keys do not. Each
 replica owns a space of instances. A replica \(L\) that receives a
@@ -649,79 +645,64 @@ command, in the instances \(A.1\) and \(C.1\).
 
 %%blk cft.epaxos.alg.03
 The paper gives a basic protocol, whose fast quorum has \(2f\) replicas,
-and an optimized one, which this chapter follows. The fast quorum of the
-optimized protocol has \(f + \lfloor (f+1)/2 \rfloor\) replicas, the
-command leader included
+and an optimized one, which this chapter follows, with
+\(f + \lfloor (f+1)/2 \rfloor\) replicas
 (Equation~\eqref{eq:flexquorum})~\cite[\S\S4.3--4.4]{moraru2013epaxos}.
-At \(n = 5\) this is three replicas and not four. At \(n = 3\)
-(\(f = 1\)) it is two in both protocols, the command leader and one
-peer. Suppose that the command leader sends PreAccept only to the
-replicas of its fast quorum. A single reply cannot then disagree with
-another reply, so the protocol of the paper always commits on the fast
-path at \(n = 3\), even when commands
-interfere~\cite[\S\S4.4, 7.2]{moraru2013epaxos}. In the running example,
-suppose that \(A\) sends its PreAccept only to \(B\), and that \(B\)
-has already pre-accepted \texttt{PUT(x=7)}. \(B\) then adds \(C.1\) to
-the dependencies, and \(A\) commits \texttt{PUT(x=5)} with this
-dependency after one round trip. When the command leader sends PreAccept
-to every replica, the paper changes the rule: the leader needs replies
-that match the attributes that it proposed, one reply at
-\(n = 3\)~\cite[\S4.4]{moraru2013epaxos}. From \(n = 5\) upward the
-replies of two or more peers can differ, and the slow path is then
-needed in either case.
+At \(n = 3\) (\(f = 1\)) both give two replicas, the command leader and
+one peer. If the command leader sends PreAccept only to this fast quorum,
+a single reply cannot disagree with another reply. The protocol of the
+paper then always commits on the fast path at \(n = 3\), even when
+commands interfere~\cite[\S\S4.4, 7.2]{moraru2013epaxos}. In the running
+example, \(A\) sends its PreAccept only to \(B\), which has already
+pre-accepted \texttt{PUT(x=7)}. \(B\) adds \(C.1\) to the dependencies,
+and \(A\) commits \texttt{PUT(x=5)} with this dependency after one round
+trip.
+
+When the command leader sends PreAccept to every replica, the paper
+changes the rule: the leader needs replies that match the attributes that
+it proposed, one reply at \(n = 3\)~\cite[\S4.4]{moraru2013epaxos}. From
+\(n = 5\) upward the replies of two or more peers can differ, and the
+slow path is then needed in either case.
 
 %%blk cft.epaxos.alg.04
 Commit fixes the dependencies of a command, but not its position in a
 total order. To execute \(\gamma\), a replica builds the graph of the
 dependencies of \(\gamma\) and waits until every command in it has
-committed. It then finds the strongly connected components and sorts
-them topologically. It executes the components in inverse topological
-order, and the commands inside a component by increasing sequence
-number~\cite{moraru2013epaxos}. In the example, every replica
-executes \texttt{PUT(x=7)} before \texttt{PUT(x=5)}, or, if each command
-depends on the other, orders the two by their sequence numbers. The
-paper notes that finding the components takes linear
-time~\cite{moraru2013epaxos}. If a command leader fails, another
-replica completes its instances with Explicit Prepare, a phase that
-runs only on failure recovery~\cite{moraru2013epaxos}.
+committed. Commands that depend on each other in a circle form one group,
+a strongly connected component of the graph. The replica executes a group
+only after the groups that it depends on, and the commands inside a group
+by increasing sequence number~\cite{moraru2013epaxos}. In the example,
+every replica executes \texttt{PUT(x=7)} before \texttt{PUT(x=5)}, or, if
+each command depends on the other, orders the two by their sequence
+numbers. If a command leader fails, another replica completes its
+instances with Explicit Prepare, a phase that runs only on failure
+recovery~\cite{moraru2013epaxos}.
 
 %%blk cft.epaxos.crit.01
 The first of the two later studies concerns this execution step.
-Tollman, Park and Ousterhout measured EPaxos again, up to the execution
-of each command and not only up to its
-commit~\cite{tollman2021epaxosrevisited}. The measurements that they report are
-for five replicas~\cite[p.~621]{tollman2021epaxosrevisited}. They
-confirm that the median commit latency of EPaxos in a wide-area network
-is optimal, but they find its tail latency much worse than reported. Many conflicting operations were
-more than four times slower than with Multi-Paxos, and EPaxos had a
-better p99 than Multi-Paxos only when fewer than 1\% of the operations
-conflicted~\cite[pp.~613, 621]{tollman2021epaxosrevisited}. Under
-highly skewed workloads, dependency chains grew without bound, and tail
-latencies exceeded 5~s. The system livelocked when all operations
-conflicted and the number of outstanding operations had no limit. The
-authors then changed EPaxos to bound the
-chains~\cite[pp.~613, 622]{tollman2021epaxosrevisited}. EPaxos kept the
-better mean latency for almost all workloads, except for the clients in
-the same region as the Multi-Paxos
+Tollman, Park and Ousterhout measured EPaxos with five replicas in a
+wide-area network, up to the execution of each command and not only up to
+its commit~\cite[p.~621]{tollman2021epaxosrevisited}. They confirm that
+its median commit latency is optimal, but they find its tail latency much
+worse than reported. Many conflicting operations were more than four
+times slower than with Multi-Paxos, and EPaxos had a better p99 than
+Multi-Paxos only when fewer than 1\% of the operations
+conflicted~\cite[pp.~613, 621]{tollman2021epaxosrevisited}. Under highly
+skewed workloads, dependency chains grew without bound, and tail
+latencies exceeded 5~s, until the authors changed EPaxos to bound the
+chains~\cite[p.~613]{tollman2021epaxosrevisited}. EPaxos kept the better
+mean latency for almost all workloads, except for the clients in the same
+region as the Multi-Paxos
 leader~\cite[p.~621]{tollman2021epaxosrevisited}.
 
 %%blk cft.epaxos.crit.02
 The second study concerns the CPU. Matte, Charapko and Aghayev divide
-the throughput by the CPU utilization summed over all
-nodes~\cite{matte2021wasteful}. Equation~\eqref{eq:cpueff} defines
-this metric:
-\begin{equation}
-  E_{\mathrm{CPU}} = \frac{X}{\sum_{j=1}^{n} u_j} .
-  \label{eq:cpueff}
-\end{equation}
-Here \(X\) is the throughput in operations per second, and \(u_j\) is
-the CPU utilization of node \(j\) in percent. The authors ran
+the throughput by the CPU utilization summed over all nodes, a metric
+that this thesis also reports (Section~\ref{sec:statistics}). They ran
 both protocols on five virtual machines, with half of the operations
 writes and a conflict ratio of up to 10\% for EPaxos. EPaxos had about
-20\% more raw throughput than Multi-Paxos, but by
-Equation~\eqref{eq:cpueff} Multi-Paxos was nearly twice as efficient. When five instances of each protocol shared five
-larger machines, Multi-Paxos gave almost twice the aggregate throughput
-of EPaxos~\cite{matte2021wasteful}. The authors attribute the extra
+20\% more raw throughput than Multi-Paxos, but by this metric Multi-Paxos
+was nearly twice as efficient. The authors attribute the extra
 processing of EPaxos to the check of each operation against the
 dependency graph~\cite{matte2021wasteful}.
 
@@ -731,56 +712,47 @@ dependency graph~\cite{matte2021wasteful}.
 
 %%blk cft.epaxos.impl.01
 The EPaxos of Paxi differs from the protocol of the paper in three ways
-that matter for the experiments~\cite{paxi6823d0b}\grey. It always sends
-PreAccept to every replica, it executes without the dependency graph,
-and it has no recovery phase. The fast quorum is not a difference. It
-has \(\lfloor 3n/4 \rfloor\) replicas, the command leader included,
-which is the size in the paper for every odd \(n\)
-(Equation~\eqref{eq:flexquorum}). At \(n = 3\), the only size at which
-this thesis runs EPaxos, it is two replicas.
+that matter for the experiments. It always sends PreAccept to every
+replica, it executes without the dependency graph, and it has no recovery
+phase~\cite{paxi6823d0b}\grey. The fast quorum is not a difference. Its
+\(\lfloor 3n/4 \rfloor\) replicas, the command leader included, are the
+size in the paper for every odd \(n\) (Equation~\eqref{eq:flexquorum}).
+At \(n = 3\), the only size at which this thesis runs EPaxos, they are two
+replicas.
 
 %%blk cft.epaxos.impl.fast
-The first difference is that Paxi always sends PreAccept to every
-replica~\cite{paxi6823d0b}\grey, so it applies the rule of the paper for
-that case. It takes the fast path only when no reply
+Because of the first difference, Paxi applies the rule of the paper for a
+PreAccept to every replica. It takes the fast path only when no reply
 changes the sequence number or the dependencies that the command leader
 proposed. It also requires that every dependency has already committed,
 together with all earlier instances of its command leader. Otherwise it
-runs the Paxos accept phase on a majority, the slow path. The paper
-gives the condition on committed dependencies as one of two
+takes the slow path~\cite{paxi6823d0b}\grey. The paper gives the
+condition on committed dependencies as one of two
 options~\cite[\S4.4]{moraru2013epaxos}, and the implementation of its
-authors applies it~\cite{epaxos791b115}\grey.
-In the running example, the reply of
-\(B\) adds \(C.1\) to the dependencies of \texttt{PUT(x=5)}, so the
-EPaxos of Paxi takes the slow path. Paxi has no mode that sends
-PreAccept to the fast quorum only, so at \(n = 3\) it has no
-unconditional one-reply fast path (Section~\ref{sec:epaxosalg}). Its
-fast quorum is still two replicas, the command leader and one peer, so
-one reply is enough when it passes both conditions above.
+authors applies it~\cite{epaxos791b115}\grey. In the running example, the
+reply of \(B\) adds \(C.1\) to the dependencies of \texttt{PUT(x=5)}, so
+the EPaxos of Paxi takes the slow path. At \(n = 3\) it therefore has no
+unconditional one-reply fast path: one reply is enough only when it
+passes both conditions.
 
 %%blk cft.epaxos.impl.02
 The second difference is that the EPaxos of Paxi executes the
-committed commands in each command leader's slot order, without the
-dependency graph~\cite{paxi6823d0b}\grey. A command waits only for the
-earlier instances of its own command leader that have not yet
-committed. Paxi records the dependencies but never waits for them at
-execution, so the long dependency chains that Tollman et al.\ observed
-cannot delay a command here. The third difference is that Paxi
-implements no recovery phase. Like the Multi-Paxos of Paxi, this EPaxos replies to the
-client only after execution~\cite{paxi6823d0b}\grey. The measurements
-of EPaxos in this thesis therefore describe this implementation, not
-the full protocol (Section~\ref{sec:scope}).
+committed commands in each command leader's slot order. A command waits
+only for the earlier instances of its own command leader. Paxi records
+the dependencies but never waits for them at execution, so the long
+dependency chains that Tollman et al.\ observed cannot delay a command
+here. Like the Multi-Paxos of Paxi, this EPaxos replies to the client
+only after execution~\cite{paxi6823d0b}\grey. The measurements of EPaxos
+in this thesis therefore describe this implementation, not the full
+protocol (Section~\ref{sec:scope}).
 
 %%blk cft.epaxos.impl.03
 The harness spreads the EPaxos writes over all replicas in turn, so
 that every replica acts as a command leader, which is the situation
-that EPaxos is designed for. EPaxos has no leader to kill, and Paxi
-implements no recovery phase that a kill could exercise, so
-Experiment~E5 does not test EPaxos. This thesis runs no separate
-experiment on CPU efficiency either. It records the CPU use of every
-node in every run and reports CPU-normalized throughput as a supporting
-metric (Table~\ref{tab:rqmap}). Section~\ref{sec:threats} lists the
-simpler EPaxos of Paxi among the threats to validity.
+that EPaxos is designed for. EPaxos has no leader to kill, and Paxi has
+no recovery phase that a kill could exercise, so Experiment~E5 does not
+test EPaxos. Section~\ref{sec:threats} lists the simpler EPaxos of Paxi
+among the threats to validity.
 
 %%blk cft.epaxos.pred.head
 \subsection{Predictions}
@@ -788,14 +760,12 @@ simpler EPaxos of Paxi among the threats to validity.
 %%blk cft.epaxos.pred.lead
 One published result points the other way for the first part of the
 prediction. Ailijiang et al.\ measured five protocols of Paxi in a local
-network, with keys drawn uniformly from 1,000
-objects~\cite[p.~1704]{ailijiang2019dissecting}, much as at 0\% conflict
-in this thesis. EPaxos performed worst. The authors attribute this to the
-cost of finding and resolving conflicts, which means larger messages,
-more processing and an additional
-phase~\cite[p.~1705]{ailijiang2019dissecting}. One difference from
-Experiment~E4 is the cluster size. The clusters that the authors describe
-for one datacenter have 9
+network, with keys drawn uniformly from 1,000 objects, much as at 0\%
+conflict in this thesis. EPaxos performed worst. The authors attribute
+this to the cost of finding and resolving conflicts, which means larger
+messages, more processing and an additional
+phase~\cite[pp.~1704--1705]{ailijiang2019dissecting}. The clusters that
+they describe for one datacenter have 9
 nodes~\cite[p.~1704]{ailijiang2019dissecting}, where the fast quorum of
 EPaxos is 6 replicas and a majority is 5, while at \(n = 3\) both are 2.
 Half of their operations were reads, but the EPaxos of Paxi gives a read
@@ -804,7 +774,7 @@ the reads are not a reason to expect another result here. The prediction
 follows from the protocol: at 0\% conflict most commands commit in one
 round trip, as in Multi-Paxos, and no single leader handles every write.
 The processing cost could still outweigh this, and Experiment~E4 tests
-it for the implementation.
+it.
 
 %%blk cft.epaxos.pred.01
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
