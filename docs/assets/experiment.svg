@@ -1,0 +1,265 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 478" width="800" height="478" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif">
+<title id="t">One experiment: etcd on three nodes, and its leader is killed</title>
+<desc id="d">The load machine sends a write to the leader. The leader copies it to two followers. When two of three nodes have it on disk, it is committed. Then the leader is killed. The other two nodes elect a new leader and writes commit again.</desc>
+<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>
+<style>
+@keyframes a1{0.00%{opacity:0}39.55%{opacity:0}40.45%{opacity:1}100.00%{opacity:1}}.a1{animation:a1 22s linear infinite}
+@keyframes a2{0.00%{opacity:0}13.64%{opacity:0}14.55%{opacity:1}36.36%{opacity:1}37.27%{opacity:0}100.00%{opacity:0}}.a2{animation:a2 22s linear infinite}
+@keyframes a3{0.00%{opacity:1}39.55%{opacity:1}40.45%{opacity:0}100.00%{opacity:0}}.a3{animation:a3 22s linear infinite}
+@keyframes a4{0.00%{opacity:0}39.55%{opacity:0}40.45%{opacity:1}100.00%{opacity:1}}.a4{animation:a4 22s linear infinite}
+@keyframes a5{0.00%{opacity:0}20.00%{opacity:0}20.91%{opacity:1}36.36%{opacity:1}37.27%{opacity:0}68.18%{opacity:0}69.09%{opacity:1}98.18%{opacity:1}99.09%{opacity:0}100.00%{opacity:0}}.a5{animation:a5 22s linear infinite}
+@keyframes a6{0.00%{opacity:1}45.00%{opacity:1}45.91%{opacity:0}100.00%{opacity:0}}.a6{animation:a6 22s linear infinite}
+@keyframes a7{0.00%{opacity:0}45.00%{opacity:0}45.91%{opacity:1}57.73%{opacity:1}58.64%{opacity:0}100.00%{opacity:0}}.a7{animation:a7 22s linear infinite}
+@keyframes a8{0.00%{opacity:0}57.73%{opacity:0}58.64%{opacity:1}100.00%{opacity:1}}.a8{animation:a8 22s linear infinite}
+@keyframes a9{0.00%{opacity:0}20.00%{opacity:0}20.91%{opacity:1}36.36%{opacity:1}37.27%{opacity:0}70.91%{opacity:0}71.82%{opacity:1}98.18%{opacity:1}99.09%{opacity:0}100.00%{opacity:0}}.a9{animation:a9 22s linear infinite}
+@keyframes a10{0.00%{opacity:1}8.18%{opacity:1}9.09%{opacity:0}100.00%{opacity:0}}.a10{animation:a10 22s linear infinite}
+@keyframes a11{0.00%{opacity:0}8.18%{opacity:0}9.09%{opacity:1}19.09%{opacity:1}20.00%{opacity:0}100.00%{opacity:0}}.a11{animation:a11 22s linear infinite}
+@keyframes a12{0.00%{opacity:0}19.09%{opacity:0}20.00%{opacity:1}26.36%{opacity:1}27.27%{opacity:0}100.00%{opacity:0}}.a12{animation:a12 22s linear infinite}
+@keyframes a13{0.00%{opacity:0}26.36%{opacity:0}27.27%{opacity:1}36.36%{opacity:1}37.27%{opacity:0}100.00%{opacity:0}}.a13{animation:a13 22s linear infinite}
+@keyframes a14{0.00%{opacity:0}36.36%{opacity:0}37.27%{opacity:1}44.55%{opacity:1}45.45%{opacity:0}100.00%{opacity:0}}.a14{animation:a14 22s linear infinite}
+@keyframes a15{0.00%{opacity:0}44.55%{opacity:0}45.45%{opacity:1}59.09%{opacity:1}60.00%{opacity:0}100.00%{opacity:0}}.a15{animation:a15 22s linear infinite}
+@keyframes a16{0.00%{opacity:0}59.09%{opacity:0}60.00%{opacity:1}100.00%{opacity:1}}.a16{animation:a16 22s linear infinite}
+@keyframes a17{0.00%{transform:translate(76px,114px);opacity:0}1.32%{transform:translate(76px,114px);opacity:0}1.36%{transform:translate(76px,114px);opacity:1}7.27%{transform:translate(76px,190px);opacity:1}7.95%{transform:translate(76px,190px);opacity:0}100.00%{transform:translate(76px,190px);opacity:0}}.a17{animation:a17 22s linear infinite}
+@keyframes a18{0.00%{transform:translate(84px,272px);opacity:0}8.59%{transform:translate(84px,272px);opacity:0}8.64%{transform:translate(84px,272px);opacity:1}10.45%{transform:translate(84px,300px);opacity:1}15.45%{transform:translate(224px,300px);opacity:1}17.27%{transform:translate(224px,272px);opacity:1}17.95%{transform:translate(224px,272px);opacity:0}100.00%{transform:translate(224px,272px);opacity:0}}.a18{animation:a18 22s linear infinite}
+@keyframes a19{0.00%{transform:translate(84px,272px);opacity:0}8.59%{transform:translate(84px,272px);opacity:0}8.64%{transform:translate(84px,272px);opacity:1}10.45%{transform:translate(84px,300px);opacity:1}17.27%{transform:translate(364px,300px);opacity:1}19.09%{transform:translate(364px,272px);opacity:1}19.77%{transform:translate(364px,272px);opacity:0}100.00%{transform:translate(364px,272px);opacity:0}}.a19{animation:a19 22s linear infinite}
+@keyframes a20{0.00%{transform:translate(224px,272px);opacity:0}21.77%{transform:translate(224px,272px);opacity:0}21.82%{transform:translate(224px,272px);opacity:1}22.73%{transform:translate(224px,300px);opacity:1}25.45%{transform:translate(84px,300px);opacity:1}26.36%{transform:translate(84px,272px);opacity:1}27.05%{transform:translate(84px,272px);opacity:0}100.00%{transform:translate(84px,272px);opacity:0}}.a20{animation:a20 22s linear infinite}
+@keyframes a21{0.00%{transform:translate(364px,272px);opacity:0}22.68%{transform:translate(364px,272px);opacity:0}22.73%{transform:translate(364px,272px);opacity:1}23.64%{transform:translate(364px,300px);opacity:1}29.09%{transform:translate(84px,300px);opacity:1}30.00%{transform:translate(84px,272px);opacity:1}30.68%{transform:translate(84px,272px);opacity:0}100.00%{transform:translate(84px,272px);opacity:0}}.a21{animation:a21 22s linear infinite}
+@keyframes a22{0.00%{transform:translate(92px,190px);opacity:0}27.23%{transform:translate(92px,190px);opacity:0}27.27%{transform:translate(92px,190px);opacity:1}32.73%{transform:translate(92px,114px);opacity:1}33.41%{transform:translate(92px,114px);opacity:0}100.00%{transform:translate(92px,114px);opacity:0}}.a22{animation:a22 22s linear infinite}
+@keyframes a23{0.00%{transform:translate(84px,114px);opacity:0}36.32%{transform:translate(84px,114px);opacity:0}36.36%{transform:translate(84px,114px);opacity:1}39.55%{transform:translate(84px,190px);opacity:1}40.23%{transform:translate(84px,190px);opacity:0}100.00%{transform:translate(84px,190px);opacity:0}}.a23{animation:a23 22s linear infinite}
+@keyframes a24{0.00%{transform:translate(364px,114px);opacity:0}44.95%{transform:translate(364px,114px);opacity:0}45.00%{transform:translate(364px,114px);opacity:1}49.55%{transform:translate(364px,190px);opacity:1}50.23%{transform:translate(364px,190px);opacity:0}100.00%{transform:translate(364px,190px);opacity:0}}.a24{animation:a24 22s linear infinite}
+@keyframes a25{0.00%{transform:translate(224px,272px);opacity:0}45.41%{transform:translate(224px,272px);opacity:0}45.45%{transform:translate(224px,272px);opacity:1}46.82%{transform:translate(224px,300px);opacity:1}50.00%{transform:translate(364px,300px);opacity:1}51.36%{transform:translate(364px,272px);opacity:1}52.05%{transform:translate(364px,272px);opacity:0}100.00%{transform:translate(364px,272px);opacity:0}}.a25{animation:a25 22s linear infinite}
+@keyframes a26{0.00%{transform:translate(364px,272px);opacity:0}52.68%{transform:translate(364px,272px);opacity:0}52.73%{transform:translate(364px,272px);opacity:1}54.09%{transform:translate(364px,300px);opacity:1}56.82%{transform:translate(224px,300px);opacity:1}58.18%{transform:translate(224px,272px);opacity:1}58.86%{transform:translate(224px,272px);opacity:0}100.00%{transform:translate(224px,272px);opacity:0}}.a26{animation:a26 22s linear infinite}
+@keyframes a27{0.00%{transform:translate(224px,114px);opacity:0}59.95%{transform:translate(224px,114px);opacity:0}60.00%{transform:translate(224px,114px);opacity:1}64.09%{transform:translate(224px,190px);opacity:1}64.77%{transform:translate(224px,190px);opacity:0}100.00%{transform:translate(224px,190px);opacity:0}}.a27{animation:a27 22s linear infinite}
+@keyframes a28{0.00%{transform:translate(224px,272px);opacity:0}64.95%{transform:translate(224px,272px);opacity:0}65.00%{transform:translate(224px,272px);opacity:1}65.91%{transform:translate(224px,300px);opacity:1}69.09%{transform:translate(364px,300px);opacity:1}70.00%{transform:translate(364px,272px);opacity:1}70.68%{transform:translate(364px,272px);opacity:0}100.00%{transform:translate(364px,272px);opacity:0}}.a28{animation:a28 22s linear infinite}
+@keyframes a29{0.00%{transform:translate(364px,272px);opacity:0}71.32%{transform:translate(364px,272px);opacity:0}71.36%{transform:translate(364px,272px);opacity:1}72.27%{transform:translate(364px,300px);opacity:1}75.00%{transform:translate(224px,300px);opacity:1}75.91%{transform:translate(224px,272px);opacity:1}76.59%{transform:translate(224px,272px);opacity:0}100.00%{transform:translate(224px,272px);opacity:0}}.a29{animation:a29 22s linear infinite}
+@keyframes a30{0.00%{transform:translate(224px,190px);opacity:0}76.32%{transform:translate(224px,190px);opacity:0}76.36%{transform:translate(224px,190px);opacity:1}78.18%{transform:translate(224px,114px);opacity:1}78.86%{transform:translate(224px,114px);opacity:0}100.00%{transform:translate(224px,114px);opacity:0}}.a30{animation:a30 22s linear infinite}
+@keyframes a31{0.00%{transform:translate(224px,114px);opacity:0}81.77%{transform:translate(224px,114px);opacity:0}81.82%{transform:translate(224px,114px);opacity:1}85.91%{transform:translate(224px,190px);opacity:1}86.59%{transform:translate(224px,190px);opacity:0}100.00%{transform:translate(224px,190px);opacity:0}}.a31{animation:a31 22s linear infinite}
+@keyframes a32{0.00%{transform:translate(224px,272px);opacity:0}86.77%{transform:translate(224px,272px);opacity:0}86.82%{transform:translate(224px,272px);opacity:1}87.73%{transform:translate(224px,300px);opacity:1}90.91%{transform:translate(364px,300px);opacity:1}91.82%{transform:translate(364px,272px);opacity:1}92.50%{transform:translate(364px,272px);opacity:0}100.00%{transform:translate(364px,272px);opacity:0}}.a32{animation:a32 22s linear infinite}
+@keyframes a33{0.00%{transform:translate(364px,272px);opacity:0}93.14%{transform:translate(364px,272px);opacity:0}93.18%{transform:translate(364px,272px);opacity:1}94.09%{transform:translate(364px,300px);opacity:1}96.82%{transform:translate(224px,300px);opacity:1}97.73%{transform:translate(224px,272px);opacity:1}98.41%{transform:translate(224px,272px);opacity:0}100.00%{transform:translate(224px,272px);opacity:0}}.a33{animation:a33 22s linear infinite}
+@keyframes a34{0.00%{transform:translate(224px,190px);opacity:0}98.14%{transform:translate(224px,190px);opacity:0}98.18%{transform:translate(224px,190px);opacity:1}100.00%{transform:translate(224px,114px);opacity:1}100.68%{transform:translate(224px,114px);opacity:0}100.00%{transform:translate(224px,114px);opacity:0}}.a34{animation:a34 22s linear infinite}
+@keyframes a35{0.00%{transform:translate(146px,0);opacity:1}39.55%{transform:translate(344px,0);opacity:1}76.82%{transform:translate(560px,0);opacity:1}100.00%{transform:translate(774px,0);opacity:1}}.a35{animation:a35 22s linear infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<rect x=".5" y=".5" width="799" height="477" rx="10" fill="#fff" stroke="#d0d7de"/>
+<text x="24" y="34" font-size="17" fill="#1f2328" font-weight="700" >One experiment: etcd on three nodes, and its leader is killed</text>
+<rect x="24" y="54" width="496" height="60" rx="6" fill="#eaf3fa" stroke="#0072B2" stroke-width="1.2" />
+<text x="38" y="79" font-size="15" fill="#1f2328" font-weight="700" >Load machine</text>
+<text x="38" y="100" font-size="13" fill="#1f2328" >runs the Java program, which sends writes on a fixed schedule</text>
+<line x1="84" y1="114" x2="84" y2="190" stroke="#afb8c1" stroke-width="1.5" />
+<line x1="224" y1="114" x2="224" y2="190" stroke="#afb8c1" stroke-width="1.5" />
+<line x1="364" y1="114" x2="364" y2="190" stroke="#afb8c1" stroke-width="1.5" />
+<circle cx="62" cy="152" r="9" fill="#1f2328"/>
+<text x="62" y="156" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >1</text>
+<circle cx="106" cy="152" r="9" fill="#1f2328"/>
+<text x="106" y="156" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >4</text>
+<text x="120" y="157" font-size="12" fill="#59636e" >answer</text>
+<text x="48" y="157" font-size="12" fill="#59636e" text-anchor="end" >write</text>
+<line x1="84" y1="300" x2="503" y2="300" stroke="#afb8c1" stroke-width="1.5" />
+<line x1="84" y1="272" x2="84" y2="300" stroke="#afb8c1" stroke-width="1.5" />
+<line x1="224" y1="272" x2="224" y2="300" stroke="#afb8c1" stroke-width="1.5" />
+<line x1="364" y1="272" x2="364" y2="300" stroke="#afb8c1" stroke-width="1.5" />
+<line x1="483" y1="268" x2="483" y2="300" stroke="#afb8c1" stroke-width="1.5" />
+<text x="224" y="320" font-size="12" fill="#59636e" text-anchor="middle" >private network</text>
+<circle cx="154" cy="300" r="9" fill="#1f2328"/>
+<text x="154" y="304" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >2</text>
+<rect x="24" y="190" width="120" height="82" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<rect x="24" y="190" width="120" height="82" rx="6" fill="#fbe9e9" stroke="#C62828" stroke-width="2" opacity="0" class="a1"/>
+<text x="36" y="228" font-size="14" fill="#1f2328" font-weight="700" >node 1</text>
+<text x="36" y="245" font-size="12" fill="#59636e" >10.0.0.11</text>
+<path d="M37 255v9c0 4 16 4 16 0v-9" fill="#fff" stroke="#59636e"/><ellipse cx="45" cy="255" rx="8" ry="3" fill="#fff" stroke="#59636e"/>
+<g opacity="0" class="a2"><path d="M37 255v9c0 4 16 4 16 0v-9" fill="#00805C" stroke="#00805C"/><ellipse cx="45" cy="255" rx="8" ry="3" fill="#7cc4ae" stroke="#00805C"/></g>
+<text x="59" y="265" font-size="12" fill="#59636e" >disk</text>
+<g class="a3"><rect x="52.0" y="179" width="64" height="22" rx="11" fill="#0072B2" stroke="#0072B2"/><text x="84" y="194" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">leader</text></g>
+<g opacity="0" class="a4"><rect x="52.0" y="179" width="64" height="22" rx="11" fill="#C62828" stroke="#C62828"/><text x="84" y="194" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">killed</text></g>
+<rect x="164" y="190" width="120" height="82" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="176" y="228" font-size="14" fill="#1f2328" font-weight="700" >node 2</text>
+<text x="176" y="245" font-size="12" fill="#59636e" >10.0.0.12</text>
+<path d="M177 255v9c0 4 16 4 16 0v-9" fill="#fff" stroke="#59636e"/><ellipse cx="185" cy="255" rx="8" ry="3" fill="#fff" stroke="#59636e"/>
+<g opacity="0" class="a5"><path d="M177 255v9c0 4 16 4 16 0v-9" fill="#00805C" stroke="#00805C"/><ellipse cx="185" cy="255" rx="8" ry="3" fill="#7cc4ae" stroke="#00805C"/></g>
+<text x="199" y="265" font-size="12" fill="#59636e" >disk</text>
+<g class="a6"><rect x="192.0" y="179" width="64" height="22" rx="11" fill="#fff" stroke="#afb8c1"/><text x="224" y="194" font-size="12" font-weight="700" text-anchor="middle" fill="#59636e">follower</text></g>
+<g opacity="0" class="a7"><rect x="175.0" y="179" width="98" height="22" rx="11" fill="#D55E00" stroke="#D55E00"/><text x="224" y="194" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">asks for votes</text></g>
+<g opacity="0" class="a8"><rect x="192.0" y="179" width="64" height="22" rx="11" fill="#0072B2" stroke="#0072B2"/><text x="224" y="194" font-size="12" font-weight="700" text-anchor="middle" fill="#fff">leader</text></g>
+<rect x="304" y="190" width="120" height="82" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="316" y="228" font-size="14" fill="#1f2328" font-weight="700" >node 3</text>
+<text x="316" y="245" font-size="12" fill="#59636e" >10.0.0.13</text>
+<path d="M317 255v9c0 4 16 4 16 0v-9" fill="#fff" stroke="#59636e"/><ellipse cx="325" cy="255" rx="8" ry="3" fill="#fff" stroke="#59636e"/>
+<g opacity="0" class="a9"><path d="M317 255v9c0 4 16 4 16 0v-9" fill="#00805C" stroke="#00805C"/><ellipse cx="325" cy="255" rx="8" ry="3" fill="#7cc4ae" stroke="#00805C"/></g>
+<text x="339" y="265" font-size="12" fill="#59636e" >disk</text>
+<g ><rect x="332.0" y="179" width="64" height="22" rx="11" fill="#fff" stroke="#afb8c1"/><text x="364" y="194" font-size="12" font-weight="700" text-anchor="middle" fill="#59636e">follower</text></g>
+<circle cx="266" cy="260" r="9" fill="#1f2328"/>
+<text x="266" y="264" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >3</text>
+<circle cx="406" cy="260" r="9" fill="#1f2328"/>
+<text x="406" y="264" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >3</text>
+<circle cx="126" cy="260" r="9" fill="#1f2328"/>
+<text x="126" y="264" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >3</text>
+<rect x="446" y="190" width="34" height="36" rx="5" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2" />
+<text x="463" y="213" font-size="13" fill="#59636e" text-anchor="middle" >4</text>
+<rect x="486" y="190" width="34" height="36" rx="5" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2" />
+<text x="503" y="213" font-size="13" fill="#59636e" text-anchor="middle" >5</text>
+<rect x="446" y="232" width="34" height="36" rx="5" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2" />
+<text x="463" y="255" font-size="13" fill="#59636e" text-anchor="middle" >6</text>
+<rect x="486" y="232" width="34" height="36" rx="5" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.2" />
+<text x="503" y="255" font-size="13" fill="#59636e" text-anchor="middle" >7</text>
+<text x="483" y="178" font-size="12" fill="#59636e" text-anchor="middle" >nodes 4 to 7</text>
+<text x="483" y="320" font-size="12" fill="#59636e" text-anchor="middle" >not in this run</text>
+<rect x="548" y="54" width="228" height="60" rx="6" fill="#f6f8fa" stroke="#afb8c1" stroke-width="1.2" />
+<text x="562" y="79" font-size="15" fill="#1f2328" font-weight="700" >Monitoring server</text>
+<text x="562" y="100" font-size="13" fill="#1f2328" >reads all machines every 5 s</text>
+<rect x="548" y="128" width="228" height="27" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" opacity="0" class="a10"/>
+<circle cx="562" cy="142" r="9" fill="#1f2328"/>
+<text x="562" y="146" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >1</text>
+<text x="579" y="147" font-size="14" fill="#1f2328" >A write leaves on schedule</text>
+<rect x="548" y="156" width="228" height="27" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" opacity="0" class="a11"/>
+<circle cx="562" cy="170" r="9" fill="#1f2328"/>
+<text x="562" y="174" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >2</text>
+<text x="579" y="175" font-size="14" fill="#1f2328" >The leader copies it</text>
+<rect x="548" y="184" width="228" height="27" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" opacity="0" class="a12"/>
+<circle cx="562" cy="198" r="9" fill="#1f2328"/>
+<text x="562" y="202" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >3</text>
+<text x="579" y="203" font-size="14" fill="#1f2328" >Each node saves it to disk</text>
+<rect x="548" y="212" width="228" height="27" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" opacity="0" class="a13"/>
+<circle cx="562" cy="226" r="9" fill="#1f2328"/>
+<text x="562" y="230" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >4</text>
+<text x="579" y="231" font-size="14" fill="#1f2328" >2 of 3 saved it: committed</text>
+<rect x="548" y="240" width="228" height="27" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" opacity="0" class="a14"/>
+<circle cx="562" cy="254" r="9" fill="#C62828"/>
+<text x="562" y="258" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >5</text>
+<text x="579" y="259" font-size="14" fill="#1f2328" >The leader is killed</text>
+<rect x="548" y="268" width="228" height="27" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" opacity="0" class="a15"/>
+<circle cx="562" cy="282" r="9" fill="#1f2328"/>
+<text x="562" y="286" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >6</text>
+<text x="579" y="287" font-size="14" fill="#1f2328" >The others elect a new one</text>
+<rect x="548" y="296" width="228" height="27" rx="6" fill="#fff1c2" stroke="none" stroke-width="0" opacity="0" class="a16"/>
+<circle cx="562" cy="310" r="9" fill="#1f2328"/>
+<text x="562" y="314" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >7</text>
+<text x="579" y="315" font-size="14" fill="#1f2328" >Writes commit again</text>
+<circle r="6" fill="#0072B2" opacity="0" class="a17"/>
+<circle r="6" fill="#0072B2" opacity="0" class="a18"/>
+<circle r="6" fill="#0072B2" opacity="0" class="a19"/>
+<circle r="6" fill="#00805C" opacity="0" class="a20"/>
+<circle r="6" fill="#00805C" opacity="0" class="a21"/>
+<circle r="6" fill="#00805C" opacity="0" class="a22"/>
+<circle r="8" fill="#C62828" opacity="0" class="a23"/>
+<circle r="6" fill="#59636e" opacity="0" class="a24"/>
+<circle r="6" fill="#D55E00" opacity="0" class="a25"/>
+<circle r="6" fill="#D55E00" opacity="0" class="a26"/>
+<circle r="6" fill="#0072B2" opacity="0" class="a27"/>
+<circle r="6" fill="#0072B2" opacity="0" class="a28"/>
+<circle r="6" fill="#00805C" opacity="0" class="a29"/>
+<circle r="6" fill="#00805C" opacity="0" class="a30"/>
+<circle r="6" fill="#0072B2" opacity="0" class="a31"/>
+<circle r="6" fill="#0072B2" opacity="0" class="a32"/>
+<circle r="6" fill="#00805C" opacity="0" class="a33"/>
+<circle r="6" fill="#00805C" opacity="0" class="a34"/>
+<line x1="24" y1="338" x2="776" y2="338" stroke="#d0d7de" stroke-width="1" />
+<rect x="344" y="350" width="216" height="92" fill="#fbe9e9"/>
+<text x="24" y="370" font-size="13" fill="#1f2328" >writes planned</text>
+<text x="24" y="410" font-size="13" fill="#1f2328" >writes committed</text>
+<line x1="150.0" y1="358" x2="150.0" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="150.0" y1="398" x2="150.0" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="161.3" y1="358" x2="161.3" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="161.3" y1="398" x2="161.3" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="172.6" y1="358" x2="172.6" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="172.6" y1="398" x2="172.6" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="183.9" y1="358" x2="183.9" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="183.9" y1="398" x2="183.9" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="195.2" y1="358" x2="195.2" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="195.2" y1="398" x2="195.2" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="206.5" y1="358" x2="206.5" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="206.5" y1="398" x2="206.5" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="217.8" y1="358" x2="217.8" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="217.8" y1="398" x2="217.8" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="229.1" y1="358" x2="229.1" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="229.1" y1="398" x2="229.1" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="240.4" y1="358" x2="240.4" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="240.4" y1="398" x2="240.4" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="251.7" y1="358" x2="251.7" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="251.7" y1="398" x2="251.7" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="263.0" y1="358" x2="263.0" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="263.0" y1="398" x2="263.0" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="274.3" y1="358" x2="274.3" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="274.3" y1="398" x2="274.3" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="285.6" y1="358" x2="285.6" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="285.6" y1="398" x2="285.6" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="296.9" y1="358" x2="296.9" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="296.9" y1="398" x2="296.9" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="308.2" y1="358" x2="308.2" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="308.2" y1="398" x2="308.2" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="319.5" y1="358" x2="319.5" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="319.5" y1="398" x2="319.5" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="330.8" y1="358" x2="330.8" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="330.8" y1="398" x2="330.8" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="342.1" y1="358" x2="342.1" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="342.1" y1="398" x2="342.1" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="353.4" y1="358" x2="353.4" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="364.7" y1="358" x2="364.7" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="376.0" y1="358" x2="376.0" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="387.3" y1="358" x2="387.3" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="398.6" y1="358" x2="398.6" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="409.9" y1="358" x2="409.9" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="421.2" y1="358" x2="421.2" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="432.5" y1="358" x2="432.5" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="443.8" y1="358" x2="443.8" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="455.1" y1="358" x2="455.1" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="466.4" y1="358" x2="466.4" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="477.7" y1="358" x2="477.7" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="489.0" y1="358" x2="489.0" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="500.3" y1="358" x2="500.3" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="511.6" y1="358" x2="511.6" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="522.9" y1="358" x2="522.9" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="534.2" y1="358" x2="534.2" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="545.5" y1="358" x2="545.5" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="556.8" y1="358" x2="556.8" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="568.1" y1="358" x2="568.1" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="568.1" y1="398" x2="568.1" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="579.4" y1="358" x2="579.4" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="579.4" y1="398" x2="579.4" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="590.7" y1="358" x2="590.7" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="590.7" y1="398" x2="590.7" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="602.0" y1="358" x2="602.0" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="602.0" y1="398" x2="602.0" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="613.3" y1="358" x2="613.3" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="613.3" y1="398" x2="613.3" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="624.6" y1="358" x2="624.6" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="624.6" y1="398" x2="624.6" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="635.9" y1="358" x2="635.9" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="635.9" y1="398" x2="635.9" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="647.2" y1="358" x2="647.2" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="647.2" y1="398" x2="647.2" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="658.5" y1="358" x2="658.5" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="658.5" y1="398" x2="658.5" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="669.8" y1="358" x2="669.8" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="669.8" y1="398" x2="669.8" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="681.1" y1="358" x2="681.1" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="681.1" y1="398" x2="681.1" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="692.4" y1="358" x2="692.4" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="692.4" y1="398" x2="692.4" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="703.7" y1="358" x2="703.7" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="703.7" y1="398" x2="703.7" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="715.0" y1="358" x2="715.0" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="715.0" y1="398" x2="715.0" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="726.3" y1="358" x2="726.3" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="726.3" y1="398" x2="726.3" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="737.6" y1="358" x2="737.6" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="737.6" y1="398" x2="737.6" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="748.9" y1="358" x2="748.9" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="748.9" y1="398" x2="748.9" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="760.2" y1="358" x2="760.2" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="760.2" y1="398" x2="760.2" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="771.5" y1="358" x2="771.5" y2="374" stroke="#1f2328" stroke-width="2" />
+<line x1="771.5" y1="398" x2="771.5" y2="414" stroke="#00805C" stroke-width="4" />
+<line x1="348" y1="406" x2="556" y2="406" stroke="#C62828" stroke-width="1.6" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="452.0" y="428" font-size="13" fill="#C62828" font-weight="700" text-anchor="middle" >time without commits</text>
+<circle cx="344" cy="456" r="9" fill="#C62828"/>
+<text x="344" y="460" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >5</text>
+<text x="358" y="461" font-size="13" fill="#1f2328" >leader killed</text>
+<circle cx="462" cy="456" r="9" fill="#1f2328"/>
+<text x="462" y="460" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >6</text>
+<text x="476" y="461" font-size="13" fill="#1f2328" >election</text>
+<circle cx="560" cy="456" r="9" fill="#1f2328"/>
+<text x="560" y="460" font-size="12" fill="#fff" font-weight="700" text-anchor="middle" >7</text>
+<text x="574" y="461" font-size="13" fill="#1f2328" >commits again</text>
+<text x="24" y="461" font-size="12" fill="#59636e" >A drawing, not a measurement.</text>
+<g opacity="0" class="a35"><line y1="350" y2="442" stroke="#0072B2" stroke-width="2"/><path d="M-5 346h10l-5 7z" fill="#0072B2"/></g>
+</svg>

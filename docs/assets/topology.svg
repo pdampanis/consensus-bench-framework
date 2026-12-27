@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 350" width="800" height="350" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif">
+<title id="t">The nine machines of one deployment</title>
+<desc id="d">One load machine, one monitoring server and seven nodes in one private network. etcd, Paxos and EPaxos use nodes 1 to 3, CometBFT nodes 1 to 4, the scaling tests 5 or 7 nodes.</desc>
+<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>
+<rect x=".5" y=".5" width="799" height="349" rx="10" fill="#fff" stroke="#d0d7de"/>
+<text x="24" y="32" font-size="17" fill="#1f2328" font-weight="700" >Nine machines on AWS, one private network</text>
+<text x="776" y="32" font-size="13" fill="#59636e" text-anchor="end" >one system at a time, a fresh cluster for every run</text>
+<rect x="24" y="46" width="330" height="72" rx="6" fill="#eaf3fa" stroke="#0072B2" stroke-width="1.2" />
+<text x="38" y="68" font-size="15" fill="#1f2328" font-weight="700" >Load machine</text>
+<text x="340" y="68" font-size="12" fill="#59636e" text-anchor="end" >10.0.0.20</text>
+<text x="38" y="88" font-size="13" fill="#1f2328" >m8id.2xlarge: 8 vCPU, 32 GB</text>
+<text x="38" y="106" font-size="13" fill="#1f2328" >runs the Java program, keeps the results</text>
+<rect x="446" y="46" width="330" height="72" rx="6" fill="#f6f8fa" stroke="#59636e" stroke-width="1.2" />
+<text x="460" y="68" font-size="15" fill="#1f2328" font-weight="700" >Monitoring server</text>
+<text x="762" y="68" font-size="12" fill="#59636e" text-anchor="end" >10.0.0.21</text>
+<text x="460" y="88" font-size="13" fill="#1f2328" >t3.medium: 2 vCPU, 4 GB</text>
+<text x="460" y="106" font-size="13" fill="#1f2328" >Prometheus and Grafana</text>
+<line x1="446" y1="84" x2="358" y2="84" stroke="#59636e" stroke-width="1.6" marker-end="url(#ar)"/>
+<text x="402" y="77" font-size="12" fill="#59636e" text-anchor="middle" >reads</text>
+<line x1="73" y1="168" x2="727" y2="168" stroke="#59636e" stroke-width="1.6" />
+<line x1="110" y1="119" x2="110" y2="167" stroke="#0072B2" stroke-width="2" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="122" y="139" font-size="13" fill="#1f2328" >writes and answers</text>
+<text x="122" y="156" font-size="13" fill="#1f2328" >start, kill and stop over SSH</text>
+<line x1="611" y1="119" x2="611" y2="167" stroke="#59636e" stroke-width="1.6" marker-end="url(#ar)"/>
+<text x="623" y="147" font-size="13" fill="#1f2328" >reads every 5 s</text>
+<line x1="73" y1="168" x2="73" y2="180" stroke="#59636e" stroke-width="1.6" />
+<rect x="24" y="180" width="98" height="46" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="73" y="199" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >node 1</text>
+<text x="73" y="217" font-size="12" fill="#59636e" text-anchor="middle" >10.0.0.11</text>
+<line x1="182" y1="168" x2="182" y2="180" stroke="#59636e" stroke-width="1.6" />
+<rect x="133" y="180" width="98" height="46" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="182" y="199" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >node 2</text>
+<text x="182" y="217" font-size="12" fill="#59636e" text-anchor="middle" >10.0.0.12</text>
+<line x1="291" y1="168" x2="291" y2="180" stroke="#59636e" stroke-width="1.6" />
+<rect x="242" y="180" width="98" height="46" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="291" y="199" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >node 3</text>
+<text x="291" y="217" font-size="12" fill="#59636e" text-anchor="middle" >10.0.0.13</text>
+<line x1="400" y1="168" x2="400" y2="180" stroke="#59636e" stroke-width="1.6" />
+<rect x="351" y="180" width="98" height="46" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="400" y="199" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >node 4</text>
+<text x="400" y="217" font-size="12" fill="#59636e" text-anchor="middle" >10.0.0.14</text>
+<line x1="509" y1="168" x2="509" y2="180" stroke="#59636e" stroke-width="1.6" />
+<rect x="460" y="180" width="98" height="46" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="509" y="199" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >node 5</text>
+<text x="509" y="217" font-size="12" fill="#59636e" text-anchor="middle" >10.0.0.15</text>
+<line x1="618" y1="168" x2="618" y2="180" stroke="#59636e" stroke-width="1.6" />
+<rect x="569" y="180" width="98" height="46" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="618" y="199" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >node 6</text>
+<text x="618" y="217" font-size="12" fill="#59636e" text-anchor="middle" >10.0.0.16</text>
+<line x1="727" y1="168" x2="727" y2="180" stroke="#59636e" stroke-width="1.6" />
+<rect x="678" y="180" width="98" height="46" rx="6" fill="#fff" stroke="#1f2328" stroke-width="1.4" />
+<text x="727" y="199" font-size="14" fill="#1f2328" font-weight="700" text-anchor="middle" >node 7</text>
+<text x="727" y="217" font-size="12" fill="#59636e" text-anchor="middle" >10.0.0.17</text>
+<text x="776" y="252" font-size="13" fill="#59636e" text-anchor="end" >each: m8id.large, 2 vCPU, 8 GB, NVMe disk</text>
+<rect x="24" y="236" width="316" height="26" rx="5" fill="#eaf3fa" stroke="#0072B2" stroke-width="1.2" />
+<text x="36" y="254" font-size="13" fill="#1f2328" >etcd, Paxos, EPaxos: 3 nodes</text>
+<rect x="24" y="270" width="425" height="26" rx="5" fill="#fdefe6" stroke="#D55E00" stroke-width="1.2" />
+<text x="36" y="288" font-size="13" fill="#1f2328" >CometBFT: 4 nodes</text>
+<rect x="24" y="304" width="752" height="26" rx="5" fill="#f6f8fa" stroke="#59636e" stroke-width="1.2" />
+<text x="36" y="322" font-size="13" fill="#1f2328" >scaling tests: etcd with 5 and 7 nodes, CometBFT with 7</text>
+</svg>

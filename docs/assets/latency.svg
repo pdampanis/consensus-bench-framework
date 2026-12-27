@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 262" width="800" height="262" role="img" aria-labelledby="t d" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif">
+<title id="t">Why latency counts from the planned send time</title>
+<desc id="d">The system stops for 600 ms. With a fixed plan, six writes are late and all six are recorded. A client that waits for each answer records one late write.</desc>
+<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>
+<rect x=".5" y=".5" width="799" height="261" rx="10" fill="#fff" stroke="#d0d7de"/>
+<text x="24" y="34" font-size="17" fill="#1f2328" font-weight="700" >Why latency counts from the planned send time</text>
+<rect x="342" y="52" width="264" height="172" fill="#fbe9e9"/>
+<text x="474.0" y="68" font-size="13" fill="#C62828" font-weight="700" text-anchor="middle" >the system stops for 600 ms</text>
+<text x="24" y="114" font-size="14" fill="#1f2328" font-weight="700" >This framework</text>
+<text x="24" y="132" font-size="13" fill="#1f2328" >one write every 100 ms,</text>
+<text x="24" y="149" font-size="13" fill="#1f2328" >whatever the system does</text>
+<line x1="210" y1="142" x2="764.4" y2="142" stroke="#59636e" stroke-width="1.5" />
+<line x1="210" y1="135" x2="210" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="254" y1="135" x2="254" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="298" y1="135" x2="298" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="342" y1="135" x2="342" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="386" y1="135" x2="386" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="430" y1="135" x2="430" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="474" y1="135" x2="474" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="518" y1="135" x2="518" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="562" y1="135" x2="562" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="606" y1="135" x2="606" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="650" y1="135" x2="650" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="694" y1="135" x2="694" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="738" y1="135" x2="738" y2="149" stroke="#1f2328" stroke-width="2" />
+<line x1="342" y1="129" x2="606" y2="129" stroke="#D55E00" stroke-width="5" />
+<line x1="386" y1="120" x2="606" y2="120" stroke="#D55E00" stroke-width="5" />
+<line x1="430" y1="111" x2="606" y2="111" stroke="#D55E00" stroke-width="5" />
+<line x1="474" y1="102" x2="606" y2="102" stroke="#D55E00" stroke-width="5" />
+<line x1="518" y1="93" x2="606" y2="93" stroke="#D55E00" stroke-width="5" />
+<line x1="562" y1="84" x2="606" y2="84" stroke="#D55E00" stroke-width="5" />
+<text x="616" y="101" font-size="13" fill="#D55E00" font-weight="700" >6 late writes recorded</text>
+<text x="616" y="118" font-size="13" fill="#1f2328" >600, 500, ... 100 ms</text>
+<text x="24" y="190" font-size="14" fill="#1f2328" font-weight="700" >A client that waits</text>
+<text x="24" y="208" font-size="13" fill="#1f2328" >for each answer</text>
+<line x1="210" y1="204" x2="764.4" y2="204" stroke="#59636e" stroke-width="1.5" />
+<line x1="210" y1="197" x2="210" y2="211" stroke="#1f2328" stroke-width="2" />
+<line x1="254" y1="197" x2="254" y2="211" stroke="#1f2328" stroke-width="2" />
+<line x1="298" y1="197" x2="298" y2="211" stroke="#1f2328" stroke-width="2" />
+<line x1="342" y1="197" x2="342" y2="211" stroke="#1f2328" stroke-width="2" />
+<line x1="386" y1="197" x2="386" y2="211" stroke="#afb8c1" stroke-width="2" stroke-dasharray="3 3"/>
+<line x1="430" y1="197" x2="430" y2="211" stroke="#afb8c1" stroke-width="2" stroke-dasharray="3 3"/>
+<line x1="474" y1="197" x2="474" y2="211" stroke="#afb8c1" stroke-width="2" stroke-dasharray="3 3"/>
+<line x1="518" y1="197" x2="518" y2="211" stroke="#afb8c1" stroke-width="2" stroke-dasharray="3 3"/>
+<line x1="562" y1="197" x2="562" y2="211" stroke="#afb8c1" stroke-width="2" stroke-dasharray="3 3"/>
+<line x1="606" y1="197" x2="606" y2="211" stroke="#1f2328" stroke-width="2" />
+<line x1="650" y1="197" x2="650" y2="211" stroke="#1f2328" stroke-width="2" />
+<line x1="694" y1="197" x2="694" y2="211" stroke="#1f2328" stroke-width="2" />
+<line x1="738" y1="197" x2="738" y2="211" stroke="#1f2328" stroke-width="2" />
+<line x1="342" y1="190" x2="606" y2="190" stroke="#D55E00" stroke-width="5" />
+<text x="616" y="176" font-size="13" fill="#D55E00" font-weight="700" >1 late write recorded</text>
+<text x="616" y="192" font-size="13" fill="#1f2328" >the other 5 were never sent</text>
+<text x="24" y="248" font-size="12" fill="#59636e" >An example with invented numbers, not a measurement.</text>
+</svg>

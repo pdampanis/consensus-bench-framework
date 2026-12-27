@@ -1,52 +1,154 @@
 # consensus-bench-framework
 
-A Java benchmark harness that measures consensus systems on AWS, and the master's thesis
-(LaTeX, English and Greek) that reports the results. The campaign measures four systems:
-etcd (Raft), Paxos and EPaxos (both through the Paxi framework) and CometBFT. The harness
-can also run KRaft, Kafka with ZooKeeper and HotStuff; the campaign does not measure them.
+Databases and blockchains keep the same data on several machines, and a consensus algorithm makes
+the machines agree. **How do real consensus systems behave under load, and what happens when their
+leader dies?**
 
-**Status, 27 Dec 2026:** the pilot is running on AWS. The campaign (279 runs) has not started. There are no results yet.
+This Java 21 framework measures it on real servers. It starts a cluster, sends writes at a fixed
+rate, kills the leader in the failure tests, and records what a client sees. One load generator
+drives four systems in the same way: **etcd** (Raft), **Paxos**, **EPaxos** and **CometBFT**
+(Byzantine). It is the measuring part of a master's thesis.
+
+What keeps the numbers honest:
+- **A stall cannot hide.** Latency counts from the time a write was planned, not from the time it was sent.
+- **A write counts only when the system has committed it.**
+- **Automatic checks judge every run.** A run that fails one is left out, and the reason is listed.
+- **The [predictions](docs/PREDICTIONS.md) were frozen before the pilot**, each with the result that would refute it.
+
+<img src="docs/assets/experiment.svg" width="800" alt="Animation of one experiment. The load machine sends a write to the leader of three etcd nodes. The leader copies it to the other two. When two of three nodes have it on disk, it is committed. Then the leader is killed, no write commits during the election, and writes commit again with the new leader.">
+
+The client uses the three nodes in turn. A write that reaches a follower goes on to the leader.
+
+> **Results: after the campaign.** Status on 27 Dec 2026: the pilot is finished, and the campaign
+> of 279 runs is running on AWS.
+
+## The machines
+
+<img src="docs/assets/topology.svg" width="800" alt="One load machine (m8id.2xlarge), one monitoring server (t3.medium) and seven nodes (m8id.large) in one private network. etcd, Paxos and EPaxos use nodes 1 to 3, CometBFT nodes 1 to 4, the scaling tests 5 or 7 nodes.">
+
+Terraform creates the servers, and they delete themselves after a deadline. CometBFT has a fourth
+node because it must also survive a node that lies. It needs more than two thirds of the votes.
+
+<details>
+<summary><b>How each system commits a write, and what a failure does</b> (animated)</summary>
+<br>
+<img src="docs/assets/systems.svg" width="800" alt="Four animations. etcd: one leader, commits when 2 of 3 nodes have the write on disk, elects a new leader after a kill. Paxos in Paxi: one leader, in memory, elects no other leader after a kill, so writes stop. EPaxos: no leader, one round trip, or two when writes touch the same key. CometBFT: blocks that need 3 of 4 votes in two rounds, continues with one node killed.">
+
+- Paxos and EPaxos run in [Paxi](https://github.com/ailidani/paxi), a research program. It does not
+  notice that a leader died. This is a property of Paxi, not of the Paxos algorithm.
+- By design, CometBFT waits for a timeout each time it is the dead node's turn to propose a block.
+- More detail: [docs/MEASUREMENT_DIAGRAMS.md](docs/MEASUREMENT_DIAGRAMS.md).
+</details>
+
+## The tests
+
+| | Question | What changes | Systems | Runs |
+|---|---|---|---|---|
+| E1 | How fast is normal operation? | load: 25, 75, 100 % of r_max | all four | 96 |
+| E2 | What do disk and routing cost? | no disk wait; direct to leader | etcd | 16 |
+| E3 | What does a larger cluster cost? | 5 nodes (etcd), 7 nodes (both) | etcd, CometBFT | 24 |
+| E4 | What do writes to one key cost? | 0 or 50 % of writes to one key | Paxos, EPaxos | 80 |
+| E5 | How long do writes stop? | leader or validator killed | etcd, CometBFT, Paxos | 63 |
+
+The runs are shuffled across the systems, so a slow hour in the cloud does not hit one system only.
+The exact list: [campaign/matrix.yaml](campaign/matrix.yaml).
+
+## The numbers that matter
+
+- **Committed writes per second:** what the system confirmed, not what the client sent.
+- **Latency p50, p99, p99.9:** 50, 99 and 99.9 % of the writes are faster, from the planned send time.
+- **Time without commits:** how long no write commits after the kill.
+- **r_max:** the highest rate that a system holds. Loads are set as a share of it, for a fair comparison.
+- **Valid or not:** for example, 99 % of the planned writes commit on time (in E5: until the kill),
+  the load machine stays under 70 % CPU, and every clock is less than 5 ms off.
+
+<details>
+<summary><b>Why the planned send time?</b> (picture)</summary>
+<br>
+<img src="docs/assets/latency.svg" width="800" alt="The system stops for 600 ms. With a fixed plan of one write every 100 ms, six late writes are recorded. A client that waits for each answer records one, because the other five were never sent.">
+
+The common mistake is called coordinated omission. All checks and statistics:
+[docs/DATA_ANALYSIS_METHODOLOGY.md](docs/DATA_ANALYSIS_METHODOLOGY.md).
+</details>
+
+## Use it
+
+You need Linux, Docker, Java 21 and Maven 3.9.
+
+```bash
+docker build -t paxi:6823d0b infra/paxi     # once, only for Paxos and EPaxos
+cd harness && mvn -DskipTests package       # builds the program
+
+java -jar target/consensus-bench-0.1.0-SNAPSHOT.jar local-run --size 3    # etcd, 3 nodes
+mvn -Dtest=PaxiDriverTest test              # Paxos, 3 nodes
+mvn -Dtest=PaxiConflictSweepTest test       # EPaxos, 3 nodes
+mvn -Dtest='CometBft*Test' test             # CometBFT, 1, 4 and 7 nodes
+```
+
+`local-run` starts three real etcd nodes in Docker, sends 200 writes per second for 10 seconds,
+prints the latency and removes the nodes. You see `errors=0` and `teardown complete`. It works for
+etcd only, so the other systems start through their tests, also on real nodes in Docker. Laptop
+numbers only show that the program works. They are never thesis data.
+
+<details>
+<summary><b>All options of <code>local-run</code></b></summary>
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--size` | 1 | nodes, 1 or 3 |
+| `--rate` | 200 | writes per second; 0 = as fast as possible |
+| `--duration` | 10 | seconds, with the warm-up |
+| `--warmup` | 2 | seconds at the start that are not counted |
+| `--window` | 64 | the most writes that wait for an answer at one time |
+| `--valsize` | 256 | bytes per write |
+| `--conflict` | 0 | share of the writes that use one shared key, 0 to 1 |
+| `--key-seed` | 0 | the same seed gives the same keys in the same order |
+| `--out` | `results-local` | folder for the results |
+| `--run` | `local001` | name of this run |
+| `-v` | off | shows each phase and a count per second |
+
+An unknown option stops the program. `local-run` first removes old containers named `thesis-*`.
+</details>
+
+<details>
+<summary><b>Every system with the Java program, on servers</b></summary>
+
+On the load machine, after the setup of [docs/REPLICATE.md](docs/REPLICATE.md):
+
+```bash
+java -jar consensus-bench.jar remote-run --system etcd       --size 3 --rate 300
+java -jar consensus-bench.jar remote-run --system paxos      --size 3 --rate 300
+java -jar consensus-bench.jar remote-run --system epaxos     --size 3 --rate 300 --conflict 0.5
+java -jar consensus-bench.jar remote-run --system tendermint --size 4 --rate 100
+java -jar consensus-bench.jar remote-run --system etcd --scenario leader_kill --size 3 --rate 300
+```
+
+`tendermint` is CometBFT. A second run of the same kind needs a new name (`--run r002`). One run
+takes 8 minutes of load unless you set `--duration` and `--warmup`. The campaign does not use single commands: `scripts/aws/run_plan.sh` runs a whole plan.
+The program also knows `kraft`, `kafka_zk` and `hotstuff`; the campaign does not measure them.
+
+Without AWS, [infra/fakecloud/compose.yml](infra/fakecloud/compose.yml) starts containers that act
+as the servers, for a rehearsal with the same scripts. Tests and debugging for each system:
+[docs/PER_ALGORITHM_TEST_GUIDE.md](docs/PER_ALGORITHM_TEST_GUIDE.md).
+</details>
+
+**On AWS:** [docs/REPLICATE.md](docs/REPLICATE.md) goes from `git clone` to the tables of the thesis.
+Servers cost money from step 6. What the pilot changed, and why:
+[docs/PILOT_CHANGES.md](docs/PILOT_CHANGES.md).
 
 ## Folders
-| Folder | What it is for | README |
-|---|---|---|
-| `harness/` | the benchmark program (Java 21) and its tests | [harness](harness/README.md) |
-| `campaign/` | which runs to make, and at which speeds | [campaign](campaign/README.md) |
-| `scripts/` | start the servers, run, collect, stop | [scripts](scripts/README.md) |
-| `infra/` | the servers as Terraform, and the container images | [infra](infra/README.md) |
-| `deploy/` | the generated list of server addresses (not in git) | [deploy](deploy/README.md) |
-| `observability/` | Prometheus and Grafana | [observability](observability/README.md) |
-| `analysis/` | from collected results to tables, figures and thesis numbers | [analysis](analysis/README.md) |
-| `thesis/` | the thesis text and its checks | [thesis](thesis/README.md) |
-| `docs/` | decisions, method, runbook, history | [docs](docs/README.md) |
-| `corpus/` | the source papers | [corpus](corpus/README.md) |
 
-## Run it on a laptop
-You need Linux, Docker, Java 21 and Maven 3.9.
-1. Build the two images that no registry has:
-   `docker build -t paxi:6823d0b infra/paxi && docker build -t hotstuff:dc01ac8 infra/hotstuff`
-2. Build and test: `cd harness && mvn clean verify`. You see `BUILD SUCCESS`.
-3. In `harness/`, run a three-node etcd cluster on the laptop:
-   `java -jar target/consensus-bench-0.1.0-SNAPSHOT.jar local-run --size 3 --rate 100 --duration 6 --warmup 2`
-   You see `errors=0`, `results -> ...` and `teardown complete`.
+| Folder | What is in it |
+|---|---|
+| [harness/](harness/README.md) | the Java program and its tests |
+| [campaign/](campaign/README.md) | which runs to make, and at which speeds |
+| [scripts/](scripts/README.md) | start the servers, run, collect, stop |
+| [infra/](infra/README.md) | the servers as Terraform, and the container images |
+| [deploy/](deploy/README.md) | the generated list of server addresses (not in git) |
+| [observability/](observability/README.md) | Prometheus and Grafana |
+| [analysis/](analysis/README.md) | from collected results to tables, figures and thesis numbers |
+| [thesis/](thesis/README.md) | the thesis text, English and Greek (LaTeX) |
+| [docs/](docs/README.md) | decisions, method, runbook, history |
+| [corpus/](corpus/README.md) | the source papers |
 
-Laptop numbers only show that the program works. They are never thesis data.
-
-## Repeat it on AWS
-Follow [docs/REPLICATE.md](docs/REPLICATE.md) from step 1. Servers cost money from step 6.
-The exact plans of the pilot are in [campaign/pilot-2026-12](campaign/pilot-2026-12/README.md).
-What the pilot changed, and why: [docs/PILOT_CHANGES.md](docs/PILOT_CHANGES.md).
-
-## Analyse collected results
-1. `python3 -m venv ~/cbt-venv && ~/cbt-venv/bin/pip install -r analysis/requirements.txt`
-2. `~/cbt-venv/bin/python analysis/analyse.py --selftest`. You see `selftest OK`.
-3. `~/cbt-venv/bin/python analysis/analyse.py <archive>/results --out out`.
-   You find `runs.csv`, `cells.csv` and `excluded.csv` (every run left out, with its reason) in `out/`.
-
-## Build the thesis
-`cd thesis && make`. You get `thesis-en.pdf` and `thesis-el.pdf`. Details: [thesis/README.md](thesis/README.md).
-
-## Which document decides
-The code wins. Then `docs/IMPLEMENTATION_PLAN.md` and `docs/DATA_ANALYSIS_METHODOLOGY.md`,
-then `docs/PROJECT_STATE.md` (current state, decisions, open issues), then the rest.
-License: see `LICENSE`.
+If two documents disagree, the code wins. License: [MIT](LICENSE).
