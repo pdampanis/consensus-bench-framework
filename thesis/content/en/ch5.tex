@@ -729,7 +729,9 @@ whether chrony marks every clock as synchronized
 with two native benchmark tools: the benchmark tool of etcd v3.4.30 and
 the client benchmark of Paxi at commit 6823d0b. The harness and the tool
 run one after the other on the same machines, each on a fresh cluster.
-At one fixed rate, both measure the achieved throughput and the median
+The first rounds use one low rate for both systems. Later rounds use 75\% of
+the \(r_{\max}\) of each system. At each rate, both sides measure the achieved
+throughput and the median
 latency. Both tools are closed-loop clients with a rate limit, so the
 medians are compared only when each side achieved at least 95\% of the
 rate. The values have 1,024 bytes for etcd and 10 bytes for Paxos,
@@ -848,6 +850,7 @@ of the size. For this reason, the author added nine shorter runs of etcd at a
 higher step, three for each size. They end before the storage is full. They
 are an extra observation: they set no \(r_{\max}\) and test no prediction.
 The way to read them was written down before the first one ran.
+Chapter~\ref{ch:results} reports them.
 
 The second limit is the memory of Paxi. A node that forwards a write to the
 leader never deletes it from its memory. In the leader kills of Paxos, every
@@ -858,6 +861,38 @@ therefore run at 12.5\% of \(r_{\max}\). The author fixed the rule before these
 tests: the planned 50\% if it is valid, otherwise the highest of the three
 tested rates that is valid. The prediction and the checks did not change.
 % D62 and D63; docs/PILOT_CHANGES.md C6 and C7; addendum in docs/PREDICTIONS.md.
+
+%%blk method.pilot.native
+The calibration did not stay inside its band of 15\%. The harness and the
+native tools kept every rate, so they agree on the throughput. The medians of
+the harness were higher, however. For etcd, the difference was outside the band
+at the low rate and inside it at 75\% of \(r_{\max}\). For Paxos, it was inside
+the band with the smaller load generator, and outside it with the larger one at
+both rates.
+
+An independent review of the raw files found two parts. The first part is a
+difference of definition: the harness counts from the planned send, and the tool
+from its own send. The second and larger part arises in the client of the
+harness, on the load generator, and not in the nodes or the network. The likely
+reason is that the client of the harness hands each write from thread to thread,
+and that an idle processor needs time to wake up for each step. The review could
+not prove this reason.
+
+The harness was not changed, because the difference does not block the campaign
+and a late change could bring a new error. Its effect depends on the comparison:
+\begin{itemize}[topsep=3pt,itemsep=0pt]
+  \item It does not change the throughput or \(r_{\max}\), and it is small beside
+  the gaps after a node kill and the medians of CometBFT.
+  \item Two cells with the same client and the same rate carry nearly the same
+  difference, so most of it cancels in their comparison.
+  \item The medians of Paxos and EPaxos are read slightly too high beside those
+  of etcd.
+\end{itemize}
+Chapter~\ref{ch:results} gives the size of the difference and names every verdict
+that it could decide. After the last run of the campaign, the calibration runs
+again on the same machines, at the rates of the campaign.
+% D64; docs/PILOT_CHANGES.md C4. EPaxos has no native round: it shares the
+% driver of Paxos (PaxiDriver), so "EPaxos" is an inference from Paxos.
 
 %%blk method.pilot.02
 The ladder also fixes the window of in-flight writes for each system
@@ -902,7 +937,13 @@ author confirms it together with the thresholds. The drift is reported,
 not used as a check of each run. The Paxos kill confirms that the stall of Paxos without its leader
 (Section~\ref{sec:experiments}) stays in the data as a valid run. If
 this run is excluded, the author decides how to proceed before the
-campaign starts. None of the runs of the pilot is pooled into a cell of
+campaign starts.
+
+All nine runs passed every check, with values far from the thresholds, and the
+drift stayed under its limit in every one. The three thresholds, the limit of
+the drift and the warmup therefore stay as they were, and they are the final ones
+of the campaign. The Paxos kill was valid too. None of the runs of the pilot is
+pooled into a cell of
 the campaign. The ladders give only \(r_{\max}\) and the windows, which
 Chapter~\ref{ch:results} reports together with the capacity verdicts of
 E3 (Section~\ref{sec:claimrule}).
@@ -1140,7 +1181,8 @@ twice. First, it gives the run a \emph{status}. A run is
 \enquote{complete} only if writes committed after the warmup and fewer
 than 1\% of the scheduled writes of the measured window ended rejected,
 indeterminate or unsent. This limit is the same 1\% as the error-share
-check of Table~\ref{tab:gates}, and it is provisional in the same way.
+check of Table~\ref{tab:gates}, and the pilot confirmed both
+(Section~\ref{sec:pilot}).
 % M1 (review T5): CsvResultsWriter.NON_COMMITTED_MAX, "the same 1 % as
 % ValidityChecker.BASELINE_ERROR_RATE_MAX (PROVISIONAL)".
 For a run with a node kill, only the writes before the kill count towards this limit,

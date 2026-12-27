@@ -743,7 +743,7 @@ says  = The rate check of the 100 % cells shows whether each system sustains r_m
 ev    = supports repo | repo:analysis/analyse.py | line 1508 | they show that r_max held
 
 [block method.pilot.03]
-hash   = 812f7086ce3d
+hash   = 6d5aeccac778
 gist   = The canary (seven runs at fixed low rates) tests the chain, and the calibration compares the harness with two native tools within 15 %.
 serves = RQ3 ch5
 
@@ -758,7 +758,7 @@ ev    = supports repo | repo:scripts/g3.sh | line 6 | a fresh cluster on the sam
         supports repo | repo:scripts/g3.sh | line 8 | the harness has no keep-the-cluster-up mode
 
 [claim method.pilot.03#3]
-says  = The tools are etcd's benchmark v3.4.30 and Paxi's client at 6823d0b; at one rate the achieved throughput and the median latency are compared, within 15 %.
+says  = The tools are etcd's benchmark v3.4.30 and Paxi's client at 6823d0b; at a low rate and at 75 % of each r_max, the achieved throughput and the median latency are compared, within 15 %.
 ev    = supports repo | repo:scripts/g3.sh | line 11 | benchmark put --rate` (v3.4.30)
         supports repo | repo:scripts/g3.sh | line 13 | Throttle = RATE (6823d0b)
         supports repo | repo:scripts/g3.py | docstring | The band, confirmed by the author on 22 Dec 2026: within 15 %
@@ -861,7 +861,7 @@ ev    = supports repo | repo:docs/PILOT_CHANGES.md | C5, table | 4548, test 3 | 
 review = That run is not valid for another reason (node 2 out of memory); the count of ports is still a fact of the client.
 
 [block method.pilot.systems]
-hash   = 7bfc52a1c77e
+hash   = 8c281cc39d25
 gist   = Two limits of the systems stay: the 8 GiB storage of etcd ends its ladder, and the memory of a Paxi node sets the rate of the Paxos kills at 12.5 %.
 serves = RQ4 RQ5 E3 E5 ch5
 
@@ -884,6 +884,27 @@ ev    = supports repo | repo:docs/PILOT_CHANGES.md | C6, table | A node that for
 says  = The rule for the rate of the Paxos kills was fixed before these tests.
 ev    = supports repo | repo:docs/PREDICTIONS.md | addendum of 27 Dec | The author set the rule on 26 Dec, 20:20, before these three runs
 
+[block method.pilot.native]
+hash   = a9bdc9d87354
+gist   = The medians of the harness are above the 15 % band of the native tools for Paxos; the cause is the client of the harness; reported, not changed.
+serves = RQ3 ch5
+
+[claim method.pilot.native#1]
+says  = All sides kept their rate; etcd is outside the band at the low rate and inside at 75 % of r_max; Paxos is outside at both on the larger machine.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C4, table | 5 | etcd | 21316 | 2.121 | 2.041 | 0.080 | 1.039 | yes
+        supports repo | repo:docs/PILOT_CHANGES.md | C4, table | 6 | Paxos | 6821 | 0.620 | 0.447 | 0.173 | 1.386 | no
+        supports repo | repo:docs/PILOT_CHANGES.md | C4 | All sides kept their rate.
+
+[claim method.pilot.native#2]
+says  = One part is the send delay, the rest arises in the Java client on the load generator; the thread hand-overs are likely, not proved.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C4, cause | a part is the send delay
+        supports repo | repo:docs/PILOT_CHANGES.md | C4, cause | the rest arises in the Java client on the
+
+[claim method.pilot.native#3]
+says  = Nothing changed for the campaign; the calibration runs again after its last run, at its rates.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C4, D64 | nothing changes for the campaign
+        supports repo | repo:docs/PROJECT_STATE.md | D64 | After the last run: G3 at the campaign's rates
+
 [block method.pilot.02]
 hash   = 24c642edbddf
 gist   = The ladder fixes the window as twice r_max times the largest qualifying p99; node-kill runs hold at least rate times 6 s; one file carries both values to the plan.
@@ -905,7 +926,7 @@ says  = The plan is generated from the file with r_max and the windows, and the 
 ev    = supports repo | repo:scripts/verify.sh | line 16 | results/rates.json, the r_max it was made from
 
 [block method.pilot.baselines]
-hash   = a0ffb8852d8e
+hash   = ad648a311941
 gist   = Nine runs give the provisional thresholds, check the warmup with the drift of the median, and confirm that the Paxos stall stays in the data.
 serves = RQ4 E5 ch5
 
@@ -930,6 +951,11 @@ says  = No run of the pilot is pooled into a cell of the campaign.
 ev    = supports repo | repo:analysis/analyse.py | line 41 | another experiment is a different cell, never pooled
         supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 298 | one tree holds one plan
 review = The baselines carry exp E1 and E5, like the campaign; they stay apart because they are in another tree and another plan.
+
+[claim method.pilot.baselines#5]
+says  = All nine runs passed every check, and the thresholds, the drift limit and the warmup did not change.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C8 | All nine are complete and pass every check.
+        supports repo | repo:docs/PROJECT_STATE.md | D65 | are the limits of the campaign, and the warm-up stays
 
 # ================================================================ 5.4 The experiments
 
@@ -1143,7 +1169,7 @@ ev    = supports repo | repo:scripts/campaign_watchdog.sh | line 3 | heartbeat.j
 # ================================================================ 5.6 Validity of a run
 
 [block method.validity.01]
-hash   = 0c3f4376db3f
+hash   = 9c888983ea5e
 gist   = A run gets a status first: complete only if writes committed and fewer than 1 % of the scheduled writes failed (before the kill, in a fault run).
 serves = RQ4 E5 ch5
 
