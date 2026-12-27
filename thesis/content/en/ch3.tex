@@ -80,6 +80,10 @@
 %  the etcd benchmark result against H-CFT-2 (review T6 M4).
 %  Forward references to the threats to validity point to sec:threats
 %  (Chapter 5).
+%  Shortened on 27 Dec 2026: what Chapter 2 (disk latencies, read path,
+%  Flexible Paxos) and Chapter 5 (set-up of the runs, the CPU metric) say
+%  is not repeated here. cft.raft.impl.02, cft.raft.impl.05 and
+%  cft.zk.hist.02 are gone.
 %  US spelling. Citations are IEEE, as in the rest of the thesis.
 %
 %  ENGLISH IS THE MASTER. content/el/ch3.tex follows this file, block
@@ -297,11 +301,10 @@ serialization as the likely
 causes~\cite[p.~1704]{ailijiang2019dissecting}.
 
 %%blk cft.paxos.impl.02
-The commit path of a write in Paxi is short. The client sends the write
-to the leader over the Hypertext Transfer Protocol (HTTP), and the leader
-sends an accept request (Phase~2a) to every other replica. When a majority, the leader
-included, has accepted, the leader marks the slot as committed and
-tells the others. By default, Paxi replies to the client only after it
+The client sends a write to the leader over the Hypertext Transfer
+Protocol (HTTP), and the leader sends an accept request (Phase~2a) to
+every other replica. When a majority, the leader included, has accepted,
+the leader marks the slot as committed and tells the others. By default, Paxi replies to the client only after it
 has also executed the command in slot order. It keeps its log and its
 key-value store in memory and never writes them to disk, so it belongs
 to the memory-only class of Section~\ref{sec:durability}. The leader is
@@ -328,9 +331,9 @@ Multi-Paxos write to this node. In Experiment E5, the client enters
 through node~2, a follower, and the harness kills node~1
 (Section~\ref{sec:experiments}). Paxi runs there at 12.5\% of its
 maximum sustainable rate, not at 50\% as etcd and CometBFT do. The reason
-is that a node that forwards a write never deletes it from its
-memory~\cite{paxi6823d0b}\grey, and Section~\ref{sec:pilot} gives the
-rule that set the rate. The three trials only record the stall, which is a
+is that a node never deletes a write that it forwards, so its memory use
+grows with every write~\cite{paxi6823d0b}\grey.
+Section~\ref{sec:pilot} gives the rule that set the rate. The three trials only record the stall, which is a
 property of the prototype, not of the Paxos protocol
 (Section~\ref{sec:threats}).
 
@@ -518,7 +521,8 @@ directly to the leader.
 
 %%blk cft.raft.impl.06
 Experiment E2 separates two of these factors inside etcd, the disk and
-the routing. It changes one of them at a time, at 75\% of the maximum sustainable rate:
+the routing. It changes one of them at a time, at 75\% of the maximum
+sustainable rate:
 \begin{enumerate}[label=(E2\alph*),leftmargin=3.1em]
   \item etcd runs with \texttt{-{}-unsafe-no-fsync}. The flag removes the
   flush of the WAL and of the storage backend, but not a few others, such
@@ -705,11 +709,11 @@ dependency graph~\cite{matte2021wasteful}.
 The EPaxos of Paxi differs from the protocol of the paper in three ways
 that matter for the experiments. It always sends PreAccept to every
 replica, it executes without the dependency graph, and it has no recovery
-phase~\cite{paxi6823d0b}\grey. The fast quorum is not a difference. Its
+phase~\cite{paxi6823d0b}\grey. The fast quorum is not a difference: its
 \(\lfloor 3n/4 \rfloor\) replicas, the command leader included, are the
 size in the paper for every odd \(n\) (Equation~\eqref{eq:flexquorum}).
-At \(n = 3\), the only size at which this thesis runs EPaxos, they are two
-replicas.
+That is two replicas at \(n = 3\), the only size at which this thesis
+runs EPaxos.
 
 %%blk cft.epaxos.impl.fast
 Because of the first difference, Paxi applies the rule of the paper for a

@@ -1,14 +1,15 @@
 # ch3.tg — the claim graph of Chapter 3.
 #
 # Built from content/en/ch3.tex at aad1f5a, 22 Dec 2026, and brought up to
-# date with the fixes of the same day (the changed blocks only). The text is NOT
+# date with the fixes of the same day and of 27 Dec 2026 (the changed blocks only). The text is NOT
 # changed here: this file records what the chapter says, what supports it,
 # and what is missing. Format: see the header of ch1.tg.
 # Check it: python3 tools/truth-check.py ch3
 #
 # "PDF p." is the page of the PDF file, not the printed page number.
 # web: copies are not machine-checked by the tool; each one below was
-# downloaded on 22 Dec 2026 and its quote was searched in the download.
+# downloaded on 22 Dec 2026, and again on 27 Dec 2026, and its quote was
+# searched in the download.
 # Paxi is read at commit 6823d0b, etcd at tag v3.4.30, efficient/epaxos at
 # 791b115, Kafka at 3.9.1 and ZooKeeper at 3.8.4.
 
@@ -293,7 +294,7 @@ ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Diss
         supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | differences in message serialization
 
 [block cft.paxos.impl.02]
-hash   = 2069e9dd191d
+hash   = 972890397a70
 gist   = In Paxi a write commits in memory after one round trip to a majority, the client is answered after execution, and the first replica asked becomes the leader.
 serves = RQ3 RQ4 E1
 
@@ -344,7 +345,7 @@ ev    = supports repo | repo:thesis/content/en/ch5.tex | block method.testbed.co
         supports repo | repo:infra/paxi/Dockerfile | ARG PAXI_COMMIT | PAXI_COMMIT=6823d0b0fb1690a906391bcd5b4e0b01486ea2bd
 
 [block cft.paxos.impl.04]
-hash   = 6c9029755422
+hash   = 71f9f758ba32
 gist   = The harness makes node 1 the leader; E1 and E4 write to it directly, and E5 enters through node 2 and kills node 1, at 12.5 %, so the trial records the stall.
 serves = RQ4 E1 E4 E5
 
@@ -876,7 +877,7 @@ cites = matte2021wasteful
 ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 5 | needs to check each operation against the dependency graph for possible conflicts
 
 [block cft.epaxos.impl.01]
-hash   = f09e12a98962
+hash   = 931bc4ed3002
 gist   = Paxi's EPaxos differs from the paper in three ways (PreAccept to all, no dependency graph, no recovery); its fast quorum has the paper's size.
 serves = RQ3 E4
 
