@@ -124,7 +124,7 @@ ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf
 review = Buchman's reference [19] is Chandra and Toueg (PDF p. 101).
 
 [block background.smr.consensus.list]
-hash   = bc4289a2e96a
+hash   = e6881d126fc2
 gist   = The four properties of consensus: termination, integrity, agreement, validity (or external validity in Byzantine settings).
 serves = ch2.job RQ2
 

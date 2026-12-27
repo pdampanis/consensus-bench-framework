@@ -184,7 +184,7 @@ Toueg~\cite{chandra1996unreliable,buchman2016masc}, has four properties:
 %%blk background.smr.consensus.list
 \begin{enumerate}
   \item \textbf{Termination.} Each correct process eventually reaches a decision.
-  \item \textbf{Integrity.} A correct process decides one time at most.
+  \item \textbf{Integrity.} No correct process decides more than once.
   \item \textbf{Agreement.} Two correct processes never decide different
   values.
   \item \textbf{Validity.} If a correct process decides \(v\), then some process
@@ -1238,8 +1238,8 @@ HotStuff-2~\cite{malkhi2023hotstuff2}\prep & $O(n)$ & yes & 2 \\
 \begin{minipage}{0.94\linewidth}\setstretch{1.08}\small
 \textbf{The reservation of the source itself.} Malkhi and
 Nayak~\cite{malkhi2023hotstuff2}\prep\ state explicitly that the view change
-costs $O(n^{3})$ in PBFT and $O(n^{2})$ in Tendermint, and that the bounds of the table follow after both are
-improved by a factor of $O(n)$. Elsewhere they name signature aggregation as
+costs $O(n^{3})$ in PBFT and $O(n^{2})$ in Tendermint, and that the bounds of
+the table follow after both are improved by a factor of $O(n)$. Elsewhere they name signature aggregation as
 the improvement that Tendermint needs. The detailed count of complexity
 of Yin et al.~\cite{yin2019hotstuff} (Table~1) gives PBFT $O(n^{2})$
 authenticators with a stable leader, $O(n^{3})$ on a view change, and
