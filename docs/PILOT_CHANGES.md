@@ -1,5 +1,17 @@
 # Changes during the pilot
 
+**In short** (27 Dec 2026). The rule was: no change unless something blocks the campaign.
+
+- **Load generator:** from 2 to 8 vCPUs. The first one reached its own limit before etcd, Paxos and
+  EPaxos did (C1). Its HTTP client and its ports changed too (C2, C5).
+- **Ladders:** these three systems repeated their steps. Only the new r_max values count (C3).
+- **Paxos kills:** at 12.5 % of r_max, not 50 %. At 50 and 25 % a Paxi node ran out of memory and the
+  runs were not valid (C6).
+- **Nine extra etcd runs:** a look at a higher rate. They set no r_max and gave no answer about
+  the cluster size (C7).
+- **Not changed:** the predictions and their thresholds, the limits of the checks, the 279 runs of the
+  plan.
+
 One entry per change of the set-up after the freeze of the predictions
 (`docs/PREDICTIONS.md`, commit `6d27db6`, 26 Dec 2026, 00:14). Times are UK time.
 **OPEN** means not done or not proved. A closed entry is not rewritten: a
@@ -417,7 +429,9 @@ that stay open. CometBFT used at most about 8,400.
 
 ---
 
-## C6. Memory of the Paxi nodes: found, nothing changed
+## C6. Memory of the Paxi nodes: the Paxos leader kill moves to 1137 writes/s (D62)
+
+*Title corrected on 27 Dec. It said "found, nothing changed".*
 
 Read in the source of the pinned commit `6823d0b` (copy with checksums:
 `~/thesis-archives/paxi-source-6823d0b`). These are properties of the Paxi
