@@ -1077,9 +1077,10 @@
 
 @misc{cometbft0381kvstore,
   author       = {{CometBFT}},
-  title        = {kvstore.go, {CometBFT} v0.38.17 Source Code},
+  title        = {abci/example/kvstore/kvstore.go and proxy/client.go,
+                  {CometBFT} v0.38.17 Source Code},
   howpublished = {GitHub},
-  url          = {https://github.com/cometbft/cometbft/blob/v0.38.17/abci/example/kvstore/kvstore.go},
+  url          = {https://github.com/cometbft/cometbft/tree/v0.38.17},
   note         = {Accessed: Dec.~13, 2026},
   verification = {GREY (source code). VERIFIED-WEB 2026-12-13:
                   NewInMemoryApplication uses dbm.NewMemDB() and its doc
@@ -1494,7 +1495,11 @@
                   internal queue (own proposal, block parts, prevote and
                   precommit, lines 568-579 and 2469) goes through
                   cs.wal.WriteSync, "NOTE: fsync", before it is handled;
-                  line 1757 flushes again at the end of a height}
+                  line 1757 flushes again at the end of a height.
+                  VERIFIED-WEB 2026-12-27: consensus/state.go lines
+                  1348-1349, a locked validator prevotes for its locked
+                  block; line 1491, more than two thirds of nil prevotes
+                  release the lock}
 }
 
 @misc{cometbft0381spec,

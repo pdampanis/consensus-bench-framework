@@ -55,8 +55,8 @@ ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Conse
 review = Uncited in this block; bft.pbft.hist.02 cites it.
 
 [block bft.intro.04]
-hash   = f8ab4728e454
-gist   = Only CometBFT v0.38.17 is measured, under crashes and not under attacks, so the results show the cost of Byzantine tolerance, not its strength.
+hash   = 98d8d93b90f1
+gist   = Only CometBFT v0.38.17 is measured, under crashes and not under attacks, so the results describe one Byzantine-fault-tolerant system in normal operation and after a crash.
 serves = ch4.job RQ4
 
 [claim bft.intro.04#1]
@@ -98,7 +98,7 @@ ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/paper
         supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 2 | otherwise it could be used to implement consensus in an asynchronous system, which is not possible
 
 [block bft.pbft.hist.02]
-hash   = c093fb047822
+hash   = 373374604653
 gist   = PBFT was shown practical: its file system BFS was only 3% slower than standard NFS in normal operation.
 serves = RQ1 ch4.job
 
@@ -114,7 +114,7 @@ cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | the first practical BFT replication solution in the partial synchrony model
 
 [block bft.pbft.alg.01]
-hash   = a51ea65d676d
+hash   = 70fac43089dd
 gist   = In a view the primary orders a request through pre-prepare, prepare (2f matching prepares) and commit (2f + 1 commits), and the client waits for f + 1 replies.
 serves = RQ2 ch4.job
 
@@ -138,9 +138,10 @@ cites = castro1999pbft
 ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | possibly including its own
 
 [claim bft.pbft.alg.01#5]
-says  = A replica executes a request after all requests with lower sequence numbers; the client waits for f + 1 replies with the same result.
+says  = A replica executes the requests in the order of their sequence numbers, each after it has committed locally; the client waits for f + 1 replies with the same result.
 cites = castro1999pbft
 ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | executes the operation requested by
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | reflects the sequential execution of all requests with lower sequence numbers
         supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | This ensures that the result is valid
 
 [block bft.pbft.alg.02]
@@ -154,8 +155,8 @@ ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/paper
 review = Derived by the thesis from the definition of prepared at n = 4, f = 1. B's own prepare counts as one of the two that it needs.
 
 [block bft.pbft.alg.inv]
-hash   = 80e979c63a49
-gist   = Quorum intersection makes the first two phases order requests inside a view, and prepare plus commit keep that order across views.
+hash   = 2f4f10bf5eb6
+gist   = Quorum intersection makes the first two phases order requests inside a view; the commit phase is needed so that the next primary always hears of a committed request.
 serves = RQ2 ch4.job
 
 [claim bft.pbft.alg.inv#1]
@@ -165,10 +166,12 @@ ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/paper
         supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | even when the primary, which proposes the ordering of requests, is faulty
 
 [claim bft.pbft.alg.inv#2]
-says  = The prepare and commit phases make the order hold across views, because a request committed locally has prepared at f + 1 or more correct replicas.
+says  = The commit phase is needed to keep the order across views: a request committed locally has prepared at f + 1 or more correct replicas, and the next primary starts from the reports of 2f + 1 replicas, so it learns of the request.
 cites = castro1999pbft
 ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 4 | are used to ensure that requests that commit are totally ordered across views
         supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 5 | ensures that any request that commits locally at a non-faulty replica will commit at
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | view-change messages for view 1 from other replicas, it multicasts a NEW-VIEW
+review = The paper says that the prepare and commit phases together order the requests across views. The overlap of f + 1 correct replicas with 2f + 1 reports is arithmetic at n = 3f + 1, and it is the argument of Section 4.5.1 of the paper.
 
 [block bft.pbft.alg.03]
 hash   = 86f34ac16908
@@ -192,7 +195,7 @@ ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/paper
         supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 6 | creates a new pre-prepare message for view 1 for each sequence number between min-s and max-s
 
 [block bft.pbft.alg.04]
-hash   = de174d627c04
+hash   = 4ab1759256ad
 gist   = The view change is the expensive part of PBFT: O(n^3), against O(n^2) per decision under a stable primary.
 serves = RQ1 RQ2 ch4.job
 
@@ -207,7 +210,7 @@ review = Per view change, in bits.
 says  = Yin et al. count O(n^3) authenticators for a PBFT view change, against O(n^2) per decision under a stable primary.
 cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | leader replacement protocol
-review = Per view change and per decision, in authenticators (Table 1, PDF p. 3, read as an image). Malkhi and Nayak, and Table tab:viewchange after them, print O(n^2) for PBFT after an improvement by O(n). The block says so since 22 Dec 2026.
+review = Per view change and per decision, in authenticators, which the paper defines as signatures or partial signatures that the replicas receive (PDF p. 4) (Table 1, PDF p. 3, read as an image). Malkhi and Nayak, and Table tab:viewchange after them, print O(n^2) for PBFT after an improvement by O(n). The block says so since 22 Dec 2026.
 
 [claim bft.pbft.alg.04#3]
 says  = Table tab:viewchange prints O(n^2) for PBFT, the bound after an improvement by a factor of O(n).
@@ -215,8 +218,8 @@ ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 2 | both pro
         supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | for handling a steadyleader replacement incurred
 
 [block bft.pbft.alg.05]
-hash   = f08040796cd5
-gist   = PBFT keeps the normal case cheap with MACs instead of signatures and with tentative execution (four delays instead of five).
+hash   = 02de9653f252
+gist   = PBFT keeps the normal case cheap with MACs instead of signatures, with tentative execution (four delays instead of five) and with one-round-trip reads.
 serves = RQ1 ch4.job
 
 [claim bft.pbft.alg.05#1]
@@ -225,15 +228,18 @@ cites = castro1999pbft
 ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | is used only when there are faults
 
 [claim bft.pbft.alg.05#2]
-says  = Tentative execution cuts an operation from five message delays to four; the client waits for 2f + 1 matching tentative replies.
+says  = Tentative execution cuts an operation from five message delays to four; a view change can still undo it, so the client waits for 2f + 1 matching replies.
 cites = castro1999pbft
 ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 8 | message delays for an operation invocation from 5 to 4
         supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 8 | matching tentative replies
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 8 | A request that has executed tentatively may abort if there is a view change
 
 [claim bft.pbft.alg.05#3]
-says  = PBFT executes a read-only operation in one round trip and a read-write operation in two.
+says  = A read-only request needs one round trip: the client sends it to all replicas and waits for 2f + 1 replies with the same result.
 cites = castro1999pbft
-ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | uses only one message round trip to execute read-only operations and two to execute read-write operations
+ev    = supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 1 | uses only one message round trip to execute read-only operations
+        supports castro1999pbft | web:https://css.csail.mit.edu/6.824/2014/papers/castro-practicalbft.pdf | PDF p. 8 | A client multicasts a read-only request to all replicas
+review = A replica answers only after the requests that its state reflects have committed, and a client that does not get 2f + 1 equal replies sends the request again as a read-write request (PDF p. 8). The block leaves both details out.
 
 [block bft.pbft.absence.01]
 hash   = bfd58802d046
@@ -320,12 +326,12 @@ cites = cometbft0381spec
 ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/README.md | lines 29-30 | For detailed analysis of the consensus protocol, including safety and liveness proofs, read our paper
 
 [block bft.tm.hist.02]
-hash   = 977bce73d594
+hash   = b9df9569c819
 gist   = Tendermint comes from proof-of-stake blockchains (Cosmos); CometBFT, its fork with slightly different locking rules, is the system measured here.
 serves = RQ1 ch4.job
 
 [claim bft.tm.hist.02#1]
-says  = Tendermint is the replication engine at the core of Cosmos, a network of proof-of-stake blockchains.
+says  = Tendermint is the consensus layer of the blockchains of the Cosmos network.
 cites = cason2021tendermint
 ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 1 (printed p. 23) | Tendermint is the replication engine at the core of Cosmos, a network of proof-of-stake blockchains
 
@@ -345,15 +351,15 @@ cites = cometbft0381spec
 ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/README.md | lines 24-25 | It is a fork of [Tendermint Core][tm-core] and implements the Tendermint consensus algorithm
 
 [claim bft.tm.hist.02#5]
-says  = Its locking rules differ in detail from the paper: v0.38.17 also releases a lock when more than two thirds of the voting power prevotes nil.
-cites = cometbft0381spec
-ev    = supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1491 | precommit step; +2/3 prevoted for nil; unlocking
-        supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1349 | prevote step; already locked on a block; prevoting locked block
+says  = The locking rules of CometBFT v0.38.17 differ from the paper in two details: a locked validator that receives a different block prevotes its locked block (paper: nil), and more than two thirds of nil prevotes release a lock.
+cites = cometbft0381store
+ev    = supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1349 | prevote step; already locked on a block; prevoting locked block
+        supports cometbft0381store | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/consensus/state.go | line 1491 | precommit step; +2/3 prevoted for nil; unlocking
         supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | upon 2f + 1 hPREVOTE, hp , roundp , nili while stepp = prevote do
-review = Lines 44-46 of Algorithm 1 precommit nil and leave the lock. A second difference: a locked validator prevotes its locked block (paper: nil). The title of the bib entry does not name state.go; its note does.
+review = Lines 22-32 of Algorithm 1 prevote nil when the validator is locked on another value and no proof releases it. Lines 44-46 precommit nil and leave the lock.
 
 [block bft.tm.alg.01]
-hash   = fdc428ee0149
+hash   = f22b52820452
 gist   = One height decides one block in rounds of propose, prevote and precommit with 2f + 1 votes; a lock keeps a decided block safe.
 serves = RQ2 ch4.job
 
@@ -370,11 +376,11 @@ ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest G
         supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | senders have aggregate voting power at least equal to 2f + 1
 
 [claim bft.tm.alg.01#3]
-says  = The proposer proposes again a valid block from an earlier round if it holds one.
+says  = A proposer that has seen 2f + 1 prevotes for a block in an earlier round of the height proposes that block again (the valid value of the paper).
 ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | proposal ← validV aluep
 
 [claim bft.tm.alg.01#4]
-says  = A validator prevotes for a valid block if it is not locked on a different one, and otherwise prevotes nil.
+says  = A validator prevotes for a block with correct content if it is not locked on a different one, and otherwise prevotes nil.
 ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 8 | hasn't locked any value (lockedRound = −1) or p has locked the value v
 
 [claim bft.tm.alg.01#5]
@@ -398,8 +404,8 @@ says  = Section 2 (sec:faults) used the four-validator example of Buchman to sho
 ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 35 | if they can propose and vote for any new block, say blockY , then they might commit it and compromise safety, since D already committed blockX
 
 [block bft.tm.alg.02]
-hash   = 93a156bbec17
-gist   = Three timeouts keep a round from blocking; a silent proposer costs one round of timeouts, which E5 measures.
+hash   = 61244ac14a6b
+gist   = Three timeouts keep a round from blocking; a silent proposer costs one timeoutPropose and one timeoutPrecommit, which E5 measures.
 serves = RQ2 E5 RQ4
 
 [claim bft.tm.alg.02#1]
@@ -418,6 +424,17 @@ ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest G
 says  = Each timeout grows linearly with the round number and resets at every new height.
 cites = buchman2018gossip
 ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | initT imeoutX + r ∗ timeoutDelta; they are reset for every new height
+
+[claim bft.tm.alg.02#4]
+says  = If timeoutPrevote expires, the validator precommits nil.
+cites = buchman2018gossip
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | function OnT imeoutP revote
+
+[claim bft.tm.alg.02#5]
+says  = With a silent proposer the others wait for timeoutPropose, prevote nil, precommit nil at once on 2f + 1 nil prevotes and then wait for timeoutPrecommit.
+ev    = supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 6 | upon 2f + 1 hPREVOTE, hp , roundp , nili while stepp = prevote do
+        supports repo | repo:docs/PREDICTIONS.md | line 441 | precommit nil, and wait for
+review = Follows from lines 44-49 and 57-67 of Algorithm 1. The code of v0.38.17 does the same: see bft.tm.pred.01#7.
 
 [block bft.tm.alg.03]
 hash   = 599e3b6c85f7
@@ -755,18 +772,21 @@ cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | if O(n) view-changes occur before a single consensus decision is reached is O(n 4 ) in PBFT, and even with threshold signatures is O(n3 )
 
 [block bft.hs.hist.02]
-hash   = b1a636125ffc
-gist   = HotStuff combines responsiveness with communication linear in the number of replicas.
+hash   = f51a57e2c822
+gist   = After the GST and with a correct leader, HotStuff is optimistically responsive and linear, also right after a change of leader; the worst case stays O(n^2).
 serves = RQ1 RQ2 ch4.job
 
 [claim bft.hs.hist.02#1]
-says  = After the network becomes synchronous a correct leader drives consensus at the pace of the actual delay (responsiveness), with linear communication.
+says  = After GST a correct leader waits only for the first n - f replies (optimistic responsiveness) and sends O(n) authenticators per decision, also when it replaces another leader (linearity); cascading leader failures cost O(n^2).
 cites = yin2019hotstuff
-ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | drive the protocol to consensus at the pace of actual (vs. maximum) network delay
-        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | communication complexity that is linear in the number of replicas
+ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | needs to wait just for the first
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | This includes the case where a leader is replaced
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | authenticators in the worst case of cascading leader failures
+review = That O(n^2) agrees with the lower bound of Dolev and Reischuk is Chapter 2 (block background.bounds.10). The bound counts messages and HotStuff counts authenticators, so the text says "agrees with".
 
 [claim bft.hs.hist.02#2]
-says  = The authors state that, to their knowledge, HotStuff is the first partially synchronous BFT protocol with both properties.
+says  = To the knowledge of the authors no earlier BFT protocol for partial synchrony had both properties.
+cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | To our knowledge, HotStuff is the first partially synchronous BFT replication protocol exhibiting these combined properties
 
 [block bft.hs.hist.03]
@@ -812,8 +832,8 @@ ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Conse
         supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | a committed decision, and executes the commands in the committed branch
 
 [block bft.hs.alg.02]
-hash   = 18dd212616a8
-gist   = Because of the third phase a new leader can extend the highest QC it knows, so its leader change is linear and needs no timeout.
+hash   = 7ab239b13793
+gist   = The third phase makes sure that any n - f new-view messages show the new leader a QC as high as every lock, so its proposal is accepted without proof and without a timeout.
 serves = RQ1 RQ2 ch4.job
 
 [claim bft.hs.alg.02#1]
@@ -823,16 +843,18 @@ ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Conse
         supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | has a higher view than the current locked QC
 
 [claim bft.hs.alg.02#2]
-says  = The new leader picks the highest QC that it knows, with no further proof.
-cites = yin2019hotstuff
-ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | no higher view could have reached a commit decision. The branch led by highQC .node is therefore safe
+says  = A replica locks only after n - f replicas have voted in the pre-commit phase and hold the prepare QC, so any n - f new-view messages bring this QC or a higher one to the new leader.
+cites = malkhi2023hotstuff2
+ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 3 | keys it receives, and the proposal would respect the globally highest lock held by any honest party
+        supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | without requiring a leader proof at all
+review = The argument needs one correct replica in the overlap of two sets of n - f replicas, which n = 3f + 1 gives.
 
 [claim bft.hs.alg.02#3]
 says  = The leader change costs the same linear overhead as the other phases.
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 4 | the same, linear overhead as all the other phases of the protocol
 
 [block bft.hs.alg.03]
-hash   = c51407fa299b
+hash   = f2f3840735f7
 gist   = Chained HotStuff pipelines the phases, one view per proposal: higher throughput, but a commit only three views later.
 serves = RQ1 RQ2 ch4.job
 
@@ -892,8 +914,8 @@ ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 
         supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | increase in latency and throughput degradation
 
 [block bft.hs.succ.02]
-hash   = 4e1c9271ec22
-gist   = Fast-HotStuff commits in two rounds and prevents forks with a proof, but pays quadratic view-change traffic after a failed leader.
+hash   = 61eb6f218840
+gist   = Fast-HotStuff commits in two rounds and prevents forks with a proof, but a change of view after a failed leader costs quadratic communication.
 serves = RQ1 RQ2 ch4.job
 
 [claim bft.hs.succ.02#1]
@@ -906,19 +928,20 @@ says  = The leader must prove that the block extends the latest block seen by a 
 ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | has to provide proof that the proposed block is extending the latest block seen by the majority of replicas
 
 [claim bft.hs.succ.02#3]
-says  = A normal rotation stays linear, but after a failed leader the view change moves a quadratic number of messages.
-cites = jalalzai2023fasthotstuff
+says  = A normal rotation stays linear; after a failed leader the new leader sends the QCs of n - f replicas to every replica, which costs O(n^2) communication.
+cites = jalalzai2023fasthotstuff malkhi2023hotstuff2
 ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | the happy path in Fast-HotStuff is linear
         supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | we are not able to avoid the transfer of quadratic view change messages over the wire during view change due to primary failure
-review = "Linear" is argued in authenticators, on the happy path. Table tab:viewchange has no Fast-HotStuff row; its note carries the point.
+        supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | revert to a PBFT quadratic view-change
+review = The number of messages is linear (the leader sends n messages with n - f QCs each); the traffic is quadratic. Malkhi and Nayak: "communication every time a leader is faulty".
 
 [block bft.hs.succ.03]
-hash   = afec31affaf1
+hash   = 1b915c7a9fa6
 gist   = HotStuff-2 needs two phases per view: a leader that holds the lock of the previous view proposes at once, otherwise it waits O(Delta).
 serves = RQ1 RQ2 ch4.job
 
 [claim bft.hs.succ.03#1]
-says  = Malkhi and Nayak argue that two phases are enough for BFT.
+says  = Malkhi and Nayak conclude that the third phase is not needed.
 cites = malkhi2023hotstuff2
 ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | two phases are enough for BFT after all
 
@@ -927,7 +950,7 @@ says  = It keeps linear communication and responsiveness in the optimistic case 
 ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | worst-case communication, optimistically linear communication, a two-phase commit regime within a view, and optimistic responsiveness
 
 [claim bft.hs.succ.03#3]
-says  = The authors state a 33% better optimistic latency than the HotStuff family at no extra complexity.
+says  = The authors state a 33% better optimistic latency than the HotStuff family.
 ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | improves the latency of the HotStuff-based family of protocols by 33% at no extra complexity
 
 [claim bft.hs.succ.03#4]
@@ -1019,7 +1042,7 @@ serves = ch4.job
 # ================================================= evaluations at large scale
 
 [block bft.scale.01]
-hash   = b6415412e479
+hash   = 15d12f236f98
 gist   = For sizes above seven the thesis relies on published results, read with their conditions, in three kinds.
 serves = RQ5 ch4.job
 
@@ -1027,6 +1050,12 @@ serves = RQ5 ch4.job
 says  = The experiments stop at seven replicas; CometBFT runs with four and seven validators.
 ev    = supports repo | repo:campaign/matrix.yaml | line 31 | exp: E3, system: etcd, size: 7
         supports repo | repo:campaign/matrix.yaml | line 32 | exp: E3, system: tendermint, size: 7
+
+[claim bft.scale.01#2]
+says  = In 2022 the Cosmos Hub ran Tendermint on 125 nodes.
+cites = buchman2022revisiting
+ev    = supports buchman2022revisiting | corpus:Accountable_Tendermint___DSN_2022.pdf | PDF p. 1 (printed p. 11) | 125 nodes, within a blockchain called Cosmos Hub
+review = The paper is of 2022 and says that the deployment has run since 2019.
 
 [block bft.scale.wan]
 hash   = 94edad8f0d3f
@@ -1223,7 +1252,7 @@ cites = berger2022dicg
 ev    = supports berger2022dicg | web:https://dicg-workshop.github.io/2022/papers/berger.pdf | PDF p. 6 | all computations, such as creating or verifying signatures, take no time
 
 [block bft.scale.rq5]
-hash   = 1912d7b596af
+hash   = be20bf02a275
 gist   = For RQ5, throughput falls with n inside one datacenter or local network, faster for all-to-all protocols; over wide-area links the studies disagree.
 serves = RQ5 E3
 
@@ -1268,6 +1297,13 @@ ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 6 |
         supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | lines 996-997 | How long we wait after committing a block, before starting on the new height
         supports cometbft0381config | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/config/config.go | line 1026 | TimeoutCommit: 1000 * time.Millisecond
 review = The two waits stand at different places of a height, so the text names both places.
+
+[claim bft.scale.rq5#8]
+says  = The message pattern is not the only cause: in the LAN of PaxiBFT Paxos, with one leader, fell from about 4900 to about 1500 tx/s from 4 to 16 nodes, almost as steeply as PBFT.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | the number of transactions that the system can process is approximately 4900 tx/s
+        supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 7 | the system can only handle 1500 tx/s
+review = Paxos -69%, PBFT -71% (1750 to 500). The authors name the communication bottleneck at the single leader.
 
 [block bft.scale.limits]
 hash   = d27f986e5dc5
@@ -1333,7 +1369,7 @@ ev    = supports repo | repo:thesis/content/en/ch3.tex | lines 976-977 | For eac
 review = Checked cell by cell; see the claims of bft.summary.tab.cftbft.
 
 [block bft.summary.tab.cftbft]
-hash   = 68e22c4ed5a7
+hash   = 9b0278bdc407
 gist   = For ten protocols: quorum rule, commit rule, leader replacement, messages per decision and role in the thesis.
 serves = RQ2 RQ1 ch4.job
 
@@ -1415,11 +1451,11 @@ ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 
 review = The source counts authenticators; the note of the table says so.
 
 [claim bft.summary.tab.cftbft#14]
-says  = HotStuff-2 row: 2 phases per view; waits O(Delta) only without a lock from the previous view; responsive; O(n), worst case O(n^2).
+says  = HotStuff-2 row: 2 phases per view; waits O(Delta) only without a lock from the previous view; responsive; O(n) in the normal case.
 cites = malkhi2023hotstuff2
 ev    = supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | worst-case communication, optimistically linear communication
         supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 6 | In the optimistic case, when the leader is honest, a block is committed within a view
-review = The source counts words of communication, not messages; the note of the table says so. "Responsive" is optimistic responsiveness (PDF p. 6).
+review = The source counts words of communication, not messages; the note of the table says so. "Responsive" is optimistic responsiveness (PDF p. 6). The worst case O(n^2) holds for HotStuff too, so the column gives the normal case for both.
 
 [block bft.summary.rq2]
 hash   = b9c536157082
