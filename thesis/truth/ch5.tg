@@ -101,7 +101,7 @@ ev    = supports repo | repo:scripts/verify.sh | line 8 | manifest.json, latency
 says  = Everything except the cluster and Prometheus runs on the load-generator VM.
 covers = harness.note.loadgen
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | line 37 | against the real VMs, driven end-to-end from the loadgen
-        supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.large" # D11: the measuring instrument is not on burstable CPUs
+        supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.2xlarge" # D11: not on burstable CPUs; D60: 8 vCPUs, so the instrument is not the limit
 
 [block method.harness.03]
 hash   = e17fe5874a28
@@ -389,14 +389,14 @@ ev    = supports repo | repo:campaign/matrix.yaml | line 39 | system: epaxos, si
 # ================================================================ 5.2 The testbed
 
 [block method.testbed.01]
-hash   = 7583cec63fe9
+hash   = 315631a66fe9
 gist   = Fixed-performance machines, whose cores no other customer uses, and one consensus node per machine keep the CPU noise of other tenants out; one availability zone, so no wide-area measurement.
 serves = RQ3 RQ4
 
 [claim method.testbed.01#1]
-says  = Every consensus node and the load generator run on machines of a fixed-performance type, with one core and two threads each, in one availability zone.
+says  = Every consensus node (one core, two threads) and the load generator (four cores, two threads each) run on machines of a fixed-performance type, in one availability zone.
 ev    = supports repo | repo:infra/aws/main.tf | variable consensus_node_type | default = "m8id.large" # 1 core, 2 threads, fixed performance, local NVMe; D54: every node
-        supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.large" # D11: the measuring instrument is not on burstable CPUs
+        supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.2xlarge" # D11: not on burstable CPUs; D60: 8 vCPUs, so the instrument is not the limit
         supports repo | repo:infra/aws/main.tf | variable location | default = "eu-north-1c" # one availability zone
 
 [claim method.testbed.01#2]
@@ -404,20 +404,20 @@ says  = The provider assigns physical CPU cores to a fixed-performance machine f
 cites = aws2024nitro
 ev    = supports aws2024nitro | web:https://docs.aws.amazon.com/whitepapers/latest/security-design-of-aws-nitro-system/the-ec2-approach-to-preventing-side-channels.html | section "The EC2 approach to preventing side-channels" | in which CPU and memory resources are pre-allocated and dedicated to a virtualized instance for the lifetime of that instance on the host
         supports aws2024nitro | web:https://docs.aws.amazon.com/whitepapers/latest/security-design-of-aws-nitro-system/the-ec2-approach-to-preventing-side-channels.html | section "The EC2 approach to preventing side-channels" | The CPU cores are not used to run other customer workloads
-review = Read on 25 Dec 2026. The paper names no m8id type. Its two categories (fixed performance, burstable) cover every virtualized type, and the EC2 user guide lists only T types as burstable (read the same day), so m8id.large is a fixed-performance type. It is the provider's own statement; the steal check of every run tests its effect.
+review = Read on 25 Dec 2026. The paper names no m8id type. Its two categories (fixed performance, burstable) cover every virtualized type, and the EC2 user guide lists only T types as burstable (read the same day), so m8id.large and m8id.2xlarge are fixed-performance types. It is the provider's own statement; the steal check of every run tests its effect.
 
 [block method.testbed.tab]
-hash   = 84a1f065be18
+hash   = ffdf6cbb919b
 gist   = Table: the testbed (provider, machines, network, software).
 serves = RQ4 ch5
 
 [claim method.testbed.tab#1]
-says  = 7 consensus nodes and the load generator are m8id.large with 2 vCPUs (one core), and the observability machine is a burstable t3.medium, in eu-north-1c by default.
+says  = 7 consensus nodes are m8id.large with 2 vCPUs (one core), the load generator is an m8id.2xlarge with 8 vCPUs (four cores) and was an m8id.large in the first part of the pilot, and the observability machine is a burstable t3.medium, in eu-north-1c by default.
 ev    = supports repo | repo:infra/aws/main.tf | variable consensus_node_type | default = "m8id.large" # 1 core, 2 threads, fixed performance, local NVMe; D54: every node
-        supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.large" # D11: the measuring instrument is not on burstable CPUs
+        supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.2xlarge" # D11: not on burstable CPUs; D60: 8 vCPUs, so the instrument is not the limit
         supports repo | repo:infra/aws/main.tf | variable obs_type | default = "t3.medium" # burstable is fine: Prometheus/Grafana are not measured
         supports repo | repo:infra/aws/main.tf | variable location | default = "eu-north-1c" # one availability zone
-review = 8 GiB, one core with two threads, Intel Xeon and one local NVMe volume of 118 GB: AWS instance type tables (docs.aws.amazon.com/ec2/latest/instancetypes/gp.html), read on 25 Dec 2026.
+review = 8 GiB, one core with two threads, Intel Xeon and one local NVMe volume of 118 GB: AWS instance type tables (docs.aws.amazon.com/ec2/latest/instancetypes/gp.html), read on 25 Dec 2026. The same page for m8id.2xlarge, read on 26 Dec 2026: 32 GiB, 8 vCPUs, 4 cores, 2 threads per core, the same processor. The first type: main.tf at c429069.
 
 [claim method.testbed.tab#2]
 says  = Two spread placement groups, for nodes 1 to 4 and for the load generator and the observability machine, no group for nodes 5 to 7, the private network 10.0.0.0/24, and machines that accept only SSH and ping from the internet.
@@ -444,7 +444,7 @@ ev    = supports repo | repo:infra/cloud-init.yaml | line 87 | docker pull quay.
         supports repo | repo:harness/src/test/resources/goldens/etcd-size3-start-stop.txt | line 68 | docker run -d --name thesis-etcd1 --network host
 
 [claim method.testbed.tab#5]
-says  = The pilot and the campaign each get a deployment of their own, deleted after use.
+says  = The pilot and the campaign run on separate deployments, each deleted after use.
 ev    = supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 460 | If the E3 ladders move to the campaign session
         supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 237 | Results are collected (`collect.sh`: checksums and manifest count) and
 review = Procedure of the runbook, still to be carried out.
@@ -604,7 +604,7 @@ ev    = supports repo | repo:analysis/analyse.py | SEALED_FILES | "metrics/node_
 review = The step test of the pilot also reads harness_inflight.csv, so the sentence is limited to the campaign.
 
 [block method.testbed.config]
-hash   = 73db46726757
+hash   = 0e98dcbb3546
 gist   = Each system keeps its defaults on the consensus path; the few changed settings are off that path and are listed.
 serves = RQ3 RQ4
 
@@ -616,7 +616,7 @@ ev    = supports etcd34tuning | web:https://etcd.io/docs/v3.4/tuning/ | page tex
 review = The golden sets neither flag.
 
 [claim method.testbed.config#2]
-says  = etcd: quota 8 GiB and automatic compaction, every five minutes, that keeps 1,000 revisions; E2a adds only --unsafe-no-fsync.
+says  = etcd: quota 8 GiB and automatic compaction, every five minutes, that keeps 1,000 revisions; a run ends before the first compaction and can fill the quota; E2a adds only --unsafe-no-fsync.
 ev    = supports repo | repo:harness/src/test/resources/goldens/etcd-size3-start-stop.txt | line 68 | --quota-backend-bytes 8589934592 --auto-compaction-mode revision --auto-compaction-retention 1000
         supports repo | repo:harness/src/test/resources/goldens/etcd-size3-nofsync-start-stop.txt | line 7 | --unsafe-no-fsync
 review = 8,589,934,592 bytes = 8 GiB (recomputed). Every five minutes: `const revInterval = 5 * time.Minute`, etcd v3.4.30, etcdserver/api/v3compactor/revision.go, line 61. The two goldens were compared: the flag is the only difference of the start commands.
@@ -698,8 +698,8 @@ review = Read in the source of chrony 4.5 (sys_timex.c, initialise_timex), not m
 # ================================================================ 5.3 The pilot and the load levels
 
 [block method.pilot.01]
-hash   = 7878c9c6d91d
-gist   = Loads are percentages of each system's own r_max, which a ladder of steps with factor 1.25 measures once before the campaign.
+hash   = 9bb30809163f
+gist   = Loads are percentages of each system's own r_max, which one ladder of steps with factor 1.25 gives before the campaign.
 serves = RQ3 RQ4 E1
 
 [claim method.pilot.01#1]
@@ -716,14 +716,14 @@ ev    = supports repo | repo:scripts/step_test.py | line 245 | 0 errors in the s
 review = The code also needs status complete, which the two conditions of the text and at least one commit imply.
 
 [claim method.pilot.01#3]
-says  = r_max is the highest qualifying step, measured once per system and size.
+says  = r_max is the highest qualifying step of one ladder per system and size.
 ev    = supports repo | repo:scripts/step_test.py | line 53 | r_max = the highest qualifying step (D22)
         supports repo | repo:analysis/analyse.py | line 1071 | Capacity comes from the pilot's step test, once per system and size, with the resolution of one ladder step
 review = Recomputed: 3,990/4,000 = 99.75 % qualifies, 4,600/5,000 = 92 % does not; 25, 75 and 100 % of 4,000 are 1,000, 3,000 and 4,000; 5,000 is one step (x 1.25) above 4,000.
 
 [block method.pilot.stages]
-hash   = 9f92a9c11bf8
-gist   = The predictions are frozen before the five stages of the pilot, the method after them; the campaign then runs on new machines of the same type.
+hash   = 123c544f4d15
+gist   = The predictions are frozen before the five stages of the pilot, the method after them; the pilot uses two deployments, and the campaign runs on new machines with the configuration of the second.
 serves = ch5 RQ4
 
 [claim method.pilot.stages#1]
@@ -774,8 +774,8 @@ says  = The Paxos comparison uses values of 10 bytes on both sides.
 ev    = supports repo | repo:scripts/g3.sh | line 17 | Paxos 10 B on both sides, because Paxi's client always writes a 10-byte varint
 
 [block method.pilot.ladder]
-hash   = 62cca65b5802
-gist   = The rules of the ladder: no retry, stop after two failed steps, a window that timeouts cannot fill (capped for CometBFT), no validity checks.
+hash   = ed298c75cf32
+gist   = The rules of the ladder: no retry within a ladder, stop after two failed steps, a window that timeouts cannot fill (capped for CometBFT), no validity checks.
 serves = RQ4 RQ5 ch5
 
 [claim method.pilot.ladder#1]
@@ -804,6 +804,85 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Step
         supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | constant | BACKLOG_GROWTH_MAX = 0.01
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | class comment | A step runs once: a step that fails above saturation is data, not an accident, so it is never retried
 review = That a single passing step does not guarantee six passing runs is a deduction, not a measurement.
+
+[block method.pilot.loadgen]
+hash   = d65e5d594296
+gist   = The first load generator passed its CPU limit in the ladders of etcd, Paxos and EPaxos, so a larger one replaces it; four rules fix which ladders count.
+serves = RQ4 RQ5 E1 E3 ch5
+
+[claim method.pilot.loadgen#1]
+says  = The CPU use of the first load generator passed 70 % at the top step of Paxos, which kept its rate, and at the first failed step of etcd and of EPaxos; the harness ran out of memory in that etcd step.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C1, table | 9095 (run not valid: CPU) | 76.2 %
+        supports repo | repo:docs/PILOT_CHANGES.md | C1, table | 22737: harness died, `OutOfMemoryError`
+        supports repo | repo:docs/PILOT_CHANGES.md | C1, table | 7276: failed | 100 %
+review = Paxos, EPaxos and the OutOfMemoryError read in the archives on 26 Dec 2026. The CPU of etcd 22737 was read live in Prometheus and is in no archive file yet: check it in the next snapshot.
+
+[claim method.pilot.loadgen#2]
+says  = The ladder of CometBFT at n = 4 ended because its queue of waiting transactions was full, with the load generator far below its limit.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C1, cause | says "mempool is full" (5,000 transactions)
+review = manifest.json of tendermint-n4-step-r931, first_cause_rejected; loadgen_cpu.csv peak 12.9 %. Read on 26 Dec 2026.
+
+[claim method.pilot.loadgen#3]
+says  = The larger load generator is used for the rest of the pilot and for the campaign; the nodes, the load model, the limits and the predictions did not change.
+ev    = supports repo | repo:infra/aws/main.tf | variable loadgen_type | default = "m8id.2xlarge" # D11: not on burstable CPUs; D60: 8 vCPUs, so the instrument is not the limit
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/validity/ValidityChecker.java | line 63 | LOADGEN_CPU_MAX = 0.70
+
+[claim method.pilot.loadgen#4]
+says  = Four rules: one criterion for the repeat, only the new ladders count, one load generator for all sizes of a system, and an acceptance test with limits set before.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C3 | A repeated ladder replaces the first one, also when its r_max is lower
+        supports repo | repo:docs/PILOT_CHANGES.md | C1, test 1 | etcd 22737 | 18 % | 27 % | 17 / 18 % | 0.07 ms
+        supports repo | repo:docs/PILOT_CHANGES.md | C1, test 2 | EPaxos 7276 | 26 % | 26 % | 23 / 26 % | 0.10 ms
+review = The author confirmed the rules on 26 Dec 2026, 18:11 UK, before the first repeated step (D61). Passed in test 2.
+
+[block method.pilot.client]
+hash   = 6d8574bae241
+gist   = Two limits of the client in runs of Paxi, idle HTTP connections and blocked local ports, were found and removed before the repeated ladders.
+serves = RQ4 E1 E4 E5 ch5
+
+[claim method.pilot.client#1]
+says  = After a stall, the HTTP client of Java walks the list of all idle connections for each request; on a laptop this took most of the CPU.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C2, cause | 87 % of the Java samples after a stall were in these two
+review = Proved on the laptop only. On AWS, connections and CPU rise together; no profile was taken there.
+
+[claim method.pilot.client#2]
+says  = The driver of Paxi shares its writes among 16 HTTP clients; the driver of CometBFT did not change.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C2, what changed | takes turns over 16 HTTP clients
+        supports repo | repo:docs/PILOT_CHANGES.md | C2, what changed | stayed under 20 % CPU
+
+[claim method.pilot.client#3]
+says  = Linux keeps the local port of a connection that the server never closes for 60 s; the load generator now frees it after 1 s and has almost twice as many ports.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C5, cause | keeps the port for `tcp_fin_timeout`, 60 s by default
+        supports repo | repo:scripts/bootstrap_loadgen.sh | sysctl | ipv4.tcp_fin_timeout = 1
+review = 55,536 ports against 28,232, a factor of 1.97. Set at 20:09:10 UK on 26 Dec, during step 1250 of etcd n = 3.
+
+[claim method.pilot.client#4]
+says  = A repeated leader kill lost no write for lack of a port.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C5, table | 4548, test 3 | no | 35 % | 0 | 0
+review = That run is not valid for another reason (node 2 out of memory); the count of ports is still a fact of the client.
+
+[block method.pilot.systems]
+hash   = 7bfc52a1c77e
+gist   = Two limits of the systems stay: the 8 GiB storage of etcd ends its ladder, and the memory of a Paxi node sets the rate of the Paxos kills at 12.5 %.
+serves = RQ4 RQ5 E3 E5 ch5
+
+[claim method.pilot.systems#1]
+says  = etcd refuses writes once its storage limit is reached, at the same step for every size, so r_max is not its highest speed.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C7 | applying raft message exceeded backend quota
+        supports repo | repo:docs/PILOT_CHANGES.md | C7 | It is not the speed limit of etcd, which is higher and not measured.
+
+[claim method.pilot.systems#2]
+says  = Nine shorter runs of etcd at a higher step, three per size, are an extra observation; the way to read them was written before.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C7, D63 | They set no r_max and no window
+
+[claim method.pilot.systems#3]
+says  = A Paxi node keeps every write that it forwards; it ran out of memory after the kill at 50 and 25 % of r_max, and the run at 12.5 % was valid.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C6, table | A node that forwards writes keeps every one of them
+        supports repo | repo:docs/PILOT_CHANGES.md | C5, table | 2274, test 3 | no | 15 %
+        supports repo | repo:docs/PILOT_CHANGES.md | C6, outcome | 4548 and 2274 are not valid, 1137 is
+
+[claim method.pilot.systems#4]
+says  = The rule for the rate of the Paxos kills was fixed before these tests.
+ev    = supports repo | repo:docs/PREDICTIONS.md | addendum of 27 Dec | The author set the rule on 26 Dec, 20:20, before these three runs
 
 [block method.pilot.02]
 hash   = 24c642edbddf
@@ -870,7 +949,7 @@ says  = The experiment is part of the identity of a cell.
 ev    = supports repo | repo:analysis/analyse.py | line 41 | another experiment is a different cell, never pooled
 
 [block method.exp.tab]
-hash   = 34addec4c2b1
+hash   = f5e4203d8fcc
 gist   = Table: the systems, sizes, loads and runs of E1 to E5.
 serves = E1 E2 E3 E4 E5 RQ3 RQ4 RQ5
 
@@ -895,10 +974,10 @@ says  = E4: Paxos and EPaxos with c = 0 and 50 % at 75 % of the smaller r_max, 8
 ev    = supports repo | repo:campaign/matrix.yaml | line 34 | Paxos and EPaxos at ONE absolute rate, 75 % of the smaller r_max
 
 [claim method.exp.tab#5]
-says  = E5 at 50 %: etcd leader, one CometBFT validator in rotation, Paxos leader; 30 + 30 + 3 trials.
+says  = E5: etcd leader and one CometBFT validator in rotation at 50 %, Paxos leader at 12.5 % (D62); 30 + 30 + 3 trials.
 ev    = supports repo | repo:campaign/matrix.yaml | line 44 | system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
         supports repo | repo:campaign/matrix.yaml | line 45 | system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
-        supports repo | repo:campaign/matrix.yaml | line 46 | system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3
+        supports repo | repo:campaign/matrix.yaml | line 48 | system: paxos, size: 3, scenario: leader_kill, rate_pct: 12.5, reps: 3
         supports repo | repo:scripts/gen_plan.py | line 414 | CometBFT rotates over all 4 nodes; etcd kills the detected leader
 
 [block method.exp.list]
@@ -1394,7 +1473,7 @@ says  = Level 2: Paxos and EPaxos are one framework, each with its own client ro
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/PaxiDriver.java | line 91 | PAXOS = one client entry (endpoint 0, forwarding internal); EPAXOS = round-robin (leaderless)
 
 [block method.claim.01]
-hash   = dc1853a9fc40
+hash   = 5486274dc5cb
 gist   = The claim rule: a direction only when the two 95 % intervals do not overlap; E4 also needs p < 0.05, and a capacity claim needs a whole step.
 serves = RQ3 RQ4 RQ5 E1 E4
 
@@ -1409,7 +1488,7 @@ says  = A capacity difference is claimed only when the larger r_max reaches the 
 ev    = supports repo | repo:analysis/analyse.py | line 1123 | the larger r_max is at or above the step at which the other ladder failed
 
 [claim method.claim.01#3]
-says  = The capacity rule has no known error probability, because each ladder runs once.
+says  = The capacity rule has no known error probability, because each r_max comes from one ladder.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/StepLadder.java | line 19 | A step runs once: a step that fails above saturation is data, not an accident, so it is never retried
 
 [claim method.claim.01#4]
@@ -1507,13 +1586,22 @@ gist   = The section names the threats known before the campaign, by the kind of
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = 26e5382e9fea
-gist   = Internal threats: laptop runs, shared hosts, the load generator's own placement group, nodes 5 to 7 without a group, the client, r_max from one ladder, two deployments, the kill mark, and selection by the rules.
+hash   = e55572d33176
+gist   = Internal threats: laptop runs, shared hosts, the load generator's own placement group, nodes 5 to 7 without a group, the client, r_max from one ladder, two deployments, the change of the load generator during the pilot, the kill mark, and selection by the rules.
 serves = RQ4 E1 E3 E5
 
 [claim method.threats.internal#1]
 says  = The analysis admits only runs from the cloud testbed.
 ev    = supports repo | repo:analysis/analyse.py | line 142 | ADMITTED_ENV = "aws"
+
+[claim method.threats.internal#12]
+says  = The CPU check of the load generator uses the mean over all vCPUs, so one busy thread adds one eighth on 8 vCPUs.
+ev    = supports repo | repo:observability/export_queries.txt | loadgen_cpu | 1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle",role="loadgen"}[30s]))
+
+[claim method.threats.internal#13]
+says  = The load generator, its HTTP client for Paxi and its network settings changed after the registration and after the first ladders had been seen; the ladders cannot show a fall of etcd with the size (H-CFT-4), a higher rate can help H-CFT-5, and no prediction compares r_max of CometBFT with another system.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C1 | a higher r_max of etcd at n = 3 makes a fall easier to show
+        supports repo | repo:docs/PREDICTIONS.md | 1.2 | `pilot.verdict.etcd.n3n7` and `pilot.verdict.tendermint.n4n7`
 
 [claim method.threats.internal#2]
 says  = The checks do not see a constant lag under 5 s or a stall of a few seconds at the end of the window; the latency does.

@@ -37,8 +37,9 @@
 %     campaign/StepLadder.java (no retry, early stop after 2), campaign/
 %     canary.yaml (7 runs), campaign/pilot-baselines.yaml (2 per system at
 %     75 % + one Paxos leader_kill, N1), docs/CAMPAIGN_RUNBOOK.md §8
-%   - testbed (D54): infra/aws/main.tf (7 x m8id.large + loadgen
-%     m8id.large + obs t3.medium, eu-north-1c, Ubuntu 24.04, 10.0.0.0/24,
+%   - testbed (D54, D60): infra/aws/main.tf (7 x m8id.large + loadgen
+%     m8id.2xlarge, in the first part of the pilot m8id.large + obs
+%     t3.medium, eu-north-1c, Ubuntu 24.04, 10.0.0.0/24,
 %     two spread placement groups without nodes 5 to 7 (D58), security
 %     group SSH and ICMP),
 %     infra/cloud-init.yaml (chrony, node_exporter v1.8.2, image
@@ -49,6 +50,9 @@
 %     pooled percentiles, Cliff's delta, Mann-Whitney + Holm, ECDF, gaps,
 %     CPU-normalized throughput), docs/DATA_ANALYSIS_METHODOLOGY.md §1-7
 %   - archive: scripts/collect.sh, scripts/verify.sh
+%   - the change of the load generator during the pilot (D60):
+%     docs/PILOT_CHANGES.md. DRAFT of 26 Dec 2026: merge only together with
+%     the commit that changes infra/aws/main.tf, after the acceptance test.
 %  Markers for the author: "% AUTHOR CONFIRM AT FREEZE" (the E4 metric,
 %  the claim rule with its capacity rule and the published-results
 %  context check). The H-CFT-2b decision is in PREDICTIONS.md.
@@ -395,9 +399,10 @@ protocol. The testbed therefore runs every consensus node and the load
 generator on virtual machines of a fixed-performance type, with
 one consensus node per machine. The provider assigns physical CPU cores
 to such a machine for as long as the machine exists, and it runs no work
-of another customer on these cores~\cite{aws2024nitro}\grey. Each machine
-has one core, whose two threads appear as two virtual CPUs (vCPUs).
-Table~\ref{tab:testbed} lists the
+of another customer on these cores~\cite{aws2024nitro}\grey. Each
+consensus node has one core, whose two threads appear as two virtual CPUs
+(vCPUs). The load generator has four such cores, for a reason that
+Section~\ref{sec:pilot} gives. Table~\ref{tab:testbed} lists the
 testbed. All runs take place in one availability zone of the provider,
 which this thesis treats as one datacenter. Wide-area
 behavior is therefore not measured, and Chapters~\ref{ch:cft}
@@ -408,8 +413,8 @@ and~\ref{ch:bft} take it from the literature.
 \centering
 \caption[The testbed.]%
 {The testbed. All machines are created from one Terraform
-configuration and one cloud-init file. The pilot and the campaign each
-get a deployment of their own, which is deleted after use
+configuration and one cloud-init file. The pilot and the campaign run on
+separate deployments, and each deployment is deleted after use
 (Section~\ref{sec:pilot}).}
 \label{tab:testbed}
 \small
@@ -428,8 +433,11 @@ Consensus nodes & 7 virtual machines of the fixed-performance type
 processor), 8~GiB of memory and a local NVMe disk, which holds the data
 of the systems; one consensus node per machine \\
 \addlinespace
-Load generator & 1 virtual machine of the same type; runs the harness on
-Java~21 \\
+Load generator & 1 virtual machine of the fixed-performance type
+\texttt{m8id.2xlarge}, with 8 vCPUs (four cores of the same kind of
+processor) and 32~GiB of memory; runs the harness on Java~21. In the first
+part of the pilot it was an \texttt{m8id.large}, like the nodes
+(Section~\ref{sec:pilot}) \\
 \addlinespace
 Observability & 1 virtual machine of type \texttt{t3.medium}, with shared
 (burstable) vCPUs and off the measured path; Prometheus scrapes every
@@ -593,8 +601,10 @@ Each system keeps its defaults on the consensus path:
   \item[etcd.] The heartbeat interval stays at 100~ms and the election
   timeout at 1,000~ms~\cite{etcd34tuning}\grey. Two settings off the
   commit path change. The storage quota is set to 8~GiB, and automatic
-  compaction, which runs every five minutes, keeps the last 1,000 revisions. A long run at a high rate
-  therefore cannot fill the quota and make etcd refuse writes. The E2a
+  compaction, which runs every five minutes, keeps the last 1,000 revisions.
+  A run of three or four minutes ends before the first compaction. At a high
+  rate, it can therefore still fill the quota, and etcd then refuses writes
+  (Section~\ref{sec:pilot}). The E2a
   variant adds one flag, \mbox{\texttt{-{}-unsafe-no-fsync}}, and nothing
   else.
   \item[CometBFT.] The consensus timeouts keep the defaults of
@@ -669,14 +679,15 @@ step. Suppose that
 a system achieves 3,990 writes per second when 4,000 are offered and
 4,600 when 5,000 are offered. The first step qualifies and the second
 does not, so \(r_{\max} = 4{,}000\), and E1 runs this system at 1,000,
-3,000 and 4,000 writes per second. The pilot measures \(r_{\max}\) once
-for each system and size, so \(r_{\max}\) is an estimate with the
+3,000 and 4,000 writes per second. One ladder gives \(r_{\max}\)
+once for each system and size, so \(r_{\max}\) is an estimate with the
 resolution of one step. If the rate, and not a short disturbance, made
 the next steps fail, the true limit is at most 25\% above
 \(r_{\max}\).
 
 %%blk method.pilot.stages
-The pilot runs on a deployment of its own, in five stages:
+The pilot runs before the campaign, on deployments of its own, in five
+stages:
 \begin{enumerate}[topsep=3pt,itemsep=0pt]
   \item a canary, which tests the whole chain before any \(r_{\max}\)
   exists;
@@ -691,10 +702,13 @@ The pilot runs on a deployment of its own, in five stages:
 \end{enumerate}
 The predictions are frozen before the pilot starts, because its
 \(r_{\max}\) decides part of two of them
-(Section~\ref{sec:claimrule}). After the pilot, its deployment is deleted,
+(Section~\ref{sec:claimrule}). The pilot uses two deployments, because its
+load generator was replaced after the first ladders, as explained below.
+After the pilot, its machines are deleted,
 and the method is frozen with its final thresholds. The campaign runs
-on a new deployment of the same configuration, on new machines of the
-same type, with the \(r_{\max}\) and the windows of the pilot. If the
+on a new deployment with the configuration of the second one, on new
+machines of the
+same types, with the \(r_{\max}\) and the windows of the pilot. If the
 pilot changes the driver of CometBFT, the ladders of CometBFT run again
 on the new deployment, before the first run of the campaign. The rate
 check of the cells at 100\% shows whether each system sustains
@@ -733,7 +747,8 @@ or the difference must be explained before the campaign.
 
 %%blk method.pilot.ladder
 The ladders follow fixed rules. Each step runs once, as long as a
-steady run of the campaign. A step that fails is never repeated, because
+steady run of the campaign. Within a ladder, a step that fails is never
+repeated, because
 a failure above saturation is the result that the ladder looks for. The
 ladder stops after two consecutive steps that do not qualify, not after
 one, so that one short stall cannot end it. The window of a step holds
@@ -755,6 +770,94 @@ fail the same check.
 % M6 (review T5): step_test.py judge (status, errors, unsent, >= 95 %,
 % rate_adherence since D49)
 % and step_window (CometBFT min(ceil(6r), 899 n), T12).
+
+%%blk method.pilot.loadgen
+This last weakness appeared in the first ladders of the pilot, on
+26 December 2026. The load generator was then a machine with 2 vCPUs, like
+the nodes. For etcd and EPaxos, its CPU use passed the limit of 70\% at the
+first step that failed. For Paxos, it passed the limit at the top step, which
+still kept its rate. In that etcd step, the harness also ran out
+of memory. These steps therefore do not show the limit of the system. The
+ladder of CometBFT at \(n = 4\) ended for a reason of its own: its queue of
+waiting transactions was full, while the load generator was far below its
+limit.
+
+The load generator was therefore replaced by the larger
+machine of Table~\ref{tab:testbed} for the rest of the pilot and for the
+campaign. The consensus nodes, the load model, the limits of the checks and
+the registered predictions did not change.
+
+Four rules, set before the ladders run again, keep the results from
+steering this change:
+\begin{itemize}[topsep=3pt,itemsep=0pt]
+  \item One criterion decides for all four systems: a ladder is repeated if
+  the CPU use of the load generator passed 70\% at its last qualifying step
+  or at the first step above it.
+  \item The ladders of etcd, Paxos and EPaxos run again on the new machine,
+  with the same steps. Only the new ladders set \(r_{\max}\) and the
+  windows, also when a new \(r_{\max}\) is lower.
+  Chapter~\ref{ch:results} reports the first ladders beside them.
+  \item All sizes of one system use the same load generator, because H-CFT-4
+  and H-BFT-2 compare the sizes of one system. The ladders of CometBFT stay
+  from the smaller machine at both sizes.
+  \item Before the ladders, the steps at which the CPU use passed 70\% run
+  once on the new machine. The mean CPU use must stay below 70\%, and the
+  busiest core below 90\%. The mean must not climb by more than a quarter
+  during the measurement. The 99th percentile of the delay between the
+  planned and the real send must stay below 1~ms. These limits were set before the first
+  run on that machine. The steps of etcd and Paxos passed at once. The step
+  of EPaxos passed only after the changes described next.
+\end{itemize}
+Every run of the campaign uses the larger machine, so all comparisons of
+latency are made with one load generator.
+% The author confirmed the rules on 26 Dec 2026, 18:11 UK, before the first
+% repeated step (D61); addendum in docs/PREDICTIONS.md.
+% Evidence: docs/PILOT_CHANGES.md, C1. The numbers belong to Chapter 6
+% (block results.pilot.01).
+
+%%blk method.pilot.client
+The same test showed two more limits of the client, both in runs of Paxi,
+whose nodes are reached over HTTP. First, the HTTP client of Java keeps every
+connection that a short stall has opened. For each request, it then walks
+through the list of all idle ones. After a stall, a test on a laptop spent
+most of its CPU time on this walk. The driver of Paxi therefore shares its
+writes among 16 such clients, so that each list stays short. Second, Paxi
+never answers a write that waits for a dead leader. The write times out at
+the client, but Linux keeps its local port for another 60~s. After a leader
+kill, the load generator therefore ran out of ports, and many writes never
+left it. The load generator now has almost twice as many ports and frees such a port
+after 1~s. A repeated leader kill then lost no write in this way.
+
+The 16 clients and the larger number of ports were in place before the ladders
+ran again. The shorter wait was set during the first steps of the first
+repeated ladder. That ladder belongs to etcd, whose connections stay open, so
+the wait does not concern it. The driver of CometBFT did not change. It has
+the first weakness too, but in its ladders the load generator stayed below
+20\% of its CPU.
+% Evidence: docs/PILOT_CHANGES.md C2 and C5. 32768-60999 is 28,232 ports,
+% 10000-65535 is 55,536.
+
+%%blk method.pilot.systems
+Two limits came from the systems themselves, and the campaign keeps both.
+The first one is the storage of etcd, which every run limits to 8~GiB. At a
+high rate, one run writes more than that, and etcd then refuses every further
+write. The \(r_{\max}\) of etcd is therefore the highest step that etcd holds
+for the length of a run, and not its highest speed. This limit ends the ladder
+at the same step for every cluster size, so the ladders cannot show an effect
+of the size. For this reason, the author added nine shorter runs of etcd at a
+higher step, three for each size. They end before the storage is full. They
+are an extra observation: they set no \(r_{\max}\) and test no prediction.
+The way to read them was written down before the first one ran.
+
+The second limit is the memory of Paxi. A node that forwards a write to the
+leader never deletes it from its memory. In the leader kills of Paxos, every
+write enters through such a node. At 50\% and at 25\% of \(r_{\max}\), this
+node ran out of memory after the kill, and the validity checks excluded the
+run. At 12.5\%, the run was valid. The three Paxos kills of the campaign
+therefore run at 12.5\% of \(r_{\max}\). The author fixed the rule before these
+tests: the planned 50\% if it is valid, otherwise the highest of the three
+tested rates that is valid. The prediction and the checks did not change.
+% D62 and D63; docs/PILOT_CHANGES.md C6 and C7; addendum in docs/PREDICTIONS.md.
 
 %%blk method.pilot.02
 The ladder also fixes the window of in-flight writes for each system
@@ -863,7 +966,7 @@ One shared absolute rate: 75\% of the smaller \(r_{\max}\) of the two &
 \textbf{E5} Node kill (RQ4) &
 etcd (\(n = 3\)): the leader; CometBFT (\(n = 4\)): one validator,
 rotating over the four; Paxos (\(n = 3\)): the leader &
-50\% of \(r_{\max}\) &
+50\% of \(r_{\max}\); Paxos 12.5\% (Section~\ref{sec:pilot}) &
 30 + 30 + 3 = 63 trials \\
 \bottomrule
 \end{tabularx}
@@ -1421,7 +1524,8 @@ shown, but the absence of a difference does not prove it either. A
 difference in capacity, such as a fall of \(r_{\max}\) with the cluster
 size in E3, needs a whole step of the pilot. It is claimed only when the
 larger \(r_{\max}\) reaches the step at which the other ladder failed.
-This rule has no known error probability, because each ladder runs once.
+This rule has no known error probability, because each \(r_{\max}\) comes
+from one ladder.
 Two systems or sizes with equal limits close to a step can give ladders
 that differ by one step. A verdict of exactly one step is therefore
 stated with this limitation.
@@ -1561,8 +1665,12 @@ results.
   \item \emph{The client.} One load generator drives every run, and
   the pauses of its own garbage collector can add to the tail. The
   checks on its CPU, its steal time, the planned writes, the backlog and
-  the window detect a client that limits a run. They do not detect a short
-  pause, a constant lag of less than 5~s, or a stall of a few seconds at
+  the window detect a client that limits a run. The check on its CPU uses
+  the mean over all vCPUs. On a machine with 8 vCPUs, one thread that is
+  always busy adds only one eighth. This check alone therefore cannot show
+  that a single thread is the limit. The rate check still fails when the client
+  falls behind, but it does not name the cause. The checks do not detect a
+  short pause, a constant lag of less than 5~s, or a stall of a few seconds at
   the end of the window. The latency shows all three, because it starts at
   the planned send time. In a fault run, a system that stalls just before
   the kill can pass the checks, and its failover time then includes that
@@ -1570,25 +1678,45 @@ results.
   appears as a lower bound or as a censored failover, never as a
   measured time.
   \item \emph{The load levels.} \(r_{\max}\) is an estimate from the
-  pilot, measured once for each system and size, with the resolution of
+  pilot, taken from one ladder for each system and size, with the
+  resolution of
   one step of the ladder, a factor of 1.25. If the rate made the next steps fail, the true limit can lie up to 25\%
   above \(r_{\max}\). If a short disturbance did, it can lie higher. A
   difference in capacity smaller than one step cannot be shown. A difference of exactly one step can also
   arise by chance, because each step runs once. Of the validity checks, the pilot applies
   only the rate check to a step, so a step that the load generator limits
-  could still set \(r_{\max}\). The cells at 100\% run at the edge of what
-  each system sustains and vary more from run to run, so the cells at
-  75\% are the main comparison point.
+  could still set \(r_{\max}\). The limit that ends a ladder can also belong to
+  the implementation or its settings and not to the protocol, such as the
+  storage limit of etcd or the memory of Paxi. Chapter~\ref{ch:results}
+  therefore names what ended each ladder. The cells at 100\% run at the edge of
+  what Paxos, EPaxos and CometBFT sustain, and they vary more from run to run.
+  There, etcd is not at saturation. For both reasons, the cells at 75\% are the
+  main comparison point.
   \item \emph{Two deployments.} \(r_{\max}\) and the windows are
   measured on the machines of the pilot and applied on those of the
-  campaign, which are new machines of the same type. On slower
+  campaign, which are new machines of the same types. For CometBFT, the
+  load generator differs as well: its ladders ran with the smaller one, far
+  below the CPU limit of that machine. On slower
   machines, the cells at 100\% fail the rate check, and on faster ones
   they are no longer at saturation. The rate check can show the first
   case but not the second. A failed rate check does not prove that the
   machines are slower, because the pilot runs
   each step only once. If the ladders of E3 run on the deployment of
   the campaign, a capacity verdict of E3 compares ladders from two
-  deployments.
+  deployments. A comparison of \(r_{\max}\) between CometBFT and another
+  system compares ladders from two load generators. No prediction depends
+  on it.
+  \item \emph{Changes during the pilot.} The load generator, its HTTP client for
+  Paxi and its network settings were changed during the pilot
+  (Section~\ref{sec:pilot}). By then, the predictions were registered and the
+  first ladders had been seen. The cause was a limit that had been set
+  before the pilot, and the same criterion was applied to every system. The
+  changes can still help or harm a prediction. The storage limit of etcd now
+  ends its ladder at the same step for every size. The ladders therefore cannot
+  show a fall with the cluster size (H-CFT-4). A higher \(r_{\max}\) of EPaxos raises the shared rate of E4,
+  and more writes in flight can mean more conflicts (H-CFT-5).
+  Chapter~\ref{ch:results} therefore reports the first ladders beside the
+  second ones.
   \item \emph{The fault.} \texttt{docker kill} kills a process, not a
   machine. The mark is taken when the kill command returns, so a
   failover time does not include the time from the death of the process to
