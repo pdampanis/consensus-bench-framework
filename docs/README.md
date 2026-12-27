@@ -10,7 +10,7 @@ Find the document for your question. If two documents disagree, the code wins, t
 | How do I repeat the campaign from a clone? | `REPLICATE.md` |
 | What does each cloud step do, and what can go wrong? | `CAMPAIGN_RUNBOOK.md` |
 | What did the pilot change, and why? | `PILOT_CHANGES.md` |
-| What did we expect before any result? (frozen) | `PREDICTIONS.md` |
+| What did we expect before any result? | [PREDICTIONS_SHORT.md](PREDICTIONS_SHORT.md) (one page); [PREDICTIONS.md](PREDICTIONS.md) (frozen, the one that counts) |
 | Which statistics, which runs count? | `DATA_ANALYSIS_METHODOLOGY.md` |
 | What must each task deliver? The gates | `IMPLEMENTATION_PLAN.md` |
 | What happens inside each system on a write? | `MEASUREMENT_DIAGRAMS.md` |

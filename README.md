@@ -13,7 +13,7 @@ What keeps the numbers honest:
 - **A stall cannot hide.** Latency counts from the time a write was planned, not from the time it was sent.
 - **A write counts only when the system has committed it.**
 - **Automatic checks judge every run.** A run that fails one is left out, and the reason is listed.
-- **The [predictions](docs/PREDICTIONS.md) were frozen before the pilot**, each with the result that would refute it.
+- **The [predictions](docs/PREDICTIONS_SHORT.md) were frozen before the pilot**, each with the result that would refute it ([frozen file](docs/PREDICTIONS.md)).
 
 <img src="docs/assets/experiment.svg" width="800" alt="Animation of one experiment. The load machine sends a write to the leader of three etcd nodes. The leader copies it to the other two. When two of three nodes have it on disk, it is committed. Then the leader is killed, no write commits during the election, and writes commit again with the new leader.">
 
