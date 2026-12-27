@@ -53,6 +53,9 @@ The exact place in the code of Paxi is not known. *Corrected on 27 Dec, 18:54: t
 are empty. Only the output of `docker logs` is empty. Paxi writes a log file inside its container, and the file is deleted
 with the container; see event 5.*
 
+*For "nobody was logged in" below: no person and no copy. The watch program itself connects to every server about every five
+minutes for a second, to read its free disk space. It did so in the whole campaign, in all runs alike.*
+
 **Block 2 (07:15 and 09:01).** Both attempts of `epaxos-n3-r100-b2` stopped in the same way: 8.75 % and
 17.85 % of the measured writes did not commit. The row has no attempt left and stays `failed`. In the
 minute before each of the three stops of the campaign the CPU of the nodes was normal (51 to 82 %), and
