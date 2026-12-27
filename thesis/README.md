@@ -88,6 +88,7 @@ docs/SYNC.md               how the two editions stay level
 | `data-check.py`   | which of your measurements are still missing |
 | `latex-check.py`  | LaTeX mechanics, per edition |
 | `cite-check.py`   | citations, and whether unverified ones are marked |
+| `quote-check.py`  | is a sentence of a source paper used without quotation marks |
 | `explain-check.py`| does the structure make explanation possible |
 | `ste-check.py`    | English prose against Simplified Technical English |
 | `ate-check.py`    | the Greek mirror of the above |
@@ -95,6 +96,12 @@ docs/SYNC.md               how the two editions stay level
 | `truth-check.py`  | does every claim of an English chapter have current evidence |
 | `docx/verify.py`  | 16 checks: does the .docx say the same as the PDF |
 | `docx/selftest.py`| damages the .docx 16 ways; each check must catch its own |
+
+**Run `make check-en` after every change in a chapter.** `quote-check.py`
+fails on 7 or more words that are the same as in a PDF of `corpus/` and
+are not in quotation marks, and on a quotation with no `\cite` in its
+sentence. Fixed terms and titles go in `data/quote-allow.tsv`, with a
+reason. Without the PDFs it prints NOT CHECKED and passes.
 
 That last one matters more than it looks. A check that cannot fail is
 worse than no check, because it produces confidence instead of
@@ -106,7 +113,7 @@ noisy linter cannot stop you working. `make check-strict` is the one for
 CI (today it fails, because the Greek is behind; use `make check-en`):
 it exits non-zero on a stale block, a parity difference, a page order
 that differs between the editions, a broken diagram standard, an
-undeclared measurement or a bad citation.
+undeclared measurement, a bad citation or an unquoted copy.
 
 ## Two rules this thesis follows
 

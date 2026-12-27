@@ -77,6 +77,8 @@ check:
 	@python3 tools/latex-check.py content/el/*.tex frontmatter/el/*.tex || true
 	@echo "\n=== citations and bibliography ==="
 	@python3 tools/cite-check.py content/*/*.tex --bib bib/references.bib || true
+	@echo "\n=== copied sentences without quotation marks ==="
+	@python3 tools/quote-check.py content/en/*.tex || true
 	@echo "\n=== explanation structure ==="
 	@python3 tools/explain-check.py content/*/*.tex || true
 	@echo "\n=== English prose (Simplified Technical English) ==="
@@ -92,14 +94,16 @@ check-strict:
 	@python3 tools/data-check.py
 	@python3 tools/cite-check.py content/en/*.tex --bib bib/references.bib
 	@python3 tools/cite-check.py content/el/*.tex --bib bib/references.bib
+	@python3 tools/quote-check.py content/en/*.tex
 
-# The data, diagram, LaTeX and citation checks on the English edition.
+# The data, diagram, LaTeX, citation and quotation checks on the English edition.
 # Exits non-zero at the first check that fails.
 check-en:
 	@python3 tools/data-check.py
 	@python3 tools/diagram-check.py
 	@python3 tools/latex-check.py content/en/*.tex frontmatter/en/*.tex
 	@python3 tools/cite-check.py content/en/*.tex --bib bib/references.bib
+	@python3 tools/quote-check.py content/en/*.tex
 
 sync:
 	@python3 tools/sync.py
