@@ -36,8 +36,8 @@ for p in plan:
     status[r] = ("design" if r in by_design else "complete" if o == "ran" else "left" if o in (None, "started")
                  else "failed" if o == "spent" or tries[r] > 1 or ended or p["exp"] == "STEP" else "left")
 n = collections.Counter(status.values())
-failed = [r for r, s in status.items() if s == "failed"]
-if failed: alarm("failed", f"no attempt left for {' '.join(failed)}")
+for r, s in status.items():                            # one key each: the watchdog announces a key once
+    if s == "failed": alarm(f"failed-{r}", "no attempt left")
 
 bad, group = set(), collections.defaultdict(lambda: [0, collections.Counter()])
 info = {p["run_id"]: p for p in plan}
@@ -55,11 +55,12 @@ for (system, scenario), (runs, gates) in sorted(group.items()):
         if k >= 3 and 2 * k >= runs: alarm(f"gate-{g}-{system}-{scenario}", f"{g} fails in {k} of {runs} {system} {scenario} runs: a common cause, they do not count")
 cells = collections.defaultdict(list)
 for p in plan:
-    if p["exp"] in ("E1", "E2", "E3", "E4"):
+    if p["exp"] in ("E1", "E2", "E3", "E4", "E5"):
         cells["-".join(p.get(c) or "" for c in ("exp", "system", "size", "rate_pct", "conflict", "durability", "routing"))].append(p["run_id"])
 for cell, ids in cells.items():
     lost = [r for r in ids if r in bad or status[r] == "failed"]
-    if len(ids) >= 6 > len(ids) - len(lost): alarm(f"cell-{cell}", f"cell {cell} can keep only {len(ids) - len(lost)} valid runs of the 6 it needs: {' '.join(lost)}")
+    need = 6 if info[ids[0]]["exp"] != "E5" else 3 if info[ids[0]]["system"] == "paxos" else 20      # PREDICTIONS.md 1.1
+    if len(ids) >= need > len(ids) - len(lost): alarm(f"cell-{cell}", f"cell {cell} can keep only {len(ids) - len(lost)} valid runs of the {need} it needs: {' '.join(lost)}")
 
 if "ABORTED" in log: alarm("aborted", "the plan stopped and the servers still cost money")
 quiet = now - os.path.getmtime(f"{R}.log") if log else 0

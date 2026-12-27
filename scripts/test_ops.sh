@@ -376,6 +376,15 @@ plan14; invalid tendermint-E1-b1 tendermint-E1-b2 tendermint-E1-b3
 check "watch_once: one system whose runs all fail a gate, a third of all runs" says '^ALARM gate-loadgen_cpu-tendermint-baseline: .*3 of 3' X=1
 plan14; printf '%s\n' '{"run_id": "etcd-E1-b1", "outcome": "skipped", "detail": "retry budget spent (resume): 2 attempts"}' '{"run_id": "etcd-E1-b2", "outcome": "skipped", "detail": "already complete (resume)"}' '{"run_id": "etcd-E' >> "$O/res/journal.jsonl"
 check "watch_once: a spent retry budget is a failed run, a resumed one is not" says '= 8 complete + 1 failed' X=1
+check "watch_once: each failed run has its own alarm, so the second one is announced too" says '^ALARM failed-etcd-E1-b1: ' X=1
+# E5: the predictions need 3 of 3 Paxos kills and 20 of 30 for etcd and CometBFT.
+kills() { plan14; for i in $(seq "$2"); do printf 'k%s\tE5\t%s\t3\tleader_kill\t50\n' "$i" "$1"; done >> "$O/res/plan.tsv"; for i in $(seq "$3"); do mkdir -p "$O/res/x/k$i"; invalid "k$i"; done; }
+kills paxos 3 1
+check "watch_once: one invalid Paxos kill of three is named" says '^ALARM cell-E5-paxos-3-50---: .* only 2 valid runs of the 3 .*k1' X=1
+kills etcd 30 10
+check "watch_once: 30 etcd kills may lose ten" no_cell_alarm
+kills etcd 30 11
+check "watch_once: the eleventh lost etcd kill is named" says '^ALARM cell-E5-etcd-3-50---: .* only 19 valid runs of the 20' X=1
 plan14; echo 'x BLOCK ABORTED: 3 consecutive cells failed' >> "$O/res.log"
 check "watch_once: an abort" says '^ALARM aborted' X=1
 echo '== launch again' >> "$O/res.log"
