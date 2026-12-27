@@ -120,7 +120,8 @@ Paxi: \enquote{Node CPU busy}, \enquote{Private-NIC tx} \\
 \textbf{E5.} What happens to the writes when a node dies?\par
 Decides H-CFT-1~(b), H-CFT-3, H-BFT-3 &
 \texttt{docker kill} of the etcd leader (30 trials), of one CometBFT
-validator (30) and of the Paxos leader (3), at 50\% of \(r_{\max}\) &
+validator (30) and of the Paxos leader (3), at 50\% of \(r_{\max}\),
+Paxos at 12.5\% &
 Kill and failover time in \texttt{manifest.json}; commits per second in
 \texttt{outcomes.csv} and \texttt{throughput.csv}; Docker audit in
 \texttt{events/} &
@@ -652,7 +653,8 @@ who must choose between a single leader and no leader, this means \PENDING.
 \label{sec:rese5}
 
 %%blk results.e5.pred
-E5 kills one node in the middle of each trial, at 50\% of \(r_{\max}\).
+E5 kills one node in the middle of each trial, at 50\% of \(r_{\max}\),
+or at 12.5\% for Paxos.
 It tests three predictions (Sections~\ref{sec:cftsummary}
 and~\ref{sec:bftsummary}):
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]

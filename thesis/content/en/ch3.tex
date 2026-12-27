@@ -352,8 +352,9 @@ The harness follows from these properties. When it starts a Paxi
 cluster, it sends one probe write to node~1, which therefore becomes the
 leader. In Experiments E1 and E4 the client then sends every
 Multi-Paxos write to node~1, so each write reaches the leader without a
-forwarding hop. Experiment E5 runs at 50\% of the maximum sustainable
-rate. There the client enters through node~2, a follower that forwards
+forwarding hop. In Experiment E5, Paxi runs at 12.5\% of its maximum
+sustainable rate, not at 50\% as etcd and CometBFT do
+(Section~\ref{sec:pilot}). There the client enters through node~2, a follower that forwards
 every write to the leader, and the harness kills node~1. Had the client
 entered through node~1, the kill would only have removed its single
 entry point, and the trial would not show what Paxi does without its

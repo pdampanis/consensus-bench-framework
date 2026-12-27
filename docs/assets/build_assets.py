@@ -377,11 +377,12 @@ def systems(path):
     for i, n in enumerate(N):
         node(*n, str(i + 1))
     PURPLE = "#8A4F9E"
-    # one write at each node, at the same time; a reply of one other node is enough
+    # one write at each node, at the same time; it goes to both others, one reply is enough
     for i, c in enumerate([BLUE, ORANGE, PURPLE]):
         o = N[(i + 1) % 3]
         p.dot([(.4, *cl[i]), (1.8, *N[i])], c)
         p.dot([(2.2, *N[i]), (3.4, *o)], c)
+        p.dot([(2.2, *N[i]), (3.4, *N[(i + 2) % 3])], c)
         p.dot([(3.7, *o), (4.9, *N[i])], c)
         p.dot([(5.3, *N[i]), (6.7, *cl[i])], GREEN)
     for i, c in enumerate([BLUE, ORANGE]):
@@ -390,6 +391,7 @@ def systems(path):
         for k in (0, 1):
             t = H + 1.4 + k * 2.2
             p.dot([(t, *N[i]), (t + .9, *o)], c)
+            p.dot([(t, *N[i]), (t + .9, *N[2])], c)
             p.dot([(t + 1.1, *o), (t + 2.0, *N[i])], c)
         p.dot([(H + 6.0, *N[i]), (H + 7.2, *cl[i])], GREEN)
 

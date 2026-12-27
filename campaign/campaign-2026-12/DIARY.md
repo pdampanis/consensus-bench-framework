@@ -8,6 +8,10 @@ The changes and decisions before the campaign are in `docs/PILOT_CHANGES.md`.
 | 1 | 37 | 37 | 1 (event 1) | 27 Dec, 06:50 |
 | 2 | 34 | 33 (`epaxos-n3-r100-b2` failed both attempts) | 2 (event 1, event 3) | 27 Dec, 09:13 |
 
+**Chapter 5 during the campaign.** The method is frozen at commit `1455a01`. On 27 Dec Figures 5.4 to 5.8,
+one per experiment, and one paragraph that points to them were added. No existing sentence, number or table of the
+chapter changed. Chapters 3, 6 and 7 now say 12.5 % for the Paxos leader kill, as Chapter 5 and the plan do (D62).
+
 ## Event 1. EPaxos stops at 7276 writes/s (27 Dec, 06:05)
 
 **What happened.** The first attempt of `epaxos-n3-r100-b1` started at 06:02:55. It committed its full

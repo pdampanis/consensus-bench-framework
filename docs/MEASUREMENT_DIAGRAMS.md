@@ -216,7 +216,7 @@ than average-in broken runs (no silent outlier removal, ever).
 
 ```
 ┌──────────────────────────────── laptop ────────────────────────────────────┐
-│  mvn21 clean verify (204 tests)          java -jar … local-run (etcd only) │
+│  mvn21 clean verify (all tests)          java -jar … local-run (etcd only) │
 │        │                                        │                          │
 │        ▼                                        ▼                          │
 │  LocalDockerProvider (Testcontainers): digest-pinned images, one Docker    │
@@ -241,7 +241,7 @@ than average-in broken runs (no silent outlier removal, ever).
          · rsync results · scripts/collect.sh          — never measures
 ────────────────────────────────────────────────────────────────────────────
  AWS private net 10.0.0.0/24 · 2 spread groups · from outside: SSH and ping
-┌─ loadgen .20 (m8id.large, D11) ───────────────────────────────────────────┐
+┌─ loadgen .20 (m8id.2xlarge, D60) ─────────────────────────────────────────┐
 │ harness uber-jar: remote-run / campaign-run (MatrixRunner: seeded shuffle,│
 │ manifest-resume, failure-continues)                                       │
 │  ├─ SshjExecutor (pooled, 30 s bound) ──ssh──► every node                 │
@@ -482,7 +482,7 @@ stage completes**.
  measures identically to Paxos — the fast path never has to arbitrate.
  Routing fraction c to the shared key 0 forces interference ≈ c, so the
  fast→slow degradation (the paper's core trade-off) becomes measurable:
-   c ∈ {0, 2%, 10%}  (Paxi paper sweeps c; Charapko '21 to 10%;
+   c ∈ {0, 50%}      (Paxi paper sweeps c; Charapko '21 to 10%;
                       EPaxos-Revisited controls conflict directly)
 ```
 

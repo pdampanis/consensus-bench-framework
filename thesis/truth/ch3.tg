@@ -358,7 +358,7 @@ ev    = supports repo | repo:thesis/content/en/ch5.tex | block method.testbed.co
         supports repo | repo:infra/paxi/Dockerfile | ARG PAXI_COMMIT | PAXI_COMMIT=6823d0b0fb1690a906391bcd5b4e0b01486ea2bd
 
 [block cft.paxos.impl.04]
-hash   = fd4395bf29c4
+hash   = a0c1f6cb3f6a
 gist   = The harness makes node 1 the leader; E1 and E4 write to it directly, and E5 enters through node 2 and kills node 1, so the trial records the stall.
 serves = RQ4 E1 E4 E5
 
@@ -372,8 +372,8 @@ says  = In E5 the client enters through node 2, which forwards to the leader, an
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | driverEndpoints | the list starts at node 2: the entry survives the kill and forwards to
 
 [claim cft.paxos.impl.04#3]
-says  = E5 runs at 50 % of the maximum sustainable rate, with 3 trials for Paxos and 30 each for etcd and CometBFT.
-ev    = supports repo | repo:campaign/matrix.yaml | E5 | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3
+says  = E5 runs at 12.5 % of the maximum sustainable rate for Paxos and at 50 % for etcd and CometBFT, with 3 trials for Paxos and 30 each for the other two.
+ev    = supports repo | repo:campaign/matrix.yaml | E5 | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 12.5, reps: 3
         supports repo | repo:campaign/matrix.yaml | E5 | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
         supports repo | repo:campaign/matrix.yaml | E5 | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
 

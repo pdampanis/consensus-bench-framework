@@ -73,7 +73,7 @@ ev    = supports repo | repo:thesis/content/en/ch4.tex | bft.hs.succ | HotStuff-
 review = Absence claim: ch4.tex was searched for both names on 22 Dec 2026. The Fast-HotStuff paper itself does contain measurements.
 
 [block decision.framework.matrix.tabcft]
-hash   = 863507431566
+hash   = 40d644e3d1f7
 gist   = Table 7.2: what Raft, Multi-Paxos and EPaxos offer for each requirement, from the literature and the code, with an open cell for each measurement.
 serves = ch7 RQ4 RQ5 E1 E2 E3 E4 E5
 
