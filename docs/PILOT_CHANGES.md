@@ -68,6 +68,9 @@ to UK time in winter.
 | 02:25 – 02:52 | 04:25 – 04:52 | The 9 short etcd runs: 5 hold, 4 fail; no statement about the size (C7) |
 | 02:54 – 03:34 | 04:54 – 05:34 | The nine pilot baselines: all valid (C8). The runs of the pilot are finished |
 | 03:44 – 04:01 | 05:44 – 06:01 | The pilot nodes delete themselves at a deadline moved forward: both parts of the switch work (C9) |
+| 04:02:16 | 06:02:16 | All pilot servers deleted, ZERO left |
+| 04:02:56 | 06:02:56 | The nine servers of the campaign are up (same types, zone and versions; the nodes end by 28 Dec, 16:02 UK) |
+| 04:12:17 | 06:12:17 | **The campaign starts:** 279 runs, seed 20261228, 66 of 66 checks passed |
 
 ## Decisions of the author after the freeze
 

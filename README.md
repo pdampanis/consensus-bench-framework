@@ -5,7 +5,7 @@ A Java benchmark harness that measures consensus systems on AWS, and the master'
 etcd (Raft), Paxos and EPaxos (both through the Paxi framework) and CometBFT. The harness
 can also run KRaft, Kafka with ZooKeeper and HotStuff; the campaign does not measure them.
 
-**Status, 27 Dec 2026:** the pilot is running on AWS. The campaign (279 runs) has not started. There are no results yet.
+**Status, 27 Dec 2026:** the pilot is finished, and the campaign (279 runs) is running on AWS. There are no results yet.
 
 ## Folders
 | Folder | What it is for | README |
