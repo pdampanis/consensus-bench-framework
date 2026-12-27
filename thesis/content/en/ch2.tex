@@ -606,8 +606,8 @@ authenticators of a view change from \(O(n^3)\) in PBFT to \(O(n)\), and
 HotStuff stays responsive~\cite{yin2019hotstuff}. Both properties
 require that the new leader is correct and the network is stable
 (Section~\ref{sec:bounds}).
-Fast-HotStuff uses aggregated signatures instead. Its view change still sends a quadratic number of
-messages, but each replica verifies only two aggregated
+Fast-HotStuff uses aggregated signatures instead. The communication of its
+view change is still quadratic, but each replica verifies only two aggregated
 signatures~\cite{jalalzai2023fasthotstuff}. Chapter~\ref{ch:bft}
 describes each of these view changes, and Table~\ref{tab:viewchange}
 compares their costs.
@@ -1247,8 +1247,8 @@ $O(f n^{3})$ over a sequence of $f$ leader failures. This is not an
 independent confirmation, because the two works share an author.
 Fast-HotStuff~\cite{jalalzai2023fasthotstuff} returns to two rounds and
 keeps responsiveness. It states explicitly, however, that it does
-\emph{not} avoid the transfer of a quadratic number of view-change
-messages when the leader fails. What it reduces is the number of
+\emph{not} avoid the quadratic communication of a view change when the
+leader fails. What it reduces is the number of
 signatures that each node verifies, from $O(n)$ to two. The paper of
 Malkhi and Nayak is a preprint on ePrint that has not been
 refereed~\cite{malkhi2023hotstuff2}\prep.
@@ -1626,8 +1626,8 @@ exposed.
   phases can be chained into a pipeline. Fast-HotStuff~\cite{jalalzai2023fasthotstuff}, first released
   as a preprint in 2020, and HotStuff-2~\cite{malkhi2023hotstuff2}\prep\
   then reduced responsive BFT to two phases. HotStuff-2 keeps linear
-  communication in the optimistic case, while Fast-HotStuff pays with a
-  quadratic number of messages during a view change. In parallel,
+  communication in the optimistic case, while Fast-HotStuff pays with
+  quadratic communication during a view change. In parallel,
   empirical studies tested older assumptions. Ailijiang, Charapko and
   Demirbas built Paxi to compare crash-fault replication protocols side
   by side~\cite{ailijiang2019dissecting}. Tollman, Park and Ousterhout

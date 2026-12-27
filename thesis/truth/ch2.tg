@@ -623,7 +623,7 @@ says  = A polka is more than two thirds of pre-votes for one block in a round.
 ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 34 | more than two-thirds of pre-votes for a single block at a given round is known as a polka
 
 [block background.faults.viewchange]
-hash   = 7b263e7cc13d
+hash   = 1ea1d699f139
 gist   = View change costs: PBFT relays n-f reports (cubic), Tendermint waits instead, HotStuff adds a phase and threshold signatures, Fast-HotStuff aggregates.
 serves = RQ1 RQ2
 
@@ -652,7 +652,7 @@ says  = The linear view change holds when the leader is correct and the network 
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | after GST is reached
 
 [claim background.faults.viewchange#5]
-says  = Fast-HotStuff still sends a quadratic number of view-change messages, but each replica verifies two aggregated signatures.
+says  = Fast-HotStuff still has quadratic communication in a view change, but each replica verifies two aggregated signatures.
 cites = jalalzai2023fasthotstuff
 ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | we are not able to avoid the transfer of quadratic view change messages
         supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | to be verified in Fast-HotStuff during the unhappy path is reduced to only two
@@ -1190,7 +1190,7 @@ cites = yin2019hotstuff
 ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 1 | at the pace of actual (vs. maximum) network delay
 
 [block background.performance.tab.viewchange]
-hash   = 8ecb3db71de2
+hash   = e8bdd187afd5
 gist   = Table 2.4: view-change cost, responsiveness and phases of four protocols, valid only with the source's reservation.
 serves = RQ1 RQ2
 
@@ -1216,7 +1216,7 @@ ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Conse
 review = Values read in Table 1, PDF p. 3.
 
 [claim background.performance.tab.viewchange#4]
-says  = Fast-HotStuff: two rounds, responsive, quadratic view-change messages, two signatures verified.
+says  = Fast-HotStuff: two rounds, responsive, quadratic communication in a view change, two signatures verified.
 cites = jalalzai2023fasthotstuff
 ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | new two-round BFT protocol called Fast-HotStuff
         supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 2 | we are not able to avoid the transfer of quadratic view change messages
@@ -1601,7 +1601,7 @@ ev    = supports repo | repo:thesis/content/en/ch4.tex | line 310 | CometBFT is 
 review = The source is cited in Chapter 4 (cometbft0381spec).
 
 [block background.timeline.era4]
-hash   = 991b595f1ca0
+hash   = 681cd8ad0ce7
 gist   = 2019-2025: linear responsive BFT, and empirical studies that test older assumptions.
 serves = ch2.job RQ1 RQ3
 
@@ -1614,7 +1614,7 @@ ev    = supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Conse
         supports yin2019hotstuff | corpus:Yin et al. - 2019 - HotStuff BFT Consensus with Linearity and Responsiveness.pdf | PDF p. 2 | very easy to pipeline HotStuff
 
 [claim background.timeline.era4#2]
-says  = Fast-HotStuff (preprint 2020) and HotStuff-2 reduce to two phases; one linear, one with quadratic view-change messages.
+says  = Fast-HotStuff (preprint 2020) and HotStuff-2 reduce to two phases; one linear, one with quadratic communication in a view change.
 cites = jalalzai2023fasthotstuff malkhi2023hotstuff2
 ev    = supports jalalzai2023fasthotstuff | corpus:2010.11454v10.pdf | PDF p. 1 | new two-round BFT protocol called Fast-HotStuff
         supports malkhi2023hotstuff2 | corpus:2023-397.pdf | PDF p. 1 | optimistically linear communication
