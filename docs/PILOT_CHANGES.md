@@ -17,7 +17,7 @@ campaign, and every change is reported with its cause. The validity limits, the
 | C4 | G3 on the new load generator | Paxos outside 15 %, cause found in the client, reported, nothing changed (D64) |
 | C5 | More local ports on the load generator, freed after 1 s | works on AWS (leader kills of test 3) |
 | C6 | Memory of the Paxi nodes | found; the Paxos leader kill runs at 1137 writes/s (D62) |
-| C7 | etcd reaches its storage limit before its speed limit | found, nothing changed; 9 extra short runs (D63) **OPEN** |
+| C7 | etcd reaches its storage limit before its speed limit | found, nothing changed; 9 extra short runs (D63): 5 hold, 4 fail, no statement about the size |
 
 ## Timeline of 26 December 2026
 
@@ -63,6 +63,7 @@ to UK time in winter.
 | 01:25 – 01:53 | 03:25 – 03:53 | Test 3, Paxos leader kill at 4548, 2274 and 1137: only 1137 is valid, so D62 applies |
 | 01:57 – 02:25 | 03:57 – 04:25 | G3 rounds 4 to 6: etcd within 15 % at 21316, outside at 225; Paxos outside at both |
 | 02:02 | 04:02 | The author adds 9 short etcd runs (D63); they start at 02:25 |
+| 02:25 – 02:52 | 04:25 – 04:52 | The 9 short etcd runs: 5 hold, 4 fail; no statement about the size (C7) |
 
 ## Decisions of the author after the freeze
 
@@ -502,6 +503,27 @@ verdict of H-CFT-4. **How they are read, written before the first one runs:** a 
 - All nine hold: no fall with the size is visible up to 44409.
 - All three hold at n = 3 and none at n = 7: a fall is visible at this step.
 - Anything else: the counts per size are reported, with no statement about the size.
+
+**Result** (27 Dec, 02:25 to 02:52 UK; order of the runs in each round from left to right):
+
+| Round | First | Second | Third |
+|---|---|---|---|
+| 1 | n = 3 **fails** | n = 5 holds | n = 7 holds |
+| 2 | n = 5 **fails** | n = 7 holds | n = 3 **fails** |
+| 3 | n = 7 **fails** | n = 3 holds | n = 5 holds |
+
+Runs that hold: 1 of 3 at n = 3, 2 of 3 at n = 5, 2 of 3 at n = 7. By the rule above
+this is "anything else": **no statement about the size.**
+- *The first run of each round failed, at each size once.* Each round is a new start of
+  the harness. In the first second only 342, 40 and 72 writes committed, against 23703
+  to 44119 in the other six runs. So the start of the harness is the likely cause, and
+  not the size. In round 1 one node also ran out of memory (02:27:23 UK).
+- *One warm run failed too* (n = 3, round 2): it held 44000 writes/s for about 10 s and
+  then fell. The run at n = 5 in the ladder had the same shape. Cause not known. At
+  this rate etcd holds a run or falls, and that differs from run to run.
+- *For the campaign:* its highest etcd rate is 28422, which held at all three sizes. One
+  start of the harness makes all runs, so only the first run (and the first after a
+  restart) is cold. A run that does not complete is repeated once at the end of its block.
 
 **Correction:** a first reading in the night named the CPU of the leader (88 %) as the
 limit. The log shows that it was the storage.
