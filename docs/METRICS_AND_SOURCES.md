@@ -1,5 +1,9 @@
 # How Metrics Are Measured — Per System Reference
 
+> **Note of 27 Dec 2026.** This page is older than the frozen predictions. Its "preregistered" expectations do not count:
+> [PREDICTIONS.md](PREDICTIONS.md) counts, frozen on 26 Dec 2026 (short: [PREDICTIONS_SHORT.md](PREDICTIONS_SHORT.md)).
+> Kafka (KRaft, ZooKeeper) and HotStuff are not measured: Kafka `acks=all` shows ISR replication, not Raft or ZAB (D19).
+
 This document explains exactly what each number means for each system, so you can defend your methodology in the thesis and during the oral examination.
 
 > **UPDATED 2026-07-15.** Sections 1–3 originally described the **retired v6

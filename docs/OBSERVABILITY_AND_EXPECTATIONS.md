@@ -1,5 +1,9 @@
 # Observability & Expectations — what each algorithm SHOULD show, and how to tell real results from artifacts
 
+> **Note of 27 Dec 2026.** This page is older than the frozen predictions. Its "preregistered" expectations do not count:
+> [PREDICTIONS.md](PREDICTIONS.md) counts, frozen on 26 Dec 2026 (short: [PREDICTIONS_SHORT.md](PREDICTIONS_SHORT.md)).
+> Kafka (KRaft, ZooKeeper) and HotStuff are not measured (D19). The only fault of the campaign is `leader_kill` (D23).
+
 The methodology's preregistration rule (MASTER_PLAN, methodology §1/§6) made
 operational: for every algorithm, the expected behavior is written down HERE,
 BEFORE the campaign, with its corpus anchor — so at analysis time every
