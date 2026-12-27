@@ -37,7 +37,7 @@ serves = ch3.job ch6
 
 [claim cft.intro.pred#1]
 says  = The exact test of each prediction, with its thresholds, was registered in writing before the pilot started.
-ev    = supports repo | repo:docs/PREDICTIONS.md | freeze record | must be after the commit of this file
+ev    = supports repo | repo:docs/PREDICTIONS.md | section 5, freeze record | The predictions are frozen before the pilot
 review = Frozen in commit 6d27db6, 26 Dec 2026.
 
 [block cft.intro.03]
@@ -95,7 +95,7 @@ cites = howard2020paxosraft
 ev    = supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 4 | uses just one role, server, which incorporates all roles
 
 [block cft.paxos.alg.safety]
-hash   = ad3e5ae6f0f4
+hash   = 58a439b64a88
 gist   = Safety rests on two facts: any two majorities share an acceptor, and a new proposal keeps the value of the highest-numbered earlier one (P2c).
 serves = RQ2
 
@@ -111,7 +111,7 @@ cites = lamport2001simple
 ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 7 | v is the value of the highest-numbered proposal among all proposals numbered less than n accepted by the acceptors in S
 
 [block cft.paxos.alg.phases]
-hash   = 587e64587572
+hash   = 7bb35ce0464e
 gist   = Two phases keep the invariant: prepare and promise, then accept and accepted.
 serves = RQ2
 
@@ -177,7 +177,7 @@ cites = lamport2001simple
 ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 12 | command that leaves the state unchanged
 
 [block cft.paxos.alg.optimal]
-hash   = 46938820a832
+hash   = bc1f421cbfba
 gist   = Phase 2 is as cheap as agreement can be; Flexible Paxos can shrink its quorum at the price of a larger election quorum, and no system here uses it.
 serves = RQ1 RQ2
 
@@ -198,7 +198,7 @@ says  = None of the systems in this thesis uses Flexible Paxos: Paxi's Multi-Pax
 ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/paxos.go | NewPaxos, lines 48-49 | func(q *paxi.Quorum) bool { return q.Majority() }
 
 [block cft.paxos.gaps.01]
-hash   = 35cb4b058913
+hash   = b4d4bd22b7a9
 gist   = Building Multi-Paxos needs much that the papers leave out, as the Google team behind Chubby reported.
 serves = RQ1 RQ3
 
@@ -229,14 +229,16 @@ cites = ongaro2014raft
 ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 3 | sketched possible approaches to multi-Paxos, but many details are missing
 
 [block cft.paxos.gaps.02]
-hash   = d72ad31f5abd
-gist   = Four gaps matter in practice: leader election and failure detection, gaps in the log, log compaction, membership changes.
+hash   = 4eaa8fb84989
+gist   = Four gaps matter in practice, missing or only sketched in the papers: leader election and failure detection, gaps in the log, log compaction, membership changes.
 serves = RQ1 RQ3
 
 [claim cft.paxos.gaps.02#1]
-says  = The papers leave the election open and state only that it needs randomness or real time.
-cites = lamport2001simple
-ev    = supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | must use either randomness or real time
+says  = The papers do not specify the election: The Part-Time Parliament sketches one method and says the real one is not known; Paxos Made Simple says only that it needs randomness or real time.
+cites = lamport1998parttime lamport2001simple
+ev    = supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 15 (section 2.4) | sent a message containing his name to every other priest at least once every
+        supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 15 (section 2.4) | but they are undoubtedly not the ones used in Paxos
+        supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | must use either randomness or real time
 
 [claim cft.paxos.gaps.02#2]
 says  = A failed leader can leave gaps in the log, which its successor fills with no-ops.
@@ -358,7 +360,7 @@ ev    = supports repo | repo:thesis/content/en/ch5.tex | block method.testbed.co
         supports repo | repo:infra/paxi/Dockerfile | ARG PAXI_COMMIT | PAXI_COMMIT=6823d0b0fb1690a906391bcd5b4e0b01486ea2bd
 
 [block cft.paxos.impl.04]
-hash   = a0c1f6cb3f6a
+hash   = 2acf20f84a49
 gist   = The harness makes node 1 the leader; E1 and E4 write to it directly, and E5 enters through node 2 and kills node 1, so the trial records the stall.
 serves = RQ4 E1 E4 E5
 
@@ -376,6 +378,11 @@ says  = E5 runs at 12.5 % of the maximum sustainable rate for Paxos and at 50 % 
 ev    = supports repo | repo:campaign/matrix.yaml | E5 | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 12.5, reps: 3
         supports repo | repo:campaign/matrix.yaml | E5 | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
         supports repo | repo:campaign/matrix.yaml | E5 | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
+
+[claim cft.paxos.impl.04#4]
+says  = A Paxi node that forwards a write never deletes it from its memory: the map forwards is written and read, never cleared.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/node.go | Forward, lines 165-172 | n.forwards[m.Command.String()] = &m
 
 [block cft.paxos.pred.lead]
 hash   = bfbfdc333074
@@ -417,8 +424,8 @@ gist   = Raft keeps the single leader but specifies the election and the log rep
 serves = ch3.job
 
 [block cft.raft.hist.01]
-hash   = d4878bdd0322
-gist   = Raft (2014) was designed to be understandable and specifies details that Paxos leaves open; two later studies tested its claims.
+hash   = 1311db873683
+gist   = Raft (2014) was designed to be understandable and specifies parts that the Paxos papers omit or only sketch; two later studies tested its claims.
 serves = ch3.job RQ1
 
 [claim cft.raft.hist.01#1]
@@ -448,7 +455,7 @@ ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Re
         supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 1 | both Paxos and Raft take a very similar approach to distributed consensus
 
 [block cft.raft.alg.01]
-hash   = d6e90ce9d266
+hash   = 28539dacc3b9
 gist   = Raft splits consensus into leader election, log replication and safety, each with a simple rule.
 serves = RQ2
 
@@ -481,7 +488,7 @@ ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 9 | the
         supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 9 | the voter denies its vote if its own log is more up-to-date
 
 [block cft.raft.alg.example]
-hash   = 0e7889c2365c
+hash   = d526116ad534
 gist   = In the example, B times out first and wins with C's vote; a tie would only cost a new term with new random timeouts.
 serves = RQ2
 
@@ -514,12 +521,12 @@ cites = howard2015raftrefloated
 ev    = supports howard2015raftrefloated | corpus:Howard et al. - 2015 - Raft Refloated Do We Have Consensus.pdf | PDF p. 7 | our simulation generally took longer to establish a leader than the authors' measurements in the case of high contention. Otherwise, the results are very similar
 
 [block cft.raft.alg.02]
-hash   = 6f466786a1c5
+hash   = bd9dc8cc380c
 gist   = Two logs that agree on one entry agree on everything before it, and stable storage makes this hold across restarts.
 serves = RQ2 RQ3
 
 [claim cft.raft.alg.02#1]
-says  = Log Matching Property: logs with an entry of the same index and term are identical in all entries up to that index.
+says  = Log Matching Property: if an entry has the same index and term in two logs, the logs are equal up to this entry.
 cites = ongaro2014raft
 ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 6 | then the logs are identical in all entries up through the given index
 
@@ -572,7 +579,7 @@ ev    = supports ongaro2014raftextended | web:https://raft.github.io/raft.pdf | 
         supports ongaro2014raftextended | web:https://raft.github.io/raft.pdf | PDF p. 13 | having each leader commit a blank no-op entry into the log at the start of its term
 
 [block cft.raft.cmp.03]
-hash   = 72de1e78554c
+hash   = 08a492b2fcc2
 gist   = Paxos and Raft differ only in how they elect a leader, in three points.
 serves = RQ1 RQ2
 
@@ -589,7 +596,7 @@ ev    = supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos 
         supports howard2020paxosraft | corpus:Howard and Mortier - 2020 - Paxos vs Raft Have we reached consensus on distributed consensus.pdf | PDF p. 5 | Paxos will replicate them in the current term whereas Raft will replicate them in their original term
 
 [block cft.raft.cmp.04]
-hash   = 563e67ff3a4c
+hash   = 03dc8909d118
 gist   = Raft is easier to understand mostly because its paper is clearer, not because its algorithm is.
 serves = RQ1
 
@@ -798,7 +805,7 @@ gist   = EPaxos drops the leader and orders only conflicting commands; the secti
 serves = ch3.job
 
 [block cft.epaxos.hist.01]
-hash   = a72caf15bd28
+hash   = 62c11a421ab6
 gist   = EPaxos (2013) answers the cost of a single leader, but later studies found costs in tail latency and CPU that its goals do not show.
 serves = ch3.job RQ1
 
@@ -815,7 +822,7 @@ cites = moraru2013epaxos
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | has no designated leader process
 
 [claim cft.epaxos.hist.01#3]
-says  = Three goals: optimal wide-area commit latency with one or two failures, uniform load, graceful degradation.
+says  = Three goals: optimal wide-area commit latency in a system that tolerates one or two failures (three or five replicas), uniform load, graceful degradation.
 cites = moraru2013epaxos
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | optimal commit latency in the wide-area when tolerating one and two failures
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 1 | graceful performance degradation when replicas are slow or crash
@@ -852,14 +859,15 @@ cites = moraru2013epaxos
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | slow-path quorum size is always F + 1
 
 [block cft.epaxos.alg.03]
-hash   = 688e690bba4b
+hash   = 5505d6ca5d8f
 gist   = At n = 3 the paper's fast path always succeeds only if PreAccept goes to the fast quorum alone; if it goes to every replica, a reply must match the proposed attributes.
 serves = RQ3 RQ2 E4
 
 [claim cft.epaxos.alg.03#1]
-says  = The optimized fast quorum has f + floor((f+1)/2) replicas, the command leader included: two at n = 3.
+says  = The basic protocol has a fast quorum of 2f; the optimized one has f + floor((f+1)/2) replicas, the command leader included: three at n = 5, two at n = 3.
 cites = moraru2013epaxos
-ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | For three and five replicas, this fast path quorum is optimal (two and three replicas respectively)
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 (section 4.3) | is 2F (out of the total of N = 2F + 1 replicas)
+        supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | For three and five replicas, this fast path quorum is optimal (two and three replicas respectively)
         supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 8 | including the command leader
 review = The formula is a two-line fraction that the text layer garbles; read as a page image, Section 4.4: F + floor((F+1)/2).
 
@@ -876,7 +884,7 @@ ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more 
 review = The number is F + floor((F+1)/2) - 1 (page image of PDF p. 9), which is 1 for F = 1.
 
 [block cft.epaxos.alg.04]
-hash   = b2caa46b22c5
+hash   = 17848a8b6ea7
 gist   = Commit fixes the dependencies; execution then orders the dependency graph, and only recovery needs an extra phase.
 serves = RQ1 RQ2
 
@@ -897,7 +905,7 @@ cites = moraru2013epaxos
 ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | is run only on failure recovery
 
 [block cft.epaxos.crit.01]
-hash   = 51e7f7242ebf
+hash   = 6faddb0a258b
 gist   = Measured to execution, EPaxos keeps its median and mean advantage in the wide area but has a far worse tail when more than 1 % of the operations conflict.
 serves = RQ1 RQ4 E4
 
@@ -920,7 +928,7 @@ ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPa
         supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 2 | prevents unbounded dependency growth
 
 [claim cft.epaxos.crit.01#4]
-says  = EPaxos kept the better mean latency for almost all workloads, except for clients that could reach the Multi-Paxos leader without a wide-area round trip.
+says  = EPaxos kept the better mean latency for almost all workloads, except for the clients in the region of the Multi-Paxos leader.
 cites = tollman2021epaxosrevisited
 ev    = supports tollman2021epaxosrevisited | corpus:Tollman et al. - 2021 - EPaxos Revisited.pdf | PDF p. 10 | EPaxos has better mean latency for almost all of the workloads (except for clients in California, which can reach the Multi-Paxos leader without a WAN RTT)
 
@@ -1139,7 +1147,7 @@ ev    = supports kafka2025release40 | web:https://kafka.apache.org/blog/2025/03/
         supports kafka2025release40 | web:https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/ | byline | Tuesday, March 18, 2025
 
 [block cft.zk.alg.01]
-hash   = a641b2f9a49c
+hash   = e05ee6797249
 gist   = Zab orders every change by one number, the zxid (epoch and counter), and commits a proposal when a majority has recorded it.
 serves = RQ1 RQ2
 
@@ -1295,16 +1303,17 @@ gist   = One table compares the five protocols by commit path, quorum, durabilit
 serves = ch3.job RQ2
 
 [block cft.summary.tab.cft]
-hash   = c283eb078613
+hash   = 2ecd03ce094a
 gist   = All five commit on a majority or a similar quorum; they differ in durability class and, above all, in failover.
 serves = RQ1 RQ2 RQ3
 
 [claim cft.summary.tab.cft#1]
-says  = Multi-Paxos: 1 RTT to a majority. Paper: stable storage before each reply, election left open. Paxi: memory only, no failure detector by default.
+says  = Multi-Paxos: 1 RTT to a majority. Paper: stable storage before each reply, election only sketched. Paxi: memory only, no failure detector by default.
 ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | handleRequest, line 64 | go r.Forward(r.Paxos.Leader(), m)
         supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/quorum.go | Majority, lines 60-62 | return q.size > config.n/2
         supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 11 | An acceptor records its intended response in stable storage before actually sending the response
         supports lamport2001simple | corpus:Lamport - 2001 - Paxos Made Simple.pdf | PDF p. 10 | must use either randomness or real time
+        supports lamport1998parttime | corpus:Lamport - 1998 - The Part-Time Parliament.pdf | PDF p. 15 (section 2.4) | but they are undoubtedly not the ones used in Paxos
 
 [claim cft.summary.tab.cft#2]
 says  = Raft in etcd: 1 RTT plus WAL fdatasync, a majority, election timeout 1000 ms and heartbeat 100 ms by default.
