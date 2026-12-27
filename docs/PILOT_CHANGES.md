@@ -19,6 +19,7 @@ campaign, and every change is reported with its cause. The validity limits, the
 | C6 | Memory of the Paxi nodes | found; the Paxos leader kill runs at 1137 writes/s (D62) |
 | C7 | etcd reaches its storage limit before its speed limit | found, nothing changed; 9 extra short runs (D63): 5 hold, 4 fail, no statement about the size |
 | C8 | The limits of the checks and the warm-up after the nine baselines | all nine valid, nothing changed (D65) |
+| C9 | The self-delete switch of the servers | proved, both parts |
 
 ## Timeline of 26 December 2026
 
@@ -66,6 +67,7 @@ to UK time in winter.
 | 02:02 | 04:02 | The author adds 9 short etcd runs (D63); they start at 02:25 |
 | 02:25 – 02:52 | 04:25 – 04:52 | The 9 short etcd runs: 5 hold, 4 fail; no statement about the size (C7) |
 | 02:54 – 03:34 | 04:54 – 05:34 | The nine pilot baselines: all valid (C8). The runs of the pilot are finished |
+| 03:44 – 04:01 | 05:44 – 06:01 | The pilot nodes delete themselves at a deadline moved forward: both parts of the switch work (C9) |
 
 ## Decisions of the author after the freeze
 
@@ -549,6 +551,25 @@ is blocking"): the provisional limits become the limits of the campaign, and the
 stays at 60 s of the 180 s of a run. The Paxos kill is valid: 136504 writes committed before the
 kill and none after it, and the other 136376 are "unknown", as H-CFT-3 expects.
 Raw files: `~/thesis-archives/pilot-baselines/2026-12-27T033507Z`.
+
+---
+
+## C9. The self-delete switch, proved on the pilot's servers
+
+The account has no spending limit, and the login ends before the runs do, so the switch
+(D25) is the only automatic stop of the bill. After all pilot data was copied and checked,
+the deadline of the nodes was moved to 03:44:54 UK on 27 Dec (plan: 0 to add, 18 to change,
+0 to destroy). The first part of the switch is a timer on each server. On node 1 it was
+stopped before, so that only the second part, a schedule of AWS 15 minutes later, could
+delete that node.
+
+| Servers | Part of the switch | Gone at (UK) | After the deadline |
+|---|---|---|---|
+| nodes 2 to 7 | the timer on the server | 03:46:08 to 03:48:54 | 1 to 4 min |
+| node 1 | the schedule of AWS | 04:00:57 | 16 min |
+| load generator, monitoring | none: they live 24 h longer | stayed, as planned | |
+
+Both parts work. The campaign uses the same switch.
 
 ---
 
