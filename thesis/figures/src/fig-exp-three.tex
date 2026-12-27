@@ -1,0 +1,51 @@
+% fig-exp-three — E3, scaling: what one more pair of nodes costs and gives.
+% Structure figure: dgflow. Top: the clusters, with the leader of etcd in the
+% middle and the validators of CometBFT in a ring. A filled node belongs to
+% one quorum; the others can fail. Rows 1 to 3: messages, quorum, tolerated
+% faults. Counts: n - 1 copies per write in etcd; two rounds of n(n - 1)
+% votes per block in CometBFT (each vote must reach every other validator).
+% The still picture of docs/assets/experiments/e3-cluster-size.svg.
+% Sources: background.quorums.cft and .bft, bft.tm.alg.01 (quorums);
+% campaign/matrix.yaml (sizes).
+\begin{dgflow}[x={\dgwidth/13.7}, y={\dgwidth/13.7}]
+  % etcd: n, faults f, centre, first angle
+  \foreach \n/\f/\x/\a in {3/1/2.85/0, 5/2/5.25/45, 7/3/7.65/0}{
+    \pgfmathtruncatemacro{\m}{\n-1}
+    \pgfmathtruncatemacro{\q}{\f+1}
+    \node[text=dgCFT] at (\x,1.6) {etcd\\\(n = \n\)};
+    \foreach \i in {1,...,\m}{
+      \draw[dgarrowkey] (\x,0) -- ++({\a+360*(\i-1)/\m}:0.76);
+      \ifnum\i>\f
+        \draw[dgbox, dashed, fill=dgPaper] ({\x+0.92*cos(\a+360*(\i-1)/\m)},{0.92*sin(\a+360*(\i-1)/\m)}) circle[radius=0.17];
+      \else
+        \draw[dgboxkey, fill=dgCFT!45] ({\x+0.92*cos(\a+360*(\i-1)/\m)},{0.92*sin(\a+360*(\i-1)/\m)}) circle[radius=0.17];
+      \fi}
+    \draw[dgboxkey, fill=dgCFT] (\x,0) circle[radius=0.2];
+    \node[anchor=mid] at (\x,-1.55) {\m\ \fl{expthree.copies.unit}};
+    \node[anchor=mid] at (\x,-2.1) {\q\ / \n};
+    \node[anchor=mid] at (\x,-2.65) {\(f = \f\)};}
+  % CometBFT: the votes of one round, all to all
+  \foreach \n/\f/\x/\a in {4/1/10.05/45, 7/2/12.45/90}{
+    \pgfmathtruncatemacro{\q}{\n-\f}
+    \pgfmathtruncatemacro{\v}{\n*(\n-1)}
+    \node[text=dgBFT] at (\x,1.6) {CometBFT\\\(n = \n\)};
+    \foreach \i in {1,...,\n}{
+      \foreach \j in {1,...,\i}{
+        \draw[dgarrow,-, draw=dgBFT!55] ({\x+0.92*cos(\a+360*(\i-1)/\n)},{0.92*sin(\a+360*(\i-1)/\n)})
+          -- ({\x+0.92*cos(\a+360*(\j-1)/\n)},{0.92*sin(\a+360*(\j-1)/\n)});}}
+    \foreach \i in {1,...,\n}{
+      \ifnum\i>\q
+        \draw[dgbox, dashed, fill=dgPaper] ({\x+0.92*cos(\a+360*(\i-1)/\n)},{0.92*sin(\a+360*(\i-1)/\n)}) circle[radius=0.17];
+      \else
+        \draw[dgboxbad, fill=dgBFT!45] ({\x+0.92*cos(\a+360*(\i-1)/\n)},{0.92*sin(\a+360*(\i-1)/\n)}) circle[radius=0.17];
+      \fi}
+    \node[anchor=mid] at (\x,-1.55) {\(2 \times \v\) \fl{expthree.votes.unit}};
+    \node[anchor=mid] at (\x,-2.1) {\q\ / \n};
+    \node[anchor=mid] at (\x,-2.65) {\(f = \f\)};}
+  % the rows
+  \draw[dgaxis,-] (0,-1.27) -- (13.7,-1.27);
+  \foreach \y/\k/\t in {-1.55/1/\fl{expthree.copies}, -2.1/2/\fl{expthree.quorum},
+                       -2.65/3/\fl{expthree.survives}}{
+    \pic at (0.2,\y) {dgnum=\k};
+    \node[dgtag, anchor=mid west] at (0.45,\y) {\t};}
+\end{dgflow}

@@ -1,0 +1,36 @@
+% fig-exp-two — E2, durability and routing: the path of one write to etcd in
+% the baseline and in the two variants. Each variant takes one part away.
+% Structure figure: dgflow. The replies are not drawn. A box in dgCFT is the
+% leader. The still picture of docs/assets/experiments/e2-disk-routing.svg.
+% Sources: driver.EtcdDriver (routing), campaign/matrix.yaml (E2),
+% cft.raft.impl.01, .04 and .06 of Chapter 3 (flush, forwarding).
+\begin{dgflow}[x={\dgwidth/13.7}]
+  \foreach \k/\t/\w/\f/\g in {
+      0/\fl{exptwo.title.base}/\fl{exptwo.wait.base}/\fl{exptwo.flush}/,
+      1/\fl{exptwo.title.flush}/\fl{exptwo.wait.flush}/\fl{exptwo.noflush}/dashed,
+      2/\fl{exptwo.title.route}/\fl{exptwo.wait.route}/\fl{exptwo.flush}/}{
+    \begin{scope}[shift={({4.65*\k},0)}]
+      \draw[dgbox, fill=dgPaper] (0,0) rectangle (4.4,-4.05);
+      \pic at (0.35,-0.36) {dgnum={\the\numexpr\k+1\relax}};
+      \node[dgtag, anchor=west] at (0.62,-0.36) {\textbf{\t}};
+      \draw[dgbox] (0.2,-0.85) rectangle (1.5,-1.35);
+      \node at (0.85,-1.1) {\fl{exptwo.client}};
+      \draw[dgboxkey] (2.65,-0.85) rectangle (4.2,-1.75);
+      \draw[dgbox] (0.2,-2.5) rectangle (1.75,-3.4);
+      \draw[dgbox] (2.65,-2.5) rectangle (4.2,-3.4);
+      \node at (3.425,-1.08) {\fl{exptwo.leader}};
+      \node at (0.975,-2.73) {\fl{exptwo.follower}};
+      \node at (3.425,-2.73) {\fl{exptwo.follower}};
+      % where the write is flushed before the node confirms it
+      \foreach \x/\y in {3.425/-1.48, 0.975/-3.13, 3.425/-3.13}{
+        \node[dgtag, draw=dgAux, \g] at (\x,\y) {\f};}
+      \draw[dgarrow] (3.425,-1.75) -- (3.425,-2.5) node[dgtag, midway] {\fl{exptwo.copy}};
+      \node[dgnote] at (2.2,-3.76) {\w};
+    \end{scope}}
+  % the way in: through a follower, or straight to the leader
+  \foreach \x in {0,4.65}{
+    \draw[dgarrowkey] ({\x+0.6},-1.35) -- ({\x+0.6},-2.5) node[dgtag, midway] {\fl{exptwo.write}};
+    \draw[dgarrowkey] ({\x+1.3},-2.5) -- ({\x+2.65},-1.5) node[dgtag, midway] {\fl{exptwo.forward}};}
+  \draw[dgarrowkey] (10.8,-1.1) -- (11.95,-1.1) node[dgtag, midway] {\fl{exptwo.write}};
+  \draw[dgarrow] (11.95,-1.6) -- (10.6,-2.5) node[dgtag, midway] {\fl{exptwo.copy}};
+\end{dgflow}

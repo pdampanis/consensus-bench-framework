@@ -1046,6 +1046,60 @@ and tests predictions of Chapters~\ref{ch:cft} and~\ref{ch:bft}:
   tests H-CFT-1, H-CFT-3 and H-BFT-3.
 \end{description}
 
+%%blk method.exp.fig.01
+The experiments are drawn step by step in Figure~\ref{fig:exp-one} (E1),
+Figure~\ref{fig:exp-two} (E2), Figure~\ref{fig:exp-three} (E3),
+Figure~\ref{fig:exp-four} (E4) and Figure~\ref{fig:exp-five} (E5). Moving
+versions of these pictures are in the repository of this thesis, in the
+folder \texttt{docs/assets/experiments}.
+
+%%blk method.exp.fig.e1
+\dgfigure{fig:exp-one}%
+{Experiment E1, the steady state}%
+{Experiment E1, the steady state. (1)~The send time and the key of every
+write are fixed before the run. (2)~One load generator sends the writes
+to one system at a time. (3)~Each system runs at three shares of its own
+\(r_{\max}\). (4)~Writes of the first 60~s do not count. The latency of a
+write runs from its planned send time to its commit.}%
+{\input{figures/src/fig-exp-one}}
+
+%%blk method.exp.fig.e2
+\dgfigure{fig:exp-two}%
+{Experiment E2, the path of one write to etcd}%
+{Experiment E2, the path of one write to etcd at \(n = 3\). The last line
+of each panel names the costs on this path. The replies are not drawn.
+(1)~In the baseline from E1, two of three writes reach a follower first,
+which forwards them to the leader. (2)~E2a removes the flush to disk.
+(3)~E2b sends every write to the leader, which removes the forwarding. The
+difference from the baseline estimates the cost of the part that is
+missing.}%
+{\input{figures/src/fig-exp-two}}
+
+%%blk method.exp.fig.e3
+\dgfigure{fig:exp-three}%
+{Experiment E3, what more nodes cost and what they give}%
+{Experiment E3, what more nodes cost and what they give. The filled nodes
+form one quorum, and the system still commits when the dashed nodes fail.
+(1)~The leader of etcd sends each write to all other nodes. In CometBFT,
+every vote must reach all other validators, in two rounds of votes per
+block. The lines show one round. (2)~A larger cluster needs a larger
+quorum. (3)~In return it tolerates more faults, crashes in etcd and
+Byzantine faults in CometBFT.}%
+{\input{figures/src/fig-exp-three}}
+
+%%blk method.exp.fig.e4
+\dgfigure{fig:exp-four}%
+{Experiment E4, the round trips of a write with and without a conflict}%
+{Experiment E4, the round trips of a write with and without a conflict.
+Time runs to the right, and a check mark is a commit. (1)~In Paxos the
+leader orders all writes, so a shared key changes nothing. (2)~In EPaxos
+each node leads its own writes. Two writes to different keys both commit
+after one round trip. (3)~Here node~2 already knows a write to the same
+key. Its reply differs from the proposal, so the write needs a second
+round trip. The commit of the dashed write is not drawn. At \(n = 3\) one
+reply is enough, so the reply to a pale arrow is not drawn.}%
+{\input{figures/src/fig-exp-four}}
+
 %%blk method.exp.length
 The length of a run follows from the tail that it must resolve. A
 steady run discards a warmup of 60~s and then measures for
@@ -1113,6 +1167,21 @@ clear on which side of the limit the last commits fall, the trial is
 undecided. An undecided trial refutes nothing, and it does not count towards
 the minimum number of trials. It enters neither the failover times nor the
 gaps of its cell, and the text names it.
+
+% ---------------------------------------------------------------------
+%%blk method.exp.fig.e5
+\dgfigure{fig:exp-five}%
+{Experiment E5, one trial of each system}%
+{Experiment E5, one trial of each system. The name of the killed node is
+on the left. In a filled bar writes commit, in a dashed bar they do not.
+The lengths of the gaps are not to scale, because they are results.
+(1)~Before the kill, writes commit. (2)~The kill comes at 120~s.
+(3)~The gap has a different cause in each system. etcd has no leader. In
+CometBFT, each box is one height with the number of the proposer that
+succeeds, and the gap comes back at every turn of the killed validator.
+Paxi elects no new leader. (4)~In etcd, the first commit under a new leader ends
+the failover time.}%
+{\input{figures/src/fig-exp-five}}
 
 % ---------------------------------------------------------------------
 %%blk method.order.head

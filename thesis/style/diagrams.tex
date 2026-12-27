@@ -156,6 +156,15 @@
   },
   % an axis inside a flow figure (a timeline, a spectrum)
   dgaxis/.style={draw=dgGrey!70, line width=0.6pt, ->},
+  % --- marks of the step-by-step figures: \pic at (x,y) {dgnum=1}; ------
+  % the number of a moment, in the order in which to read the figure
+  pics/dgnum/.style={code={
+    \fill[dgInk] (0,0) circle[radius=1.9mm];
+    \node[font=\footnotesize\bfseries, text=dgPaper, inner sep=0pt] at (0,0) {#1};}},
+  % "committed": a check mark, so that the green is never the only sign
+  pics/dgdone/.style={code={
+    \fill[dgAux] (0,0) circle[radius=1.6mm];
+    \draw[draw=dgPaper, line width=0.9pt] (-0.8mm,0) -- (-0.2mm,-0.7mm) -- (0.9mm,0.7mm);}},
 }
 
 \newenvironment{dgflow}[1][]

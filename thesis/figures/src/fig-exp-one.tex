@@ -1,0 +1,51 @@
+% fig-exp-one — E1, the steady state, in four numbered panels: the fixed
+% plan, one client for four systems, three loads, what counts. Structure
+% figure: dgflow. x is tied to \dgwidth, 13.7 units across, as in the other
+% figures of the experiments. The still picture of
+% docs/assets/experiments/e1-load.svg.
+% Sources: core.WorkloadEngine (send times, keys), campaign/matrix.yaml
+% (loads, sizes), scripts/gen_plan.py (60 s, 120 s).
+\begin{dgflow}[x={\dgwidth/13.7}]
+  \foreach \k/\t in {0/\fl{expone.title.plan}, 1/\fl{expone.title.systems},
+                    2/\fl{expone.title.loads}, 3/\fl{expone.title.count}}{
+    \draw[dgbox, fill=dgPaper] ({3.47*\k},0) rectangle ({3.47*\k+3.29},-3.75);
+    \pic at ({3.47*\k+0.35},-0.36) {dgnum={\the\numexpr\k+1\relax}};
+    \node[dgtag, anchor=west] at ({3.47*\k+0.62},-0.36) {\textbf{\t}};}
+
+  % 1 --- the plan: equal distances, and the key of each write
+  \draw[dgaxis] (0.2,-1.95) -- (3.15,-1.95);
+  \foreach \i/\k in {0/412, 1/87, 2/903, 3/6, 4/251}{
+    \draw[dgarrowkey,-] ({0.45+0.56*\i},-1.8) -- ({0.45+0.56*\i},-2.1);
+    \node[dgtag] at ({0.45+0.56*\i},-1.5) {\k};}
+  \node[dgnote, align=center] at (1.65,-3.2) {\fl{expone.plan}};
+
+  % 2 --- one client, four systems
+  \draw[dgboxkey] (3.72,-0.8) rectangle (6.51,-1.35);
+  \node at (5.115,-1.075) {\fl{expone.loadgen}};
+  \foreach \x/\w/\y/\s in {3.6/1.23/-1.65/etcd, 4.91/1.71/-1.65/Paxos, 3.6/1.23/-2.2/EPaxos, 4.91/1.71/-2.2/CometBFT}{
+    \draw[dgbox] (\x,\y) rectangle ({\x+\w},{\y-0.47});
+    \node[dgtag, fill=none] at ({\x+0.5*\w},{\y-0.235}) {\s};}
+  \draw[dgarrowkey] (5.115,-1.35) -- (5.115,-1.63);
+  \node[dgnote, align=center] at (5.115,-3.2) {\fl{expone.one}};
+
+  % 3 --- three loads
+  \foreach \y/\p in {-1.0/25, -1.55/75, -2.1/100}{
+    \draw[dgbox, fill=dgPaper] (7.12,\y) rectangle (8.97,{\y-0.32});
+    \draw[dgboxkey, fill=dgCFT!35] (7.12,\y) rectangle ({7.12+0.0185*\p},{\y-0.32});
+    \node[dgtag, anchor=west] at (9.03,{\y-0.16}) {\p\%};}
+  \node[dgnote, align=center] at (8.585,-3.2) {\fl{expone.at}};
+
+  % 4 --- what counts: after the warmup, and from the planned time
+  \draw[dgbox, dashed, fill=dgPaper] (10.6,-1.2) rectangle (11.75,-1.7);
+  \node[dgtag, fill=none] at (11.175,-1.45) {60 s};
+  \draw[dgbox, draw=dgAux, fill=dgAux!12] (11.75,-1.2) rectangle (13.5,-1.7);
+  \node[dgtag, fill=none] at (12.625,-1.45) {\(\ge 120\) s};
+  \node[dgtag, anchor=base] at (11.19,-1.08) {\fl{expone.warmup}};
+  \node[dgtag, anchor=base] at (12.68,-1.08) {\fl{expone.measured}};
+  \draw[dgarrowkey,-] (10.95,-2.5) -- (10.95,-2.8);
+  \draw[dgarrowkey, draw=dgAux] (10.95,-2.65) -- (12.85,-2.65);
+  \pic at (13.05,-2.65) {dgdone};
+  \node[dgtag] at (11.95,-2.35) {\fl{expone.latency}};
+  \node[dgtag, anchor=base] at (10.95,-3.2) {\fl{expone.due}};
+  \node[dgtag, anchor=base] at (12.8,-3.2) {\fl{expone.commit}};
+\end{dgflow}

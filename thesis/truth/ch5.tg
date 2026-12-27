@@ -1025,6 +1025,131 @@ ev    = supports repo | repo:analysis/analyse.py | line 1070 | the campaign's r_
 says  = Each E4 run records its true share of the system's own r_max.
 ev    = supports repo | repo:campaign/matrix.yaml | line 36 | gen_plan writes each row's true rate_pct: below 75 for the system with the larger r_max
 
+[block method.exp.fig.01]
+hash   = 14bf2329e216
+gist   = Points to the five step-by-step figures and to their moving versions in the repository.
+serves = RQ4 E1 E2 E3 E4 E5
+
+[claim method.exp.fig.01#1]
+says  = The moving versions are in docs/assets/experiments.
+ev    = supports repo | repo:docs/assets/experiments/SOURCES.md | line 1 | The animations of the experiments, and where each statement comes from
+
+[block method.exp.fig.e1]
+hash   = abe40953b52c
+gist   = Figure: E1 in four moments, the fixed plan, one client for four systems, three loads, and what counts.
+serves = RQ4 E1
+
+[figure fig-exp-one]
+fighash    = 040c767ee5f6
+structural = expone.title.plan expone.title.systems expone.title.loads expone.title.count expone.due expone.commit
+
+[claim method.exp.fig.e1#1]
+says  = The send time and the key of every write are fixed before the run.
+covers = expone.plan
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/WorkloadEngine.java | line 421 | the key is a PURE function of (keySeed, i, c)
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/core/WorkloadEngine.java | line 17 | in-flight window, driven identically for every ConsensusDriver
+review = The keys in the figure (412, 87, 903, 6, 251) are examples.
+
+[claim method.exp.fig.e1#2]
+says  = One load generator sends the writes to one system at a time, on a fresh cluster.
+covers = expone.loadgen expone.one
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/ConsensusDriver.java | line 25 | WorkloadEngine drives EVERY system with the same open-loop schedule and the same bounded in-flight window; only the transport differs per driver
+        supports repo | repo:harness/src/test/resources/goldens/etcd-size3-start-stop.txt | line 47 | docker ps -aq --filter name=thesis- | xargs -r docker rm -f
+
+[claim method.exp.fig.e1#3]
+says  = Each system runs at 25, 75 and 100 % of its own r_max.
+covers = expone.at
+ev    = supports repo | repo:campaign/matrix.yaml | line 11 | E1 steady state: 4 systems x {25, 75, 100} % of r_max (CFT n=3, CometBFT n=4)
+
+[claim method.exp.fig.e1#4]
+says  = The first 60 s do not count, the measurement lasts at least 120 s, and the latency runs from the planned send time.
+covers = expone.warmup expone.measured expone.latency
+ev    = supports repo | repo:scripts/gen_plan.py | line 63 | DEFAULT_WARMUP = 60
+        supports repo | repo:scripts/gen_plan.py | line 64 | STEADY_MIN_MEASURE = 120
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/core/WorkloadEngine.java | line 22 | Latency is recorded against the INTENDED send time
+
+[block method.exp.fig.e2]
+hash   = 594740ae47a8
+gist   = Figure: the path of one write to etcd in the baseline, without the flush, and sent straight to the leader.
+serves = RQ3 E2
+
+[figure fig-exp-two]
+fighash    = 701e3c0efead
+structural = exptwo.client exptwo.leader exptwo.follower exptwo.write
+
+[claim method.exp.fig.e2#1]
+says  = In the baseline two of three writes reach a follower first, which forwards them to the leader; every member flushes before it acknowledges.
+covers = exptwo.title.base exptwo.wait.base exptwo.forward exptwo.copy exptwo.flush
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/EtcdDriver.java | line 38 | by default jetcd round-robins every endpoint
+        supports etcd3430raft | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/raft/raft.go | stepFollower, MsgProp | m.To = r.lead
+        supports etcd3430source | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/wal/wal.go | sync(), lines 791-803 | err := fileutil.Fdatasync(w.tail().File)
+review = Two of three is (n-1)/n at n = 3, as in cft.raft.impl.04. The leader flushes in parallel with the copies.
+
+[claim method.exp.fig.e2#2]
+says  = E2a removes the flush.
+covers = exptwo.title.flush exptwo.wait.flush exptwo.noflush
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/RemoteSshProvider.java | line 59 | ETCD_NO_FSYNC_FLAG = " --unsafe-no-fsync"
+        supports repo | repo:campaign/matrix.yaml | line 26 | durability: no-fsync, reps: 8
+
+[claim method.exp.fig.e2#3]
+says  = E2b sends every write to the leader.
+covers = exptwo.title.route exptwo.wait.route
+ev    = supports repo | repo:campaign/matrix.yaml | line 27 | routing: leader, reps: 8
+
+[block method.exp.fig.e3]
+hash   = 8c6b3288e2f8
+gist   = Figure: messages, quorum and tolerated faults of etcd at n = 3, 5, 7 and of CometBFT at n = 4, 7.
+serves = RQ5 E3
+
+[figure fig-exp-three]
+fighash    = 157235510dd0
+structural =
+
+[claim method.exp.fig.e3#1]
+says  = The leader of etcd sends each write to the n - 1 others; CometBFT needs two rounds of votes, each from all to all.
+covers = expthree.copies expthree.copies.unit expthree.votes.unit
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | log entries only flow from the leader to other servers
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 4 (printed p. 26) | composed of three round steps: propose, prevote, and precommit
+review = Counted from the protocol: n(n-1) is 12 at n = 4 and 42 at n = 7. CometBFT spreads the votes by gossip, so the packets on the wire can differ.
+
+[claim method.exp.fig.e3#2]
+says  = The quorum is a majority in etcd (2 of 3, 3 of 5, 4 of 7) and 2f + 1 in CometBFT (3 of 4, 5 of 7).
+covers = expthree.quorum
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 396-397 | each block needs five matching votes instead of three, and every vote reaches more peers
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 3 | typical cluster of five servers can tolerate the failure of any two servers
+
+[claim method.exp.fig.e3#3]
+says  = It tolerates f = 1, 2, 3 crashes in etcd, and f = 1, 2 Byzantine validators in CometBFT.
+covers = expthree.survives
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 3 | typical cluster of five servers can tolerate the failure of any two servers
+        supports buchman2018gossip | corpus:Buchman et al. - 2018 - The Latest Gossip on BFT Consensus.pdf | PDF p. 5 | The algorithm assumes that n > 3f
+
+[block method.exp.fig.e4]
+hash   = 750ea7c575c0
+gist   = Figure: one round trip in Paxos and in EPaxos on two keys, a second one in EPaxos when two writes meet on one key.
+serves = RQ4 E4
+
+[figure fig-exp-four]
+fighash    = 8ce2b8d90c78
+structural = expfour.node expfour.trip
+
+[claim method.exp.fig.e4#1]
+says  = In Paxos the leader orders all writes, so a shared key changes nothing.
+covers = expfour.anykey
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | handleRequest, line 64 | go r.Forward(r.Paxos.Leader(), m)
+
+[claim method.exp.fig.e4#2]
+says  = In EPaxos each node leads its own writes; without a conflict a write commits after one round trip, and at n = 3 one reply is enough.
+covers = expfour.diffkeys
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | all the updated attributes are the same, it commits the command
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | line 220 | if !i.changed && committed {
+
+[claim method.exp.fig.e4#3]
+says  = When node 2 already knows a write to the same key, its reply differs, and the write needs a second round trip.
+covers = expfour.samekey expfour.reply
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 5 | slow-path quorum size is always F + 1
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | line 220 | if !i.changed && committed {
+
 [block method.exp.length]
 hash   = 4aeacccad89b
 gist   = The run length follows from the tail: at least 15,000 writes, so p99.9 has 15 writes above it; node-kill runs are 60 + 60 + 120 s.
@@ -1100,6 +1225,40 @@ ev    = supports repo | repo:analysis/analyse.py | line 21 | no time from the ma
 [claim method.exp.failover#6]
 says  = A trial with no commit later than 5 s after the mark never recovered, also when a write commits within the 5 s; one that cannot be placed is undecided.
 ev    = supports repo | repo:docs/PREDICTIONS.md | 1.1 | Commits only within 5 s are not a recovery
+
+[block method.exp.fig.e5]
+hash   = e69d02aa7f8c
+gist   = Figure: the kill at 120 s and what follows, a new leader in etcd, a gap at every turn of the killed validator in CometBFT, no commit in Paxi.
+serves = RQ4 E5
+
+[figure fig-exp-five]
+fighash    = 95d8213c8c14
+structural = expfive.axis expfive.commits
+
+[claim method.exp.fig.e5#1]
+says  = The node on the left is killed at 120 s of 240 s: the leader (etcd, Paxos) or one validator (CometBFT).
+covers = expfive.kill expfive.etcd expfive.paxos expfive.validator
+ev    = supports repo | repo:scripts/gen_plan.py | line 273 | fault_at=w + m // 3
+        supports repo | repo:scripts/gen_plan.py | line 414 | CometBFT rotates over all 4 nodes; etcd kills the detected leader
+review = Validator 3 is an example of the rotation. 60 + 180/3 = 120; 60 + 180 = 240.
+
+[claim method.exp.fig.e5#2]
+says  = etcd: no commit without a leader; the first commit after the mark ends the failover time.
+covers = expfive.noleader expfive.newleader expfive.failover
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/core/EventLog.java | line 99 | first successful commit AT OR AFTER the fault mark, minus the mark
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 2 | log entries only flow from the leader to other servers
+
+[claim method.exp.fig.e5#3]
+says  = CometBFT: the gap comes back at every turn of the killed validator, one height in four.
+covers = expfive.timeout
+ev    = supports repo | repo:docs/PREDICTIONS.md | lines 439-440 | A height whose first proposer is the stopped validator is expected to lose its first round
+        supports cometbft0381spec | web:https://raw.githubusercontent.com/cometbft/cometbft/v0.38.17/spec/consensus/proposer-selection.md | line 41 | At its core, the proposer selection procedure uses a weighted round-robin algorithm
+
+[claim method.exp.fig.e5#4]
+says  = Paxi elects no new leader, so no write is expected to commit until the end.
+covers = expfive.stall
+ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | line 454 | the run records the F26 wedge (no commit after the kill), not the loss of the only entry
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | handleRequest, line 64 | go r.Forward(r.Paxos.Leader(), m)
 
 # ================================================================ 5.5 Run order
 

@@ -1,0 +1,59 @@
+% fig-exp-five — E5, node kill: the measured part of one trial for each
+% system. Structure figure (timeline, B4): dgflow. Scale of the axis: 60 s =
+% 3.55 units. The gaps are NOT to scale, because their lengths are results.
+% A filled bar commits (check mark), a dashed bar does not. The numbers in the
+% row of CometBFT are the proposers of the heights; validator 3 is the one
+% killed. The still pictures of docs/assets/experiments/e5-*.svg.
+% Sources: scripts/gen_plan.py (60, 120, 240 s), topology.SshFaultInjector
+% (docker kill), core.EventLog (failover time), bft.tm.pred.01 (the turn of
+% the killed validator), cft.paxos.impl.03 (Paxi elects no leader).
+\begin{dgflow}[x={\dgwidth/13.7}]
+  % who is killed
+  \node[dgtag, anchor=west, align=left] at (0,-0.35) {\textcolor{dgCFT}{\textbf{etcd}}\\\fl{expfive.etcd}};
+  \node[dgtag, anchor=west, align=left] at (0,-1.75) {\textcolor{dgBFT}{\textbf{CometBFT}}\\\fl{expfive.validator}};
+  \node[dgtag, anchor=west, align=left] at (0,-3.15) {\textcolor{dgCFT}{\textbf{Paxos}}\\\fl{expfive.paxos}};
+
+  % etcd: a gap until a new leader commits
+  \draw[dgbox, draw=dgAux, fill=dgAux!15] (2.4,0) rectangle (5.95,-0.6);
+  \draw[dgbox, dashed, fill=dgPaper] (5.95,0) rectangle (8.35,-0.6);
+  \draw[dgbox, draw=dgAux, fill=dgAux!15] (8.35,0) rectangle (13.05,-0.6);
+  \pic at (2.75,-0.3) {dgnum=1};
+  \node[dgtag, fill=none] at (4.3,-0.3) {\fl{expfive.commits}};
+  \pic at (6.35,-0.3) {dgnum=3};
+  \node[dgtag, fill=none] at (7.35,-0.3) {\fl{expfive.noleader}};
+  \pic at (8.7,-0.3) {dgnum=4};
+  \node[dgtag, fill=none] at (10.75,-0.3) {\fl{expfive.newleader}};
+  \draw[dgarrowkey, |-|] (5.95,-0.85) -- (8.35,-0.85) node[dgtag, midway] {\fl{expfive.failover}};
+
+  % CometBFT: one box per height, with its proposer
+  \foreach \i/\p in {0/4, 1/1, 2/2, 3/3, 4/4, 5/1}{
+    \draw[dgbox, draw=dgAux, fill=dgAux!15] ({2.4+0.5917*\i},-1.4) rectangle ({2.4+0.5917*(\i+1)},-2.0);
+    \node[dgtag, fill=none] at ({2.4+0.5917*(\i+0.5)},-1.7) {\p};}
+  \foreach \x/\p in {5.95/2, 8.44/4, 9.03/4, 9.62/1, 10.21/2}{
+    \draw[dgbox, draw=dgAux, fill=dgAux!15] (\x,-1.4) rectangle ({\x+0.59},-2.0);
+    \node[dgtag, fill=none] at ({\x+0.295},-1.7) {\p};}
+  \foreach \x in {6.54, 10.8}{
+    \draw[dgbox, dashed, fill=dgPaper] (\x,-1.4) rectangle ({\x+1.9},-2.0);
+    \node[dgtag, fill=none] at ({\x+1.17},-1.7) {\fl{expfive.timeout}};
+    \pic at ({\x+0.33},-1.7) {dgnum=3};}
+  \draw[dgbox, draw=dgAux, fill=dgAux!15] (12.7,-1.4) rectangle (13.05,-2.0);
+  \node[dgtag, fill=none] at (12.875,-1.7) {4};
+
+  % Paxos: nothing commits any more
+  \draw[dgbox, draw=dgAux, fill=dgAux!15] (2.4,-2.8) rectangle (5.95,-3.4);
+  \draw[dgbox, dashed, fill=dgPaper] (5.95,-2.8) rectangle (13.05,-3.4);
+  \pic at (2.75,-3.1) {dgnum=1};
+  \node[dgtag, fill=none] at (4.3,-3.1) {\fl{expfive.commits}};
+  \pic at (6.35,-3.1) {dgnum=3};
+  \node[dgtag, fill=none] at (9.8,-3.1) {\fl{expfive.stall}};
+
+  % the kill, through all three rows, and the time
+  \draw[dgarrowbad,-, solid] (5.95,0.3) -- (5.95,-3.75);
+  \pic at (5.95,0.45) {dgnum=2};
+  \node[dgtag, anchor=west] at (6.2,0.45) {\fl{expfive.kill}};
+  \draw[dgaxis] (2.4,-3.75) -- (13.6,-3.75);
+  \foreach \x/\t in {2.4/60, 5.95/120, 13.05/240}{
+    \draw[dgaxis,-] (\x,-3.67) -- (\x,-3.83);
+    \node[dgtag, fill=none, anchor=north] at (\x,-3.85) {\t~s};}
+  \node[dgtag, fill=none, anchor=north] at (9.5,-3.85) {\fl{expfive.axis}};
+\end{dgflow}

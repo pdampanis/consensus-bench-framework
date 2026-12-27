@@ -1,0 +1,68 @@
+% fig-exp-four — E4, conflicts: the round trips of one write in Paxos and in
+% the EPaxos of Paxi. Structure figure (message sequence): dgflow. Time runs
+% to the right. The first write is dgCFT and solid, the second dgPurple and
+% dashed; the reply that differs is dgarrowbad. A pale arrow is a message
+% whose reply is not needed at n = 3. The still picture of
+% docs/assets/experiments/e4-one-key.svg.
+% Sources: cft.paxos.impl.02, cft.epaxos.impl.fast, cft.epaxos.alg.02.
+\begin{dgflow}[x={\dgwidth/13.7}]
+  \foreach \k/\x/\w/\t in {1/0/4.65/\fl{expfour.anykey}, 2/4.82/3.95/\fl{expfour.diffkeys},
+                          3/8.94/4.76/\fl{expfour.samekey}}{
+    \draw[dgbox, fill=dgPaper] (\x,0) rectangle ({\x+\w},-3.65);
+    \pic at ({\x+0.35},-0.36) {dgnum=\k};
+    \node[dgtag, fill=none, anchor=west] at ({\x+0.62},-0.36) {\textbf{\t}};}
+  \foreach \i/\y in {1/-1.25, 2/-1.9, 3/-2.55}{
+    \node[dgtag, anchor=west] at (0.1,\y) {\fl{expfour.node}~\i};
+    \draw[dgaxis,-] (1.25,\y) -- (4.5,\y);
+    \node[dgtag] at (5.05,\y) {\i};
+    \draw[dgaxis,-] (5.25,\y) -- (8.6,\y);
+    \node[dgtag] at (9.17,\y) {\i};
+    \draw[dgaxis,-] (9.37,\y) -- (13.55,\y);}
+
+  % 1 --- Paxos: the leader orders both writes, one round trip each
+  \draw[dgarrowkey] (1.6,-1.25) -- (1.95,-1.9);
+  \draw[dgarrow, draw=dgCFT!45] (1.6,-1.25) -- (2.5,-2.55);
+  \draw[dgarrowkey] (2.05,-1.9) -- (2.45,-1.25);
+  \pic at (2.63,-1.25) {dgdone};
+  \draw[dgarrowkey, draw=dgPurple, dashed] (3.1,-1.25) -- (3.45,-1.9);
+  \draw[dgarrow, draw=dgPurple!60, dashed] (3.1,-1.25) -- (4.0,-2.55);
+  \draw[dgarrowkey, draw=dgPurple, dashed] (3.55,-1.9) -- (3.95,-1.25);
+  \pic at (4.13,-1.25) {dgdone};
+  \node[dgtag, draw=dgCFT] at (1.6,-0.93) {\(w_1\)};
+  \node[dgtag, draw=dgPurple, dashed] at (3.1,-0.93) {\(w_2\)};
+  \draw[dgarrow, |-|] (1.6,-2.9) -- (2.55,-2.9);
+  \node[dgtag] at (2.08,-3.22) {\fl{expfour.trip}~1};
+  \draw[dgarrow, |-|] (3.1,-2.9) -- (4.05,-2.9);
+  \node[dgtag] at (3.6,-3.22) {\fl{expfour.trip}~1};
+
+  % 2 --- EPaxos, two keys: each node leads its own write
+  \draw[dgarrow, draw=dgCFT!45] (6.3,-1.25) -- (7.75,-2.55);
+  \draw[dgarrow, draw=dgPurple!60, dashed] (6.3,-2.55) -- (7.75,-1.25);
+  \draw[dgarrowkey] (6.3,-1.25) -- (6.65,-1.9);
+  \draw[dgarrowkey] (6.75,-1.9) -- (7.15,-1.25);
+  \draw[dgarrowkey, draw=dgPurple, dashed] (6.3,-2.55) -- (6.65,-1.9);
+  \draw[dgarrowkey, draw=dgPurple, dashed] (6.75,-1.9) -- (7.15,-2.55);
+  \pic at (7.33,-1.25) {dgdone};
+  \pic at (7.33,-2.55) {dgdone};
+  \node[dgtag, draw=dgCFT] at (5.85,-1.25) {\(x{=}5\)};
+  \node[dgtag, draw=dgPurple, dashed] at (5.85,-2.55) {\(y{=}7\)};
+  \draw[dgarrow, |-|] (6.3,-2.9) -- (7.25,-2.9);
+  \node[dgtag] at (6.78,-3.22) {\fl{expfour.trip}~1};
+
+  % 3 --- EPaxos, one key: the write that comes second goes round twice
+  \draw[dgarrowkey, draw=dgPurple, dashed] (10.2,-2.55) -- (10.55,-1.9);
+  \draw[dgarrow, draw=dgCFT!45] (10.4,-1.25) -- (11.55,-2.55);
+  \draw[dgarrowkey] (10.4,-1.25) -- (10.75,-1.9);
+  \draw[dgarrowbad] (10.85,-1.9) -- (11.4,-1.25);
+  \node[dgtag, text=dgBFT] at (11.45,-0.88) {\fl{expfour.reply}};
+  \draw[dgarrowkey] (11.85,-1.25) -- (12.2,-1.9);
+  \draw[dgarrow, draw=dgCFT!45] (11.85,-1.25) -- (12.75,-2.55);
+  \draw[dgarrowkey] (12.3,-1.9) -- (12.7,-1.25);
+  \pic at (12.88,-1.25) {dgdone};
+  \node[dgtag, draw=dgCFT] at (9.95,-1.25) {\(x{=}5\)};
+  \node[dgtag, draw=dgPurple, dashed] at (9.75,-2.55) {\(x{=}7\)};
+  \draw[dgarrow, |-|] (10.4,-2.9) -- (11.45,-2.9);
+  \draw[dgarrowbad, |-|, solid] (11.85,-2.9) -- (12.8,-2.9);
+  \node[dgtag] at (10.85,-3.22) {\fl{expfour.trip}~1};
+  \node[dgtag] at (12.4,-3.22) {\fl{expfour.trip}~2};
+\end{dgflow}
