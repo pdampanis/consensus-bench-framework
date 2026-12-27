@@ -13,10 +13,11 @@ campaign, and every change is reported with its cause. The validity limits, the
 |---|---|---|
 | C1 | Load generator: `m8id.large` → `m8id.2xlarge` | decided 17:44 (D60); in use since 18:32; accepted with C2 (test 2) |
 | C2 | HTTP client of the harness (Paxos, EPaxos): 16 clients | in `main`; works on AWS (test 2) |
-| C3 | The ladders of etcd, Paxos and EPaxos run again | rules decided 18:11 (D61); ladders **OPEN** |
+| C3 | The ladders of etcd, Paxos and EPaxos run again | rules decided 18:11 (D61); ladders done 27 Dec, 01:24 |
 | C4 | G3 on the new load generator | **OPEN** |
 | C5 | More local ports on the load generator, freed after 1 s | in `main`; effect on the leader kill **OPEN** |
 | C6 | Memory of the Paxi nodes | found, nothing changed; Paxos leader kill **OPEN** |
+| C7 | etcd reaches its storage limit before its speed limit | found, nothing changed |
 
 ## Timeline of 26 December 2026
 
@@ -54,6 +55,11 @@ to UK time in winter.
 | 20:05 | 22:05 | The ladders of etcd, Paxos and EPaxos start again |
 | 20:09 | 22:09 | `tcp_fin_timeout = 1` on the load generator (C5), during the etcd step at 1250 |
 | 20:20 | 22:20 | Author decides the rule for the speed of the Paxos leader kill (D62, see C6) |
+| 21:08 | 23:08 | etcd n = 3 ladder done |
+| 22:22 | 00:22 | Paxos n = 3 ladder done |
+| 23:14 | 01:14 | EPaxos n = 3 ladder done |
+| 00:18 | 02:18 | etcd n = 5 ladder done (27 Dec) |
+| 01:24 | 03:24 | etcd n = 7 ladder done, all repeated ladders done (27 Dec) |
 
 ## Decisions of the author after the freeze
 
@@ -181,7 +187,8 @@ the load generator, but it kept the run from recovering.
 
 (1) Above the named speeds, for information. (2) The load generator passes; the
 run itself is `failed`, because EPaxos did not keep up. So 7276 is above the
-limit of EPaxos, and not of the load generator.
+limit of EPaxos, and not of the load generator. *Later: in the repeated ladder the
+same step was valid, so 7276 is at the edge (C3).*
 
 **So:** the load generator is accepted at the three named speeds. At the steps
 that fail, the system stalls first, with the load generator at 25 to 32 % CPU.
@@ -271,11 +278,23 @@ a made-up EPaxos ladder with r_max 7276:
 So give only the `tendermint` folder of the first tree. `docs/CAMPAIGN_RUNBOOK.md`
 §8 says "give both trees": that is right for an extension, not for a repeat.
 
-| Ladder | First r_max | New r_max | Load generator at the last two steps |
-|---|---|---|---|
-| etcd n = 3 | at least 18190 | | |
-| Paxos n = 3 | at least 9095 | | |
-| EPaxos n = 3 | 5821 | | |
+**Result**, 26 Dec 20:05 to 27 Dec 01:24, jar `56715a49…`, 85 steps run, 5 skipped
+by the ladder rule. "Next step" is the first step that failed.
+
+| Ladder | First r_max | New r_max | Load generator CPU at r_max / next step | Why the next step failed |
+|---|---|---|---|---|
+| etcd n = 3 | at least 18190 | 28422 | 20 / 24 % | storage limit after 175 s (C7) |
+| etcd n = 5 | not measured | 28422 | 21 / 24 % | storage limit after 175 s (C7) |
+| etcd n = 7 | not measured | 28422 | 22 / 25 % | storage limit after 175 s (C7) |
+| Paxos n = 3 | at least 9095 | 9095 | 28 / 99 % (a) | the leader stalls after 70 s, then runs out of memory (C6) |
+| EPaxos n = 3 | 5821 | 7276 (b) | 27 / 49 % | the nodes stall, then all three run out of memory (C6) |
+
+(a) The stall of Paxos at 11369 starts with the load generator at 33 % and node 1
+at 88 %. The load generator passes 70 % only after it. By rule 6 the text still
+says: r_max is a lower bound.
+(b) At the edge. The same step failed in both acceptance tests, with 82 % and 89 %
+of the writes in time. In the ladder it had 100 %. The rule was set before, so
+7276 counts. The 100 % cell of the campaign needs 6 valid runs of 8.
 
 ---
 
@@ -380,6 +399,42 @@ kill is not valid there, they run at the highest of the tested speeds that gives
 a valid run. The checks and the text of H-CFT-1 (b) do not change. If the lower
 speed is used, `PREDICTIONS.md` gets a dated addendum. If no speed gives a valid
 run, the author decides again.
+
+---
+
+## C7. etcd reaches its storage limit before its speed limit: nothing changed
+
+**What we saw.** At 35527 writes/s etcd failed with 96.24 to 96.26 % of the writes in
+time at n = 3, 5 and 7. The number was the same, so the size was not the cause.
+**Cause.** The log of etcd says `applying raft message exceeded backend quota` and
+`alarm NOSPACE`. Our limit is 8 GiB (`--quota-backend-bytes 8589934592`, N-20,
+part of the goldens). It is full after about 6.2 million writes. The automatic
+compaction does not run within the 180 s of a run.
+
+| Rate | n = 3 | n = 5 | n = 7 |
+|---|---|---|---|
+| 28422 | valid | valid | valid |
+| 35527, share committed in s 60 to 135 | 99.97 % | 100 % | 99.98 % |
+| 35527, limit reached at | 175 s | 175 s | 175 s |
+| 44409, share committed in s 60 to 135 | 99.02 % | 14 % (falls from 20 s on) | 99.92 % |
+| 44409, limit reached at | 142 s | not reached | 141 s |
+
+**What it means.**
+- r_max = 28422 is the highest step that a run of 180 s holds with 8 GiB of
+  storage. It is not the speed limit of etcd, which is higher and not measured.
+  Every text about r_max of etcd must say this.
+- H-CFT-4: the capacity verdict is "within one pilot step", so "No clear
+  difference". The storage limit ends all sizes at the same step, so this ladder
+  could not show a fall. The runs at 44409 show none between n = 3 and n = 7. The
+  fall at n = 5 is one run and has no known cause.
+- At "100 %", etcd is not at saturation, and Paxos and EPaxos are close to it.
+  A comparison of the latency at 100 % must say so.
+
+**Why nothing changes.** The campaign is not blocked: 28422 for 180 s is 5.1 million
+writes and 14211 for 240 s is 3.4 million, both under the limit. A larger limit
+changes the goldens, and 8 GB is the maximum that etcd itself suggests.
+**Correction:** a first reading in the night named the CPU of the leader (88 %) as the
+limit. The log shows that it was the storage.
 
 ---
 
