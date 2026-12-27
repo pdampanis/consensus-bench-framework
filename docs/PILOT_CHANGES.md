@@ -14,7 +14,7 @@ campaign, and every change is reported with its cause. The validity limits, the
 | C1 | Load generator: `m8id.large` → `m8id.2xlarge` | decided 17:44 (D60); in use since 18:32; accepted with C2 (test 2) |
 | C2 | HTTP client of the harness (Paxos, EPaxos): 16 clients | in `main`; works on AWS (test 2) |
 | C3 | The ladders of etcd, Paxos and EPaxos run again | rules decided 18:11 (D61); ladders done 27 Dec, 01:24 |
-| C4 | G3 on the new load generator | **OPEN** |
+| C4 | G3 on the new load generator | Paxos outside 15 %, cause found in the client, reported, nothing changed (D64) |
 | C5 | More local ports on the load generator, freed after 1 s | works on AWS (leader kills of test 3) |
 | C6 | Memory of the Paxi nodes | found; the Paxos leader kill runs at 1137 writes/s (D62) |
 | C7 | etcd reaches its storage limit before its speed limit | found, nothing changed; 9 extra short runs (D63) **OPEN** |
@@ -301,7 +301,7 @@ of the writes in time. In the ladder it had 100 %. The rule was set before, so
 
 ---
 
-## C4. G3, harness against the native tools: **OPEN**
+## C4. G3, harness against the native tools: reported, nothing changed (D64)
 
 Rounds 1 to 3 ran at 225 ops/s with the first load generator, on both sides of
 the comparison. They stay in the report, for that machine: etcd 1.222, 1.194 and
@@ -322,7 +322,39 @@ Medians in ms, harness / native, with 8 vCPUs (`m8id.2xlarge`), 27 Dec, 01:57 to
 | 6 | Paxos | 6821 | 0.620 | 0.447 | 0.173 | 1.386 | no |
 
 All sides kept their rate. At 225 writes/s the difference is larger than in rounds
-1 to 3 (0.05 to 0.22 ms), which had the smaller load generator. **OPEN:** the cause.
+1 to 3 (0.05 to 0.22 ms), which had the smaller load generator.
+
+**Cause** (independent review of the raw files, 27 Dec):
+- *Proved:* a part is the send delay, 0.03 to 0.10 ms from the planned moment to the
+  real send. The harness counts it, the native tool does not.
+- *Strong evidence, one round per rate:* the rest arises in the Java client on the
+  load generator, and not in the nodes or the network. From round 3 to 4 the fastest
+  tenth of the Paxos writes got 0.45 ms slower in the harness, 0.08 ms in the tool.
+- *Likely:* the HTTP client of Java hands each write over between threads about four
+  times, and each time a sleeping CPU can have to wake up (170 to 210 us from the
+  deepest sleep). With more writes the CPUs sleep less, and the difference shrinks.
+- *Not the cause at 7276 and 9095:* the 16 HTTP clients (C2). Same machine: 0.631 and
+  0.662 ms with the old jar, 0.589 and 0.627 with the new one.
+- *Not known:* why the slow end of etcd at 21316 is slower in the harness (p90 / p99
+  17.5 / 30.0 ms against 5.6 / 13.0 ms). No verdict uses it.
+
+**What it changes in the results:**
+
+| Result | Effect |
+|---|---|
+| Throughput, r_max | none: both sides kept every rate |
+| CometBFT | none in practice: its median is about 1 s |
+| Two cells with the same client (etcd sizes, flush on and off, Paxos against EPaxos) | the difference cancels to a large part |
+| Median of Paxos and EPaxos against etcd | Paxos reads about 0.17 ms too high, etcd 0.08 ms |
+| H-CFT-2 (b), the share of the flush in the gap | reads about 1.06 times too high: 50 % means 47 % |
+
+**Decision D64** (27 Dec, 04:37 Greek time; review and orchestrator, by the rule of the
+author "no changes unless it is blocking"): nothing changes for the campaign. After its last
+run and the copy of the data, on the same servers: G3 at the rates of the campaign
+(Paxos 2274, 6821, 9095; etcd 7105, 21316, 28422) and a test with the deep sleep of
+the load generator switched off. The thesis reports the difference beside the
+medians. If the share of H-CFT-2 (b) lands between 47 and 53 %, the text says that
+the difference of the client can decide it.
 Raw files: `~/thesis-archives/g3/2026-12-27T015716Z`, `…T021101Z`, `…T021800Z`.
 
 ---
