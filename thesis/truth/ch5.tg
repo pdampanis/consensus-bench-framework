@@ -861,7 +861,7 @@ ev    = supports repo | repo:docs/PILOT_CHANGES.md | C5, table | 4548, test 3 | 
 review = That run is not valid for another reason (node 2 out of memory); the count of ports is still a fact of the client.
 
 [block method.pilot.systems]
-hash   = 8c281cc39d25
+hash   = e878f548da08
 gist   = Two limits of the systems stay: the 8 GiB storage of etcd ends its ladder, and the memory of a Paxi node sets the rate of the Paxos kills at 12.5 %.
 serves = RQ4 RQ5 E3 E5 ch5
 
@@ -881,7 +881,7 @@ ev    = supports repo | repo:docs/PILOT_CHANGES.md | C6, table | A node that for
         supports repo | repo:docs/PILOT_CHANGES.md | C6, outcome | 4548 and 2274 are not valid, 1137 is
 
 [claim method.pilot.systems#4]
-says  = The rule for the rate of the Paxos kills was fixed before these tests.
+says  = The rule for the rate of the Paxos kills was fixed after the first tests at 50 and 25 % had failed and before the three tests that decided.
 ev    = supports repo | repo:docs/PREDICTIONS.md | addendum of 27 Dec | The author set the rule on 26 Dec, 20:20, before these three runs
 
 [block method.pilot.native]

@@ -857,8 +857,9 @@ leader never deletes it from its memory. In the leader kills of Paxos, every
 write enters through such a node. At 50\% and at 25\% of \(r_{\max}\), this
 node ran out of memory after the kill, and the validity checks excluded the
 run. At 12.5\%, the run was valid. The three Paxos kills of the campaign
-therefore run at 12.5\% of \(r_{\max}\). The author fixed the rule before these
-tests: the planned 50\% if it is valid, otherwise the highest of the three
+therefore run at 12.5\% of \(r_{\max}\). The author fixed the rule after
+the first tests at 50\% and 25\% had failed, and before the three tests that
+decided: the planned 50\% if it is valid, otherwise the highest of the three
 tested rates that is valid. The prediction and the checks did not change.
 % D62 and D63; docs/PILOT_CHANGES.md C6 and C7; addendum in docs/PREDICTIONS.md.
 
