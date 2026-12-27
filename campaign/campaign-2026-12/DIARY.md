@@ -159,3 +159,17 @@ The median of the 16 trials is 1.31 s, inside the predicted 0.5 to 3 s.
 **For the thesis.** Give the longest time beside the median, with this cause. To check before Chapter 6 says it:
 in the source of etcd 3.4.30, that a request with a higher term restarts the timer of the server that refuses it,
 and that the option `pre-vote` is off by default in this version.
+
+## Observation 1. The median of etcd at 28422 writes/s has two levels (noted after block 5)
+
+**What was seen.** At the 100 % level with three nodes the median latency was 5.4 to 5.6 ms in blocks 1 to 4 and
+3.2 ms in block 5. Prometheus shows the leader of each run: node 1 in blocks 1 to 4, node 2 in block 5. With
+five nodes (leaders 5, 2, 2, 2, 3) the median was 3.3 to 4.0 ms. With seven nodes it was 3.4 to 3.7 ms (leaders 6, 4, 3
+and 3) and once 6.4 ms (block 4, leader node 2). At 21316 writes/s it stayed at 2.0 to 2.1 ms with each leader.
+The CPU of the leader was 87 to 93 % in all fifteen runs at the full rate.
+
+**What it means.** Not explained yet. The place of the leader fits the runs with three nodes, but node 2 led a slow
+run and four fast ones, so the place alone does not explain all. All runs are valid and held their rate.
+
+**For the thesis.** The comparison of the cluster sizes at the full rate (E3) must show the single runs beside
+the median, because the level of a run can weigh more than the size of the cluster. Nothing was changed.
