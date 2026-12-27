@@ -9,8 +9,9 @@ by M6.2 before the campaign; treat them as budget-grade until then.
 
 Created 2026-07-08. **Since D54 (25 Dec 2026) every cloud run is on AWS:** the
 Terraform is `infra/aws/` with `infra/cloud-init.yaml` (tests: LOCAL_TESTING
-§3). `infra/main.tf` (Hetzner) stays in the repo and is not used. Nothing in
-this file has run on real AWS yet.
+§3). `infra/main.tf` (Hetzner) stays in the repo and is not used. The canary and
+the pilot ran on AWS on 26 and 27 Dec 2026 (`docs/PILOT_CHANGES.md`); the
+campaign has not.
 
 ---
 
@@ -35,7 +36,7 @@ this file has run on real AWS yet.
 │        │ consensus writes    │ scrapes :9100 :2381 :7071 :7000 :26660         │
 │        │ (open-loop)         │                                                │
 │  ┌─────┴──────────────┐   ┌──┴──────────────────┐                             │
-│  │ loadgen m8id.large │   │ obs .21  t3.medium  │                             │
+│  │ loadgen m8id.2xl.  │   │ obs .21  t3.medium  │                             │
 │  │ .20: harness jar   │──▶│ prometheus + grafana│                             │
 │  │ results tree (CSV) │◀──│ (query_range API)   │                             │
 │  └────────────────────┘   └─────────────────────┘                             │
@@ -73,9 +74,9 @@ ssh-keygen -t ed25519 -C thesis -f ~/.ssh/aws_thesis -N ""   # once; the scripts
 aws login --profile thesis          # browser; region eu-north-1
 export AWS_PROFILE=thesis           # Terraform reads this login by itself
 aws sts get-caller-identity
-# m8id.large and t3.medium must both be offered in the chosen zone:
+# m8id.large, m8id.2xlarge and t3.medium must all be offered in the chosen zone:
 aws ec2 describe-instance-type-offerings --location-type availability-zone \
-  --filters Name=instance-type,Values=m8id.large,t3.medium \
+  --filters Name=instance-type,Values=m8id.large,m8id.2xlarge,t3.medium \
   --query 'InstanceTypeOfferings[].[Location,InstanceType]' --output text
 ( cd infra/aws && terraform init && \
   terraform plan -var expires_at=$(date -d '+12 hours' +%s) )     # Plan: 30 to add
@@ -86,13 +87,13 @@ plan, apply, destroy and the zero check, not for the runs.
 
 | Command (from `infra/aws/`) | Shape | USD/h |
 |------------------------|-------|-----|
-| `terraform apply -var expires_at=$(date -d '+12 hours' +%s)` (the author only, after G2) | 7 × m8id.large nodes + loadgen m8id.large + obs t3.medium | 1.238 |
-| the same with `'+36 hours'` for the campaign (279 runs: 15.0 h of load plus 60 to 75 s per run = 20 to 21 h; at worst about 32 h, with 120 s per run and a quarter of the runs repeated); `'+42 hours'` when the E3 ladders also run in this session. With 12 h the nodes would end in the middle of the runs | the same | 1.238 |
+| `terraform apply -var expires_at=$(date -d '+12 hours' +%s)` (the author only, after G2) | 7 × m8id.large nodes + loadgen m8id.2xlarge (D60) + obs t3.medium | 1.654 |
+| the same with `'+36 hours'` for the campaign (279 runs: 15.0 h of load plus 60 to 75 s per run = 20 to 21 h; at worst about 32 h, with 120 s per run and a quarter of the runs repeated); `'+42 hours'` when the E3 ladders also run in this session. With 12 h the nodes would end in the middle of the runs | the same | 1.654 |
 
-The price is without VAT (1.535 with 24 % VAT), from the AWS price list for
-Stockholm, Dec 2026: 8 × m8id.large 0.1386 + 1 × t3.medium 0.0432 + 9 public
+The price is without VAT (2.051 with 24 % VAT), from the AWS price list for
+Stockholm, Dec 2026: 7 × m8id.large 0.1386 + 1 × m8id.2xlarge 0.5544 + 1 × t3.medium 0.0432 + 9 public
 IPv4 × 0.005 + 9 × 40 GB of gp3 at 0.0836 per GB-month. AWS bills per second
-(60 s minimum). A session of 12 h costs 14.86 USD (18.42 with VAT). The
+(60 s minimum). A session of 12 h costs 19.85 USD (24.61 with VAT). The
 account has no spend limit (the advanced features, active since 25 Dec, remove
 it), so AWS stops nothing by itself: the dead-man switch and `zero_aws.sh` are
 the protection. A budget only sends an email, and its data is 8 to 12 h late.

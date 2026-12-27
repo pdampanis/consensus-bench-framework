@@ -152,14 +152,14 @@ and no `terraform apply` happens before it.
   `export AWS_PROFILE=thesis` (runbook §2). There is no token.
 
 ### 3. The stock check — free, and a STOP gate
-`m8id.large` and `t3.medium` must both be offered in the chosen zone. The
+`m8id.large`, `m8id.2xlarge` and `t3.medium` must all be offered in the chosen zone. The
 command is in runbook §2, "Before the apply". The prices there come from the
 AWS price list of December 2026.
 
 ### 4. The first deployment — the canary
 `docs/CAMPAIGN_RUNBOOK.md` §8 step 0: the 7 runs of `campaign/canary.yaml`
-on the one shape (7 × m8id.large + loadgen m8id.large + obs t3.medium,
-1.238 USD/h without VAT, runbook §2). In `infra/aws/` you type
+on the one shape (7 × m8id.large + loadgen m8id.2xlarge + obs t3.medium,
+1.654 USD/h without VAT, runbook §2). In `infra/aws/` you type
 `terraform apply -var expires_at=$(date -d '+12 hours' +%s)`; no model does.
 Expect `Plan: 30 to add`. AWS bills per second. `docs/FIRST_MANUAL_DEPLOY.md`
 (the September n=3 hand canary) is superseded.

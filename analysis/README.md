@@ -135,7 +135,7 @@ Outputs in `--out` (statistics per D28):
   busier follower); `cpu_leader_basis` says how the leader was found or
   why not. Only Paxos's leader is known: node 1 (the probe write makes
   endpoint 0 the leader; D33), and node k is the k-th lowest private IP
-  (infra/main.tf); a `thesis-<sys><k>` container name in `events/` that
+  (infra/aws/main.tf); a `thesis-<sys><k>` container name in `events/` that
   contradicts that order leaves it unknown. etcd's leader is
   in `metrics/etcd_is_leader.csv` (exported since 17 Dec), which the
   analysis does not read, EPaxos has none, CometBFT's

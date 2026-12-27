@@ -278,7 +278,7 @@ which is gated behind the G2 review — do not run it casually.**
 cd infra/aws      # needs the login of CAMPAIGN_RUNBOOK §2
 terraform plan -var expires_at=$(date -d '+12 hours' +%s)
 ```
-**You should see** `Plan: 30 to add` (9 servers, 1.238 USD/h without VAT).
+**You should see** `Plan: 30 to add` (9 servers, 1.654 USD/h without VAT).
 Confirm the IP scheme in the plan output: consensus nodes
 `10.0.0.11–17`, loadgen `10.0.0.20`, obs `10.0.0.21`. (The tests that need no
 login: `LOCAL_TESTING.md` §3.) This proves the

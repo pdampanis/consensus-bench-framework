@@ -22,7 +22,8 @@ far behind it is (see `docs/SYNC.md`).
 make            both PDFs
 make docx       both .docx files (run make first)
 make all        all four, then every check
-make check      every check, nothing built
+make check      the source checks, nothing built (not the .docx checks)
+make check-en   the English checks that stop on an error
 ```
 
 Needs: XeLaTeX with `polyglossia`, `latexmk`, `pandoc`, `python-docx`,
@@ -30,6 +31,13 @@ Needs: XeLaTeX with `polyglossia`, `latexmk`, `pandoc`, `python-docx`,
 of contents. The PDF uses the CMU fonts (TeX Live `cm-unicode`, or
 `fonts-cmu` on Debian/Ubuntu); without them it falls back to the Word
 look in Times New Roman or Liberation Serif. See `docs/FORMAT.md`.
+
+Without a local TeX, build the PDFs in Docker (from the repository root):
+
+```
+docker build -t thesis-tex thesis/docker
+cd thesis && docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/thesis" thesis-tex make
+```
 
 ## Why the .docx exists
 
@@ -60,6 +68,7 @@ figures/labels-*.tex       the text of the figures, one file per language
 style/                     the class setup and THE diagram standard
 data/                      measurements register, abbreviations
 bib/references.bib         every entry carries how it was verified
+truth/                     per chapter: which evidence supports which claim
 tools/                     the checks (see below)
 docx/                      the LaTeX -> Word pipeline
 docs/SYNC.md               how the two editions stay level
@@ -67,8 +76,9 @@ docs/SYNC.md               how the two editions stay level
 
 ## The checks
 
-`make check` runs all of them. None of them is decorative; each one
-exists because something went wrong once.
+`make check` runs the checks in this table up to `mainparity.py`. Run
+`make docx-check` and `make docx-selftest` for the last two, and
+`python3 tools/truth-check.py ch1` (one chapter) for the evidence graph.
 
 | tool | question it answers |
 |------|--------------------|
@@ -82,6 +92,7 @@ exists because something went wrong once.
 | `ste-check.py`    | English prose against Simplified Technical English |
 | `ate-check.py`    | the Greek mirror of the above |
 | `mainparity.py`   | do the two editions have the same page order |
+| `truth-check.py`  | does every claim of an English chapter have current evidence |
 | `docx/verify.py`  | 16 checks: does the .docx say the same as the PDF |
 | `docx/selftest.py`| damages the .docx 16 ways; each check must catch its own |
 
@@ -92,7 +103,8 @@ self-test is what found them.
 
 **Which target fails.** `make check` reports and always exits 0, so one
 noisy linter cannot stop you working. `make check-strict` is the one for
-CI: it exits non-zero on a stale block, a parity difference, a page order
+CI (today it fails, because the Greek is behind; use `make check-en`):
+it exits non-zero on a stale block, a parity difference, a page order
 that differs between the editions, a broken diagram standard, an
 undeclared measurement or a bad citation.
 
@@ -128,8 +140,7 @@ figures, tables, back matter), and the format decisions still open.
 
 ## Status
 
-Chapters 1 and 2 are written in both languages. The experimental
-chapters are not, and the abstract deliberately still carries a marked
-placeholder where the findings go. `make data` is the list of what the
-benchmark campaign has to produce before that placeholder can be
-replaced.
+The English chapters 1 to 8 have text. The sentences that wait for measured
+numbers print [PENDING], and the abstract keeps a marked placeholder for the
+findings. The Greek edition is behind: `make sync` lists what to translate.
+`make data` lists the numbers that the campaign must still produce.

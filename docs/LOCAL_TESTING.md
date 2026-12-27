@@ -378,8 +378,8 @@ cd $REPO/infra/aws && terraform init && terraform validate && terraform test
 terraform plan -var expires_at=$(date -d '+12 hours' +%s)
 ```
 
-**Expect:** `Plan: 30 to add` and 9 servers: 8 × `m8id.large` and
-1 × `t3.medium` (1.238 USD/h without VAT).
+**Expect:** `Plan: 30 to add` and 9 servers: 7 × `m8id.large`,
+1 × `m8id.2xlarge` and 1 × `t3.medium` (1.654 USD/h without VAT).
 
 **3.2 and 3.3 below test the old Hetzner configuration, `infra/main.tf`. It
 stays in the repo and is not used (D54).**

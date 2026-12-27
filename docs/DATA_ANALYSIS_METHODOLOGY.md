@@ -19,9 +19,10 @@ drivers and goldens stay in the repository, unused. **Scenarios** (D23):
 `baseline` and `leader_kill` only; the other fault families stay in the
 code.
 
-**Hardware** (D21, D54): one cloud shape on AWS. Seven m8id.large consensus
+**Hardware** (D21, D54, D60): one cloud shape on AWS. Seven m8id.large consensus
 VMs (a fixed-performance type: 2 vCPUs, which are the 2 threads of one core,
-and a local NVMe disk), an m8id.large load generator and a burstable
+and a local NVMe disk), an m8id.2xlarge load generator (8 vCPUs; m8id.large in the first part of
+the pilot, `PILOT_CHANGES.md` C1) and a burstable
 t3.medium observability VM. The CFT
 systems use nodes 1–3, CometBFT nodes 1–4 (3f + 1 with f = 1), and the
 scaling cells 5 or 7 nodes. CFT and BFT systems therefore run on the same

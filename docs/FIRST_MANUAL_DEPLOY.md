@@ -4,8 +4,8 @@
 > September plan for a hand-driven canary at n=3 **on Hetzner. Since D54
 > (25 Dec 2026) every run is on AWS, so no command, price, type, token or
 > key below holds.** The current path is
-> `docs/CAMPAIGN_RUNBOOK.md`: one shape (7 × m8id.large + loadgen m8id.large +
-> obs t3.medium, 30 resources, 1.238 USD/h, runbook §2), the bring-up of PLAN 5.2
+> `docs/CAMPAIGN_RUNBOOK.md`: one shape (7 × m8id.large + loadgen m8id.2xlarge +
+> obs t3.medium, 30 resources, 1.654 USD/h, runbook §2), the bring-up of PLAN 5.2
 > (apply, `scripts/install_deadman.sh`, `bootstrap_loadgen.sh` with
 > `node_facts.sh`, `ship_images.sh`, `deploy_obs.sh`, `preflight.sh`), and the canary as the 7 runs of
 > `campaign/canary.yaml` (runbook §8 step 0). Stale below: the n=3 shape,

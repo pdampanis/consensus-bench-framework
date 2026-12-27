@@ -14,7 +14,7 @@ an existing decision; D1–D11 stand.
 
 > **D21 and D54 replaced the shapes, server types and prices of this file
 > (25 Dec 2026).** Every run is on AWS, on one shape: 7 × m8id.large, loadgen
-> m8id.large, obs t3.medium, 1.238 USD/h without VAT (runbook §2). The phases
+> m8id.2xlarge, obs t3.medium, 1.654 USD/h without VAT (runbook §2). The phases
 > A, B and C, the ccx and cpx types and every euro amount below are the July
 > 2026 estimate for Hetzner, kept for its reasoning.
 >
