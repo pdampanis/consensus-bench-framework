@@ -315,6 +315,8 @@ by the ladder rule. "Next step" is the first step that failed.
 (a) The stall of Paxos at 11369 starts with the load generator at 33 % and node 1
 at 88 %. The load generator passes 70 % only after it. By rule 6 the text still
 says: r_max is a lower bound.
+*Added on 27 Dec, 18:54: the first stall at 11369 is explained. Paxi writes a debug log of every message, and at this rate
+the log needs more than the disk of the leader can take (`campaign/campaign-2026-12/DIARY.md`, event 5).*
 (b) At the edge. The same step failed in both acceptance tests, with 82 % and 89 %
 of the writes in time. In the ladder it had 100 %. The rule was set before, so
 7276 counts. The 100 % cell of the campaign needs 6 valid runs of 8.

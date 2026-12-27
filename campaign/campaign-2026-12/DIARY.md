@@ -49,7 +49,9 @@ writes/s on AWS:
 | 27 Dec, 16:34 | campaign, block 6 | holds | 26 % |
 
 In the repeated ladder of the pilot 9095 and 11369 writes/s stopped for good at seconds 75 and 22.
-The logs of Paxi are empty, so the exact place in its code is not known.
+The exact place in the code of Paxi is not known. *Corrected on 27 Dec, 18:54: this line first said that the logs of Paxi
+are empty. Only the output of `docker logs` is empty. Paxi writes a log file inside its container, and the file is deleted
+with the container; see event 5.*
 
 **Block 2 (07:15 and 09:01).** Both attempts of `epaxos-n3-r100-b2` stopped in the same way: 8.75 % and
 17.85 % of the measured writes did not commit. The row has no attempt left and stays `failed`. In the
@@ -179,6 +181,55 @@ The median of the 23 trials is 1.30 s.
 restarts its election timer before it decides on the vote (`raft/raft.go`, lines 843 to 872 and 610 to 619), and `pre-vote`
 is off by default (`embed/config.go`, line 444). One exception: a server that heard from a leader less than one
 election timeout ago ignores the request.
+
+## Event 5. Paxi writes a debug log of every message (found 27 Dec, 18:40)
+
+**What was found.** A review of the metrics saw that the Paxi servers write a lot to their disks, although they keep their
+data in memory. The start command does not set `-log_level`, and the default of Paxi is DEBUG. So each server writes every
+message to `/paxi-server.<id>.log` in its container, with the 1 KB value as hexadecimal text. It was so in the pilot and in
+all runs of the campaign.
+
+| Run (blocks 1 to 6) | Written to the disk per 1 KB write | In total |
+|---|---|---|
+| Paxos, leader, 9095 writes/s | 11.0 KB | 100 MB/s |
+| Paxos, each follower, 9095 writes/s | 0.1 KB | 1 MB/s |
+| EPaxos, each server, 7276 writes/s | 6.5 to 6.6 KB | 48 MB/s |
+
+**Effect on Paxos.** The local disk of a server sustains about 113 MB/s. At 11.0 KB for each write this is about 10,250
+writes/s, between the last step that held in the pilot (9095) and the first that failed (11369). In all three pilot runs at
+11369 the disk of the leader stayed at 113 MB/s, the data that waited for the disk grew, and the rate fell after 69 to 71
+seconds. So 9095 writes/s is the limit of Paxos **with this log on these servers**. The limit without the log is not known.
+
+**Effect on EPaxos.** No link between the log and the dips was found: the disk is about 7 % busy, and the disk and memory
+values in the dips are like those at random moments. The log also costs CPU time. How much on these servers is not measured.
+
+**Effect on etcd and CometBFT.** None from this log: they do not use Paxi. But etcd with three nodes reaches the same limit
+of the disk with its own data: at 21316 and 28422 writes/s its leader writes about 112 MB/s.
+
+**Effect on the data.** The runs are valid and alike: every run of Paxos and EPaxos had the same log.
+
+**What was done.** Nothing was changed: blocks 7 and 8 run with the same command as blocks 1 to 6.
+
+**For the thesis.** Say that Paxi ran with its default log level. "In memory" is true for its data, not for its disk use.
+The maximum rate of Paxos is a value for this setup. The comparisons of Paxos with etcd and with EPaxos include the cost of
+the log.
+
+## Event 6. The automatic copy ran during measured runs (found 27 Dec, 18:32)
+
+**What was found.** After each block the watch program copied the data to the laptop while the next run was measured. Seven
+valid runs of blocks 1 to 6 overlap a copy. Six of them look like the other runs of their cell. The seventh,
+`etcd-n7-r100-b4`, is different: its median is 6.4 ms (other blocks 3.4 to 3.7 ms), and 1 % of its writes left the load
+generator 3 ms late or more (all other valid runs: 0.3 ms or less).
+
+**Cause.** Not proven. The copy ran in seconds 12 to 122 of that run. But its leader also made half the usual number of disk
+syncs per second after the copy had ended, so the copy alone does not explain the run.
+
+**Effect on the data.** All seven runs passed every check and stay in the data.
+
+**What was done.** No copy between blocks 7 and 8: everything is copied after the last run. Only the watch program on the
+laptop was changed.
+
+**For the thesis.** Name this run where E3 shows the single runs of etcd with seven nodes.
 
 ## Observation 1. The median of etcd at 28422 writes/s has two levels (noted after block 5, continued after block 6)
 
