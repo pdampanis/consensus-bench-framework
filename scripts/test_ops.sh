@@ -638,9 +638,14 @@ check "collect: the VMs that answer keep their facts" grep -q '^LOADGEN kernel .
 # the VMs, and no metric holds them.
 printf '#!/bin/sh\necho "     bw_in_allowance_exceeded: 7"; echo "     rx_bytes: 1"\n' > "$C/rbin/ethtool"
 printf '#!/bin/sh\necho "Last offset     : +0.000000123 seconds"\n' > "$C/rbin/chronyc"; chmod +x "$C/rbin/ethtool" "$C/rbin/chronyc"
+# The type, the zone and the rack group of each VM, its CPU, memory and network settings.
+printf '#!/bin/sh\nfor u; do :; done; case "$u" in */api/token) echo tok ;; */instance-type) echo m8id.fake ;; */placement/group-name) echo spread-a ;; *) exit 22 ;; esac\n' > "$C/rbin/curl"
+printf '#!/bin/sh\necho "net.ipv4.tcp_fin_timeout = 1"\n' > "$C/rbin/sysctl"; chmod +x "$C/rbin/curl" "$C/rbin/sysctl"
 mkdir -p "$H/192.0.2.11"; A6=$(collect "$C/dest6")
 check "collect: host_state.txt keeps each node's network limits and clock" \
   sh -c "sed -n '/^== NODE1/,/^== LOADGEN/p;/^== NODE1/,\$p' '$A6/provenance/host_state.txt' | grep -q 'bw_in_allowance_exceeded: 7' && grep -q 'Last offset' '$A6/provenance/host_state.txt' && ! grep -q rx_bytes '$A6/provenance/host_state.txt'"
+check "collect: host_state.txt has the type, the rack group and the network settings of a VM" \
+  sh -c "grep -qx 'instance-type m8id.fake' '$A6/provenance/host_state.txt' && grep -qx 'placement/group-name spread-a' '$A6/provenance/host_state.txt' && grep -qx 'placement/availability-zone not known' '$A6/provenance/host_state.txt' && grep -q 'tcp_fin_timeout = 1' '$A6/provenance/host_state.txt' && grep -q '^MemTotal' '$A6/provenance/host_state.txt'"
 # A live VM whose Docker is down is not "deleted": it keeps its kernel fact.
 printf '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2; exit 1\n' > "$C/rbin/docker"
 mkdir -p "$H/192.0.2.11"; A5=$(collect "$C/dest5")
