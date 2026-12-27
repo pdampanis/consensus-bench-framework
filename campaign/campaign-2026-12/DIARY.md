@@ -6,6 +6,7 @@ The changes and decisions before the campaign are in `docs/PILOT_CHANGES.md`.
 | Block | Runs | Complete and valid | First attempts that failed | Copy on the laptop |
 |---|---|---|---|---|
 | 1 | 37 | 37 | 1 (event 1) | 27 Dec, 06:50 |
+| 2 | 34 | 33 (`epaxos-n3-r100-b2` failed both attempts) | 2 (event 1, event 3) | 27 Dec, 09:13 |
 
 ## Event 1. EPaxos stops at 7276 writes/s (27 Dec, 06:05)
 
@@ -85,7 +86,8 @@ at 5457 writes/s up to the end of block 2 are valid (11 of 11, with the repeat o
 the campaign is that nobody logs in to a node while a plan runs. It was broken here.
 
 **Effect on the data.** No valid run was lost. The plan repeated the run at 09:02:42 with nobody on the
-nodes: complete and valid, 654,840 measured writes and no error. The failed attempt is kept in
+nodes: complete and valid, 654,840 measured writes and no error. Its median (0.69 ms) and p99
+(628 ms) lie inside those of the six other runs of its kind (0.68 to 0.75 ms, 179 to 659 ms). The failed attempt is kept in
 `failed-attempts/` and is not counted as a failure of EPaxos.
 
 **What was done.** No manual login to nodes 1 to 7 until the last run has ended, for any reason. A log
