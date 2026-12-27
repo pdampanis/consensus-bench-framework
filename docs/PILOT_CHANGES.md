@@ -61,6 +61,8 @@ to UK time in winter.
 | 00:18 | 02:18 | etcd n = 5 ladder done (27 Dec) |
 | 01:24 | 03:24 | etcd n = 7 ladder done, all repeated ladders done (27 Dec) |
 | 01:25 – 01:53 | 03:25 – 03:53 | Test 3, Paxos leader kill at 4548, 2274 and 1137: only 1137 is valid, so D62 applies |
+| 01:57 – 02:25 | 03:57 – 04:25 | G3 rounds 4 to 6: etcd within 15 % at 21316, outside at 225; Paxos outside at both |
+| 02:02 | 04:02 | The author adds 9 short etcd runs (D63); they start at 02:25 |
 
 ## Decisions of the author after the freeze
 
@@ -308,10 +310,20 @@ what the harness adds on the new one. H-CFT-2 (b) divides by the gap between
 etcd and Paxos, so this value is needed for the machine and the jar of the
 campaign: one round at 225 ops/s and the round at 75 % of the r_max of etcd (D59).
 
-| Round | Load generator | Rate | etcd | Paxos |
-|---|---|---|---|---|
-| 4 | `m8id.2xlarge` | 225 | | |
-| 5 | `m8id.2xlarge` | 75 % of r_max of etcd | | |
+The second round was planned at 75 % of the r_max of etcd for both. That is 21316,
+more than twice the r_max of Paxos, so each system ran at 75 % of its own r_max.
+Medians in ms, harness / native, with 8 vCPUs (`m8id.2xlarge`), 27 Dec, 01:57 to 02:25 UK:
+
+| Round | System | Rate | Harness | Native | Difference | Ratio | Within 15 % |
+|---|---|---|---|---|---|---|---|
+| 4 | etcd | 225 | 1.419 | 1.014 | 0.405 | 1.399 | no |
+| 4 | Paxos | 225 | 1.393 | 0.863 | 0.530 | 1.614 | no |
+| 5 | etcd | 21316 | 2.121 | 2.041 | 0.080 | 1.039 | yes |
+| 6 | Paxos | 6821 | 0.620 | 0.447 | 0.173 | 1.386 | no |
+
+All sides kept their rate. At 225 writes/s the difference is larger than in rounds
+1 to 3 (0.05 to 0.22 ms), which had the smaller load generator. **OPEN:** the cause.
+Raw files: `~/thesis-archives/g3/2026-12-27T015716Z`, `…T021101Z`, `…T021800Z`.
 
 ---
 
