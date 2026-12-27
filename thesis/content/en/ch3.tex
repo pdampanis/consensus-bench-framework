@@ -371,10 +371,7 @@ failure detector.
 
 %%blk cft.raft.lead
 Raft keeps the single leader of Multi-Paxos, but it specifies how the
-leader is elected and how the logs are repaired, with understandability
-as its stated goal. This section gives its history, the algorithm and
-its comparison with Paxos, etcd as the implementation that this thesis
-measures, and the predictions for etcd.
+leader is elected and how the logs are repaired.
 
 %%blk cft.raft.hist.head
 \subsection{History and primary sources}
@@ -383,12 +380,12 @@ measures, and the predictions for etcd.
 Ongaro and Ousterhout presented Raft in 2014. Their ``primary goal was
 understandability''~\cite{ongaro2014raft}. Raft makes the replicated
 log the central abstraction, instead of a series of single-decree
-instances. Its paper also specifies two of the parts that
-Section~\ref{sec:paxi} finds missing or only sketched in the papers on
-Paxos: leader election and membership changes~\cite{ongaro2014raft}. An extended version adds log
-compaction~\cite{ongaro2014raftextended}. Two later studies examined
-the claims of Raft. Howard et al.\ implemented Raft again and repeated
-its evaluation~\cite{howard2015raftrefloated}, and Howard and Mortier
+instances. Its paper also specifies two of the parts that the papers on
+Paxos only sketch (Section~\ref{sec:paxi}): leader election and
+membership changes~\cite{ongaro2014raft}. An extended version adds log
+compaction~\cite{ongaro2014raftextended}. Howard et al.\ later
+implemented Raft again and repeated its
+evaluation~\cite{howard2015raftrefloated}, and Howard and Mortier
 compared it with Paxos~\cite{howard2020paxosraft}.
 
 %%blk cft.raft.alg.head
@@ -418,27 +415,21 @@ subproblems~\cite[p.~307]{ongaro2014raft}:
 
 %%blk cft.raft.alg.example
 In the running example, suppose that \(A\) is the leader in term~1 and
-stops. \(B\) and \(C\) receive no more messages from it, and the random
-timeout of \(B\) expires first. \(B\) starts term~2, votes for itself
-and asks \(C\) for its vote. \(C\) has not voted in term~2 and its own
-log is not more up-to-date than that of \(B\), so \(C\) grants the vote,
-and \(B\) leads with the majority \(\{B, C\}\). Had both timed out at
-the same moment, each would have voted for itself, neither would have
-reached a majority, and a new term with new random timeouts would have
-followed.
+stops. The random timeout of \(B\) expires before that of \(C\). \(B\)
+starts term~2, votes for itself and asks \(C\) for its vote. \(C\) has
+not voted in term~2 and its own log is not more up-to-date than that of
+\(B\), so \(C\) grants the vote, and \(B\) leads with the majority
+\(\{B, C\}\). Had both timed out at the same moment, each would have
+voted for itself, neither would have reached a majority, and a new term
+with new random timeouts would have followed.
 
 %%blk cft.raft.cmp.02
 How fast an election ends depends on the timeouts. Ongaro and
 Ousterhout report that with an election timeout of 12--24~ms, a leader
-was elected in 35~ms on average~\cite[p.~317]{ongaro2014raft}. Shorter
-timeouts break the timing requirement of Raft, that the broadcast time
-is much shorter than the election timeout, so they recommend a
-conservative timeout such as 150--300~ms~\cite[p.~317]{ongaro2014raft}.
-Howard et al.\ implemented Raft again in OCaml, checked more than
-100,000 simulation traces against a model of the nodes, and repeated
-these election measurements in simulation. The results were very
-similar, except that the simulation took longer to elect a leader under
-high contention~\cite[pp.~12, 16, 18]{howard2015raftrefloated}.
+was elected in 35~ms on average. Shorter timeouts break the timing
+requirement of Raft, that the broadcast time is much shorter than the
+election timeout, so they recommend a conservative timeout such as
+150--300~ms~\cite[p.~317]{ongaro2014raft}.
 
 %%blk cft.raft.alg.02
 The rules of log replication give the Log Matching Property: if an
@@ -449,23 +440,20 @@ before it responds to a request~\cite{ongaro2014raft}, so a restarted
 node keeps its vote and its log.
 
 %%blk cft.raft.alg.03
-One rule needs care. Ongaro and Ousterhout show a sequence of events in
-which an entry of an earlier term is stored on a majority and a later
-leader still overwrites it~\cite{ongaro2014raft}. Raft therefore never
-commits an entry of a previous term by counting replicas. A leader
-counts replicas only for entries of its current term, and when such an
-entry commits, all earlier entries commit indirectly, by the Log
-Matching Property~\cite{ongaro2014raft}. Howard et al.\ examine the
-same case~\cite{howard2015raftrefloated}.
+One rule needs care. An entry of an earlier term can be stored on a
+majority, and a later leader can still overwrite
+it~\cite{ongaro2014raft}. A Raft leader therefore counts replicas only
+for entries of its current term. When such an entry commits, all earlier
+entries commit with it, by the Log Matching
+Property~\cite{ongaro2014raft}.
 
 %%blk cft.raft.alg.04
 Membership changes use joint consensus, in which the majorities of the
 old and the new configuration overlap during the
-change~\cite{ongaro2014raft}. The conference paper omits log compaction
-for lack of space~\cite{ongaro2014raft}. The extended version adds
-snapshots, which the leader sends to slow followers with
-InstallSnapshot, and a no-op entry that each new leader commits at the
-start of its term~\cite[\S\S7--8]{ongaro2014raftextended}.
+change~\cite{ongaro2014raft}. The extended version adds snapshots, which
+the leader sends to slow followers, and a no-op entry that each new
+leader commits at the start of its
+term~\cite[\S\S7--8]{ongaro2014raftextended}.
 
 %%blk cft.raft.cmp.03
 Howard and Mortier describe a simplified Paxos in the terms of Raft.
@@ -484,11 +472,9 @@ differ only in leader election~\cite[pp.~1, 5]{howard2020paxosraft}:
 \end{enumerate}
 
 %%blk cft.raft.cmp.04
-Howard and Mortier conclude that Raft is easier to understand in large
-part because its paper is clear, and not because of the
-algorithm~\cite[p.~1]{howard2020paxosraft}. Flexible Paxos
-(Section~\ref{sec:paxos}) is a separate result: it generalizes Paxos
-and is not one of the three differences.
+They also conclude that Raft is easier to understand in large part
+because its paper is clear, and not because of the
+algorithm~\cite[p.~1]{howard2020paxosraft}.
 
 %%blk cft.raft.impl.head
 \subsection{Implementation: etcd v3.4.30}
@@ -501,72 +487,50 @@ sends a write over gRPC. The leader appends the entry to its write-ahead
 log (WAL) and sends it to the followers, and each member flushes its
 WAL with \texttt{fdatasync} before it
 acknowledges~\cite{etcd3430source}\grey. When a majority holds the
-entry, the leader commits it and applies it. The storage backend keeps
-the key-value data and its revisions in bbolt, version 1.3.8 in etcd
-v3.4.30~\cite{etcd3430source}\grey.
-
-%%blk cft.raft.impl.02
-The etcd performance guide names network and disk I/O as the two
-physical limits on commit latency. A typical \texttt{fdatasync} takes
-about 10~ms on a spinning disk and often less than 1~ms on an
-SSD~\cite{etcd34performance}\grey. Its benchmark ran etcd 3.2.0 on three
-cloud machines with 8 virtual CPUs and SSDs. It reports an average write
-latency of 1.6~ms for one client, and 44,341 to 50,104 writes per second
-for 1,000 clients~\cite{etcd34performance}\grey.
+entry, the leader commits it and applies it. The storage backend
+\texttt{bbolt} keeps the key-value data~\cite{etcd3430source}\grey.
 
 %%blk cft.raft.impl.03
-The etcd tuning guide adds that long \texttt{fsync} latencies can make
-etcd miss heartbeats, and that request timeouts and a temporary loss of
-the leader then follow. The defaults are a heartbeat interval of 100~ms
-and an election timeout of 1000~ms~\cite{etcd34tuning}\grey, and the
-deployment of this thesis keeps both (Chapter~\ref{ch:method}). Each
-follower draws its actual timeout at random, from the election timeout
-up to almost twice that value~\cite{etcd3430raft}\grey. With the
-defaults, a follower that hears nothing from the leader therefore
-starts an election between about 1 and 1.9~s after the last message
-that it received.
+The defaults of etcd are a heartbeat interval of 100~ms and an election
+timeout of 1000~ms~\cite{etcd34tuning}\grey, and this thesis keeps both
+(Chapter~\ref{ch:method}). Each follower draws its actual timeout at
+random, from the election timeout up to almost twice that
+value~\cite{etcd3430raft}\grey. A follower that hears nothing from the
+leader therefore starts an election between about 1 and 1.9~s after the
+last message that it received. A slow disk can also start one: the etcd
+tuning guide warns that long \texttt{fsync} latencies can make etcd miss
+heartbeats and lose its leader for a
+time~\cite{etcd34tuning}\grey.
 
 %%blk cft.raft.impl.04
 Client routing adds a hop, because a write that reaches a follower first
 goes on to the leader. In Experiment E1 the client of the harness
-spreads the writes over all members in turn (round-robin). With \(n\)
-members, about \((n-1)/n\) of the writes reach a follower first, which
-is two of three at \(n = 3\). The etcd documentation gives no figure for
-this hop. Its benchmark compares ``leader only'' with ``all members''
-only at 1,000 clients, and there ``all members'' had the lower average
-latency, 20~ms against 22~ms~\cite{etcd34performance}\grey.
-Experiment E2 measures the hop directly.
-
-%%blk cft.raft.impl.05
-The etcd benchmark reports linearizable and serializable reads
-separately~\cite{etcd34performance}\grey. The harness of this thesis
-issues only writes, so the choice of the read path does not affect the
-measurements.
+spreads the writes over all members in turn (round-robin), so about
+\((n-1)/n\) of the writes take this hop, which is two of three at
+\(n = 3\). The etcd documentation gives no figure for it. Its benchmark,
+with etcd 3.2.0 on three cloud machines, compares ``leader only'' with
+``all members'' only at 1,000 clients, and there ``all members'' had the
+lower average latency, 20~ms against
+22~ms~\cite{etcd34performance}\grey. Experiment E2 measures the hop
+directly.
 
 %%blk cft.raft.cmp.05
-The similarity that Howard and Mortier describe gives the evaluation a
-reference point. If the two algorithms differ only in leader election,
-a large gap in steady-state latency between etcd and the Multi-Paxos of
-Paxi points to factors outside the consensus rounds. Four such factors are
-disk persistence, the client protocol (gRPC for etcd, plain HTTP
-requests for Paxi), batching and client routing. In this setup the Multi-Paxos of Paxi
-receives every write at its leader, while etcd by default spreads the
-writes over all members.
+If Raft and Paxos differ only in leader election, a large gap in
+steady-state latency between etcd and the Multi-Paxos of Paxi points to
+factors outside the consensus rounds. Four such factors are disk
+persistence, the client protocol (gRPC for etcd, plain HTTP requests for
+Paxi), batching and client routing, because every Multi-Paxos write goes
+directly to the leader.
 
 %%blk cft.raft.impl.06
-Experiments E1 and E2 separate the costs of the etcd system. All runs
-use virtual machines of one fixed-performance type
-(Section~\ref{sec:testbed}). E1 measures
-etcd in its default setup, in which the client spreads the writes over
-all members and every member flushes its WAL before it acknowledges. E2
-changes one factor at a time, at 75\% of the maximum sustainable rate:
+Experiment E2 separates two of these factors inside etcd, the disk and
+the routing. It changes one of them at a time, at 75\% of the maximum sustainable rate:
 \begin{enumerate}[label=(E2\alph*),leftmargin=3.1em]
   \item etcd runs with \texttt{-{}-unsafe-no-fsync}. The flag removes the
-  flush of the WAL and of the storage backend, so etcd acknowledges
-  a write without a flush of its log entry~\cite{etcd3430source}\grey.
-  etcd still writes the data to the page
-  cache~\cite{etcd34changelog}\grey. A few other flushes remain, for
-  example of snapshot files~\cite{etcd3430source}\grey.
+  flush of the WAL and of the storage backend, but not a few others, such
+  as those of snapshot files~\cite{etcd3430source}\grey. etcd then
+  acknowledges a write that is only in the page
+  cache~\cite{etcd34changelog}\grey.
   \item The client sends every write to the leader.
 \end{enumerate}
 Variant~E2a moves etcd from the synchronous-flush class to the
@@ -580,15 +544,14 @@ leader at the moment of the kill.
 
 %%blk cft.raft.pred.lead
 The first-order model of Equation~\eqref{eq:lmin} names the terms that
-the etcd experiments separate. The flush appears as
-\(d \cdot t_{\mathrm{fsync}}\), which E2a removes, and the forwarding
-hop is part of \(\mathit{RTT}_{\mathrm{client}}\), which E2b removes.
-The etcd benchmark found leader-only routing slower than routing to
-all members at 1,000 clients (Section~\ref{sec:etcd}). The prediction
-for E2b is for an open-loop load at 75\% of the maximum sustainable
-rate, where the forwarding hop is expected to dominate. The election
-timeout of Section~\ref{sec:etcd} sets the scale of a failover, and the
-size of the majority grows with \(n\).
+the etcd experiments separate. E2a removes the flush,
+\(d \cdot t_{\mathrm{fsync}}\), and E2b removes the forwarding hop, a
+part of \(\mathit{RTT}_{\mathrm{client}}\). The etcd benchmark found
+leader-only routing slower than routing to all members at 1,000 clients
+(Section~\ref{sec:etcd}). The prediction for E2b is for an open-loop
+load at 75\% of the maximum sustainable rate, where the forwarding hop
+is expected to dominate. The election timeout sets the scale of a
+failover, and the size of the majority grows with \(n\).
 
 %%blk cft.raft.pred.01
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
