@@ -712,7 +712,7 @@ review = Chapter 3 discloses the same result before H-CFT-5.
 says  = The Multi-Paxos of Paxi has no failure detector and its EPaxos no recovery; E5 kills only the Paxos leader.
 ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | handleRequest | go r.Forward(r.Paxos.Leader(), m)
         supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/msg.go | init(), all message types | gob.Register(PreAccept{}) gob.Register(PreAcceptReply{}) gob.Register(Accept{}) gob.Register(AcceptReply{}) gob.Register(Commit{})
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 12.5, reps: 3
 
 [claim decision.framework.ex.c#13]
 says  = The papers name an election for Multi-Paxos, which they only sketch, and Explicit Prepare for EPaxos.

@@ -807,8 +807,8 @@ steering this change:
   busiest core below 90\%. The mean must not climb by more than a quarter
   during the measurement. The 99th percentile of the delay between the
   planned and the real send must stay below 1~ms. These limits were set before the first
-  run on that machine. The steps of etcd and Paxos passed at once. The step
-  of EPaxos passed only after the changes described next.
+  run on that machine. The steps of etcd and Paxos kept these limits at
+  once. The step of EPaxos kept them only after the changes described next.
 \end{itemize}
 Every run of the campaign uses the larger machine, so all comparisons of
 latency are made with one load generator.

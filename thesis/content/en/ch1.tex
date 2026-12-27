@@ -409,9 +409,9 @@ sustainable rates, command conflict 0\% and 50\%, 20 runs per cell;
 Paxi's EPaxos executes without the dependency graph
 (Section~\ref{sec:scope}).
 E5: kill
-(SIGKILL) at 50\% load: etcd leader (30 trials), one CometBFT validator
-(30 trials; the proposer rotates), Paxos leader (3 trials; no failure
-detector). &
+(SIGKILL) of the etcd leader (30 trials) and one CometBFT validator
+(30 trials; the proposer rotates) at 50\% load, and of the Paxos leader
+(3 trials; no failure detector) at 12.5\%. &
 Throughput; p50, p99, p99.9 latency; median with CI and
 Cliff's~\(\delta\), in E1 for every pair of systems at the same load
 level; CPU-normalized throughput (operations per second per aggregate

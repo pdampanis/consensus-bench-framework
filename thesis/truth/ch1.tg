@@ -367,7 +367,7 @@ gist   = Five experiments (E1-E5) answer the empirical RQs; Table 1.1 maps each 
 serves = ch1.plan
 
 [block intro.rq.tab.rqmap]
-hash   = d90e43d5a2dc
+hash   = 3882f7a2bc81
 gist   = Table 1.1: per RQ, the experiments, systems and variables, metrics and statistics, and literature anchors.
 serves = ch1.plan RQ1 RQ2 RQ3 RQ4 RQ5 E1 E2 E3 E4 E5
 
@@ -409,13 +409,13 @@ ev    = supports amiri2024bedrock | corpus:Amiri et al. - 2024 - The Bedrock of 
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 6 | validator nodes evenly spread among 16 AWS regions in all continents
 
 [claim intro.rq.tab.rqmap#6]
-says  = Table cells: etcd v3.4.30 and CometBFT v0.38.17; E4 Paxos vs EPaxos at one shared rate, 75% of the smaller r_max, conflict 0% and 50%, 20 runs per cell; Paxi's EPaxos executes without the dependency graph; E5 kill at 50%: etcd 30, CometBFT 30, Paxos 3 trials.
+says  = Table cells: etcd v3.4.30 and CometBFT v0.38.17; E4 Paxos vs EPaxos at one shared rate, 75% of the smaller r_max, conflict 0% and 50%, 20 runs per cell; Paxi's EPaxos executes without the dependency graph; E5 kill at 50%: etcd 30, CometBFT 30 trials; Paxos 3 trials at 12.5%.
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/LocalDockerProvider.java | line 41 | etcd v3.4.30 pinned by REGISTRY DIGEST
         supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/LocalDockerProvider.java | line 50 | cometbft v0.38.17 pinned by REGISTRY DIGEST
         supports repo | repo:campaign/matrix.yaml | E4 | Paxos and EPaxos at ONE absolute rate, 75 % of
         supports repo | repo:campaign/matrix.yaml | E4 | Every E4 cell has 20 runs of its own
         supports paxi6823d0b | note | source at 6823d0b | builds no dependency graph
-        supports repo | repo:campaign/matrix.yaml | E5 | {exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3}
+        supports repo | repo:campaign/matrix.yaml | E5 | {exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 12.5, reps: 3}
 
 [block intro.aims.01]
 hash   = ec9e65d44b9c

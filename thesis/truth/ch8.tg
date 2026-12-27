@@ -50,7 +50,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/SshF
         supports repo | repo:thesis/content/en/ch5.tex | method.threats.external | node does not return during the run
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 12.5, reps: 3
 
 [claim conclusions.limits.design#3]
 says  = No experiment cuts the power, so the durability classes rest on documentation and source code.
@@ -92,7 +92,7 @@ ev    = supports repo | repo:campaign/matrix.yaml | cells | exp: E1, system: etc
         supports repo | repo:campaign/matrix.yaml | cells | exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30
         supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30
-        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3
+        supports repo | repo:campaign/matrix.yaml | cells | exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 12.5, reps: 3
 
 [claim conclusions.limits.design#9]
 says  = The pilot measures r_max once for each system and size, and all runs of the campaign use one deployment.

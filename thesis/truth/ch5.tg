@@ -806,7 +806,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Step
 review = That a single passing step does not guarantee six passing runs is a deduction, not a measurement.
 
 [block method.pilot.loadgen]
-hash   = d65e5d594296
+hash   = 17ae2356c906
 gist   = The first load generator passed its CPU limit in the ladders of etcd, Paxos and EPaxos, so a larger one replaces it; four rules fix which ladders count.
 serves = RQ4 RQ5 E1 E3 ch5
 
