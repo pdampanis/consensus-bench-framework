@@ -91,11 +91,18 @@ cp "$INV" "$DEST/provenance/inventory.env"
 } > "$DEST/provenance/provenance.txt"
 # What only the live VM knows: the provider's network limits (cumulative
 # counters, AWS: every "exceeded" must stay 0), the clock against its time
-# source, and the write cache of the measured disk.
+# source, the write cache of the measured disk, and what AWS says about the VM
+# (type, image, zone, rack group; no account number), its CPU, memory and
+# network settings.
 for var in $(compgen -A variable | grep '^PUBLIC_' | sort); do
   echo "== ${var#PUBLIC_} $(date -u +%FT%TZ)"
   on "${!var}" 'ethtool -S "$(ip route show default | cut -d" " -f5 | head -n 1)" | grep exceeded
-    chronyc tracking; chronyc -n sources; grep -H . /sys/block/nvme*/queue/write_cache' 2>/dev/null || true
+    chronyc tracking; chronyc -n sources; grep -H . /sys/block/nvme*/queue/write_cache
+    md=http://169.254.169.254/latest; t=$(curl -s -m 2 -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 60" $md/api/token)
+    for k in instance-type ami-id placement/availability-zone placement/group-name; do
+      echo "$k $(curl -s -f -m 2 -H "X-aws-ec2-metadata-token: $t" $md/meta-data/$k || echo "not known")"; done
+    lscpu | grep -E "^(CPU\(s\)|Model name|Thread|Core)"; grep MemTotal /proc/meminfo
+    sysctl net.ipv4.ip_local_port_range net.ipv4.tcp_tw_reuse net.ipv4.tcp_fin_timeout' 2>/dev/null || true
 done > "$DEST/provenance/host_state.txt"
 
 echo "== 4/4 check on the laptop"
