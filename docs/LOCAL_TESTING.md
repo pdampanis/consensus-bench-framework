@@ -73,8 +73,8 @@ teardown complete — zero thesis-* containers remain
 - `committed` is the rate times the seconds after the warm-up: 100 x 4.
 - `manifest.json` in the results folder says `"status": "complete"` and `"environment": "local"`.
 - A run in which 1 % or more of the writes do not commit says `"status": "failed"`. That is right: the
-  program never makes up a number. A laptop can stall: one of six runs on 27 Dec failed like this, with
-  a pause of about 5 s. Run it again. If it fails every time, it is a real problem.
+  program never makes up a number. One of six runs on 27 Dec failed like this, with a pause of about
+  5 s; the cause was not found. Run it again. If it fails often, look for the cause.
 - All options: [README.md](../README.md), "All options of `local-run`". What each file means:
   [examples/README.md](examples/README.md).
 
