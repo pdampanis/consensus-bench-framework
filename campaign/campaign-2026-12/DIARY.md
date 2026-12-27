@@ -11,6 +11,12 @@ The changes and decisions before the campaign are in `docs/PILOT_CHANGES.md`.
 | 4 | 36 | 35 (`epaxos-n3-r100-b4` failed both attempts) | 1 (event 1) | 27 Dec, 13:49 |
 | 5 | 33 | 32 (`epaxos-n3-r100-b5` failed both attempts) | 1 (event 1) | 27 Dec, 15:58 |
 | 6 | 37 | 37 | 0 | 27 Dec, 18:16 |
+| 7 | 32 | 30 (`epaxos-n3-r100-b7` failed both attempts; `etcd-n7-r100-b7`, event 7) | 1 (event 1) | with block 8 |
+| 8 | 35 | 33 (`epaxos-n3-r100-b8` failed both attempts; `etcd-n5-r100-b8`, event 7) | 1 (event 1) | 27 Dec, 22:41 |
+
+**The end.** The last run ended at 22:36 on 27 December. All 279 runs of the plan ran, 271 are valid. Every cell of the plan has at
+least 7 valid runs of 8 (or all of its 16, 30, 40 or 48), except EPaxos at 7276 writes/s with 2 of 8. The kills are complete: etcd 30 of 30,
+CometBFT 30 of 30, Paxos 3 of 3. Blocks 7 and 8 were copied together after the last run, so no copy overlapped their runs.
 
 **Chapter 5 during the campaign.** The method is frozen at commit `1455a01`. On 27 Dec Figures 5.4 to 5.8,
 one per experiment, and one paragraph that points to them were added. No existing sentence, number or table of the
@@ -28,7 +34,7 @@ committed: 21.7 % of the measured writes were lost, and the run is `failed`.
 - no container stopped, no node ran out of memory (highest use 85 %), and the clocks were in step;
 - the load generator used 34 % of its CPU at most, and the window was 82 % full at most.
 
-It is not the first time. With the larger load generator EPaxos has now run fourteen times at 7276
+It is not the first time. With the larger load generator EPaxos ran eighteen times at 7276
 writes/s on AWS:
 
 | Start (UK) | Run | Result | Peak CPU of the load generator |
@@ -47,6 +53,10 @@ writes/s on AWS:
 | 27 Dec, 14:24 | campaign, block 5 | stops at second 160 | 29 % |
 | 27 Dec, 15:46 | campaign, block 5, repeat | stops at second 173 | 26 % |
 | 27 Dec, 16:34 | campaign, block 6 | holds | 26 % |
+| 27 Dec, 18:30 | campaign, block 7 | stops at second 165 | 29 % |
+| 27 Dec, 20:09 | campaign, block 7, repeat | stops at second 162 | 30 % |
+| 27 Dec, 22:25 | campaign, block 8 | stops at second 123 | 35 % |
+| 27 Dec, 22:32 | campaign, block 8, repeat | stops at second 153 | 35 % |
 
 In the repeated ladder of the pilot 9095 and 11369 writes/s stopped for good at seconds 75 and 22.
 The exact place in the code of Paxi is not known. *Corrected on 27 Dec, 18:54: this line first said that the logs of Paxi
@@ -79,7 +89,10 @@ their memory was 47 to 85 % full. Nobody was logged in to a node.
 **Block 6 (16:34).** The first attempt of `epaxos-n3-r100-b6` held: every measured write committed, with a p99 of 2.7 s.
 The memory of node 2 was 93 % full at the end, so an almost full memory alone does not cause a stop.
 
-**A pattern before the stops.** In all eleven campaign runs at 7276 writes/s, also in the two that held, the
+**Blocks 7 and 8.** All four attempts stopped: 14.80, 16.98, 49.02 and 24.38 % of the measured writes did not commit. The highest
+memory use of a node was 82 to 87 %.
+
+**A pattern before the stops.** In the eleven campaign runs at 7276 writes/s of blocks 1 to 6, also in the two that held, the
 committed rate dips again and again. The time between two dips grows from about 4 s to about 14 s: it is always
 about a tenth of the time since the start of the load. The dips grow from 1 s to 5 to 7 s. Each stop begins in or
 right after such a dip: the rate falls and does not come back. The runs at 5457 writes/s have the same dips with the same
@@ -95,9 +108,9 @@ of its block. In block 1 the repeat (06:39:04) is complete and valid, with a p99
 first attempts are kept in `failed-attempts/`.
 
 **For the thesis.** 7276 writes/s is at the edge of what EPaxos holds: with the final client it held in
-3 of 13 attempts, and in 2 of 11 in the campaign. Chapter 6 gives the number of attempts beside the results
-of this cell, because the repeats alone would hide the stops. The cell needs 6 valid runs of 8. After block 6 it has
-2 and two rows are left, so it can have at most 4: **the cell ends below its minimum.** It is reported with the
+3 of 17 attempts, and in 2 of 15 in the campaign. Chapter 6 gives the number of attempts beside the results
+of this cell, because the repeats alone would hide the stops. The cell needs 6 valid runs of 8 and has
+2: **the cell ends below its minimum.** It is reported with the
 runs it has, as the frozen predictions say, and no runs are added.
 
 ## Event 2. Node 2 out of memory after a Paxos leader kill (27 Dec, 07:41)
@@ -121,6 +134,12 @@ its limit of 5 minutes. What was left of that log is in
 
 **What was done.** Nothing was changed. One more Paxos leader kill follows, in block 8. If its log is
 lost too, it is not saved by hand.
+
+**Block 8 (21:04).** The same again after `paxos-n3-lk-r12-b8`, for longer. The load ended at 21:02:55, node 2 had 0.14 GB of memory left
+at 21:04:00, answered no scrape from 21:05:00, and was normal again at 21:12:15, after Linux had ended the process. The run is valid.
+The logs of nodes 2 and 3 are lost and were not saved by hand. The next run, `epaxos-n3-r75-b8-1`, started at 21:11:41 while node 2
+was still slow. It is valid, and its median (0.69 ms) and p99 (592 ms) lie inside those of its kind. **In all three Paxos kills no
+write committed after the kill.**
 
 ## Event 3. Our own log copy stopped an EPaxos run (27 Dec, 07:47)
 
@@ -176,6 +195,17 @@ blocks 1 to 6 give two different causes of a refused vote:
 | 3 and 6 | 2 | 5.50 and 9.48 s | the server that asked had the shorter log |
 
 The median of the 23 trials is 1.30 s.
+
+**All 30 kills (blocks 1 to 8).** The median is 1.33 s, the shortest 0.93 s, the longest 9.48 s. The refused votes explain every slow trial:
+
+| Refused votes | Trials | Time to the first commit | Cause |
+|---|---|---|---|
+| 0 | 21 | 0.93 to 1.72 s | |
+| 1 | 4 | 1.95 to 2.08 s | both servers asked at the same time and had voted for themselves; their logs were equal |
+| 1 | 1 (`b7-4`) | 2.29 s | the server that asked had the shorter log, by 2 entries |
+| 2 | 2 (`b7-3`, `b8-1`) | 3.85 and 4.17 s | the shorter log, by 10 and 3 entries |
+| 3 | 1 (`b6-4`) | 5.50 s | the shorter log, by 5 entries |
+| 6 | 1 (`b4-3`) | 9.48 s | the shorter log, by 9 entries |
 
 **What was done.** Nothing was changed.
 
@@ -234,6 +264,17 @@ laptop was changed.
 
 **For the thesis.** Name this run where E3 shows the single runs of etcd with seven nodes.
 
+## Event 7. Two etcd runs reached the limit of open requests (27 Dec, 19:54 and 22:20)
+
+**What happened.** `etcd-n7-r100-b7` and `etcd-n5-r100-b8` committed their full rate with no error, but at one moment as many requests
+were open as the window allows (1442 and 1983). A run that reaches its window is not valid (check `window_headroom`). At 28422 writes/s a
+pause of 51 and 70 ms is enough. The samples of every 5 s show the full window once in each run, at seconds 180 and 155, and after the warm-up at most 993
+and 790 open requests at all others.
+
+**Cause.** Not found. The time of the disk flushes shows nothing at these moments.
+
+**Effect on the data.** Both cells have 7 valid runs of 8, more than the 6 they need. A complete run is not repeated.
+
 ## Observation 1. The median of etcd at 28422 writes/s has two levels (noted after block 5, continued after block 6)
 
 **What was seen.** At the 100 % level with three nodes the median latency was 5.4 to 5.6 ms in blocks 1 to 4 and
@@ -245,8 +286,12 @@ The CPU of the leader was 87 to 93 % in all fifteen runs at the full rate.
 **Block 6.** Three nodes: 3.1 ms, with node 2 as the leader, as in block 5. Five nodes: 3.3 ms (leader node 4). Seven nodes:
 3.5 ms (leader node 1).
 
-**What it means.** Not explained yet. The place of the leader fits the runs with three nodes, but node 2 led a slow
-run and four fast ones, so the place alone does not explain all. All runs are valid and held their rate.
+**Blocks 7 and 8.** Three nodes: 4.9 ms (leader node 1) and 3.1 ms (node 2). Five nodes: 3.3 ms (node 3) and 3.6 ms (node 2). Seven nodes:
+5.2 ms (node 2) and 3.5 ms (node 1). So with three nodes the runs led by node 1 were slow (4.9 to 5.6 ms, 5 runs) and those led by node 2 fast
+(3.1 to 3.2 ms, 3 runs). With seven nodes the two runs led by node 2 were slow (6.4 and 5.2 ms) and the six others fast (3.4 to 3.7 ms).
+
+**What it means.** Not explained yet. For a given cluster size the level goes with the place of the leader, but node 1 is slow with three nodes
+and fast with seven, and node 2 the other way round, so it is not simply a slower server. All 24 runs held their rate; two are not valid (event 7).
 
 **For the thesis.** The comparison of the cluster sizes at the full rate (E3) must show the single runs beside
 the median, because the level of a run can weigh more than the size of the cluster. Nothing was changed.
