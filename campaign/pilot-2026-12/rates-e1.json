@@ -1,0 +1,73 @@
+{
+  "etcd": {
+    "3": {
+      "r_max": 28422,
+      "window": 2103,
+      "p99_us": 36991.0,
+      "p99_step": 28422,
+      "run_id": "etcd-n3-step-r28422",
+      "next_rate": 35527,
+      "dips": []
+    },
+    "5": {
+      "r_max": 28422,
+      "window": 1983,
+      "p99_us": 34879.0,
+      "p99_step": 28422,
+      "run_id": "etcd-n5-step-r28422",
+      "next_rate": 35527,
+      "dips": []
+    },
+    "7": {
+      "r_max": 28422,
+      "window": 1442,
+      "p99_us": 25359.0,
+      "p99_step": 28422,
+      "run_id": "etcd-n7-step-r28422",
+      "next_rate": 35527,
+      "dips": []
+    }
+  },
+  "paxos": {
+    "3": {
+      "r_max": 9095,
+      "window": 865,
+      "p99_us": 47551.0,
+      "p99_step": 9095,
+      "run_id": "paxos-n3-step-r9095",
+      "next_rate": 11369,
+      "dips": []
+    }
+  },
+  "epaxos": {
+    "3": {
+      "r_max": 7276,
+      "window": 44168,
+      "p99_us": 3035135.0,
+      "p99_step": 7276,
+      "run_id": "epaxos-n3-step-r7276",
+      "next_rate": 9095,
+      "dips": []
+    }
+  },
+  "tendermint": {
+    "4": {
+      "r_max": 745,
+      "window": 2768,
+      "p99_us": 1857535.0,
+      "p99_step": 745,
+      "run_id": "tendermint-n4-step-r745",
+      "next_rate": 931,
+      "dips": []
+    },
+    "7": {
+      "r_max": 931,
+      "window": 3629,
+      "p99_us": 1948671.0,
+      "p99_step": 931,
+      "run_id": "tendermint-n7-step-r931",
+      "next_rate": 1164,
+      "dips": []
+    }
+  }
+}

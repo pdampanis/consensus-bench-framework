@@ -1,0 +1,2 @@
+run_id	seed	block	position	exp	system	size	scenario	rate_pct	rate_ops_s	conflict	durability	routing	window	warmup	duration	fault_at	target
+paxos-n3-lk-r2274-accept	0	1	1	CANARY	paxos	3	leader_kill	25	2274	0.0	in-memory	single-entry	13644	60	240	120	1

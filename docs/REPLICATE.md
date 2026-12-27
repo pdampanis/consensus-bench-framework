@@ -39,7 +39,7 @@ scripts/test_ops.sh
 ```
 
 ## 4. Account and key
-An AWS account with a quota of at least 18 vCPUs ("Running On-Demand Standard instances",
+An AWS account with a quota of at least 24 vCPUs ("Running On-Demand Standard instances",
 L-1216C47A) in `eu-north-1`. A new account can need a request for this.
 ```bash
 ssh-keygen -t ed25519 -C thesis -f ~/.ssh/aws_thesis -N ""   # answer n if it asks to overwrite
@@ -54,7 +54,18 @@ cd infra/aws && terraform init && terraform validate
 terraform plan -var expires_at=$(date -d '+12 hours' +%s)    # 30 to add
 ```
 
-## 6. Servers: billing starts (USD 1.238 per hour without VAT, prices of 24 Dec 2026)
+## 6. Servers: billing starts (USD 1.654 per hour without VAT, prices of 24 Dec 2026)
+Steps 6, 8, 9 and 11 also exist as one command each. They run the same scripts, stop
+at the first problem and hide the account number:
+| Command | What it does |
+|---|---|
+| `scripts/aws/deploy.sh '+36 hours'` | checks that nothing exists, plans, applies |
+| `scripts/aws/setup.sh` | the dead-man switch, monitoring, the load generator, the images, the preflight |
+| `scripts/aws/run_plan.sh <plan> <out> [rates.json]` | preflight and disk check for this plan, then starts it |
+| `scripts/aws/shots.sh` | the pictures of finished runs, one folder per experiment, while the servers live |
+| `scripts/aws/close_session.sh <archive> ...` | verifies every archive again, destroys, proves ZERO |
+
+By hand:
 ```bash
 terraform apply -var expires_at=$(date -d '+12 hours' +%s)   # campaign: '+36 hours'
 cd ../.. && scripts/install_deadman.sh deploy/inventory.env  # 9 times "live dry run: ok"
@@ -78,6 +89,7 @@ REMOTE_RESULTS=canary scripts/campaign_watchdog.sh deploy/inventory.env   # its 
 ## 8. Comparison with the native tools, and the pilot
 Runbook §8: `scripts/g3.sh`, then the step ladders of `scripts/step_test.py`, which write
 `rates.json`. The predictions (`docs/PREDICTIONS.md`) are frozen before the pilot.
+The exact plans of our pilot, their order and our speeds are in `campaign/pilot-2026-12/`.
 
 ## 9. Campaign: 279 runs, about 20 to 21 h
 ```bash

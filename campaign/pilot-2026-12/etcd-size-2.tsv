@@ -1,0 +1,4 @@
+run_id	seed	block	position	exp	system	size	scenario	rate_pct	rate_ops_s	conflict	durability	routing	window	warmup	duration	fault_at	target
+etcd-n5-extra-r44409-2	0	2	1	STEP	etcd	5	baseline	100	44409	0.0	fsync	round_robin	266454	60	120	-	-
+etcd-n7-extra-r44409-2	0	2	2	STEP	etcd	7	baseline	100	44409	0.0	fsync	round_robin	266454	60	120	-	-
+etcd-n3-extra-r44409-2	0	2	3	STEP	etcd	3	baseline	100	44409	0.0	fsync	round_robin	266454	60	120	-	-

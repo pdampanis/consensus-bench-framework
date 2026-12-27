@@ -1,0 +1,9 @@
+run_id	seed	block	position	exp	system	size	scenario	rate_pct	rate_ops_s	conflict	durability	routing	window	warmup	duration	fault_at	target
+etcd-n3-step-r22737	0	1	1	STEP	etcd	3	baseline	100	22737	0.0	fsync	round_robin	136422	60	180	-	-
+etcd-n3-step-r28422	0	1	2	STEP	etcd	3	baseline	100	28422	0.0	fsync	round_robin	170532	60	180	-	-
+paxos-n3-step-r7276	0	2	1	STEP	paxos	3	baseline	100	7276	0.0	in-memory	single-entry	43656	60	180	-	-
+paxos-n3-step-r9095	0	2	2	STEP	paxos	3	baseline	100	9095	0.0	in-memory	single-entry	54570	60	180	-	-
+paxos-n3-step-r11369	0	2	3	STEP	paxos	3	baseline	100	11369	0.0	in-memory	single-entry	68214	60	180	-	-
+epaxos-n3-step-r5821	0	3	1	STEP	epaxos	3	baseline	100	5821	0.0	in-memory	round_robin	34926	60	180	-	-
+epaxos-n3-step-r7276	0	3	2	STEP	epaxos	3	baseline	100	7276	0.0	in-memory	round_robin	43656	60	180	-	-
+epaxos-n3-step-r9095	0	3	3	STEP	epaxos	3	baseline	100	9095	0.0	in-memory	round_robin	54570	60	180	-	-

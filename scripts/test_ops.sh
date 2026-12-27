@@ -649,4 +649,17 @@ check "collect: a live VM without Docker is not called deleted, and keeps its ke
 printf '#!/bin/sh\n[ "$1" = version ] && echo 29.0\nexit 0\n' > "$C/rbin/docker"
 mv "$C/inv.all" "$C/inv.env"
 
+# --- scripts/aws: nothing is started or deleted when a condition is not met --
+AW=$T/aws; mkdir -p "$AW/bin"
+printf '#!/bin/sh\necho "$@" >> "%s/tf"\n' "$AW" > "$AW/bin/terraform"
+printf '#!/bin/sh\nexit "$SSH_RC"\n' > "$AW/bin/ssh"; chmod +x "$AW/bin"/*   # 255: no answer, 0: a run is found
+close() { env SSH_RC="$1" AWS_PROFILE=none INV="$C/inv.env" PATH="$AW/bin:$PATH" "$S/aws/close_session.sh" "$2"; }
+check "close_session: a load generator that does not answer -> nothing deleted" refuses 'nothing deleted' close 255 "$A1"
+check "close_session: a run that is still going -> nothing deleted" refuses 'nothing deleted' close 0 "$A1"
+check "close_session: an archive that is not SAFE -> no destroy" refuses 'NOT SAFE' close 1 "$T/no-such-archive"
+check "close_session: terraform was never called in these cases" test ! -e "$AW/tf"
+check "deploy: without AWS_PROFILE nothing starts" refuses 'AWS_PROFILE' env -u AWS_PROFILE "$S/aws/deploy.sh"
+check "run_plan: a plan without a name for its results is refused" refuses 'Usage' "$S/aws/run_plan.sh" "$T/plan.tsv"
+check "capture.py runs directly (executable, shebang)" "$S/aws/capture.py" --selftest
+
 [ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }
