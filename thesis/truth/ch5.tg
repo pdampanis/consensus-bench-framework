@@ -926,7 +926,7 @@ says  = The plan is generated from the file with r_max and the windows, and the 
 ev    = supports repo | repo:scripts/verify.sh | line 16 | results/rates.json, the r_max it was made from
 
 [block method.pilot.baselines]
-hash   = a0ffb8852d8e
+hash   = ad648a311941
 gist   = Nine runs give the provisional thresholds, check the warmup with the drift of the median, and confirm that the Paxos stall stays in the data.
 serves = RQ4 E5 ch5
 
@@ -951,6 +951,11 @@ says  = No run of the pilot is pooled into a cell of the campaign.
 ev    = supports repo | repo:analysis/analyse.py | line 41 | another experiment is a different cell, never pooled
         supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | line 298 | one tree holds one plan
 review = The baselines carry exp E1 and E5, like the campaign; they stay apart because they are in another tree and another plan.
+
+[claim method.pilot.baselines#5]
+says  = All nine runs passed every check, and the thresholds, the drift limit and the warmup did not change.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C8 | All nine are complete and pass every check.
+        supports repo | repo:docs/PROJECT_STATE.md | D65 | are the limits of the campaign, and the warm-up stays
 
 # ================================================================ 5.4 The experiments
 
@@ -1164,7 +1169,7 @@ ev    = supports repo | repo:scripts/campaign_watchdog.sh | line 3 | heartbeat.j
 # ================================================================ 5.6 Validity of a run
 
 [block method.validity.01]
-hash   = 0c3f4376db3f
+hash   = 9c888983ea5e
 gist   = A run gets a status first: complete only if writes committed and fewer than 1 % of the scheduled writes failed (before the kill, in a fault run).
 serves = RQ4 E5 ch5
 

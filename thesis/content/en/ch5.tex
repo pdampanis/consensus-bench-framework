@@ -937,7 +937,13 @@ author confirms it together with the thresholds. The drift is reported,
 not used as a check of each run. The Paxos kill confirms that the stall of Paxos without its leader
 (Section~\ref{sec:experiments}) stays in the data as a valid run. If
 this run is excluded, the author decides how to proceed before the
-campaign starts. None of the runs of the pilot is pooled into a cell of
+campaign starts.
+
+All nine runs passed every check, with values far from the thresholds, and the
+drift stayed under its limit in every one. The three thresholds, the limit of
+the drift and the warmup therefore stay as they were, and they are the final ones
+of the campaign. The Paxos kill was valid too. None of the runs of the pilot is
+pooled into a cell of
 the campaign. The ladders give only \(r_{\max}\) and the windows, which
 Chapter~\ref{ch:results} reports together with the capacity verdicts of
 E3 (Section~\ref{sec:claimrule}).
@@ -1175,7 +1181,8 @@ twice. First, it gives the run a \emph{status}. A run is
 \enquote{complete} only if writes committed after the warmup and fewer
 than 1\% of the scheduled writes of the measured window ended rejected,
 indeterminate or unsent. This limit is the same 1\% as the error-share
-check of Table~\ref{tab:gates}, and it is provisional in the same way.
+check of Table~\ref{tab:gates}, and the pilot confirmed both
+(Section~\ref{sec:pilot}).
 % M1 (review T5): CsvResultsWriter.NON_COMMITTED_MAX, "the same 1 % as
 % ValidityChecker.BASELINE_ERROR_RATE_MAX (PROVISIONAL)".
 For a run with a node kill, only the writes before the kill count towards this limit,
