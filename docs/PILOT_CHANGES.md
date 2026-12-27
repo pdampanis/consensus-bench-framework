@@ -17,7 +17,7 @@ campaign, and every change is reported with its cause. The validity limits, the
 | C4 | G3 on the new load generator | **OPEN** |
 | C5 | More local ports on the load generator, freed after 1 s | works on AWS (leader kills of test 3) |
 | C6 | Memory of the Paxi nodes | found; the Paxos leader kill runs at 1137 writes/s (D62) |
-| C7 | etcd reaches its storage limit before its speed limit | found, nothing changed |
+| C7 | etcd reaches its storage limit before its speed limit | found, nothing changed; 9 extra short runs (D63) **OPEN** |
 
 ## Timeline of 26 December 2026
 
@@ -448,6 +448,17 @@ compaction does not run within the 180 s of a run.
 **Why nothing changes.** The campaign is not blocked: 28422 for 180 s is 5.1 million
 writes and 14211 for 240 s is 3.4 million, both under the limit. A larger limit
 changes the goldens, and 8 GB is the maximum that etcd itself suggests.
+**Decision D63: 9 extra short runs** (author, 27 Dec, 02:02 UK, 04:02 Greek time).
+etcd at 44409 writes/s for 120 s (60 s warm-up, 60 s measured), three runs each at
+n = 3, 5 and 7, in three rounds with a rotating order. A run writes 7.4 GB, so it
+ends before the storage limit. They are an extra observation, planned after the
+ladders were seen. They set no r_max and no window, and they do not change the
+verdict of H-CFT-4. **How they are read, written before the first one runs:** a run
+"holds" if its checks `rate_adherence`, `baseline_error_rate` and `loadgen_cpu` pass.
+- All nine hold: no fall with the size is visible up to 44409.
+- All three hold at n = 3 and none at n = 7: a fall is visible at this step.
+- Anything else: the counts per size are reported, with no statement about the size.
+
 **Correction:** a first reading in the night named the CPU of the leader (88 %) as the
 limit. The log shows that it was the storage.
 
