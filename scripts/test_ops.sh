@@ -297,6 +297,8 @@ check "g3: a zero measure is refused, nothing started" \
   refuses 'positive integers' "$S/g3.sh" "$T/inv.env" "$T/g3" 225 60 0
 # Review B-R8 M1: the command text. Every native container is named, and the
 # name is removed before and after each oracle-run (a killed CLI leaves it up).
+check "g3: an unknown system is refused, nothing started" \
+  refuses 'SYSTEMS is' env SYSTEMS="etcd raft" "$S/g3.sh" "$T/inv.env" "$T/g3" 225
 named() { [ "$(grep -c 'docker run ' "$S/g3.sh")" = "$(grep -c 'docker run --rm --name thesis-g3-native ' "$S/g3.sh")" ]; }
 check "g3: every native docker run is named thesis-g3-native" named
 bracketed() { [ "$(awk '/^ *native_gone \|\|/{printf "gone "} /oracle-run --system/{printf "run "}' "$S/g3.sh")" = "gone run gone " ]; }

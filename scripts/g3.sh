@@ -27,6 +27,8 @@
 #   of the canary stand-in r_max 300, campaign/canary-rates.json; D22 measure
 #   max(120, 15000/225) = 120 s; the stand-in window 1200), below every
 #   step-ladder start (etcd 1000, Paxos 500).
+# Env: SYSTEMS="etcd paxos" (default), or one of them: a round at 75 % of its
+#   own r_max, because the two maxima differ (D59).
 # Exit: g3.py's (0 all within 15 %, 1 a value outside it or not comparable,
 #   2 an input missing, or a harness run not complete); 3 when a run failed
 #   (nothing to compare).
@@ -34,6 +36,8 @@ set -uo pipefail
 . "$(dirname "$0")/inv.sh" "$1"
 DEST_ROOT=${2:?usage: g3.sh <inventory.env> <dest_root> [rate] [warmup] [measure] [window]}
 RATE=${3:-225} WARMUP=${4:-60} MEASURE=${5:-120} WINDOW=${6:-1200}
+SYSTEMS=${SYSTEMS:-etcd paxos}
+case $SYSTEMS in "etcd paxos"|etcd|paxos) ;; *) echo "g3: SYSTEMS is etcd, paxos or both" >&2; exit 2 ;; esac
 for v in "$RATE" "$WARMUP" "$MEASURE" "$WINDOW"; do
   case $v in ''|*[!0-9]*|0) echo "g3: rate, warmup, measure and window are positive integers" >&2; exit 2 ;; esac
 done
@@ -93,12 +97,12 @@ pass measure "$MEASURE"
 EOF
 on "$LG" "mkdir -p /root/$G" && put "$tmp/native-etcd.sh" "$LG:/root/$G/" && put "$tmp/native-paxos.sh" "$LG:/root/$G/" \
   || { echo "g3: cannot write /root/$G on the loadgen" >&2; exit 2; }
-on "$LG" "cd /root && { echo 'g3 $STAMP rate=$RATE warmup=$WARMUP measure=$MEASURE window=$WINDOW'; \
+on "$LG" "cd /root && { echo 'g3 $STAMP rate=$RATE warmup=$WARMUP measure=$MEASURE window=$WINDOW systems=${SYSTEMS// /,}'; \
   grep '^ENVIRONMENT=' deploy/inventory.env; echo \"jar \$(sha256sum consensus-bench.jar | cut -c1-64)\"; \
   echo \"oracles \$(docker image inspect -f '{{.Id}}' oracles)\"; } > $G/g3-params.txt"
 
 failed=0
-for s in etcd paxos; do
+for s in $SYSTEMS; do
   valsize=1024; [ "$s" = paxos ] && valsize=10
   echo "== g3 $s n=3: harness, remote-run at $RATE ops/s ($WARMUP s warmup + $MEASURE s, $valsize B values)"
   on "$LG" "cd /root && java -jar consensus-bench.jar remote-run --system $s --size 3 \

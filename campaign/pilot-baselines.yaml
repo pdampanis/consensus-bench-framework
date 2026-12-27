@@ -17,4 +17,6 @@ cells:
   - {exp: E1, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, reps: 2}
   - {exp: E1, system: tendermint, size: 4, scenario: baseline, rate_pct: 75, reps: 2}
   # N1: the F26 wedge, one trial.
-  - {exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 1}
+  # Paxos at 12.5 % = 1137 writes/s (D62): at 25 and 50 % the node that forwards
+  # the writes runs out of memory, and the run does not count.
+  - {exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 12.5, reps: 1}

@@ -15,8 +15,8 @@ campaign, and every change is reported with its cause. The validity limits, the
 | C2 | HTTP client of the harness (Paxos, EPaxos): 16 clients | in `main`; works on AWS (test 2) |
 | C3 | The ladders of etcd, Paxos and EPaxos run again | rules decided 18:11 (D61); ladders done 27 Dec, 01:24 |
 | C4 | G3 on the new load generator | **OPEN** |
-| C5 | More local ports on the load generator, freed after 1 s | in `main`; effect on the leader kill **OPEN** |
-| C6 | Memory of the Paxi nodes | found, nothing changed; Paxos leader kill **OPEN** |
+| C5 | More local ports on the load generator, freed after 1 s | works on AWS (leader kills of test 3) |
+| C6 | Memory of the Paxi nodes | found; the Paxos leader kill runs at 1137 writes/s (D62) |
 | C7 | etcd reaches its storage limit before its speed limit | found, nothing changed |
 
 ## Timeline of 26 December 2026
@@ -60,6 +60,7 @@ to UK time in winter.
 | 23:14 | 01:14 | EPaxos n = 3 ladder done |
 | 00:18 | 02:18 | etcd n = 5 ladder done (27 Dec) |
 | 01:24 | 03:24 | etcd n = 7 ladder done, all repeated ladders done (27 Dec) |
+| 01:25 – 01:53 | 03:25 – 03:53 | Test 3, Paxos leader kill at 4548, 2274 and 1137: only 1137 is valid, so D62 applies |
 
 ## Decisions of the author after the freeze
 
@@ -327,11 +328,17 @@ node_exporter and the harness listen.
 
 **It was not enough** (test 2, valid = the checks of the harness):
 
-| Paxos leader kill | Valid | Load generator, peak CPU | Writes without a port | Commits after the kill | Node 2 |
+| Paxos leader kill | Valid | Load generator, peak CPU | Writes without a port | Commits more than 5 s after the kill | Node 2 |
 |---|---|---|---|---|---|
 | 4548, test 1 | no | 97 % | 160,368 | 0 | out of memory after 119 s |
 | 4548, test 2 | no | 99 % | 489,703 | 0 | out of memory after 60 s |
 | 2274, test 2 | no | 99 % | 54,578 | 0 | 7.1 of 8 GB at the end |
+| 4548, test 3 | no | 35 % | 0 | 0 | out of memory after 22 s |
+| 2274, test 3 | no | 15 % | 0 | 0 | out of memory after 66 s |
+| **1137, test 3** | **yes** | 9 % | 0 | 0 | 6.7 of 8 GB at the end |
+
+Test 3 is with the second change below. Node 2 dies sooner than in test 2 because
+now all writes reach it.
 
 **Cause.** A stuck server does not close its side of the connection. Linux then
 keeps the port for `tcp_fin_timeout`, 60 s by default, and `tcp_tw_reuse` does not
@@ -351,7 +358,7 @@ again 2.5 s after the client closed all 10:
 
 **Second change** (commit `fc35e5b`, test first): `net.ipv4.tcp_fin_timeout = 1` on
 the load generator only. *Computed:* 6 s of waiting plus 1 s fit in the ports up to
-about 7,900 writes/s. **OPEN:** a new leader kill after the ladders must show it.
+about 7,900 writes/s. Test 3 shows it: no write without a port, at most 35 % CPU.
 
 **Effect on the other systems:** none expected. etcd uses about 20 connections
 that stay open. CometBFT used at most about 8,400.
@@ -390,8 +397,8 @@ More load generators would not change any of this. Peak memory of the nodes
   leader. Its memory grew to about 4.6 GB before the kill, and 119 s after the
   kill the kernel ended it (out of memory). The check `container_restarts` then
   fails, and H-CFT-1 (b) needs all three trials. At 2274 node 2 lived to the
-  end with 7.1 GB, but part of the writes never reached it (C5). **OPEN:** the
-  kill runs again after the ladders, at 4548, 2274 and 1137.
+  end with 7.1 GB, but part of the writes never reached it (C5). The
+  kill ran again after the ladders (test 3 in C5), at 4548, 2274 and 1137.
 
 **Decision D62** (author, 26 Dec, 20:20 UK, 22:20 Greek time, before those runs): the
 three Paxos leader kills of the campaign run at 50 % of r_max, as planned. If the
@@ -399,6 +406,14 @@ kill is not valid there, they run at the highest of the tested speeds that gives
 a valid run. The checks and the text of H-CFT-1 (b) do not change. If the lower
 speed is used, `PREDICTIONS.md` gets a dated addendum. If no speed gives a valid
 run, the author decides again.
+
+**Outcome**, 27 Dec, 01:53 UK: 4548 and 2274 are not valid, 1137 is. So the three
+kills of the campaign and the one of the pilot baselines run at 1137 writes/s,
+12.5 % of r_max (`campaign/matrix.yaml`, `campaign/pilot-baselines.yaml`).
+`PREDICTIONS.md` has the addendum. The margin is small: node 2 ended with 6.7 of
+8 GB. In all seven Paxos leader kills so far, at four speeds, no write committed more
+than 5 s after the kill (at 4548, test 3, 986 writes committed in the second of the kill).
+*Only the two valid ones, at 150 in the canary and at 1137, count as evidence.*
 
 ---
 

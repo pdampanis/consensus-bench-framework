@@ -152,8 +152,10 @@ def compare(system: str, h: dict, n: dict) -> list[dict]:
 
 def report(g3: Path) -> int:
     rows = []
+    params = g3 / "g3-params.txt"
+    named = re.search(r"systems=(\S+)", params.read_text()) if params.exists() else None
     try:
-        for s in SYSTEMS:
+        for s in named[1].split(",") if named else SYSTEMS:
             h = harness(g3 / "harness" / s / "baseline" / "size3" / f"g3-{s}")
             n = (native_etcd if s == "etcd" else native_paxi)(g3 / f"native-{s}.txt")
             rows += compare(s, h, n)
@@ -257,6 +259,17 @@ def selftest() -> None:
              if r["system"] == "etcd"}
         assert e["median_ms"]["within_15pct"] == "n/a" and "NOT COMPARABLE" in e["median_ms"]["note"]
         assert e["throughput_ops_s"]["within_15pct"] == "NO"
+
+        # A round for one system names it in g3-params.txt: the other is not missing.
+        with tempfile.TemporaryDirectory() as td1:
+            one = Path(td1)
+            fixture(one, "etcd", [0, 0, 225, 225, 225, 225], 2100)
+            (one / "native-etcd.txt").write_text(ETCD_OUT)
+            assert report(one) == 2, "without g3-params.txt both systems are needed"
+            (one / "g3-params.txt").write_text("g3 x rate=225 warmup=2 measure=4 window=9 systems=etcd\n")
+            assert report(one) == 0, "a round for etcd only"
+            (one / "g3-params.txt").write_text("g3 x rate=225 warmup=2 measure=4 window=9 systems=etcd,paxos\n")
+            assert report(one) == 2, "a named system that is missing"
 
         # A native output without its measured pass, or a missing run: exit 2.
         (g / "native-etcd.txt").write_text(ETCD_OUT.split(MARK)[0])

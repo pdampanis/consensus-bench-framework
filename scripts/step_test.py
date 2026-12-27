@@ -1321,10 +1321,10 @@ def case_pilot_baselines():
         rate = round(0.75 * r_max[(b["system"], int(b["size"]))])
         assert (b["exp"], b["rate_pct"], int(b["rate_ops_s"]), b["warmup"], int(b["duration"])) \
             == ("E1", "75", rate, "60", 60 + max(120, math.ceil(15000 / rate))), b
-    # N1: one Paxos leader_kill at E5's shape (50 %, node 1 at 120 s of 240 s).
+    # N1: one Paxos leader_kill at E5's shape (12.5 % by D62, node 1 at 120 s of 240 s).
     kill = [b for b in back if b["scenario"] == "leader_kill"]
     assert [(b["exp"], b["system"], b["rate_pct"], b["fault_at"], b["duration"], b["target"])
-            for b in kill] == [("E5", "paxos", "50", "120", "240", "1")], kill
+            for b in kill] == [("E5", "paxos", "12.5", "120", "240", "1")], kill
     assert {b["seed"] for b in back} == {"11"} and len(back) == 9
 
 

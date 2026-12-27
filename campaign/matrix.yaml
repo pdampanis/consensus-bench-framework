@@ -40,7 +40,9 @@ cells:
   - {exp: E4, system: paxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20}
   - {exp: E4, system: epaxos, size: 3, scenario: baseline, rate_pct: 75, conflict: 0, shared_rate: [paxos, epaxos], reps: 20}
 
-  # E5 failover: leader_kill @ 50 %.
+  # E5 failover: leader_kill @ 50 % (etcd, CometBFT).
   - {exp: E5, system: etcd, size: 3, scenario: leader_kill, rate_pct: 50, reps: 30}
   - {exp: E5, system: tendermint, size: 4, scenario: leader_kill, rate_pct: 50, reps: 30}
-  - {exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 50, reps: 3}
+  # Paxos at 12.5 % = 1137 writes/s (D62): at 25 and 50 % the node that forwards
+  # the writes runs out of memory, and the run does not count.
+  - {exp: E5, system: paxos, size: 3, scenario: leader_kill, rate_pct: 12.5, reps: 3}

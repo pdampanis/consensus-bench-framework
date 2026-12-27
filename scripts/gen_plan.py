@@ -146,7 +146,8 @@ def cells_from(matrix, rates):
         conflict = float(e.get("conflict", 0))
         if not (0 <= conflict <= 1) or abs(conflict * 100 - round(conflict * 100)) > 1e-9:
             raise Refused(f"{where}: conflict must be a whole percent in [0, 1], got {conflict}")
-        pct, reps = int(e["rate_pct"]), int(e["reps"])
+        pct, reps = float(e["rate_pct"]), int(e["reps"])
+        pct = int(pct) if pct == int(pct) else pct
         if not (0 < pct <= 100) or reps < 1:
             raise Refused(f"{where}: rate_pct must be in (0, 100] and reps >= 1")
         basis = e.get("shared_rate", [system])
@@ -481,6 +482,15 @@ def selftest():
         {"exp": "STEP", "system": "etcd", "size": 3, "scenario": "baseline",
          "rate_pct": 75, "reps": 1}]}
     refused(lambda: generate(step, rates, 1, "hetzner"), "exp STEP is reserved")
+
+    # D62: the Paxos leader kill runs at 12.5 % of r_max, the tested 1137 of 9095.
+    low_kill = {"blocks": 1, "cells": [
+        {"exp": "S", "system": "paxos", "size": 3, "scenario": "leader_kill",
+         "rate_pct": 12.5, "reps": 1}]}
+    pilot = json.loads(json.dumps(rates))
+    pilot["paxos"]["3"]["r_max"] = 9095
+    assert [(r["rate_ops_s"], r["rate_pct"], r["run_id"]) for r in generate(low_kill, pilot, 1, "hetzner")] == [
+        (1137, 12.5, "paxos-n3-lk-r12-b1")], generate(low_kill, pilot, 1, "hetzner")
 
     # 8. The TSV round-trips through a DictReader (what analyse.py uses).
     with tempfile.TemporaryDirectory() as td:

@@ -631,3 +631,17 @@ set r_max and the windows, also when a new r_max is lower (D61). The ladders of
 CometBFT stay. The ladders of etcd at n = 3, 5 and 7 all use the new machine. No
 prediction, no threshold and no rule of this file changes. The thesis reports
 both sets of ladders.
+
+**27 Dec 2026, 01:53 (Europe/London), during the pilot, before any campaign
+run.** The three Paxos leader kills of E5 (H-CFT-1, part (b)) run at 1137
+writes/s, 12.5 % of r_max, and not at 50 %. **Why:** with a client that enters
+through node 2, Paxi keeps every forwarded write in the memory of node 2. After
+the kill, node 2 ran out of memory at 4548 writes/s (50 %) and at 2274 (25 %).
+The check `container_restarts` then rejects the run. At 1137 the run is valid.
+The author set the rule on 26 Dec, 20:20, before these three runs: the planned
+50 % if it is valid, else the highest of the three tested speeds that is valid
+(D62). When the author set the rule, four Paxos leader kills had run: one in the
+canary at 150 writes/s and three in the acceptance test. In these four, and in
+the three that followed, no write committed more than 5 s after the kill. No
+prediction, no threshold and no rule of this file changes. The kills of etcd and
+CometBFT stay at 50 %.
