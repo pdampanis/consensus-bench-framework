@@ -18,6 +18,7 @@ campaign, and every change is reported with its cause. The validity limits, the
 | C5 | More local ports on the load generator, freed after 1 s | works on AWS (leader kills of test 3) |
 | C6 | Memory of the Paxi nodes | found; the Paxos leader kill runs at 1137 writes/s (D62) |
 | C7 | etcd reaches its storage limit before its speed limit | found, nothing changed; 9 extra short runs (D63): 5 hold, 4 fail, no statement about the size |
+| C8 | The limits of the checks and the warm-up after the nine baselines | all nine valid, nothing changed (D65) |
 
 ## Timeline of 26 December 2026
 
@@ -64,6 +65,7 @@ to UK time in winter.
 | 01:57 – 02:25 | 03:57 – 04:25 | G3 rounds 4 to 6: etcd within 15 % at 21316, outside at 225; Paxos outside at both |
 | 02:02 | 04:02 | The author adds 9 short etcd runs (D63); they start at 02:25 |
 | 02:25 – 02:52 | 04:25 – 04:52 | The 9 short etcd runs: 5 hold, 4 fail; no statement about the size (C7) |
+| 02:54 – 03:34 | 04:54 – 05:34 | The nine pilot baselines: all valid (C8). The runs of the pilot are finished |
 
 ## Decisions of the author after the freeze
 
@@ -527,6 +529,26 @@ this is "anything else": **no statement about the size.**
 
 **Correction:** a first reading in the night named the CPU of the leader (88 %) as the
 limit. The log shows that it was the storage.
+
+---
+
+## C8. The limits of the checks and the warm-up after the baselines: nothing changed (D65)
+
+Two runs per system at 75 % of r_max and one Paxos kill at 1137 writes/s, 27 Dec, 02:54 to
+03:34 UK. All nine are complete and pass every check. The worst value of each system:
+
+| System | Not committed (limit 1 %) | Window in use (limit 95 %) | Convergence (limit 20 %) | Warm-up drift (limit 10 %) |
+|---|---|---|---|---|
+| etcd | 0 % | 27.2 % | 0.0 % | 1.0 % |
+| Paxos | 0 % | 1.0 % | 0.0 % | 2.4 % |
+| EPaxos | 0 % | 4.4 % | 0.0 % | 3.2 % |
+| CometBFT, n = 4 | 0 % | 33.1 % | 3.3 % | 4.3 % |
+
+**Decision D65** (27 Dec, 05:40 Greek time, by the rule of the author "no changes unless it
+is blocking"): the provisional limits become the limits of the campaign, and the warm-up
+stays at 60 s of the 180 s of a run. The Paxos kill is valid: 136504 writes committed before the
+kill and none after it, and the other 136376 are "unknown", as H-CFT-3 expects.
+Raw files: `~/thesis-archives/pilot-baselines/2026-12-27T033507Z`.
 
 ---
 
