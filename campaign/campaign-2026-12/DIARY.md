@@ -41,3 +41,27 @@ kept in `failed-attempts/`.
 2 of 4 attempts. Chapter 6 gives the number of attempts beside the results of this cell, because the
 repeats alone would hide the stops. The cell needs 6 valid runs of 8. If it ends with fewer, it is
 reported with the runs it has, as the frozen predictions say, and no runs are added.
+
+## Event 2. Node 2 out of memory after a Paxos leader kill (27 Dec, 07:41)
+
+**What happened.** In `paxos-n3-lk-r12-b2` the load ended at 07:40:09. At 07:40:55 node 2 had 0.2 GB of
+memory left, from 07:41 it answered no login and no scrape, and the watchdog raised an alarm at 07:44:25.
+At 07:45:04 Linux ended the Paxi process, and the node was normal again.
+
+**Cause.** After the leader is killed, the two surviving Paxi servers try to reach it in an endless loop.
+Their memory grows until it is full (C6 in `docs/PILOT_CHANGES.md`), and each writes more than 20 million
+times the same line, `transport.go: EOF`. Block 1 had the same end, 51 s after its load
+(04:50:06), but there the node stayed reachable.
+
+**Effect on the data.** None on the measurement: the memory filled up after the load had ended, and the
+run is valid (12 checks passed, 0 failed). The harness could not save the log of `thesis-paxi2` within
+its limit of 5 minutes. What was left of that log is in
+`campaign-extra/paxos-n3-lk-r12-b2-thesis-paxi2-without-EOF.log` of the archive: 42,177 lines
+"write: broken pipe", and a count of the repeated line.
+
+**A disturbance of our own.** Saving that log kept one CPU-bound reader on node 2 until 07:47:50, which
+is 18 s into the 60 s warm-up of the next run, `epaxos-n3-r75-b2-1`. The warm-up is not measured. The
+analysis compares this run with the other runs of its cell.
+
+**What was done.** Nothing was changed. One more Paxos leader kill follows, in block 8. If its log is
+lost too, it is not saved by hand.
