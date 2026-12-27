@@ -7,6 +7,7 @@ The changes and decisions before the campaign are in `docs/PILOT_CHANGES.md`.
 |---|---|---|---|---|
 | 1 | 37 | 37 | 1 (event 1) | 27 Dec, 06:50 |
 | 2 | 34 | 33 (`epaxos-n3-r100-b2` failed both attempts) | 2 (event 1, event 3) | 27 Dec, 09:13 |
+| 3 | 35 | 34 (`epaxos-n3-r100-b3` failed both attempts) | 1 (event 1) | 27 Dec, 11:26 |
 
 **Chapter 5 during the campaign.** The method is frozen at commit `1455a01`. On 27 Dec Figures 5.4 to 5.8,
 one per experiment, and one paragraph that points to them were added. No existing sentence, number or table of the
@@ -24,7 +25,7 @@ committed: 21.7 % of the measured writes were lost, and the run is `failed`.
 - no container stopped, no node ran out of memory (highest use 85 %), and the clocks were in step;
 - the load generator used 34 % of its CPU at most, and the window was 82 % full at most.
 
-It is not the first time. With the larger load generator EPaxos has now run seven times at 7276
+It is not the first time. With the larger load generator EPaxos has now run nine times at 7276
 writes/s on AWS:
 
 | Start (UK) | Run | Result | Peak CPU of the load generator |
@@ -36,6 +37,8 @@ writes/s on AWS:
 | 27 Dec, 06:39 | campaign, block 1, repeat | holds | 28 % |
 | 27 Dec, 07:12 | campaign, block 2 | stops at second 172 | 28 % |
 | 27 Dec, 08:59 | campaign, block 2, repeat | stops at second 161 | 30 % |
+| 27 Dec, 09:37 | campaign, block 3 | stops at second 116 | 36 % |
+| 27 Dec, 11:18 | campaign, block 3, repeat | stops at second 167 | 28 % |
 
 In the repeated ladder of the pilot 9095 and 11369 writes/s stopped for good at seconds 75 and 22.
 The logs of Paxi are empty, so the exact place in its code is not known.
@@ -46,13 +49,20 @@ minute before each of the three stops of the campaign the CPU of the nodes was n
 nobody was logged in to a node by hand. The memory of node 2 was between 76 and 91 % at the stops.
 Whether the memory has a part in the stop was not tested.
 
+**Block 3 (09:38 and 11:21).** Both attempts of `epaxos-n3-r100-b3` stopped too: 54.95 % and 13.48 % of the
+measured writes did not commit. The CPU of the nodes was normal in the minute before both stops (53 to 80 %),
+and nobody was logged in to a node. In that minute before the first stop the memory of the nodes was only 28 to
+59 % full, so a full memory is not needed for a stop. The watchdog's short check every five minutes came 42 to
+251 s before the stops of the campaign, at no fixed distance.
+
 **What was done.** Nothing was changed. The plan repeats a run that is not `complete` once, at the end
 of its block. In block 1 the repeat (06:39:04) is complete and valid, with a p99 of 2.9 s. The failed
 first attempts are kept in `failed-attempts/`.
 
 **For the thesis.** 7276 writes/s is at the edge of what EPaxos holds: with the final client it held in
-2 of 6 attempts. Chapter 6 gives the number of attempts beside the results of this cell, because the
-repeats alone would hide the stops. The cell needs 6 valid runs of 8. If it ends with fewer, it is
+2 of 8 attempts, and in 1 of 6 in the campaign. Chapter 6 gives the number
+of attempts beside the results of this cell, because the repeats alone would hide the stops. The cell needs 6 valid runs of 8. After block 3 it has 1, so each
+of the five rows that are left must succeed. If it ends with fewer, it is
 reported with the runs it has, as the frozen predictions say, and no runs are added.
 
 ## Event 2. Node 2 out of memory after a Paxos leader kill (27 Dec, 07:41)
