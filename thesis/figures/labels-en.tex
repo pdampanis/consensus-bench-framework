@@ -10,6 +10,14 @@
 \providecommand{\deflabel}[2]{\expandafter\newcommand\csname figlabel@#1\endcsname{#2}}
 \providecommand{\fl}[1]{\csname figlabel@#1\endcsname}
 
+\deflabel{epaxospaths.accepted}{accepted}
+\deflabel{epaxospaths.adds}{adds}
+\deflabel{epaxospaths.client}{client}
+\deflabel{epaxospaths.done}{done}
+\deflabel{epaxospaths.knows}{knows}
+\deflabel{epaxospaths.same}{no change}
+\deflabel{epaxospaths.title.fast}{fast path: one round trip}
+\deflabel{epaxospaths.title.slow}{slow path: two round trips}
 \deflabel{equivocation.byzantine.note}{$C$ continues to work\\\textbf{equivocation}}
 \deflabel{equivocation.byzantine.title}{Byzantine}
 \deflabel{equivocation.crash.note}{$C$ stops\\no contradictory message}
@@ -79,6 +87,16 @@
 \deflabel{harness.tag.scrape}{node metrics,\\every 5 s}
 \deflabel{harness.tag.start}{start, kill, stop}
 \deflabel{harness.tag.write}{write}
+\deflabel{kafka.active}{active\\controller}
+\deflabel{kafka.broker}{broker}
+\deflabel{kafka.controller}{controller}
+\deflabel{kafka.fetch}{fetch changes}
+\deflabel{kafka.load}{loads all metadata}
+\deflabel{kafka.metadata}{metadata}
+\deflabel{kafka.push}{pushes changes}
+\deflabel{kafka.standby}{standby\\controller}
+\deflabel{kafka.title.after}{KRaft mode}
+\deflabel{kafka.title.before}{ZooKeeper mode}
 % openloop.*: Figure 5.2 (fig-openloop), open versus closed loop.
 \deflabel{openloop.note.closed}{one write charged 600 ms; five writes never sent}
 \deflabel{openloop.note.open}{six writes charged 600, 500, \dots, 100 ms}
@@ -86,6 +104,24 @@
 \deflabel{openloop.row.open}{open loop}
 \deflabel{openloop.stall}{stall: no replies}
 \deflabel{openloop.time}{time (s)}
+\deflabel{paxiwrite.accept}{accept}
+\deflabel{paxiwrite.accepted}{accepted}
+\deflabel{paxiwrite.client}{client}
+\deflabel{paxiwrite.commit}{commit}
+\deflabel{paxiwrite.done}{done}
+\deflabel{paxiwrite.forward}{forward}
+\deflabel{paxiwrite.noelection}{no timer,\\no election}
+\deflabel{paxiwrite.title.stop}{the leader stops}
+\deflabel{paxiwrite.title.write}{one write}
+\deflabel{paxiwrite.waits}{no reply}
+\deflabel{paxosphases.accept}{accept}
+\deflabel{paxosphases.accepted}{accepted}
+\deflabel{paxosphases.chosen}{is chosen}
+\deflabel{paxosphases.has}{has}
+\deflabel{paxosphases.prepare}{prepare}
+\deflabel{paxosphases.promise}{promise}
+\deflabel{paxosphases.stays}{stays chosen}
+\deflabel{paxosphases.wants}{wants}
 \deflabel{quorum.byzantine}{Byzantine}
 \deflabel{quorum.crash}{crash}
 \deflabel{quorum.fairorder}{fair ordering}
@@ -95,6 +131,28 @@
 \deflabel{quorum.ylabel}{nodes required}
 \deflabel{quote.close}{\textquotedblright}
 \deflabel{quote.open}{\textquotedblleft}
+\deflabel{raftelection.ask}{vote?}
+\deflabel{raftelection.entry}{first entry}
+\deflabel{raftelection.leader}{leader}
+\deflabel{raftelection.longer}{longer log}
+\deflabel{raftelection.newtimer}{waits again\\1 to 1.9 s}
+\deflabel{raftelection.no}{no}
+\deflabel{raftelection.shorter}{shorter log}
+\deflabel{raftelection.term}{term}
+\deflabel{raftelection.timer}{timer}
+\deflabel{raftelection.title.given}{the vote is given}
+\deflabel{raftelection.title.refused}{the vote is refused}
+\deflabel{raftelection.yes}{yes}
+\deflabel{raftwrite.ack}{on disk}
+\deflabel{raftwrite.apply}{apply}
+\deflabel{raftwrite.client}{client}
+\deflabel{raftwrite.commit}{commit}
+\deflabel{raftwrite.committed}{committed}
+\deflabel{raftwrite.copy}{entry}
+\deflabel{raftwrite.done}{done}
+\deflabel{raftwrite.flush}{flush}
+\deflabel{raftwrite.forward}{forward}
+\deflabel{raftwrite.leader}{leader}
 % rqmap.*: Figure 1.1. The chapter numbers are typed, not \ref: the .docx
 % renders each figure on its own, without the thesis .aux.
 \deflabel{rqmap.col.evidence}{Evidence}

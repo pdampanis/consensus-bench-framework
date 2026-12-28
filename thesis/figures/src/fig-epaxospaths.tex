@@ -1,0 +1,47 @@
+% Words: figures/labels-en.tex (Greek: labels-el.tex), keys epaxospaths.*.
+% See it, in thesis/: make figure FIG=fig-epaxospaths
+%
+% fig-epaxospaths — Chapter 3: EPaxos in Paxi at commit 6823d0b, n = 3. Left:
+% the fast path, steps 1 to 4 of cft.epaxos.alg.02. Right: the slow path,
+% steps 1 to 6. Sequence diagram: dgflow, sq*.
+% Sources: epaxos/replica.go: handleRequest() broadcasts PreAccept to every
+% replica; handlePreAcceptReply() commits when FastQuorum() holds (two of
+% three, the leader included), nothing changed and every dependency has
+% committed, otherwise it broadcasts Accept; handleAcceptReply() commits at a
+% majority; execute() replies after the execution. Moraru et al. 2013,
+% Fig. 2. The replies of C are not drawn: one reply is enough.
+\begin{dgflow}[x={\dgwidth/14.1}]
+  \foreach \k/\t in {0/{(a) \fl{epaxospaths.title.fast}}, 1/{(b) \fl{epaxospaths.title.slow}}}{
+    \begin{scope}[shift={({7.4*\k},0)}]
+      \node[sqtitle] at (0,1.05) {\t};
+      \sqlife{0.6}{-5.4}{\fl{epaxospaths.client}}
+      \sqlife[sqlead]{2.35}{-5.4}{\(A\)}
+      \sqlife{4.5}{-5.4}{\(B\)}
+      \sqlife{6.2}{-5.4}{\(C\)}
+      \draw[sqmsg] (0.6,-0.75) -- (2.35,-0.9) node[sqtext] {\texttt{x=5}};
+      \draw[sqmsg] (2.35,-1.55) -- (4.5,-1.6) node[sqtext] {PreAccept};
+      \draw[sqmsg] (2.35,-1.55) -- (6.2,-2.1);
+      \pic at (0.6,-0.75) {dgnum=1};
+      \pic at (2.35,-1.55) {dgnum=2};
+    \end{scope}}
+  % --- fast: the reply changes nothing ------------------------------------
+  \draw[sqmsg] (4.5,-2.4) -- (2.35,-2.55) node[sqtext] {\fl{epaxospaths.same}};
+  \draw[sqmsg] (2.35,-3.15) -- (0.6,-3.3) node[sqtext] {\fl{epaxospaths.done}};
+  \draw[sqmsg] (2.35,-3.15) -- (4.5,-3.2) node[sqtext] {Commit};
+  \draw[sqmsg] (2.35,-3.15) -- (6.2,-3.7);
+  \pic at (4.5,-2.4) {dgnum=3};
+  \pic at (2.35,-3.15) {dgnum=4};
+  % --- slow: the reply adds a dependency ----------------------------------
+  \begin{scope}[shift={(7.4,0)}]
+    \node[dgnote] at (4.5,0.5) {\fl{epaxospaths.knows} \texttt{x=7}};
+    \draw[sqmsgkey] (4.5,-2.4) -- (2.35,-2.55) node[sqtext] {\fl{epaxospaths.adds} \texttt{x=7}};
+    \draw[sqmsg] (2.35,-3.15) -- (4.5,-3.2) node[sqtext] {Accept};
+    \draw[sqmsg] (2.35,-3.15) -- (6.2,-3.7);
+    \draw[sqmsg] (4.5,-4.0) -- (2.35,-4.15) node[sqtext] {\fl{epaxospaths.accepted}};
+    \draw[sqmsg] (2.35,-4.75) -- (0.6,-4.9) node[sqtext] {\fl{epaxospaths.done}};
+    \draw[sqmsg] (2.35,-4.75) -- (4.5,-4.8) node[sqtext] {Commit};
+    \draw[sqmsg] (2.35,-4.75) -- (6.2,-5.3);
+    \foreach \x/\y/\n in {4.5/-2.4/3, 2.35/-3.15/4, 4.5/-4.0/5, 2.35/-4.75/6}{
+      \pic at (\x,\y) {dgnum=\n};}
+  \end{scope}
+\end{dgflow}

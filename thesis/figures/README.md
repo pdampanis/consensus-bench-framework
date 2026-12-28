@@ -22,6 +22,10 @@ Needs XeLaTeX with TikZ and PGFPlots.
 4. Colours, line widths and box styles are in `../style/diagrams.tex`.
    A change there changes every drawing.
 5. Put it in the thesis: `make thesis-en.pdf`.
+6. A sequence diagram (Chapters 3 and 4) uses the `sq*` styles of
+   `../style/diagrams.tex`: `\sqlife{x}{y}{name}` for a lifeline, `sqmsg` and
+   `sqtext` for a message, `\pic {dgnum=1}` for the number of a step. The text
+   uses the same numbers.
 
 ## 2. The plots of Chapter 6 (`results/fig-*.pdf`)
 

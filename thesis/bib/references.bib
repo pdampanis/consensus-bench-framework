@@ -1578,13 +1578,14 @@
   title        = {{CHANGELOG-3.4}},
   howpublished = {GitHub, etcd-io/etcd},
   url          = {https://github.com/etcd-io/etcd/blob/main/CHANGELOG/CHANGELOG-3.4.md},
-  note         = {Accessed: Dec.~13, 2026},
+  note         = {Accessed: Dec.~28, 2026},
   verification = {GREY. VERIFIED-WEB 2026-12-13: v3.4.10 (2020-07-16)
                   "Add --unsafe-no-fsync flag"; v3.4.16 (2021-05-11) "Fix
                   --unsafe-no-fsync to still write-out data avoiding
                   corruption (most of the time)". Whether the pinned
                   v3.4.30 image accepts the flag is plan task 1.8, not
-                  this entry}
+                  this entry. Read again on 2026-12-28: v3.4.45
+                  (2026-06-01) "marks the end of support (EOL) for v3.4"}
 }
 
 @misc{zookeeper384programmers,
@@ -1840,6 +1841,26 @@
                   lines 421-422: TickMs 100, ElectionMs 1000, so the
                   election timeout is 10 ticks and the randomized
                   timeout 10 to 19 ticks (1.0 to 1.9 s)}
+}
+
+@misc{etcd3430server,
+  author       = {{etcd}},
+  title        = {etcdserver/raft.go, etcdserver/v3\_server.go and
+                  raft/node.go, etcd v3.4.30 Source Code},
+  howpublished = {GitHub},
+  url          = {https://github.com/etcd-io/etcd/tree/v3.4.30/etcdserver},
+  note         = {Accessed: Dec.~28, 2026},
+  verification = {GREY (source code). VERIFIED-WEB 2026-12-28 from
+                  raw.githubusercontent.com at tag v3.4.30.
+                  etcdserver/raft.go:240-246: "the leader can write to its
+                  disk in parallel with replicating to the followers", the
+                  leader sends, then :264-272 calls storage.Save; a follower
+                  saves first and sends its messages after it. raft/node.go
+                  run(): proposals are accepted until Advance(), and the next
+                  Ready holds all unstable entries; wal/wal.go:925-960 Save()
+                  calls sync() once for them. etcdserver/v3_server.go:731-748:
+                  the member that took the request waits for its own apply.
+                  embed/config.go:444: PreVote false}
 }
 
 @misc{epaxos791b115,

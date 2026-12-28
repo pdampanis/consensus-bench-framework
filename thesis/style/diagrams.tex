@@ -165,7 +165,38 @@
   pics/dgdone/.style={code={
     \fill[dgAux] (0,0) circle[radius=1.6mm];
     \draw[draw=dgPaper, line width=0.9pt] (-0.8mm,0) -- (-0.2mm,-0.7mm) -- (0.9mm,0.7mm);}},
+  % --- sequence diagrams (Chapters 3 and 4) ------------------------------
+  % Lifelines from left to right: client, A, B, C. Time goes down.
+  %   \sqlife{x}{y of the end}{name}    a lifeline, its head at y = 0
+  %   \sqlife[sqlead]{...}              the same, for the leader
+  %   \draw[sqmsg] (from) -- (to) node[sqtext] {\fl{...}};    a message
+  %   \node[sqwork] at (x,y) {\fl{...}};   work inside one node
+  %   \draw[sqwait] (x,y) -- (x,y');    a timer that runs
+  %   \pic at (x,y) {dgnum=1};         number of the step, on the lifeline of
+  %                                    the node that starts it; the same
+  %                                    number as in the text
+  %   \pic at (x,y) {sqstop};          the node stops here
+  sqhead/.style={dgbox, minimum width=11mm, minimum height=6mm, inner sep=2pt},
+  sqlead/.style={sqhead, draw=dgCFT, line width=0.9pt, fill=dgCFT!8},
+  sqline/.style={draw=dgGrey!60, line width=0.6pt},
+  sqmsg/.style={dgarrow, draw=dgInk!80, shorten >=0.6pt},
+  sqmsgkey/.style={dgarrowkey, shorten >=0.6pt},
+  % refused, lost or not needed: dashed, so that it also shows without colour
+  sqmsgbad/.style={dgarrowbad, shorten >=0.6pt},
+  % the text of a message stands above its arrow
+  sqtext/.style={dgtag, midway, above, fill=none, inner sep=1.6pt},
+  sqwork/.style={dgbox, minimum width=0pt, minimum height=0pt, inner sep=2.5pt,
+                 fill=dgPaper, font=\footnotesize},
+  sqwait/.style={draw=dgSand!55, line width=3.2pt},
+  sqtitle/.style={font=\small\bfseries, text=dgInk, anchor=west, inner sep=0pt},
+  pics/sqstop/.style={code={
+    \draw[draw=dgBFT, line width=1.6pt] (-1.5mm,-1.5mm) -- (1.5mm,1.5mm)
+      (-1.5mm,1.5mm) -- (1.5mm,-1.5mm);}},
 }
+% The line is drawn first, so the head and every mark lie on top of it.
+\newcommand{\sqlife}[4][sqhead]{%
+  \draw[sqline] (#2,0) -- (#2,#3);
+  \node[#1] at (#2,0) {#4};}
 
 \newenvironment{dgflow}[1][]
   {\begin{tikzpicture}[dgflowbase,#1]}

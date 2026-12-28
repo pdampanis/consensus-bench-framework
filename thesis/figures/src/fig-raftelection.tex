@@ -1,0 +1,55 @@
+% Words: figures/labels-en.tex (Greek: labels-el.tex), keys raftelection.*.
+% See it, in thesis/: make figure FIG=fig-raftelection
+%
+% fig-raftelection — Chapter 3: the leader A of term 1 stops. Left: B asks
+% first and gets the vote (steps 1 to 4 of cft.raft.alg.election). Right: C
+% has the shorter log, asks first and is refused (steps 1 to 6 of
+% cft.raft.alg.safety). Sequence diagram: dgflow, sq*. The thick bar is a
+% running election timer. Not to scale.
+% Sources: Ongaro and Ousterhout 2014, Sec. 5.2 and 5.4.1; etcd v3.4.30
+% raft/raft.go: Step() calls becomeFollower() for a vote request with a
+% higher term, reset() sets electionElapsed to 0 and draws a new timeout,
+% and only then the log is compared; timeout of 10 to 19 ticks of 100 ms;
+% becomeLeader() appends an empty entry.
+\begin{dgflow}[x={\dgwidth/14.1}]
+  % --- the vote is given ---------------------------------------------------
+  \node[sqtitle] at (0,1.05) {(a) \fl{raftelection.title.given}};
+  \sqlife[sqlead]{0.6}{-0.8}{\(A\)}
+  \sqlife{3.0}{-5.3}{\(B\)}
+  \sqlife{6.0}{-5.3}{\(C\)}
+  \draw[sqwait] (3.0,-0.8) -- (3.0,-1.7);
+  \draw[sqwait] (6.0,-0.8) -- (6.0,-2.4);
+  \draw[sqmsg] (3.0,-1.7) -- (6.0,-1.9) node[sqtext] {\fl{raftelection.term}~2: \fl{raftelection.ask}};
+  \draw[sqmsgkey] (6.0,-2.4) -- (3.0,-2.6) node[sqtext] {\fl{raftelection.yes}};
+  \draw[sqmsg] (3.0,-3.2) -- (6.0,-3.4) node[sqtext] {\fl{raftelection.entry}};
+  \node[sqwork, anchor=east] at (2.7,-3.2) {\fl{raftelection.leader}};
+  \pic at (0.6,-0.8) {sqstop};
+  \pic at (1.05,-0.8) {dgnum=1};
+  \node[dgtag, anchor=east] at (2.8,-1.25) {\fl{raftelection.timer}};
+  \foreach \x/\y/\n in {3.0/-1.7/2, 6.0/-2.4/3, 3.0/-3.2/4}{\pic at (\x,\y) {dgnum=\n};}
+
+  % --- the vote is refused -------------------------------------------------
+  \begin{scope}[shift={(7.4,0)}]
+    \node[sqtitle] at (0,1.05) {(b) \fl{raftelection.title.refused}};
+    \sqlife[sqlead]{0.6}{-0.8}{\(A\)}
+    \sqlife{3.0}{-5.3}{\(B\)}
+    \sqlife{6.0}{-5.3}{\(C\)}
+    \node[dgnote] at (3.0,0.5) {\fl{raftelection.longer}};
+    \node[dgnote] at (6.0,0.5) {\fl{raftelection.shorter}};
+    \draw[sqwait] (3.0,-0.8) -- (3.0,-1.55);
+    \draw[sqwait] (6.0,-0.8) -- (6.0,-1.35);
+    \draw[sqwait] (3.0,-2.1) -- (3.0,-3.35);
+    \draw[sqwait] (6.0,-1.35) -- (6.0,-4.0);
+    \draw[sqmsg] (6.0,-1.35) -- (3.0,-1.55) node[sqtext] {\fl{raftelection.term}~2: \fl{raftelection.ask}};
+    \draw[sqmsgbad] (3.0,-2.1) -- (6.0,-2.3) node[sqtext] {\fl{raftelection.no}};
+    \node[dgtag, anchor=east] at (2.8,-2.75) {\fl{raftelection.newtimer}};
+    \draw[sqmsg] (3.0,-3.35) -- (6.0,-3.55) node[sqtext] {\fl{raftelection.term}~3: \fl{raftelection.ask}};
+    \draw[sqmsgkey] (6.0,-4.0) -- (3.0,-4.2) node[sqtext] {\fl{raftelection.yes}};
+    \draw[sqmsg] (3.0,-4.8) -- (6.0,-5.0) node[sqtext] {\fl{raftelection.entry}};
+    \node[sqwork, anchor=east] at (2.7,-4.8) {\fl{raftelection.leader}};
+    \pic at (0.6,-0.8) {sqstop};
+    \pic at (1.05,-0.8) {dgnum=1};
+    \foreach \x/\y/\n in {6.0/-1.35/2, 3.0/-2.1/3, 3.0/-3.35/4, 6.0/-4.0/5, 3.0/-4.8/6}{
+      \pic at (\x,\y) {dgnum=\n};}
+  \end{scope}
+\end{dgflow}

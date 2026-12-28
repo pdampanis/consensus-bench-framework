@@ -1,0 +1,45 @@
+% Words: figures/labels-en.tex (Greek: labels-el.tex), keys paxiwrite.*.
+% See it, in thesis/: make figure FIG=fig-paxiwrite
+%
+% fig-paxiwrite — Chapter 3: Multi-Paxos in Paxi at commit 6823d0b, three
+% replicas, leader A. Left: one write, steps 1 to 4 of cft.paxos.impl.02.
+% Right: the leader stops (cft.paxos.impl.stop). Sequence diagram: dgflow, sq*.
+% Sources: paxos/replica.go:61-65 (a follower forwards), paxos/paxos.go:
+% P2a() broadcasts the accept; HandleP2b() commits at a majority, broadcasts
+% P3 (the commit) and then executes and replies; no timer in paxos/. The
+% reply of C to the accept is not drawn: A does not wait for it.
+\begin{dgflow}[x={\dgwidth/14.1}]
+  % --- one write ---------------------------------------------------------
+  \node[sqtitle] at (0,0.75) {(a) \fl{paxiwrite.title.write}};
+  \sqlife{0.6}{-4.0}{\fl{paxiwrite.client}}
+  \sqlife[sqlead]{2.35}{-4.0}{\(A\)}
+  \sqlife{4.5}{-4.0}{\(B\)}
+  \sqlife{6.2}{-4.0}{\(C\)}
+  \draw[sqmsg] (0.6,-0.75) -- (2.35,-0.9) node[sqtext] {\texttt{x=5}};
+  \draw[sqmsg] (2.35,-1.55) -- (4.5,-1.6) node[sqtext] {\fl{paxiwrite.accept}};
+  \draw[sqmsg] (2.35,-1.55) -- (6.2,-2.1);
+  \draw[sqmsg] (4.5,-2.4) -- (2.35,-2.55) node[sqtext] {\fl{paxiwrite.accepted}};
+  \draw[sqmsg] (2.35,-3.15) -- (0.6,-3.3) node[sqtext] {\fl{paxiwrite.done}};
+  \draw[sqmsg] (2.35,-3.15) -- (4.5,-3.2) node[sqtext] {\fl{paxiwrite.commit}};
+  \draw[sqmsg] (2.35,-3.15) -- (6.2,-3.7);
+  \foreach \x/\y/\n in {0.6/-0.75/1, 2.35/-1.55/2, 4.5/-2.4/3, 2.35/-3.15/4}{
+    \pic at (\x,\y) {dgnum=\n};}
+
+  % --- the leader stops --------------------------------------------------
+  \begin{scope}[shift={(7.4,0)}]
+    \node[sqtitle] at (0,0.75) {(b) \fl{paxiwrite.title.stop}};
+    \sqlife{0.6}{-4.0}{\fl{paxiwrite.client}}
+    \sqlife[sqlead]{2.35}{-0.8}{\(A\)}
+    \sqlife{4.5}{-4.0}{\(B\)}
+    \sqlife{6.2}{-4.0}{\(C\)}
+    \pic at (2.35,-0.8) {sqstop};
+    \pic at (1.9,-0.8) {dgnum=1};
+    \draw[sqwait] (0.6,-1.45) -- (0.6,-3.95);
+    \draw[sqmsg] (0.6,-1.45) -- (4.5,-1.6) node[sqtext] {\texttt{x=7}};
+    \draw[sqmsgbad] (4.5,-2.2) -- (2.35,-2.35) node[sqtext] {\fl{paxiwrite.forward}};
+    \node[sqwork] at (5.35,-3.15) {\fl{paxiwrite.noelection}};
+    \node[dgtag, anchor=west] at (0.8,-3.15) {\fl{paxiwrite.waits}};
+    \pic at (0.6,-1.45) {dgnum=2};
+    \pic at (4.5,-2.2) {dgnum=3};
+  \end{scope}
+\end{dgflow}
