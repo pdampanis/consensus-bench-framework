@@ -935,3 +935,101 @@ pause of 1 to 2~s in most trials and of almost 10~s in the worst one. CometBFT n
 stops for longer than \meas{tendermint.gap.longest} whole seconds, but its pauses came
 back until the end of every trial.
 
+% ---------------------------------------------------------------------
+%%blk results.papers.head
+\section{Published numbers beside these results}
+\label{sec:respapers}
+
+%%blk results.papers.01
+Table~\ref{tab:respapers} sets published measurements beside the main results. The
+machines, sizes and loads differ, so only the direction and the order of magnitude can
+be compared (level~4 of Table~\ref{tab:comparability}). Papers that disagree are listed
+as well as papers that agree. The sharpest disagreement is about EPaxos. The authors of
+EPaxos and Matte et al.\ found it better than Multi-Paxos, and Ailijiang et al.\ found it
+worse, as in E4. The last two groups both used Paxi, so the framework alone does not
+explain the difference.
+
+%%blk results.papers.tab
+\begin{table}[p]
+\centering
+\caption[Published measurements beside the results of this thesis.]%
+{Published measurements beside the results of this thesis. \enquote{Log} and \enquote{no
+log} mean Paxi with and without its debug log.}
+\label{tab:respapers}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash\hsize=1.16\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.98\hsize}X
+    >{\raggedright\arraybackslash}p{1.9cm}
+    >{\raggedright\arraybackslash\hsize=0.86\hsize}X@{}}
+\toprule
+\textbf{The paper} & \textbf{This thesis} & \textbf{Match} & \textbf{Why} \\
+\midrule
+EPaxos performs worst of the protocols of Paxi in one datacenter; 9 nodes with 2 vCPUs,
+half reads~\cite[pp.~1704--1705]{ailijiang2019dissecting} &
+EPaxos slower than Paxos, p50 and p99, 0 and 50\% conflicts, log and no log (E4) &
+Agrees & Same framework; each EPaxos write costs more CPU \\
+\addlinespace
+EPaxos has lower latency than Multi-Paxos with 3 replicas in one datacenter, with any
+conflicts~\cite[p.~370]{moraru2013epaxos} &
+The opposite (E4) & Differs &
+The authors' own code against that of Paxi, on other machines; not tested here \\
+\addlinespace
+The highest throughput of EPaxos is about 20\% above that of Multi-Paxos; Paxi code, 5
+nodes with 2 vCPUs, half writes~\cite[p.~44]{matte2021wasteful} &
+It is lower: \meas{pilot.rmax.epaxos.n3} against \meas{pilot.rmax.paxos.n3} writes/s (log),
+\meas{nolog.rmax.epaxos} against \meas{nolog.rmax.paxos} (no log) & Differs &
+More nodes load a single leader more; here 3 nodes and only writes; not tested \\
+\addlinespace
+Multi-Paxos is nearly twice as efficient as EPaxos per unit of
+CPU~\cite[p.~46]{matte2021wasteful} &
+\meas{e4.paxos.c0.tpcpu} against \meas{e4.epaxos.c0.tpcpu} writes/s per percent (log),
+\meas{nolog.paxos.c0.tpcpu} against \meas{nolog.epaxos.c0.tpcpu} (no log) & Agrees &
+The same extra work in EPaxos \\
+\addlinespace
+Paxos in Paxi and the Raft example of etcd reach about 8\,000 operations/s; 9 nodes, no
+disk~\cite[p.~1704]{ailijiang2019dissecting} &
+Paxos \meas{pilot.rmax.paxos.n3} (log) and \meas{nolog.rmax.paxos} (no log), etcd
+\meas{pilot.rmax.etcd.n3} writes/s & Not comparable &
+9 nodes against 3, and an example server against the product \\
+\addlinespace
+etcd writes 50\,104 requests/s with 1\,000 clients in 20~ms on average; 3 machines with 8
+vCPUs~\cite{etcd34performance}\grey &
+\meas{pilot.rmax.etcd.n3} writes/s, the storage limit of a run, not the speed limit &
+Not comparable & 4 times the vCPUs, and an older version of etcd \\
+\addlinespace
+At 1\,000 clients, etcd is faster when all members take writes (20~ms) than the leader
+alone (22~ms)~\cite{etcd34performance}\grey &
+The leader alone is faster: \meas{e2.pinned.p50} against \meas{e1.etcd.r75.p50}~ms (E2) &
+Differs & The guide measures at full load, E2 at 75\% \\
+\addlinespace
+A Raft leader is replaced in 35~ms on average and 152~ms at most, with a timeout of 12 to
+24~ms~\cite[p.~317]{ongaro2014raft} &
+Median \meas{etcd.failover.p50}~ms, longest \meas{etcd.failover.max}~ms, with a timeout of 1
+to 2~s (E5) & Agrees & Typical case 1 to 3 times the shortest timeout, worst case 9 to 13
+times \\
+\addlinespace
+A block of Tendermint takes 2.53~s with 128 validators in 16 regions, 1~s of it the commit
+timeout~\cite[p.~29]{cason2021tendermint} &
+\meas{e1.tendermint.r75.blockintvl}~ms with 4 validators in one datacenter (E1) & Not comparable &
+Other distance and size; in both, the timeout is 1~s of the block \\
+\addlinespace
+The throughput of Tendermint falls by 3\% from 16 to 32
+validators~\cite[p.~29]{cason2021tendermint} &
+\(r_{\max}\) rises by one step from 4 to 7 (E3) & Differs &
+Other sizes; one step of 25\% cannot show 3\% \\
+\addlinespace
+Blocks whose proposer has crashed are dominated by timeouts; 42 of 128 validators
+killed~\cite[p.~30]{cason2021tendermint} &
+A pause of about 6~s every \meas{tendermint.gap.spacing}~s after one kill of 4 (E5) &
+Agrees & The same mechanism \\
+\addlinespace
+Tendermint has the highest latency of the protocols tested in one datacenter; own code, 2
+vCPUs~\cite[p.~7]{alqahtani2021bottlenecks} &
+CometBFT has the highest median of the four (E1) & Agrees &
+Direction only: their wait before a commit is 2~ms, here it is 1~s \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
