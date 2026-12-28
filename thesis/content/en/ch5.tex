@@ -89,7 +89,8 @@ gives the method that tests them. The measurements have two main parts: the
 \emph{pilot}, a first series of runs that finds the load levels, and the
 \emph{campaign}, the main series, whose results Chapter~\ref{ch:results}
 reports. The predictions were fixed in writing before the pilot, and the
-method before the campaign started (Section~\ref{sec:claimrule}).
+method before the campaign started (Sections~\ref{sec:claimrule}
+and~\ref{sec:repro}).
 % The freeze commit: 6d27db6, 26 Dec 2026 (method.claim.03).
 Sections~\ref{sec:harness} to~\ref{sec:experiments} describe the harness, the
 machines, the pilot and the experiments E1--E5. Sections~\ref{sec:runorder}
@@ -275,9 +276,11 @@ both histograms, so that the timed-out writes stay in the tail instead of
 vanishing from it. Suppose that 0.5\% of the writes of a run time out. The
 99.9th percentile of the committed writes alone would describe a service that
 never kept a client waiting for 5~s. The all-outcomes 99.9th percentile lands
-on a timed-out write and is reported as a lower bound, \(\geq 5\)~s.
-Chapter~\ref{ch:results} prints the share of timed-out writes beside every
-pooled percentile.
+on a timed-out write and is reported as a lower bound, \(\geq 5\)~s. The
+output of the analysis gives the share of timed-out writes beside every pooled
+percentile. In the campaign, no valid steady run had a write that timed out
+(Section~\ref{sec:rese1}), so no latency percentile of
+Chapter~\ref{ch:results} is such a lower bound.
 
 %%blk method.commit.head
 \subsection{What counts as a commit}
@@ -378,14 +381,14 @@ write carries a value of 1\,024 bytes. A CometBFT transaction carries 16 more
 characters that make it unique, because CometBFT refuses a transaction that it
 has already seen. Each write goes to one of \(K = 1\,000\) keys that are
 reused throughout the run, the number of keys of the Paxi
-benchmark~\cite[p.~1704]{ailijiang2019dissecting}. The keys are fixed before
-the run: the key of each write is a fixed function of its position in the run,
-of the conflict ratio (described below) and of a key seed. The key seed
-depends only on the campaign seed, the block (Section~\ref{sec:runorder}) and
-the number of the run among the runs of its cell
-(Section~\ref{sec:experiments}) in that block. Two runs of different systems
-therefore receive the same sequence of keys when they share the block, this
-number and the conflict ratio. The blocks are independent repetitions.
+benchmark~\cite[p.~1704]{ailijiang2019dissecting}. The draw of the keys is
+pseudo-random, so they are fixed before the run: the key of each write is a
+fixed function of its position in the run, of the conflict ratio (described
+below) and of a key seed. The key seed depends only on the campaign seed, the
+block (Section~\ref{sec:runorder}) and the number of the run among the runs of
+its cell (Section~\ref{sec:experiments}) in that block. Two runs of different
+systems therefore receive the same sequence of keys when they share the block,
+this number and the conflict ratio. The blocks are independent repetitions.
 % D36: key seed = WorkloadEngine.keySeedFor(plan seed, block, rep), rep
 % = the replicate index among the block's rows of the same system and
 % cell (Plan.parse); manifest key_seed and rep.
@@ -1609,8 +1612,9 @@ values. For the E1 cells at 75\%, a percentile plot also shows the pooled
 distribution from the median up to the 99.99th percentile. If each of eight
 runs measures only 15\,000 writes, about twelve pooled writes lie above the
 99.99th percentile, so the end of the curve then shows single events. The
-share of timed-out writes stands beside every pooled percentile
-(Section~\ref{sec:outcomes}).
+output of the analysis gives the share of timed-out writes beside every pooled
+percentile, and a pooled percentile that lands on timed-out writes is printed
+as a lower bound (Section~\ref{sec:outcomes}).
 
 %%blk method.stats.delta
 The size of a difference between two cells is given by Cliff's
@@ -1693,15 +1697,17 @@ decided trials and the raw values. It also reports a 95\% confidence interval
 when it has at least six valid trials, so Paxos, with three, has none. A gap
 that is still open at the end of the window ends at the first commit after it.
 Only a gap that no commit follows is a lower bound. For CometBFT, the stopped
-validator stalls every height for which it is the first proposer, so every gap
-of every decided trial is reported, not only the first or the longest. Its
-blocks are about one second apart, so a single second without a commit can
-occur without a fault, and the E1 runs of CometBFT give the reference. The
-harness does not record which validator proposes at the moment of the kill.
-How the failover time depends on the place of the stopped validator in the
-rotation is therefore described from the spread of the failover times, not
-tested. Each fault run also reports how many of its writes after the kill
-ended rejected or indeterminate.
+validator stalls every height for which it is the first proposer. The analysis
+therefore lists every gap of every decided trial, not only the first or the
+longest (\texttt{runs.csv}, a file that \texttt{analyse.py} writes), and
+Section~\ref{sec:rese5} says how long these pauses are and how often they come
+back. Its blocks are about one second apart, so a single second without a
+commit can occur without a fault, and the E1 runs of CometBFT give the
+reference (Section~\ref{sec:rese5}). The harness does not record which
+validator proposes at the moment of the kill. How the failover time depends on
+the place of the stopped validator in the rotation is therefore described from
+the spread of the failover times, not tested. Each fault run also reports how
+many of its writes after the kill ended rejected or indeterminate.
 
 %%blk method.stats.cpu
 CPU-normalized throughput is a supporting metric of E1, after Matte,
@@ -1903,19 +1909,19 @@ registered threshold decides.
 \label{sec:repro}
 
 %%blk method.repro.01
-Four measures let a reader check every number of Chapter~\ref{ch:results}
-against the raw data and repeat the campaign. First, the environment is code.
-The machines come from one Terraform configuration and one cloud-init file,
-which describe the servers and their first set-up. The images of etcd and
-CometBFT are pinned by digest, and Paxi is built from a pinned source commit.
-For etcd and Paxos at \(n = 3\) and CometBFT at \(n = 4\) and 7, reference
-files fix the exact remote commands that start the cluster. The tests of the
-harness compare the commands against these files. The same code starts EPaxos
-and the larger etcd clusters. Second, every run writes a manifest. It holds
-the parameters of the run, the digest or the source commit of each image, the
-version of the harness and a hash of its configuration. It also holds the
-seed, block, position and key seed of the run, and the hardware fingerprint of
-its nodes.
+A reader should be able to check every number of Chapter~\ref{ch:results}
+against the raw data and to repeat the campaign. Four measures serve this
+purpose. First, the environment is code. The machines come from one Terraform
+configuration and one cloud-init file, which describe the servers and their
+first set-up. The images of etcd and CometBFT are pinned by digest, and Paxi
+is built from a pinned source commit. For etcd and Paxos at \(n = 3\) and
+CometBFT at \(n = 4\) and 7, reference files fix the exact remote commands
+that start the cluster. The tests of the harness compare the commands against
+these files. The same code starts EPaxos and the larger etcd clusters. Second,
+every run writes a manifest. It holds the parameters of the run, the digest or
+the source commit of each image, the version of the harness and a hash of its
+configuration. It also holds the seed, block, position and key seed of the
+run, and the hardware fingerprint of its nodes.
 
 %%blk method.repro.02
 Third, the archive is sealed before the machines are deleted. A
@@ -2108,7 +2114,7 @@ the debug log of Paxi, the copies during runs and the lost cell of EPaxos.
     The failover time starts when the kill command returns, so it does not
     include the delay from the death of the process to that return
     (Section~\ref{sec:experiments}). A write that committed just before the
-    kill can still be answered just after the mark, which gives a failover
+    kill can still be answered just after this return, which gives a failover
     time near zero. For this reason, the longest gap without a commit is
     reported beside it. For CometBFT, the killed validator is the proposer in
     some trials only, so the distribution mixes the two cases. The failover
@@ -2296,6 +2302,6 @@ open-loop harness loads every system in the same way and charges each write
 from its intended send time. Every run starts on a fresh cluster of identical
 machines, in an order that spreads the drift of the cloud over all systems,
 and only complete and valid runs count. A cell is described by the median of
-its runs with an interval from order statistics, and a difference between two
-cells by its effect size, at the level of comparability that the pair allows
-(Section~\ref{sec:comparability}).
+its runs, with an interval from order statistics and the raw values beside it,
+and a difference between two cells by its effect size, at the level of
+comparability that the pair allows (Section~\ref{sec:comparability}).
