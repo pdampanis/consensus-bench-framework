@@ -295,3 +295,46 @@ and fast with seven, and node 2 the other way round, so it is not simply a slowe
 
 **For the thesis.** The comparison of the cluster sizes at the full rate (E3) must show the single runs beside
 the median, because the level of a run can weigh more than the size of the cluster. Nothing was changed.
+
+## Tests after the campaign (27 Dec 22:43 to 28 Dec 06:27 UTC, same servers)
+
+These tests are not campaign data. They were decided after the campaign data was seen, and no campaign value was changed. Each one had its rules
+written before its first run.
+
+**1. Paxos and EPaxos without Paxi's debug log.** Paxi writes one debug line or more for each write (event 5). First 9 runs, then all 80 runs of E4 again,
+with the same keys, order, rate (5457 writes/s), windows and program; only `-log_level info` was added. 80 of 80 runs are valid.
+
+| Median of 20 runs, ms | EPaxos | Paxos | EPaxos in the campaign, with the log | Paxos in the campaign, with the log |
+|---|---|---|---|---|
+| no conflicts, p50 | 0.578 | 0.495 | 0.720 | 0.538 |
+| no conflicts, p99 | 1.74 | 0.89 | 545 | 2.42 |
+| 50 % conflicts, p50 | 0.569 | 0.509 | 0.793 | 0.544 |
+| 50 % conflicts, p99 | 2.29 | 0.89 | 657 | 2.49 |
+
+The order is the same with and without the log: EPaxos is slower in all four. The size of the difference in the tail belongs to the log.
+
+**2. The highest rate without the log**, one run per step: Paxos held 9095, 11369, 14211, 17764, 22205 and 27756 writes/s and failed at 34695.
+With the log its limit was 9095. EPaxos held 7276, 9095 and 11369 (the last two with a p99 of 0.8 and 1.2 s) and failed at 14211.
+In the four failed steps the writes stopped first (Paxos after 2 to 3 s, EPaxos after 84 and 29 s); 40 to 59 s later the kernel killed the servers
+because their memory was full. So the full memory is not the cause of the stop. The cause is not known.
+
+**3. Why EPaxos pauses.** Two campaign rows, with the log and with one line for each garbage collection of the Go runtime. Each second with less than
+95 % of the usual writes lies inside a collection of node 2 that lasted longer than 0.5 s: 30 of 30 seconds at 7276 writes/s, 5 of 5 at 5457.
+These collections cover 43 % and 34 % of the time. With nodes 1 and 3 there is no such match. The heap grew to 4.5 GB and one collection took up to 5.5 s.
+This is a coincidence in time, not a test with the collector switched off. Why node 2 is the slow one is not known.
+
+**4. The harness against the systems' own tools, at the campaign's rates.**
+
+| System | Writes/s | Harness, median ms | Own tool, median ms | Ratio |
+|---|---|---|---|---|
+| etcd | 7105 | 0.963 | 0.918 | 1.05 |
+| etcd | 21316 | 2.119 | 1.861 | 1.14 |
+| etcd | 28422 | 3.183 | 3.119 | 1.02 |
+| Paxos | 2274 | 0.639 | 0.370 | 1.73 |
+| Paxos | 6821 | 0.488 | 0.376 | 1.30 |
+| Paxos | 9095 | 0.495 | 0.376 | 1.32 |
+
+etcd is inside the limit of 15 %. Paxos is not: 0.11 to 0.27 ms more. The harness counts from the planned time of a write, which explains about 0.06 ms.
+The sleep states of the load machine explain a part (0.04 to 0.10 ms with them off). The rest is not explained.
+
+**End.** All data was copied and compared file by file with the servers, and reviewed. The servers were deleted on 28 Dec at 06:54 UTC; a check of the account found nothing left.
