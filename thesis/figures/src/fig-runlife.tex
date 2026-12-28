@@ -1,0 +1,47 @@
+% fig-runlife — one run, from the plan to a checked result (Chapter 5).
+% Structure figure: dgflow. One direction, top to bottom, no crossing. The
+% left column is the machine that does the step, the right column is what
+% protects the result there. The steps on the load generator are dgboxkey:
+% they repeat for every run. Boxes are rectangles between coordinates (the
+% standard forbids widths in a figure), as in fig-topology.
+% Sources: scripts/gen_plan.py (seeded plan), topology/RemoteSshProvider.java
+% (fresh cluster, readiness), core/WorkloadEngine.java (intended send time),
+% results/{CsvResultsWriter,PrometheusExporter}.java (files), validity/
+% ValidityChecker.java (verdict, empty series fails), scripts/{collect,
+% verify}.sh (checksums), analysis/analyse.py (the filter of the runs).
+\begin{dgflow}[x={\dgwidth/12.9}, y=0.92cm]
+  \node[dgnote] at (1.25, 0.95) {\fl{runlife.col.where}};
+  \node[dgnote] at (5.6, 0.95) {\fl{runlife.col.step}};
+  \node[dgnote] at (10.7, 0.95) {\fl{runlife.col.guard}};
+
+  \foreach \k/\sty/\y in {plan/dgbox/0, cluster/dgboxkey/-1.35,
+      load/dgboxkey/-2.7, files/dgboxkey/-4.05, verdict/dgboxkey/-5.4,
+      copy/dgbox/-6.75, analysis/dgbox/-8.1}{
+    \draw[\sty] (3.0,{\y+0.5}) rectangle (8.2,{\y-0.5});}
+  \node at (5.6, 0.0)  {\fl{runlife.plan}};
+  \node at (5.6,-1.35) {\fl{runlife.cluster}};
+  \node at (5.6,-2.7)  {\fl{runlife.load}};
+  \node at (5.6,-4.05) {\fl{runlife.files}};
+  \node at (5.6,-5.4)  {\fl{runlife.verdict}};
+  \node at (5.6,-6.75) {\fl{runlife.copy}};
+  \node at (5.6,-8.1)  {\fl{runlife.analysis}};
+  \foreach \y in {0,-1.35,-2.7,-4.05,-5.4,-6.75}{
+    \draw[dgarrow] (5.6,{\y-0.5}) -- (5.6,{\y-0.85});}
+
+  % --- where the step runs ---------------------------------------------------
+  \draw[dgGrey] (2.6, 0.5)  -- (2.6,-0.5);
+  \draw[dgCFT]  (2.6,-0.85) -- (2.6,-5.9);
+  \draw[dgGrey] (2.6,-6.25) -- (2.6,-8.6);
+  \node at (1.25, 0.0)   {\fl{runlife.at.computer}};
+  \node at (1.25,-3.375) {\fl{runlife.at.loadgen}};
+  \node at (1.25,-7.425) {\fl{runlife.at.computer}};
+
+  % --- what protects the result ------------------------------------------------
+  \node at (10.7, 0.0)  {\fl{runlife.guard.plan}};
+  \node at (10.7,-1.35) {\fl{runlife.guard.cluster}};
+  \node at (10.7,-2.7)  {\fl{runlife.guard.load}};
+  \node at (10.7,-4.05) {\fl{runlife.guard.files}};
+  \node at (10.7,-5.4)  {\fl{runlife.guard.verdict}};
+  \node at (10.7,-6.75) {\fl{runlife.guard.copy}};
+  \node at (10.7,-8.1)  {\fl{runlife.guard.analysis}};
+\end{dgflow}

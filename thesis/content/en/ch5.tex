@@ -114,7 +114,9 @@ the next one. Against a system that commits one block per second, this
 client can never observe more than about six writes per second, whatever
 the protocol could sustain. A second system, measured with a client that
 keeps hundreds of writes in flight, could then look many times faster
-for reasons that have nothing to do with consensus. The harness
+for reasons that have nothing to do with consensus. The benchmark tools
+that come with etcd and Paxi are clients that wait in this way
+(Section~\ref{sec:pilot}), and neither can send a write to CometBFT. The harness
 of this thesis avoids this trap by construction. One load generator
 drives every measured system with the same load model, and only the
 last step differs between systems: the transport to the system.
@@ -147,6 +149,21 @@ every node. The cluster
 provider starts each cluster and the fault injector kills a node, both
 over SSH.}%
 {\input{figures/src/fig-harness}}
+
+%%blk method.harness.run
+Figure~\ref{fig:runlife} follows one run from the plan to a checked result.
+Each of its seven steps has its own protection against a wrong result, and
+the sections of this chapter explain them. Table~\ref{tab:machines} gives the
+commands.
+
+%%blk method.harness.runfig
+\dgfigure{fig:runlife}%
+{One run, from the plan to a checked result.}%
+{One run, from the plan to a checked result. On the left is the machine that
+does the work, and on the right what protects the result at this step. Steps 2
+to 5 repeat for every run without the author's computer. Step 6 follows a
+block of runs or the last run.}%
+{\input{figures/src/fig-runlife}}
 
 %%blk method.harness.03
 Only HotStuff has no driver. Its benchmark runs its own client, which
@@ -405,19 +422,81 @@ one quarter. At \(c = 0\), two writes share a key with a probability of
 \section{The testbed}
 \label{sec:testbed}
 
+%%blk method.testbed.laptop.head
+\subsection{From the laptop to the cloud}
+\label{sec:laptop}
+
+%%blk method.testbed.laptop
+The harness was built and tested on a laptop before any server was rented.
+Table~\ref{tab:laptop} lists what ran there.
+
+%%blk method.testbed.laptop.tab
+\begin{table}[tbp]
+\centering
+\caption[What ran on the laptop.]%
+{What ran on the laptop. Nothing in this table is data of this thesis.}
+\label{tab:laptop}
+\small
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash}p{2.6cm}
+    >{\raggedright\arraybackslash\hsize=1.10\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.90\hsize}X@{}}
+\toprule
+\textbf{What} & \textbf{How} & \textbf{What it showed} \\
+\midrule
+Automated tests & About 550 tests. Those that need a cluster start real nodes
+in Docker containers, with the library Testcontainers & Drivers, load model,
+result files and validity checks do what this chapter says \\
+\addlinespace
+Single runs & One command starts three etcd nodes in containers, loads them for
+some seconds and removes them & The way from a write to the result files \\
+\addlinespace
+Rehearsal of the campaign & Docker Compose starts nine containers that act as
+the nine servers. The scripts are those of the cloud, and only the list of
+addresses differs & Set-up, ladders, runs, kills, a restart after a stop, copy
+and analysis work from end to end \\
+\addlinespace
+Dashboards & Docker Compose starts Prometheus and Grafana on a copy of the
+archive & The pictures of Chapter~\ref{ch:results}, without a server \\
+\bottomrule
+\end{tabularx}
+\end{table}
+% Evidence: docs/LOCAL_TESTING.md 1 and 2 (550 tests on 26 Dec 2026; one more
+% test class method came with the 16 HTTP clients, so "about");
+% infra/fakecloud/compose.yml (nine containers, the same scripts);
+% docs/PROJECT_STATE.md, the rehearsals of 17 to 25 Dec 2026;
+% observability/offline and scripts/evidence.py (the replay).
+
+%%blk method.testbed.laptop.limit
+The laptop can show that the chain works, but it cannot carry the claims of
+this thesis. It has one processor with four cores, one disk and one clock, and
+the load generator shares them with all the nodes. When one node is busy, the
+others and the load generator become slower too, so a difference between two
+systems could come from any of them. A message between two nodes also never
+crosses a real network. The validity checks of Section~\ref{sec:validity}
+showed the same. In the rehearsals, they rejected runs because the load
+generator was above its CPU limit, or because the clock was off by more than
+5~ms. For this reason, every manifest records its environment, and the analysis
+admits only runs from the cloud.
+% Evidence: docs/PROJECT_STATE.md, the rehearsals: loadgen_cpu 87.7 and
+% 88.6 %, clock_discipline 6.0 to 19.6 ms.
+
+%%blk method.testbed.servers.head
+\subsection{The machines}
+\label{sec:machines}
+
 %%blk method.testbed.01
 A measurement on a shared machine can carry the noise of its
 neighbors. If the process of another tenant takes the CPU that a replica
 was waiting for, the replica looks slow for a reason that is not in the
-protocol. The testbed therefore runs every consensus node and the load
-generator on virtual machines of a fixed-performance type, with
-one consensus node per machine. The provider assigns physical CPU cores
+protocol. Every consensus node and the load generator therefore run on a
+virtual machine of a fixed-performance type, with one consensus node per
+machine. The provider assigns physical CPU cores
 to such a machine for as long as the machine exists, and it runs no work
-of another customer on these cores~\cite{aws2024nitro}\grey. Each
-consensus node has one core, whose two threads appear as two virtual CPUs
-(vCPUs). The load generator has four such cores, for a reason that
-Section~\ref{sec:pilot} gives. Table~\ref{tab:testbed} lists the
-testbed. All runs take place in one availability zone of the provider,
+of another customer on these cores~\cite{aws2024nitro}\grey. Each core has
+two threads, which appear as two virtual CPUs (vCPUs).
+Table~\ref{tab:testbed} lists the testbed, with the reason for each type of
+machine. All runs take place in one availability zone of the provider,
 which this thesis treats as one datacenter. Wide-area
 behavior is therefore not measured, and Chapters~\ref{ch:cft}
 and~\ref{ch:bft} take it from the literature.
@@ -440,22 +519,28 @@ separate deployments, and each deployment is deleted after use
 \midrule
 Provider and location & Amazon Web Services (AWS), service EC2; one
 availability zone (by default \texttt{eu-north-1c}, in the Stockholm
-region); the record of each deployment names the zone used \\
+region); the record of each deployment names the zone used. \emph{Why:} a
+new account at another provider was limited to 8 vCPUs of fixed performance.
+This account allows 32, and the testbed uses 24. It costs about 1.65 US dollars
+per hour at list price, without tax \\
 \addlinespace
 Consensus nodes & 7 virtual machines of the fixed-performance type
 \texttt{m8id.large}, each with 2 vCPUs (one core of an Intel Xeon
 processor), 8~GiB of memory and a local NVMe disk, which holds the data
-of the systems; one consensus node per machine \\
+of the systems; one consensus node per machine. \emph{Why:} a core that no
+other customer uses, and a local disk for the flushes of etcd and CometBFT. The
+study that introduced Paxi used machines of the same size, with 2 vCPUs and 8~GB
+of memory~\cite[p.~1704]{ailijiang2019dissecting} \\
 \addlinespace
 Load generator & 1 virtual machine of the fixed-performance type
 \texttt{m8id.2xlarge}, with 8 vCPUs (four cores of the same kind of
-processor) and 32~GiB of memory; runs the harness on Java~21. In the first
-part of the pilot it was an \texttt{m8id.large}, like the nodes
-(Section~\ref{sec:pilot}) \\
+processor) and 32~GiB of memory; runs the harness on Java~21. \emph{Why:} it
+must not be the limit of a run. An \texttt{m8id.large}, like the nodes, was too
+small in the first part of the pilot (Section~\ref{sec:pilot}) \\
 \addlinespace
 Observability & 1 virtual machine of type \texttt{t3.medium}, with shared
-(burstable) vCPUs and off the measured path; Prometheus scrapes every
-machine every 5~s \\
+(burstable) vCPUs; Prometheus scrapes every machine every 5~s. \emph{Why:} it
+is off the measured path, so shared vCPUs are enough \\
 \addlinespace
 Placement and network & Two spread placement groups, one for the
 consensus nodes 1 to 4 and one for the load generator and the
@@ -608,6 +693,10 @@ E5 they also read the metric of etcd or CometBFT that confirms the kill
 (Table~\ref{tab:gates}). The analysis reads the CPU use of the nodes, for
 H-CFT-1~(a) and the CPU-normalized throughput. For H-BFT-1 it reads the
 chain height of CometBFT, which gives the block interval.
+
+%%blk method.testbed.settings.head
+\subsection{The settings of the systems}
+\label{sec:settings}
 
 %%blk method.testbed.config
 Each system keeps its defaults on the consensus path:
@@ -1823,10 +1912,6 @@ Chapter~\ref{ch:decision} discusses the threats together with the results.
 %%blk method.threats.internal
 \noindent\textbf{Internal validity: is a measured difference real?}
 \begin{itemize}[topsep=3pt]
-  \item \emph{Laptop and cloud.} During development the harness ran on
-  a laptop with Docker. Those runs are functional evidence only and never
-  data: every manifest records its environment, and the analysis admits
-  only runs from the cloud testbed.
   \item \emph{Shared tenancy.} A CPU core of its own does not isolate a
   machine from the other customers on the same physical host. They can
   still share the memory bandwidth, the network and the disks. The
