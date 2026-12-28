@@ -114,7 +114,7 @@ gist   = Figure: one run from the plan to the analysis, with the machine of each
 serves = ch5 RQ4
 
 [figure fig-runlife]
-fighash    = 06c5da2a2ef7
+fighash    = 0b2d6084bdfd
 structural = runlife.col.where runlife.col.step runlife.col.guard
 
 [claim method.harness.runfig#1]
@@ -599,7 +599,7 @@ says  = The plan runs detached on the load generator, so it continues when the a
 ev    = supports repo | repo:docs/CAMPAIGN_RUNBOOK.md | launch() | nohup java -jar consensus-bench.jar campaign-run
 
 [block method.testbed.machines.tab]
-hash   = 2ba9a26cde9f
+hash   = 4e8221d044db
 gist   = Table: each step of the campaign, its command, the machine that runs it and what it leaves.
 serves = RQ4 ch5
 
@@ -633,7 +633,7 @@ ev    = supports repo | repo:scripts/gen_plan.py | line 5 | writes plan.tsv: one
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/MatrixRunner.java | line 797 | out.resolve("heartbeat.json.tmp")
 
 [claim method.testbed.machines.tab#8]
-says  = In the pilot, g3.sh compares the harness with the native tools and step_test.py writes the plan of the ladders.
+says  = In the pilot and after the campaign, g3.sh compares the harness with the native tools and step_test.py writes the plan of the ladders.
 ev    = supports repo | repo:scripts/g3.sh | line 2 | the harness against the native tools, at one rate
         supports repo | repo:scripts/step_test.py | line 2 | the pilot's step test
 
@@ -651,7 +651,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Remo
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteLogs.java | line 101 | "docker events --since "
 
 [claim method.testbed.machines.tab#7]
-says  = collect.sh builds the archive, verify.sh checks it, analyse.py computes the values and evidence.py takes the pictures.
+says  = collect.sh builds the archive, verify.sh checks it, analyse.py and make_ch6.py compute the values, and evidence.py takes the pictures.
 ev    = supports repo | repo:scripts/collect.sh | line 19 | a TSDB snapshot from obs
         supports repo | repo:scripts/verify.sh | line 3 | It prints SAFE TO DESTROY only if EVERY check passes
         supports repo | repo:analysis/analyse.py | line 86 | Thesis outputs (plan 3.3): PDF figures in <out>/figures
@@ -1927,7 +1927,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvRe
         supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvResultsWriter.java | line 138 | digest-pinned image the cluster ran
 
 [block method.repro.02]
-hash   = 38142918a414
+hash   = cf9eeb46be6c
 gist   = The archive is sealed with checksums and verified before the machines are deleted; two commands rebuild Chapter 6; the repository has code, plan, predictions and diary, the raw archive is outside it.
 serves = ch5 RQ4
 
@@ -1946,6 +1946,10 @@ ev    = supports repo | repo:scripts/verify.sh | line 3 | It prints SAFE TO DEST
 says  = Two commands rebuild Chapter 6: analyse.py the values and statistics of the campaign, make_ch6.py the counts, the tests after the campaign and the figures.
 ev    = supports repo | repo:analysis/analyse.py | line 57 | every key of thesis/data/measurements.tex that has an analysis rule
         supports repo | repo:thesis/figures/results/make_ch6.py | line 9 | replaces the text between the two CHAPTER-6 marker lines
+
+[claim method.repro.02#5]
+says  = The method was frozen in commit 1455a01, before the first run; the later changes of the chapter change no rule.
+ev    = supports repo | repo:campaign/campaign-2026-12/DIARY.md | Chapter 5 during the campaign | The method is frozen at commit `1455a01`
 
 [block method.trust]
 hash   = 0a0f97ec6ed7

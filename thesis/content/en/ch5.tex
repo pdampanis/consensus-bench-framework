@@ -627,7 +627,7 @@ on the nodes, Prometheus and Grafana on the observability machine \\
 Preflight & \texttt{preflight.sh} & Computer, over SSH &
 A report with a pass or a fail for each check \\
 \addlinespace
-Comparison with the native tools (pilot) & \texttt{g3.sh} & Computer, over
+Comparison with the native tools (pilot, and after the campaign) & \texttt{g3.sh} & Computer, over
 SSH & The files of both sides and \texttt{g3.tsv} with their ratios \\
 \addlinespace
 Plan & \texttt{step\_test.py} for the ladders of the pilot,
@@ -661,8 +661,8 @@ Copy and checksums & \texttt{collect.sh}, then \texttt{verify.sh} &
 Computer, over SSH & The archive: results with checksums, a snapshot of
 Prometheus, records of the deployment \\
 \addlinespace
-Analysis & \texttt{analyse.py}; \texttt{evidence.py} for the pictures of
-the dashboards & Computer & The values, plots and pictures of
+Analysis & \texttt{analyse.py}, then \texttt{make\_ch6.py}; \texttt{evidence.py} for
+the pictures of the dashboards & Computer & The values, plots and pictures of
 Chapter~\ref{ch:results} \\
 \addlinespace
 Delete the servers & \texttt{terraform destroy}, then
@@ -1963,7 +1963,9 @@ after the campaign, and draws the figures.
 
 The repository of this thesis holds the code, the plan, the registered
 predictions and a diary of what happened during the campaign. The archive of
-the raw results, about 600~MB, is kept outside it.
+the raw results, about 600~MB, is kept outside it. The method was frozen in the
+commit \texttt{1455a01}, before the first run. After the campaign, this chapter was
+completed and corrected, but no rule in it changed.
 
 %%blk method.trust.head
 \subsection{Why the numbers can be trusted}
