@@ -824,21 +824,21 @@ decision, normal case} & \textbf{In this thesis} \\
 \multicolumn{5}{@{}>{\raggedright\arraybackslash}p{\linewidth}@{}}{\textit{Crash faults at the minimum size
 \(n = 2f + 1\): quorum \(f + 1\), and any two quorums share a
 replica}} \\
-\addlinespace[2pt]
+\addlinespace[1.6pt]
 Multi-Paxos (Paxi 6823d0b) &
 Phase~2 only: 1 RTT from the leader to a majority &
 Stable leader. Paper: its election only sketched. Paxi: no failure detector,
 so writes stall &
 \(O(n)\)~\cite{alqahtani2021bottlenecks} &
 Measured: E1, E4, E5 (Section~\ref{sec:paxi}) \\
-\addlinespace[2pt]
+\addlinespace[1.6pt]
 Raft (etcd v3.4.30) &
 1 RTT to a majority, plus the flush of the write-ahead log &
 Strong leader with an up-to-date log, elected after a random timeout
 (etcd: 1000~ms, heartbeat 100~ms) &
 \(O(n)\)\textsuperscript{a} &
 Measured: E1, E2, E3, E5 (Section~\ref{sec:etcd}) \\
-\addlinespace[2pt]
+\addlinespace[1.6pt]
 EPaxos (Paxi 6823d0b) &
 Fast path: 1 RTT with
 \(f + \lfloor (f+1)/2 \rfloor\)\textsuperscript{b} replicas. Slow path: 2 RTT.
@@ -848,13 +848,13 @@ Leaderless. Paper: Explicit Prepare completes the instances of a failed
 replica. Paxi: not implemented &
 \(O(n)\)\textsuperscript{a} &
 Measured: E1, E4 (Section~\ref{sec:paxiepaxos}) \\
-\addlinespace[2pt]
+\addlinespace[1.6pt]
 Zab (ZooKeeper) &
 Commit when a majority has stored and acknowledged the proposal &
 Leader election, then the followers are brought up to date &
 \(O(n)\)\textsuperscript{a} &
 Literature only (Section~\ref{sec:zabkraft}) \\
-\addlinespace[2pt]
+\addlinespace[1.6pt]
 KRaft (Kafka 3.9.1) &
 Raft over the metadata log only &
 Raft election among the controllers. Hot-standby controllers &
@@ -864,14 +864,14 @@ Literature only (Section~\ref{sec:zabkraft}) \\
 \multicolumn{5}{@{}>{\raggedright\arraybackslash}p{\linewidth}@{}}{\textit{Byzantine faults at the minimum size
 \(n = 3f + 1\): quorum \(2f + 1\), and any two quorums share
 \(f + 1\) replicas}} \\
-\addlinespace[2pt]
+\addlinespace[1.6pt]
 PBFT &
 Pre-prepare, then two all-to-all voting phases: 3 message delays &
 Stable primary. View change on a timeout, \(O(n^3)\) authenticators.
 Responsive &
 \(O(n^2)\)~\cite{alqahtani2021bottlenecks} &
 Literature only (Section~\ref{sec:pbft}) \\
-\addlinespace[2pt]
+\addlinespace[1.6pt]
 Tendermint (CometBFT v0.38.17) &
 Propose, prevote, precommit: 3 steps. CometBFT then waits
 \texttt{timeout\_commit} (1~s) &
@@ -879,21 +879,21 @@ Proposer rotates (weighted round-robin). No view change: a new round
 after the timeouts. Not responsive &
 \(O(n^2)\), over gossip~\cite{alqahtani2021bottlenecks} &
 Measured: E1, E3, E5 (Section~\ref{sec:cometbft}) \\
-\addlinespace[2pt]
+\addlinespace[1.6pt]
 HotStuff &
 3 phases through the leader, 2 delays each. Chained: a Three-Chain &
 Leader per view. The new leader extends the highest QC. Linear,
 responsive &
 \(O(n)\)~\cite{alqahtani2021bottlenecks} &
 Literature only (Section~\ref{sec:hotstuff}) \\
-\addlinespace[2pt]
+\addlinespace[1.6pt]
 Fast-HotStuff &
 2 rounds. The leader proves that it extends the latest block &
 Linear on a normal rotation, quadratic after a failed leader.
 Responsive &
 \(O(n)\) on the happy path~\cite{jalalzai2023fasthotstuff} &
 Literature only (Section~\ref{sec:hotstuff}) \\
-\addlinespace[2pt]
+\addlinespace[1.6pt]
 HotStuff-2 &
 2 phases per view &
 Waits \(O(\Delta)\) only without a lock from the previous view.
