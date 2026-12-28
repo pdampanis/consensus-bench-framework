@@ -22,8 +22,9 @@
 %     whatever the number of rounds.
 %   consensus/reactor.go gossipVotesRoutine(): per peer, sends missing
 %     votes, sleeps PeerGossipSleepDuration (100 ms) when none is missing.
-%   The reason for v0.38.17: none is recorded. The driver was first tested
-%     with it (commit 36b7c72, 15 Jul 2026) and no run used another one.
+%   The reason for v0.38.17: no specific one (author, 28 Dec 2026). The driver
+%     was first tested with it (commit 36b7c72, 15 Jul 2026) and no run used
+%     another one.
 %  The author must read it in full.
 %  Predictions are qualitative, as in Chapter 3. Their exact form is
 %  registered in docs/PREDICTIONS.md before the pilot (PLAN.md), so
@@ -396,8 +397,8 @@ wait; one that arrives after the proposal waits for the next block.}%
 
 %%blk bft.tm.impl.version
 \textbf{The version and what is special about it.} This thesis measures CometBFT
-because it implements Tendermint. The harness was first tested with v0.38.17, a release
-of February 2025, and all later runs kept it. It was not the newest one. Before the
+because it implements Tendermint. There was no specific reason for the version: the
+harness was first tested with v0.38.17, a release of February 2025, and all later runs kept it. It was not the newest one. Before the
 campaign, the 0.38 series had reached v0.38.27, with the same default timeouts, and a
 newer series v0.40.1~\cite{cometbft0381changelog}\grey. As for etcd, the image is
 pinned by its digest, so every run uses the same program.
