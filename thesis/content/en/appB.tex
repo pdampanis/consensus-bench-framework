@@ -68,10 +68,14 @@ while (openLoop ? opIndex < plannedSlots : System.nanoTime() < endNanos) {
 \end{dgcode}
 
 %%blk app.code.openloop.note
-The loop counts planned writes, not seconds, so a stall cannot make it skip
-one. A write that leaves late keeps its planned time \texttt{intended}, and
-line~21 counts its latency from there. After 5~s, \texttt{orTimeout} gives up
-on the write.
+The loop counts planned writes, not seconds, so a stall delays the next writes
+and does not skip them. The code cut at line~10 waits while the window of
+writes in flight is full. A write that still waits when the run ends is not
+sent, and it is counted as unsent. The campaign had no such write. A write that
+leaves late keeps its planned time \texttt{intended}, and line~21 counts its
+latency from there. The code cut at line~20 counts a write that failed and
+returns, so line~22 records committed writes only. \texttt{orTimeout} gives up
+on a write 5~s after it was sent, but the system may still commit it.
 
 %%blk app.code.commit
 Listing~\ref{lst:commit} shows when a write counts as committed
@@ -107,7 +111,8 @@ static void requireCommitted(int status, String body) {
 \end{dgcode}
 
 %%blk app.code.commit.note
-A member of etcd answers a put only after the entry has committed, so the
+The driver of Paxos and EPaxos is not shown, and Table~\ref{tab:commitpaths}
+gives its rule. A member of etcd answers a put only after the entry has committed, so the
 reply is enough. \texttt{OP\_BACKSTOP} is a second limit of 6~s, behind the
 5~s of the engine. CometBFT can also answer with HTTP~200 when a transaction
 failed. The driver therefore reads both result codes, and a code that is
@@ -216,8 +221,8 @@ fifth. Figure~\ref{fig:analysispath} shows the files that each step writes.
 %%blk app.code.analysis.steps
 \begin{enumerate}
   \item It keeps a run, or excludes it and writes the reason.
-  \item It groups the runs with the same system, size, load and settings into
-  one cell. For each cell it computes the medians with their intervals and the
+  \item It groups the runs of one experiment with the same system, size, load
+  and settings into one cell. For each cell it computes the medians with their intervals and the
   percentiles of the merged histograms. For the trials with a kill, it also
   computes the distribution of the failover times.
   \item It compares pairs of cells with Cliff's \(\delta\), and in E4 also
@@ -285,8 +290,9 @@ for manifest in sorted(root.rglob("manifest.json")):
 
 %%blk app.code.filter.note
 Lines 12 and~13 leave room for the one exception of
-Section~\ref{sec:validity}, a trial that never recovered. No trial of the
-campaign needed it. \texttt{seal\_problem} compares the files of the run with
+Section~\ref{sec:validity}, a trial that never recovered and failed only the check
+of the fault. No trial of the campaign needed it: the three trials of Paxos never
+recovered, but they passed all checks. \texttt{seal\_problem} compares the files of the run with
 the checksums. In the campaign, \meas{runs.all.excluded} runs were
 excluded. Six runs of EPaxos had the status \enquote{failed}, and two runs of
 etcd failed the check of Listing~\ref{lst:validity}.
@@ -295,6 +301,8 @@ etcd failed the check of Listing~\ref{lst:validity}.
 Step~2 finds the 95\% interval of a median with the code of
 Listing~\ref{lst:medianci}, which is Equation~\eqref{eq:oscoverage} of
 Section~\ref{sec:statistics}. The median itself comes from the Python library.
+Only the median of the failover times does not: it is the 15th smallest of the
+30 times, a time that was measured.
 
 %%blk app.code.ci.lst
 \begin{dgcode}{The interval of a median.}%
@@ -319,7 +327,8 @@ def median_ci(values):
 
 %%blk app.code.ci.note
 For six to eight runs, \(j\) stays 1, and the interval goes from the smallest
-to the largest value. For 30 trials, \(j = 10\).
+to the largest value. For the 20 runs of a cell of E4, \(j = 6\), and for the
+30 trials of E5, \(j = 10\).
 
 %%blk app.code.claim
 Step~3 prepares the claim rule of Section~\ref{sec:claimrule}
@@ -339,6 +348,7 @@ for (ka, ra), (kb, rb) in itertools.combinations(items, 2):
     # ...
     test = i == SYSTEM and {ka[i], kb[i]} == MWU_PAIR and ka in e4
     # ...
+    tested = []
     for metric in ("p50", "p99"):
         xa, xb, source = pair_samples(ra, rb, metric, strict=test)
         # ...
@@ -361,9 +371,12 @@ for (ka, ra), (kb, rb) in itertools.combinations(items, 2):
 The script prints no verdict on a latency. The verdict is read from its files:
 a claim needs the two intervals in \path{cells.csv} not to overlap. With six to eight
 runs in each cell, each interval is the range of its cell. Two such intervals
-do not overlap exactly when \texttt{cliffs\_delta} is 1 or \(-1\). Only the
-pairs of Paxos and EPaxos in E4 have \texttt{test} true, and their claim also
-needs a \texttt{holm\_p} below 0.05.
+do not overlap exactly when \texttt{cliffs\_delta} is 1 or \(-1\). The cells of
+E4 have 20 runs, and their intervals are narrower than the range. They can be
+apart although \texttt{cliffs\_delta} is not 1 or \(-1\). Only the pairs of Paxos
+and EPaxos in E4 have \texttt{test} true, and their claim also
+needs a \texttt{holm\_p} below 0.05. The list \texttt{tested} starts empty for
+each pair, so the correction covers the two tests of one pair, p50 and p99.
 
 %%blk app.code.trial.head
 \section{One trial, from the plan to the text}
@@ -407,7 +420,9 @@ etcd-n3-lk-r50-b1-1  E5   14211       1320         0                   recovered
 
 %%blk app.code.trial.note
 The kill was at 04:21:29. The counter of leader changes rises from 1 to 2
-within 60~s after it, so the check of the fault passes. The first commit came
-1320~ms after the mark. Among the 30 trials of the cell, sorted by this time,
-the trial is the 15th, so its time is also the median that
-Table~\ref{tab:rese5} prints.
+within 60~s after it, so the check of the fault passes. The longest gap is 0,
+because every whole second had a commit, although the pause lasted more than
+one second. Sorted by failover time, this trial is the 15th of the 30. Its
+time is therefore the median that Table~\ref{tab:rese5} prints
+(Section~\ref{sec:statistics}).
+
