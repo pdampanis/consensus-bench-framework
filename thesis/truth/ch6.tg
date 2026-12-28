@@ -1,0 +1,420 @@
+# ch6.tg: the claim graph of Chapter 6 (results).
+#
+# Built from content/en/ch6.tex on branch w/ch6, 28 Dec 2026, after the campaign.
+# A number of the thesis has its file in the comment of its key in data/measurements.tex;
+# the claims below cover what comes from other sources. Format: see the header of ch1.tg.
+# Check it: python3 tools/truth-check.py ch6
+
+[block results.lead]
+hash   = 94d38963abc8
+gist   = All 279 planned runs ran and 271 are valid; the chapter gives the outcomes first, then the runs, the five experiments, the later tests, published numbers and open questions.
+serves = ch6 RQ4 RQ5
+
+[block results.guide]
+hash   = 02aea535f6c6
+gist   = Reading rules: five steps per experiment, median with 95% interval, claim only when intervals are apart, measured seconds 60 to 180, a picture shows one run and decides nothing.
+serves = ch6
+
+[block results.verdicts.01]
+hash   = 6d938af6aff2
+gist   = Of 12 parts of the predictions, eight are supported, two refuted (EPaxos at 0% conflict, CometBFT capacity), one shows no clear difference and one is not testable.
+serves = ch6 RQ4 RQ5
+
+[block results.verdicts.tab]
+hash   = ef9bcf275030
+gist   = Table 6.1: every prediction with its key number, its experiment and its outcome.
+serves = ch6 RQ4 RQ5 E1 E2 E3 E4 E5
+
+[block results.runs.01]
+hash   = 40d93f62ebae
+gist   = Eight first attempts did not complete, seven of them EPaxos at its highest rate; each was repeated once; copies overlapped seven valid runs.
+serves = ch6 RQ5
+
+[block results.runs.tab]
+hash   = 58f4e4cc3bc9
+gist   = Table 6.2: planned and valid runs per experiment and the reason of each missing run.
+serves = ch6 E1 E2 E3 E4 E5
+
+[block results.pilot.01]
+hash   = 1839fe649a3f
+gist   = All loads are shares of the highest rate held in the pilot; fsync and round trip of the machines.
+serves = ch6 RQ5
+
+[block results.pilot.tab]
+hash   = cae551bef8f0
+gist   = Table 6.3: highest rate, window, first failed step and what ended each ladder.
+serves = ch6 RQ5
+
+[block results.pilot.limits]
+hash   = 2674b757bcda
+gist   = Three limits belong to the setup: the storage of etcd, the disk of its leader, and the default debug log of Paxi.
+serves = ch6 RQ4 RQ5
+
+[claim results.pilot.limits#1]
+says  = Nine shorter runs of etcd at 44,409 writes/s give no statement about the size.
+ev    = supports repo | repo:docs/PILOT_CHANGES.md | C7, decision D63 | the counts per size are reported, with no statement about the size
+
+[block results.e1.pred]
+hash   = 5f34d4b28696
+gist   = Question of E1 and the registered text of H-CFT-1 (a) and H-BFT-1.
+serves = RQ4 E1
+
+[block results.e1.ran]
+hash   = 4f395ccfe55f
+gist   = Eight runs per cell at three loads; EPaxos at its highest rate held in 2 of 15 attempts.
+serves = E1 RQ5
+
+[block results.e1.measured]
+hash   = f94a7dffcf08
+gist   = Files and panels of E1: latency histogram, CPU, block interval.
+serves = E1
+
+[block results.e1.01]
+hash   = 45cfece4a0fa
+gist   = At 75% the medians rank Paxos, EPaxos, etcd, CometBFT, all apart; the tail of EPaxos is long; etcd at 100% has two groups.
+serves = E1 RQ4
+
+[block results.e1.tab]
+hash   = 6868ed582312
+gist   = Table 6.4: p50 and p99 with intervals for the four systems at three loads.
+serves = E1
+
+[block results.e1.fig]
+hash   = 00196c45ade7
+gist   = Figures 6.1 and 6.2: the latency of every run, and the merged distribution at 75%.
+serves = E1
+
+[block results.e1.deltatab]
+hash   = a203caa44f0e
+gist   = Table 6.5: Cliff's delta of every pair at three loads, with a mark where no claim is made.
+serves = E1
+
+[block results.e1.leader]
+hash   = 36257f089d23
+gist   = The Paxos leader uses about three times the CPU of the busier follower, also in a run without the log.
+serves = E1 RQ4
+
+[block results.e1.blocks]
+hash   = e83e6f7df189
+gist   = The median write of CometBFT takes 0.75 to 0.96 block intervals, inside the registered band.
+serves = E1 RQ4
+
+[block results.e1.graf]
+hash   = 7bff091b80be
+gist   = Figure 6.3: the block interval panel over one run of CometBFT.
+serves = E1
+
+[block results.e1.tpcpu]
+hash   = 20d39619b728
+gist   = Writes per percent of CPU at the highest rate; EPaxos has no value.
+serves = E1 RQ5
+
+[block results.e1.read]
+hash   = cd880fce62d6
+gist   = H-CFT-1 (a) supported; H-BFT-1 not testable because one of nine pairs has two valid runs; the fault model weighs most in the latency.
+serves = E1 RQ4
+
+[block results.e2.pred]
+hash   = ba1ece51fc65
+gist   = Question of E2 and the registered text of H-CFT-2.
+serves = RQ4 E2
+
+[block results.e2.ran]
+hash   = 8f1b47e8beda
+gist   = Eight runs of etcd without the flush and eight with writes to the leader, against the E1 cells.
+serves = E2
+
+[block results.e2.measured]
+hash   = 222cbdd8f3be
+gist   = Files and panel of E2; no panel shows the hop.
+serves = E2
+
+[block results.e2.01]
+hash   = 66f228a3d317
+gist   = The flush costs 1.21 ms and explains about 79% of the gap to Paxos; the hop costs 0.48 ms.
+serves = E2 RQ4
+
+[block results.e2.tab]
+hash   = 994fbb81e2ef
+gist   = Table 6.6: the variants of etcd against the E1 cell.
+serves = E2
+
+[block results.e2.graf]
+hash   = 52a5f8dac91b
+gist   = Figure 6.4: the flush panel sits at its smallest histogram step of 1 ms.
+serves = E2
+
+[block results.e2.read]
+hash   = 1cdcf647ff88
+gist   = All parts supported; part (b) holds even if Paxos took no time; the p99.9 without the flush is higher and stays open.
+serves = E2 RQ4
+
+[block results.e3.pred]
+hash   = 2f893caf9323
+gist   = Question of E3 and the registered text of H-CFT-4 and H-BFT-2.
+serves = RQ4 E3
+
+[block results.e3.ran]
+hash   = cd371aaf194b
+gist   = etcd with 5 and 7 nodes and CometBFT with 7, 22 of 24 runs valid.
+serves = E3
+
+[block results.e3.measured]
+hash   = a7d813a2431b
+gist   = Capacity from the ladders under the one-step rule, latency from the runs.
+serves = E3
+
+[block results.e3.01]
+hash   = 568f7f8c042f
+gist   = etcd has the same highest rate at three sizes; that of CometBFT is one step higher with seven validators.
+serves = E3 RQ4
+
+[block results.e3.tab]
+hash   = 3afe1d1eccfb
+gist   = Table 6.7: highest rate, ratio and latency per size.
+serves = E3
+
+[block results.e3.levels]
+hash   = cabaaed4c3b4
+gist   = The level of an etcd run goes with the place of its leader; run etcd-n7-r100-b4 overlapped a copy.
+serves = E3 RQ5
+
+[block results.e3.fig]
+hash   = ece8ec701645
+gist   = Figure 6.5: the median of every run at the highest rate, with the leader of etcd.
+serves = E3
+
+[block results.e3.graf]
+hash   = 1ffd8d531737
+gist   = Figure 6.6: the CPU of seven etcd nodes in one run.
+serves = E3
+
+[block results.e3.read]
+hash   = 7823f4ac5801
+gist   = H-CFT-4 no clear difference, because storage ends every ladder; H-BFT-2 refuted by one step of one ladder.
+serves = E3 RQ4
+
+[block results.e4.pred]
+hash   = 95c260fd7952
+gist   = Question of E4 and the registered text of H-CFT-5.
+serves = RQ4 E4
+
+[block results.e4.ran]
+hash   = e70990541d09
+gist   = 20 runs per cell; the same 80 rows ran again without the debug log, decided after the data was seen and never pooled.
+serves = E4 RQ5
+
+[block results.e4.measured]
+hash   = b64350bccb0a
+gist   = Mann-Whitney with Holm on p50 and p99; only node panels exist for Paxi.
+serves = E4
+
+[block results.e4.01]
+hash   = 429392009894
+gist   = EPaxos is slower than Paxos in all eight comparisons; the size of its tail belongs to the log.
+serves = E4 RQ4
+
+[block results.e4.tab]
+hash   = 48e169a8627a
+gist   = Table 6.8: EPaxos against Paxos, campaign and repeat side by side.
+serves = E4
+
+[block results.e4.fig]
+hash   = f1448cb28893
+gist   = Figure 6.7: every run of E4 with and without the log.
+serves = E4
+
+[block results.e4.dips]
+hash   = 650d5c92e9e9
+gist   = With the log, the rate of EPaxos falls again and again, also without conflicts.
+serves = E4 E1
+
+[block results.e4.graf]
+hash   = d7379400ac4e
+gist   = Figure 6.8: the CPU of the nodes in one run of EPaxos.
+serves = E4
+
+[block results.e4.read]
+hash   = 94e6fd33cb84
+gist   = H-CFT-5 (a) refuted and (b) supported, so no crossover; agrees with Ailijiang et al.; EPaxos needs more CPU per write.
+serves = E4 RQ4
+
+[claim results.e4.read#1]
+says  = Ailijiang et al. found EPaxos the worst protocol of Paxi in one datacenter.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 10 (printed p. 1705) | EPaxos performing the worst in Paxi LAN experiments
+
+[block results.e5.pred]
+hash   = ab9195a36da6
+gist   = Question of E5 and the registered text of H-CFT-1 (b), H-CFT-3 and H-BFT-3.
+serves = RQ4 E5
+
+[block results.e5.ran]
+hash   = 67be5c5f6bad
+gist   = 30 leader kills of etcd, 30 validator kills of CometBFT, 3 leader kills of Paxos, all valid.
+serves = E5
+
+[block results.e5.measured]
+hash   = 685240ab2b36
+gist   = Definitions of failover time and longest gap, with their resolution.
+serves = E5
+
+[block results.e5.01]
+hash   = 81c3d4ee23e0
+gist   = All trials of etcd and CometBFT recovered, none of Paxos.
+serves = E5 RQ4
+
+[block results.e5.tab]
+hash   = 1a4fc299774a
+gist   = Table 6.9: failover time, longest gap, lost writes and the delay of the kill command.
+serves = E5
+
+[block results.e5.fig]
+hash   = 06c042e91353
+gist   = Figure 6.9: the share of recovered trials over time.
+serves = E5
+
+[block results.e5.votes]
+hash   = 16a9b749fd31
+gist   = A server with a shorter log that asks first is refused and delays the election.
+serves = E5 RQ4
+
+[claim results.e5.votes#1]
+says  = A server gives its vote only to a candidate whose log is at least as new as its own.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 9 (printed p. 312) | the voter denies its vote if its own log is more up-to-date than that of the candidate
+
+[claim results.e5.votes#2]
+says  = A request with a higher term makes a server a follower and restarts its timer.
+cites = etcd3430raft
+ev    = supports etcd3430raft | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/raft/raft.go | lines 843-872, case m.Term > r.Term | r.becomeFollower(m.Term, None)
+        supports etcd3430raft | web:https://raw.githubusercontent.com/etcd-io/etcd/v3.4.30/raft/raft.go | lines 610-619, reset() | r.resetRandomizedElectionTimeout()
+review = Read again on 28 Dec 2026 in a local clone at tag v3.4.30. The server logs of the 30 trials show the effect.
+
+[block results.e5.votestab]
+hash   = 8bdd0a1ec28c
+gist   = Table 6.10: refused votes against the failover time in 30 trials.
+serves = E5
+
+[block results.e5.cmt]
+hash   = 42b6b3ed7b1d
+gist   = The pause of CometBFT returns at each turn of the dead validator, so 22% of the later writes miss their bound.
+serves = E5 RQ4
+
+[block results.e5.graf]
+hash   = 8d15faafcd2f
+gist   = Figure 6.10: the leader changes panel over one trial.
+serves = E5
+
+[block results.e5.read]
+hash   = 0539b106bea3
+gist   = All three predictions supported; etcd pauses once, CometBFT again and again.
+serves = E5 RQ4
+
+[block results.after.01]
+hash   = 32b001778fc3
+gist   = Four tests after the campaign, decided after its data was seen; they change no verdict.
+serves = ch6 RQ5
+
+[claim results.after.01#1]
+says  = All four tests were decided after the campaign data was seen and had their rules written before.
+ev    = supports repo | repo:campaign/campaign-2026-12/DIARY.md | Tests after the campaign | They were decided after the campaign data was seen
+
+[block results.after.ladder]
+hash   = 67dd8f879857
+gist   = Without the log Paxos holds 27,756 and EPaxos 11,369 writes/s, one run per step; why failed steps stop is not known.
+serves = ch6 RQ5
+
+[block results.after.laddertab]
+hash   = 2e09efc86494
+gist   = Table 6.11: the ladders of Paxi without the log.
+serves = ch6 RQ5
+
+[block results.after.gc]
+hash   = d112f0f8fe1d
+gist   = The pauses of EPaxos lie inside long memory collections of node 2; a coincidence in time from two runs.
+serves = ch6 RQ5
+
+[block results.after.g3]
+hash   = 2581623720b0
+gist   = The harness agrees with the tool of etcd within 15% and reads Paxos 0.11 to 0.27 ms high; no verdict depends on it.
+serves = ch6 RQ5
+
+[block results.after.g3tab]
+hash   = 730c418c7643
+gist   = Table 6.12: harness against native tools at the rates of E1.
+serves = ch6 RQ5
+
+[block results.papers.01]
+hash   = 7b47609e401d
+gist   = Only direction and order of magnitude compare; published results on EPaxos disagree with each other.
+serves = ch6 RQ4
+
+[block results.papers.tab]
+hash   = fca4bac859fe
+gist   = Table 6.13: twelve published results beside this thesis, with agreement and reason.
+serves = ch6 RQ4 E1 E2 E3 E4 E5
+
+[claim results.papers.tab#1]
+says  = EPaxos performs worst in Paxi in one datacenter, 9 nodes with 2 vCPUs.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 10 (printed p. 1705) | EPaxos performing the worst in Paxi LAN experiments
+
+[claim results.papers.tab#2]
+says  = Paxi Paxos and the Raft example of etcd reach about 8,000 operations/s.
+cites = ailijiang2019dissecting
+ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 (printed p. 1704) | converge to similar maximum throughput around 8000 operations per second
+
+[claim results.papers.tab#3]
+says  = EPaxos has lower execution latency than Multi-Paxos with three replicas in one cluster.
+cites = moraru2013epaxos
+ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more consensus in Egalitarian parliaments.pdf | PDF p. 13 (printed p. 370) | EPaxos has lower execution latency than either Multi-Paxos or Mencius
+
+[claim results.papers.tab#4]
+says  = EPaxos has about 20% more throughput than Multi-Paxos.
+cites = matte2021wasteful
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 3 (printed p. 44) | EPaxos outperforms Multi-Paxos by about 20%
+
+[claim results.papers.tab#5]
+says  = Multi-Paxos is nearly twice as efficient per CPU.
+cites = matte2021wasteful
+ev    = supports matte2021wasteful | corpus:Charapko et al. - 2021 - Scalable but Wasteful Current State of Replication in the Cloud.pdf | PDF p. 5 (printed p. 46) | Multi-Paxos is nearly twice as efficient than EPaxos
+
+[claim results.papers.tab#6]
+says  = The etcd guide gives 50,104 requests/s and 20 ms for all members, 22 ms for the leader only.
+cites = etcd34performance
+ev    = supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, write table | 22ms
+        supports etcd34performance | web:https://etcd.io/docs/v3.4/op-guide/performance/ | Benchmarks, write table | 20ms
+
+[claim results.papers.tab#7]
+says  = A Raft election with a timeout of 12 to 24 ms takes 35 ms on average and 152 ms at most.
+cites = ongaro2014raft
+ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 14 (printed p. 317) | it takes only 35ms on
+        supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 14 (printed p. 317) | the longest trial took 152ms
+
+[claim results.papers.tab#8]
+says  = A Tendermint block takes 2.53 s with 128 validators, 1 s of it the commit timeout; throughput falls 3% from 16 to 32.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | block latencies include an artificial delay of 1s
+        supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput drops, respectively, by 3%, 11%, and 18%
+
+[claim results.papers.tab#9]
+says  = Blocks of crashed proposers are dominated by timeouts.
+cites = cason2021tendermint
+ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 8 (printed p. 30) | essentially dominated by timeouts
+
+[claim results.papers.tab#10]
+says  = Tendermint has the highest latency of all protocols tested, because of its wait.
+cites = alqahtani2021bottlenecks
+ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 | Tendermint latency is the highest due to the
+review = The paper does not say whether Figure 9 is one datacenter or several; the row names no deployment.
+
+[block results.open.01]
+hash   = ef41f6c33d73
+gist   = Eight effects whose cause is not known.
+serves = ch6 RQ5
+
+[block results.open.02]
+hash   = d80e79946f08
+gist   = Which data later chapters may use for protocols and for Paxi as delivered.
+serves = ch6 RQ4

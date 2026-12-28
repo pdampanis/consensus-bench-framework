@@ -130,8 +130,10 @@ Table~\ref{tab:resruns} counts the runs. A run that did not complete was
 repeated once at the end of its block, and no other run was added. Eight first
 attempts did not complete. Seven were EPaxos at its highest rate. In the
 eighth, the most likely cause is a copy of a log that was started by hand and
-took the CPU of node~2. The repeat of that run is valid. All failed attempts are kept in the
-archive.
+took the CPU of node~2. The repeat of that run is valid. All failed attempts
+are kept in the archive. Automatic copies of earlier results overlapped seven valid
+runs. Six of them look like the other runs of their cells, and Section~\ref{sec:rese3}
+names the seventh.
 
 %%blk results.runs.tab
 \begin{table}[tbp]
@@ -271,8 +273,8 @@ steady run had a write that timed out.
   and all intervals are apart. At 25\% Paxos and EPaxos do not differ.
   \item \emph{Tails.} The order changes. At 75\%, the 99th percentile of EPaxos
   is \meas{e1.epaxos.r75.p99}~ms, although its median is
-  \meas{e1.epaxos.r75.p50}~ms. Its rate falls again and again for some seconds
-  and then recovers (Section~\ref{sec:resafter}).
+  \meas{e1.epaxos.r75.p50}~ms (Figure~\ref{fig:rese1pct}). Its rate falls again and
+  again for some seconds and then recovers (Section~\ref{sec:resafter}).
   \item \emph{etcd at 100\%.} The eight medians form two groups, so the value
   \meas{e1.etcd.r100.p50}~ms describes no typical run (Section~\ref{sec:rese3}).
 \end{itemize}
@@ -689,9 +691,11 @@ prediction in two parts (Section~\ref{sec:cftsummary}):
 \textbf{What ran.} Paxos and EPaxos with three nodes, both at
 \meas{e1.epaxos.r75.rate} writes/s, with 0 and 50\% conflicting writes, 20 runs per
 cell. All \meas{runs.e4.valid} runs are valid. After the campaign, the same
-\meas{nolog.runs} rows ran again with one difference: Paxi wrote no debug log. This
-repeat was decided after the data of the campaign was seen. It decides no verdict
-and is never pooled with the campaign.
+\meas{nolog.runs} rows ran again with one difference, the option
+\texttt{-log\_level info}, which switches the debug log of Paxi off. Their manifests
+carry the run names and the image name of the campaign. This repeat was decided after
+the data of the campaign was seen. It decides no verdict and is never pooled with the
+campaign.
 
 %%blk results.e4.measured
 \textbf{What was measured.} The 50th and 99th percentile of each run, compared with
@@ -701,7 +705,7 @@ Paxi exports no metrics of its own, so the dashboard shows only the nodes (panel
 
 %%blk results.e4.01
 \textbf{Result.} EPaxos is slower than Paxos in all eight comparisons of
-Table~\ref{tab:rese4}, with and without conflicts and with and without the log. All
+Table~\ref{tab:rese4} and Figure~\ref{fig:rese4runs}, with and without conflicts and with and without the log. All
 eight pairs of intervals are apart. The log changes the size of the difference and
 not its direction. Without conflicts, the 99th percentile of EPaxos is
 \meas{e4.epaxos.c0.p99}~ms with the log and \meas{nolog.epaxos.c0.p99}~ms without
@@ -1000,8 +1004,8 @@ not run & \\
 \end{table}
 
 %%blk results.after.gc
-\textbf{The pauses of EPaxos.} Paxi is written in Go, whose runtime stops to collect
-unused memory. Two runs of EPaxos, with the log on, recorded every such collection.
+\textbf{The pauses of EPaxos.} Paxi is written in Go, whose runtime collects unused
+memory while the program runs. Two runs of EPaxos, with the log on, recorded every such collection.
 At \meas{pilot.rmax.epaxos.n3} writes/s, \meas{gc.r7276.slow} seconds before the stop
 of the run had less than 95\% of the offered writes, and all
 \meas{gc.r7276.inside} lie inside a collection of node~2 that lasted longer than
@@ -1143,10 +1147,10 @@ killed~\cite[p.~30]{cason2021tendermint} &
 A pause of about 6~s every \meas{tendermint.gap.spacing}~s after one kill of 4 (E5) &
 Agrees & The same mechanism \\
 \addlinespace
-Tendermint has the highest latency of the protocols tested in one datacenter; own code, 2
-vCPUs~\cite[p.~7]{alqahtani2021bottlenecks} &
+Tendermint has the highest latency of all protocols tested, because it waits before each
+block; own code, 2 vCPUs~\cite[p.~8]{alqahtani2021bottlenecks} &
 CometBFT has the highest median of the four (E1) & Agrees &
-Direction only: their wait before a commit is 2~ms, here it is 1~s \\
+Direction only: in one datacenter their wait is 2~ms, here it is 1~s \\
 \bottomrule
 \end{tabularx}
 \end{table}
