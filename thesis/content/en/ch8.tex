@@ -221,7 +221,8 @@ default settings of two consensus systems have to be known before their speed is
 carried a large part of the
 measured values. In all three examples of
 Section~\ref{sec:disexamples}, the fault model removed candidates before any latency was
-read, and in the first two the durability then narrowed the choice. The evidence supports:
+read, and the durability then removed more candidates in the first example and set the order of the
+candidates in the second. The evidence supports:
 \begin{itemize}[topsep=3pt]
   \item etcd, with its default flush, for a configuration store that must survive a power cut;
   \item CometBFT for a ledger between organizations in different regions, as the only Byzantine system whose

@@ -415,24 +415,13 @@ the pilot is at the edge of what it holds (point~5 of Section~\ref{sec:discaveat
 \meas{nolog.rmax.epaxos} writes/s without the log only with a 99th percentile above 1~s.
 
 %%blk decision.framework.matrix.epaxos
-Published results on EPaxos against Multi-Paxos point both ways:
-\begin{itemize}[topsep=3pt,itemsep=0pt]
-  \item \emph{Ahead.} With three replicas in one cluster and their own code, Moraru et al.\ found EPaxos
-  ahead in latency, and with about 1.5 times the throughput for writes of 1~KB (read from a
-  plot)~\cite[pp.~369--370]{moraru2013epaxos}.
-  \item \emph{Ahead at a price.} On five virtual machines, with half of the operations writes, Matte et
-  al.\ found about 20\% more raw throughput for EPaxos, but Multi-Paxos was nearly twice as efficient per
-  unit of CPU~\cite{matte2021wasteful}.
-  \item \emph{Behind.} In the local-network experiments of Ailijiang et al.\ with Paxi, EPaxos performed
-  worst of the protocols tested~\cite[pp.~1704--1705]{ailijiang2019dissecting}. The clusters that they
-  describe for one datacenter have 9 nodes (Section~\ref{sec:epaxos}).
-  \item \emph{Ahead only with few conflicts.} With five replicas in five wide-area regions, Tollman et
-  al.\ found a better p99 for EPaxos than for Multi-Paxos only when fewer than 1\% of the operations met a conflict
-  in PreAccept~\cite[p.~621]{tollman2021epaxosrevisited}. This rate counts the conflicts in the
-  protocol. It can be much lower than the share of writes to a hot
-  key~\cite[p.~618]{tollman2021epaxosrevisited}, which is the ratio \(c\) that E4 sets
-  (Section~\ref{sec:workload}).
-\end{itemize}
+Published results on EPaxos against Multi-Paxos point both ways: two studies found it ahead in
+throughput, and the one that used Paxi found it behind (Section~\ref{sec:respapers}). A fourth study adds
+a condition for distant regions. With five replicas in five regions, Tollman et al.\ found a better p99
+for EPaxos than for Multi-Paxos only when fewer than 1\% of the operations met a conflict in
+PreAccept~\cite[p.~621]{tollman2021epaxosrevisited}. This rate can be much lower than the share of writes
+to a hot key~\cite[p.~618]{tollman2021epaxosrevisited}, which is the ratio \(c\) that E4 sets
+(Section~\ref{sec:workload}).
 
 %%blk decision.framework.matrix.tablit
 \begin{table}[tbp]
@@ -553,25 +542,13 @@ is synchronous (after GST)~\cite{yin2019hotstuff}.
 
 %%blk decision.framework.matrix.bftsize
 Published throughput compares the three protocols, and the result depends on the network
-(Section~\ref{sec:bftscale}):
-\begin{itemize}[topsep=3pt,itemsep=0pt]
-  \item \emph{In a local network or one datacenter}, HotStuff was ahead of PBFT, in PaxiBFT with 4 to 16
-  nodes~\cite{alqahtani2021bottlenecks} and in Bedrock, by 48\% at
-  \(n = 64\)~\cite[p.~380]{amiri2024bedrock}. At this size, however, PBFT had 32\% lower
-  latency~\cite[pp.~380--381]{amiri2024bedrock}. From 4 to 100 replicas in Bedrock, the throughput of PBFT
-  fell by 65\% and that of HotStuff by 45\%~\cite[p.~380]{amiri2024bedrock}.
-  \item \emph{Over four AWS regions}, the two studies agree at four nodes, where PBFT was ahead, and
-  disagree at 16. In Bedrock, HotStuff had a very low throughput, far below that of PBFT, although PBFT
-  lost 84\% from 4 to 100 replicas~\cite[p.~398]{amiri2024bedrock}. In PaxiBFT, PBFT was ahead at 4 and 8
-  nodes and HotStuff from 12, and the throughput of HotStuff rose from 4 to 16
-  nodes~\cite{alqahtani2021bottlenecks}.
-  \item \emph{Tendermint} was below both in PaxiBFT at every size, in the local network (4 to 16 nodes)
-  and over four AWS regions (4 to 20)~\cite{alqahtani2021bottlenecks}. Over 16 AWS regions, with a fixed
-  number of clients, the throughput of Tendermint 0.33.8 fell by 18\% from 16 to 128
-  validators~\cite[p.~29]{cason2021tendermint}. This is not a measured fall of its maximum rate.
-\end{itemize}
+(Section~\ref{sec:bftscale} gives the numbers). In a local network or one datacenter, HotStuff was ahead
+of PBFT in both studies that ran the two~\cite{alqahtani2021bottlenecks}, \cite{amiri2024bedrock}, but at
+\(n = 64\) PBFT had the lower latency~\cite[pp.~380--381]{amiri2024bedrock}. Over four AWS regions, the two
+studies agree at four nodes, where PBFT was ahead, and disagree at 16. Tendermint was below both in PaxiBFT
+at every size and in both networks~\cite{alqahtani2021bottlenecks}.
 The step from 4 to 7 validators in E3 cannot be placed on a published curve that reaches large sizes in
-one datacenter (Section~\ref{sec:bftscale}).
+one datacenter.
 
 %%blk decision.framework.ex.head
 \subsection{Worked choices}

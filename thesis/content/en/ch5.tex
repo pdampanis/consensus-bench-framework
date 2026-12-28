@@ -90,7 +90,9 @@ gives the method that tests them. The measurements have two main parts: the
 \emph{campaign}, the main series, whose results Chapter~\ref{ch:results}
 reports. The predictions were fixed in writing before the pilot, and the
 method before the campaign started (Sections~\ref{sec:claimrule}
-and~\ref{sec:repro}).
+and~\ref{sec:repro}). Three predictions have parts, named with letters from here on:
+H-CFT-1~(a) the busiest replica and (b) the stall; H-CFT-2~(a) the flush, (b) its share of the gap to
+Paxos and (c) the routing; H-CFT-5~(a) no conflicts and (b) 50\% conflicts.
 % The freeze commit: 6d27db6, 26 Dec 2026 (method.claim.03).
 Sections~\ref{sec:harness} to~\ref{sec:experiments} describe the harness, the
 machines, the pilot and the experiments E1--E5. Sections~\ref{sec:runorder}
@@ -151,9 +153,7 @@ without the author's computer. Step 6 follows a block of runs or the last run.}%
 {\input{figures/src/fig-runlife}}
 
 %%blk method.harness.03
-HotStuff has no driver. Its benchmark runs its own client, which sends transactions at
-a fixed rate, and the harness can only parse the logs of that client and of the nodes
-afterwards. The load model of this section cannot be applied to it, so HotStuff is
+HotStuff has no driver, because its benchmark runs its own client. It is
 covered from the literature only (Section~\ref{sec:hotstuff}). Table~\ref{tab:tiers}
 gives the role of each of the four measured systems.
 
@@ -384,7 +384,7 @@ the validity checks do what this chapter says. Where a test needs a cluster, it 
 nodes in Docker containers. Single runs with three etcd nodes in containers showed the way from
 a write to the result files. Rehearsals of the campaign ran on nine containers that act as the
 nine servers. They used the scripts of the cloud, with other addresses only, and tested the
-set-up, the ladders, the runs, the kills, a restart after a stop, the copy and the analysis from
+setup, the ladders, the runs, the kills, a restart after a stop, the copy and the analysis from
 end to end.
 % Evidence: docs/LOCAL_TESTING.md 1 and 2 (551 tests on 28 Dec 2026, on
 % the code of the campaign; 550 on 26 Dec, before the 16 HTTP clients);
@@ -403,7 +403,7 @@ and the analysis admits only runs from the cloud.
 % 88.6 %, clock_discipline 6.0 to 19.6 ms.
 
 %%blk method.testbed.machines
-The work in the cloud had eight steps. Terraform and the scripts for the set-up, the checks
+The work in the cloud had eight steps. Terraform and the scripts for the setup, the checks
 and the copies run on the author's computer, and these scripts reach the servers over SSH.
 The runs do not need this computer: the harness on the load generator carries out the whole
 plan alone, so the campaign continues when the author's computer is off.
@@ -412,7 +412,7 @@ plan alone, so the campaign continues when the author's computer is off.
   code. As a safety switch, every server runs \texttt{deadman.sh} every 10 minutes.
   The nodes delete themselves at a deadline, and the other two servers 24~hours
   later.
-  \item \textbf{Set-up.} Scripts put the harness on the load generator, the Paxi
+  \item \textbf{Setup.} Scripts put the harness on the load generator, the Paxi
   image on the nodes, and Prometheus and Grafana on the observability machine. They
   also record the hardware.
   \item \textbf{Preflight.} \texttt{preflight.sh} checks the servers and reports a
@@ -605,8 +605,8 @@ log, the state or the leader of the run before it.
 
 %%blk method.testbed.grafana
 Monitoring shows what the servers do during a run. Prometheus runs on the observability
-machine and reads numbers from every machine every 5~s: the CPU use, the steal time, the
-memory, the disk and the network, and the metrics that etcd, CometBFT and the harness export
+machine and reads numbers from every machine every 5~s: the CPU use, the steal time (the
+time in which the physical host made a virtual CPU wait), the memory, the disk and the network, and the metrics that etcd, CometBFT and the harness export
 themselves. Paxi exports no metrics, so only its machines can be watched. After each run, the
 harness sends a fixed list of 27 queries to Prometheus for the time of that run. It writes
 each answer as a CSV file into the folder of the run, beside the latency files.
@@ -1075,7 +1075,7 @@ and tests predictions of Chapters~\ref{ch:cft} and~\ref{ch:bft}:
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[E1, steady state (Figure~\ref{fig:exp-one}).] The cells at 75\% are the main comparison
   point, because they are loaded but below the highest rate that each system held. For etcd, the disk
-  of the leader is already at its limit there (Section~\ref{sec:threats}). The cells at 100\% test
+  of the leader is already at its limit there (Section~\ref{sec:respilot}). The cells at 100\% test
   whether each system sustains \(r_{\max}\) in every block, and they give its latency at that rate.
   Their throughput is not a second estimate of capacity, because the load generator never offers more
   than \(r_{\max}\). The rate check of Section~\ref{sec:validity} shows whether the rate held. E1
@@ -1217,8 +1217,8 @@ Four tests followed the last run of the campaign, on 27 and 28 December 2026 and
 No test is pooled with the campaign, and none changes a verdict.
 Section~\ref{sec:resafter} gives their results.
 \begin{enumerate}[topsep=3pt,itemsep=1pt]
-  \item \emph{Does the debug log decide E4?} All 80 runs of E4 ran again, after nine first runs, with the same
-  keys, order, rate, windows and program. The one change was the option \texttt{-log\_level info} of Paxi. The
+  \item \emph{Does the debug log decide E4?} Nine test runs without the log came first and are not
+  counted. Then all 80 runs of E4 ran again, with the same keys, order, rate, windows and program. The one change was the option \texttt{-log\_level info} of Paxi. The
   runs are read with the rule of E4, and the result is printed beside that of the campaign, also if the two
   differ.
   \item \emph{Which rates does Paxi hold without the log?} The ladders of Paxos and EPaxos ran again, with one
@@ -1687,7 +1687,14 @@ decided by the \(r_{\max}\) of the pilot, so a later registration would
 come after their result. For each
 prediction, the registration names its experiment, its metric
 and the result that would refute it, and Chapter~\ref{ch:results} tests
-each prediction against it.
+each prediction against it. Four predictions have a limit in numbers:
+\begin{itemize}[topsep=3pt,itemsep=0pt]
+  \item H-CFT-2: the flush explains at least 50\% of the gap between etcd and Paxos.
+  \item H-CFT-3: the median failover time of etcd lies between 500 and 3\,000~ms.
+  \item H-BFT-1: at 25 and 75\% load, the median latency of CometBFT is 0.5 to 1.5 times its block
+  interval.
+  \item H-BFT-3: the median longest gap of CometBFT after a kill is at most 7.5~s.
+\end{itemize}
 
 %%blk method.claim.outcomes
 Each prediction, or each part of one, ends in one of four outcomes:
@@ -1896,7 +1903,7 @@ leader, the copies during runs, one run that started before a node had recovered
   \item \emph{The application of CometBFT.} CometBFT runs its built-in \texttt{kvstore} application, which
     keeps the application state in memory~\cite{cometbft0381kvstore}\grey, while each validator writes its
     blocks and its consensus log to disk (Section~\ref{sec:cometbft}). A write therefore pays for durable
-    consensus but not for durable application state, and its durability class records this.
+    consensus but not for durable application state, and Table~\ref{tab:tiers} gives it a row of its own.
   \item \emph{The storage of etcd.} etcd keeps its data directory, and with it its log, in the file system
     of its container. CometBFT keeps its data in a directory of the host that is mounted into the
     container. Every flush of etcd therefore passes through the storage layer of the container, in the
@@ -1910,12 +1917,8 @@ leader, the copies during runs, one run that started before a node had recovered
     Paxos leader as well. At these levels, the results therefore hold for these disks.
   \item \emph{One shape of write.} Every write carries 1~KiB to one of 1\,000 keys, and conflicts come from
     one hot key. Reads, other value sizes and other patterns of conflict are not measured.
-  \item \emph{Paxi's EPaxos} differs from the published protocol in three ways
-    (Section~\ref{sec:paxiepaxos}). It executes the committed commands of each command leader in slot
-    order, without the dependency graph. It always sends PreAccept to every replica and has no mode that
-    sends it to the fast quorum only, the one mode in which the paper commits every command at \(n = 3\)
-    after one reply~\cite[\S4.4]{moraru2013epaxos}. It cannot recover the commands of a failed command
-    leader, which E5 does not test. E4 therefore measures this implementation and not the published
+  \item \emph{Paxi's EPaxos} differs from the published protocol in three points
+    (Section~\ref{sec:paxiepaxos}). E4 therefore measures this implementation and not the published
     protocol.
 % 18 Dec: no claim is made about the order in which replicas apply
 % conflicting commands of different command leaders (decided; Chapters
@@ -1946,10 +1949,9 @@ leader, the copies during runs, one run that started before a node had recovered
   \item \emph{One datacenter.} All machines sit in one location, on one machine type, in a local network. The
   behavior of larger clusters and of wide-area links comes from the literature.
   \item \emph{One implementation per protocol.} Each result is about etcd v3.4.30, Paxos and EPaxos in Paxi,
-  or CometBFT v0.38.17, and it is about a protocol only through that implementation. The harness was first
-  tested with etcd v3.4.30, and all later runs kept it. Ubuntu~24.04 distributes the same
-  version~\cite{ubuntu2404etcd}\grey. Since version 3.5, etcd turns pre-vote on by
-  default~\cite{etcd35changelog}\grey, so the failover times of newer versions may differ.
+  or CometBFT v0.38.17, and it is about a protocol only through that implementation. Section~\ref{sec:etcd} gives the
+  reason for this version of etcd. Newer versions turn pre-vote on by
+  default~\cite{etcd35changelog}\grey, so their failover times may differ.
   \item \emph{Four systems.} Kafka, in its ZooKeeper and KRaft modes, and HotStuff are covered from the
   literature, so no measurement of this thesis speaks for them.
   \item \emph{Crash faults only.} The Byzantine system is tested under a crash, not under an active attack
