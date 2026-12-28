@@ -334,7 +334,7 @@ stabilization time} and abbreviate it GST.
 
 %%blk background.synchrony.05b
 Before the GST, messages may arrive late or not at
-all~\cite{dwork1988consensus}. A data-center network illustrates the
+all~\cite{dwork1988consensus}. A datacenter network illustrates the
 model. It normally delivers messages within a known bound, but during a
 partition or a congestion episode of unknown length it may delay or lose
 them. The end of such an episode plays the role of the GST.
@@ -499,7 +499,7 @@ said something that \(A\) never said.
 %%blk background.faults.recovery
 A crashed machine often restarts and rejoins the cluster, which is the
 \emph{crash-recovery} case. A restarted node must not forget a vote and
-then vote twice in the same term or ballot. Suppose that \(B\) votes for
+then vote twice in the same round. Suppose that \(B\) votes for
 \(A\) as leader of some term, crashes, restarts with an empty memory and
 then votes for \(C\) in the same term. \(A\) could then win with the
 votes of \(A\) and \(B\), and \(C\) with the votes of \(B\) and \(C\).
@@ -547,22 +547,24 @@ A leader-based protocol must also stay safe when a decision runs over
 several rounds. Buchman gives an example with four validators, \(A\),
 \(B\), \(C\) and \(D\), and no Byzantine node at
 all~\cite{buchman2016masc}. In some round, more than two thirds of the
-validators pre-vote for a block \(X\). \(A\) does not see these votes
-and pre-commits nil, while \(B\), \(C\) and \(D\) pre-commit \(X\). Only
-\(D\) receives all the pre-commits, so \(D\) commits \(X\), and the
+validators prevote for a block \(X\). \(A\) does not see these votes
+and precommits nil, that is, no block, while \(B\), \(C\) and \(D\) precommit
+\(X\). Only \(D\) receives all the precommits, so \(D\) commits \(X\), and the
 other three go to the next round. If a new proposer could now propose
 a different block \(Y\) and win the votes for it, the cluster could
 commit \(Y\) at the same height, and asynchrony alone would have broken
 safety. Tendermint prevents this with a \emph{lock}: a validator is
-locked on the last block that it pre-committed, and two rules govern the
+locked on the last block that it precommitted, and two rules govern the
 lock~\cite{buchman2016masc}. Under \emph{Prevote-the-Lock}, a validator
-pre-votes for the block that it is locked on, and it proposes that block
+prevotes for the block that it is locked on, and it proposes that block
 when it is the proposer. Under \emph{Unlock-on-Polka}, it releases the
 lock only after it sees a \emph{polka} in a later round than the one in
-which it locked. A polka is a set of pre-votes for one block from more
+which it locked. A polka is a set of prevotes for one block from more
 than two thirds of the validators. The first rule protects safety and the second
-protects liveness. Section~\ref{sec:tendermint} gives the rounds of
-Tendermint that apply these rules.
+protects liveness. These are the rules of Buchman's thesis of 2016.
+Section~\ref{sec:tendermint} follows the later paper, in which a locked
+validator prevotes nil when it receives a different block, and it says where
+the code of CometBFT differs from that paper.
 
 %%blk background.faults.viewchange
 Signatures and locks together shape the cost of a \emph{view change}, the
@@ -570,26 +572,12 @@ procedure that replaces a leader that has failed or stalled. The new leader
 must learn which value may already have committed, so it collects reports from
 \(n - f\) replicas. Each report carries a \emph{quorum certificate}, a set of
 signed votes from \(n - f\) replicas for the same proposal. In PBFT the new
-leader must relay these reports, and a view change costs \(O(n^3)\)
-authenticators~\cite{yin2019hotstuff}. Tendermint avoids this relay, but then
-a new proposer may not know the highest lock that an honest validator holds.
-Tendermint therefore builds in a delay that must cover the maximum network
-delay, and so it gives up responsiveness~\cite{yin2019hotstuff}.
-
-HotStuff adds a third phase so that a new leader can continue from the highest
-quorum certificate that it knows of. It also uses \emph{threshold signatures}:
-the partial signatures of \(n - f\) replicas combine into one signature that
-any replica can verify. The votes of a phase then form one quorum certificate
-of constant size. Together, these two steps reduce the authenticators of a
-view change from \(O(n^3)\) in PBFT to \(O(n)\), and HotStuff stays
-responsive~\cite{yin2019hotstuff}. Both properties require that the new leader
-is correct and the network is stable (Section~\ref{sec:bounds}).
-
-Fast-HotStuff uses aggregated signatures instead. The communication of its
-view change is still quadratic, but each replica verifies only two aggregated
-signatures~\cite{jalalzai2023fasthotstuff}. Chapter~\ref{ch:bft} describes
-each of these view changes, and Table~\ref{tab:viewchange} compares their
-costs.
+leader must relay all these reports. Tendermint avoids the relay with a delay that
+must cover the maximum network delay, and HotStuff with a third
+phase~\cite{yin2019hotstuff}. HotStuff also uses \emph{threshold signatures}: the
+partial signatures of \(n - f\) replicas combine into one signature that any
+replica can verify. Table~\ref{tab:viewchange} compares the costs, and
+Chapter~\ref{ch:bft} describes each view change.
 
 %%blk background.faults.04
 Table~\ref{tab:dls} combines the two axes, and it shows what partial synchrony
@@ -889,9 +877,8 @@ Phase-2 quorum.
 The practical consequence is that the quorum of Phase~2, the quorum of
 the steady state, can be made smaller, at the price of a larger quorum
 for the election of a leader. In the example, a new leader can then be
-elected only while four of the five nodes are up. Chapter~\ref{ch:cft}
-returns to this, because it changes how the arithmetic of
-Figure~\ref{fig:quorum} should be read.
+elected only while four of the five nodes are up. No system in this
+thesis uses such quorums (Section~\ref{sec:paxos}).
 
 %%blk background.quorums.epaxos
 Leaderless protocols move in the other direction. EPaxos has no single
@@ -922,11 +909,8 @@ is \(Q_{\mathrm{fast}} = 3\), again a majority. It first exceeds a majority at
 \(n = 7\) (\(f = 3\)), with five replicas against four.
 
 Experiment~E4 (Chapter~\ref{ch:results}) compares EPaxos with Paxos at 0\% and
-50\% command conflict. It measures the EPaxos of Paxi, which builds no
-dependency graph~\cite{paxi6823d0b}\grey. The execution delays that Tollman et
-al.\ report for the dependency graph of the original
-protocol~\cite{tollman2021epaxosrevisited} therefore cannot appear in E4
-(Section~\ref{sec:scope}).
+50\% command conflict. It measures the EPaxos of Paxi, which is simpler than
+the protocol described here (Section~\ref{sec:paxiepaxos}).
 
 %%blk background.quorums.constantf
 Equations~\eqref{eq:cftquorum} and~\eqref{eq:bftquorum} give the rule
@@ -935,8 +919,7 @@ comparison holds the number of tolerated faults \(f\) constant, not the
 number of nodes. The scaling comparison pairs \(n = 3\) crash-fault nodes
 with \(n = 4\) Byzantine nodes at \(f = 1\), and \(n = 5\) with
 \(n = 7\) at \(f = 2\) (Table~\ref{tab:rqmap}). Experiment E3 runs the
-larger sizes, and Experiment E1 supplies the cells of the smallest
-sizes. The etcd cluster of \(n = 7\)
+larger sizes, and Experiment E1 the smallest ones. The etcd cluster of \(n = 7\)
 (\(f = 3\)) has no Byzantine partner. Experiments E1, E2, E4 and E5 run
 at \(f = 1\).
 
@@ -1034,8 +1017,8 @@ that does not yet know about a newer leader. The extended Raft paper
 describes how a leader serves a linearizable read without a write to the
 log~\cite[\S8]{ongaro2014raftextended}. The leader must know which
 entries are committed, so it commits a blank entry at the start of its
-term. Before it answers a read, it exchanges heartbeats with a majority
-of the cluster to confirm that it is still the leader. The
+term. Before it answers a read, it exchanges heartbeats, the empty messages by which a leader shows that it
+is alive, with a majority of the cluster to confirm that it is still the leader. The
 alternative is a lease based on the heartbeats, which makes safety
 depend on a bound on clock skew. The simplest option, which the paper
 avoids, sends each read through the log like a write.
@@ -1431,10 +1414,10 @@ out~\cite{etcd34changelog}\grey, so it moves etcd from the first class
 to the second. The difference between E1 and E2 at the same load
 estimates the share of etcd's write latency that the flush causes. It
 does not make etcd an in-memory system, so the remaining gap to Paxi
-also contains costs of the implementation. The second cell of E2 pins
+also contains costs of the implementation. The second variant of E2 pins
 the client to the leader and measures the cost of the forwarding hop,
 which is part of \(\mathit{RTT}_{\mathrm{client}}\). Chapter~\ref{ch:results} reports
-both cells.
+both variants.
 
 %%blk background.performance.sub.sim
 \subsection{Live measurement and simulation}

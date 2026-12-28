@@ -330,7 +330,7 @@ the proposer \(D\) has stopped~\cite{buchman2018gossip}\prep:
   next proposer, here \(A\).
 \end{enumerate}
 A silent proposer therefore costs one \(\mathit{timeoutPropose}\) and one
-\(\mathit{timeoutPrecommit}\). This cost is a part of the pauses of CometBFT in Experiment~E5
+\(\mathit{timeoutPrecommit}\). Experiment~E5 stops a validator to measure such pauses
 (Section~\ref{sec:rese5}). A third timeout, \(\mathit{timeoutPrevote}\), plays no part
 here: a validator starts it at \(2f + 1\) prevotes of any kind, and precommits nil if it
 expires. Each
@@ -429,8 +429,8 @@ matter for the experiments, and a seventh is a difference from the paper:
   of the three steps. This follows from the code; no run measured it.
   \item \textbf{Durable blocks, but state in memory.} Blocks and log are flushed (steps 4 and
   5)~\cite{cometbft0381store}\grey, but the application that the name
-  \texttt{kvstore} starts keeps its state in memory and persists nothing~\cite{cometbft0381kvstore}\grey. Table~\ref{tab:tiers} therefore gives CometBFT its own
-  durability class.
+  \texttt{kvstore} starts keeps its state in memory and persists nothing~\cite{cometbft0381kvstore}\grey. Table~\ref{tab:tiers} therefore gives CometBFT a row
+  of its own, as a mixed case of the three classes of Section~\ref{sec:durability}.
   \item \textbf{Other locking rules than in the paper.} A locked validator that receives
   a different block prevotes for its locked block, where the paper prevotes nil. It also
   releases its lock earlier: when more than two thirds of the voting power prevotes nil,
@@ -752,7 +752,7 @@ six rounds, and its latency rose to
 between 8.4~s and 39~s, mostly timeouts~\cite[p.~30]{cason2021tendermint}. Throughput
 fell by 63\%~\cite[p.~31]{cason2021tendermint}, and the authors observed no violation of safety or
 liveness~\cite[p.~23]{cason2021tendermint}. H-BFT-3 expects the same mechanism at four validators, where
-every fourth height has a stopped first proposer, and the pauses of Experiment~E5 fit it
+every fourth height has a stopped first proposer, and Experiment~E5 measures the pauses
 (Section~\ref{sec:rese5}).
 
 %%blk bft.scale.sim
@@ -771,8 +771,7 @@ simulations~\cite{berger2022dicg,berger2023simulation}.
 
 %%blk bft.scale.rq5
 \textbf{What this means for this thesis.} H-BFT-2 expects the direction of the studies inside one
-datacenter, a fall from four to seven validators. Experiment~E3 did not show it: the highest rate rose by one
-step, on thin evidence (Section~\ref{sec:rese3}). H-BFT-2 also expects the fall to be small,
+datacenter, a fall from four to seven validators. Experiment~E3 tests it (Section~\ref{sec:rese3}). H-BFT-2 also expects the fall to be small,
 like the smooth degradation of Cason et al. This support is weak: their 18\% is a fall under one fixed
 load, not a fall of the highest rate. In the local network
 of PaxiBFT, Tendermint lost more than half of its throughput from 4 to 8 nodes. The size of a fall may

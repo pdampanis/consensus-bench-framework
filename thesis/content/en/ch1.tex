@@ -147,7 +147,11 @@ etcd.
 Under Kafka Improvement Proposal 500 (KIP-500), Apache Kafka replaced the
 coordination service ZooKeeper~\cite{junqueira2011zab}, on which it depended,
 with KRaft, an embedded metadata quorum based on
-Raft~\cite{kafka2019kip500}\grey. Kafka~4.0 removed ZooKeeper
+Raft~\cite{kafka2019kip500}\grey.\footnote{A raised letter after a citation
+marks a source that needs care. G is grey literature, that is, text
+without peer review, such as documentation, source code or a web page. P is a
+preprint that has not been refereed. U is a source that this thesis cites for
+a standard result without having read the original.} Kafka~4.0 removed ZooKeeper
 completely~\cite{kafka2025release40}\grey.
 
 %%blk intro.context.epaxos
@@ -334,20 +338,20 @@ protocol, make published measurements difficult to compare:
 %%blk intro.aims.rq
 The thesis answers five research questions:
 \begin{description}[leftmargin=2.1em,style=nextline,font=\normalfont\bfseries]
-  \item[RQ1 --- Evolution.] Which specific trade-offs explain each move
+  \item[RQ1: evolution.] Which specific trade-offs explain each move
   inside the design space, and what price does each one pay? The answer
   is analytic and comes from the primary sources.
-  \item[RQ2 --- Common structure.] Which invariants do all the protocols
+  \item[RQ2: common structure.] Which invariants do all the protocols
   share, so that a single scheme can describe them instead of a list of
   independent algorithms?
-  \item[RQ3 --- Comparability.] Under which conditions is a direct
+  \item[RQ3: comparability.] Under which conditions is a direct
   comparison of two implementations legitimate, and when does the
   measurement capture the engineering of the implementation instead of a
   property of the protocol?
-  \item[RQ4 --- Empirical behavior.] How do the selected implementations
+  \item[RQ4: empirical behavior.] How do the selected implementations
   behave in a controlled environment of a small cluster, in latency,
   throughput and fault tolerance?
-  \item[RQ5 --- Scaling.] How does the behavior change as the quorum
+  \item[RQ5: scaling.] How does the behavior change as the quorum
   grows? The experiments cover small cluster sizes only, and the
   literature covers the larger sizes.
 \end{description}
@@ -370,7 +374,9 @@ metrics and literature anchors, and Chapter~\ref{ch:method} specifies the
 experiments. In the table, p50 is the median latency, and p99 and p99.9 are
 the 99th and the 99.9th percentile. The \emph{maximum sustainable rate} of a
 system is the highest rate of writes that it held in the \emph{pilot}, a first
-series of runs that sets the load levels of the experiments.
+series of runs that sets the load levels of the experiments. The main series,
+the \emph{campaign}, follows it. Section~\ref{sec:statistics} explains the
+statistical terms of the table.
 
 %%blk intro.rq.tab.rqmap
 \begin{table}[tbp]
@@ -668,7 +674,9 @@ predictions registered before the pilot. Chapter~\ref{ch:decision} discusses
 the results together: it first gives the synthesis across the experiments and
 the caveats that the measurements revealed, and then a decision framework that
 maps requirements to protocol families. Chapter~\ref{ch:conclusions} gives the
-conclusions, the limitations and future work.
+conclusions, the limitations and future work. Appendix~\ref{app:record} shows
+records of single runs, one node kill in full among them, and
+Appendix~\ref{app:code} the main parts of the code.
 
 %%blk intro.structure.why
 The two paths by fault model keep together the protocols that share a fault

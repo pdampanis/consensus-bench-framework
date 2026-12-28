@@ -52,7 +52,12 @@ numbers, and the verdict with its meaning. These rules hold everywhere:
   \item A steady run lasts 180~s, and only seconds 60 to 180 count. In E5 the
     run lasts 240~s, and the kill comes at second 120.
   \item A log line or a picture shows one run and decides nothing. A dashboard picture always shows the
-    first valid run of its cell in the plan. All times are UTC, 10.0.0.11 to 10.0.0.17 are nodes 1 to 7, and three dots in a
+    first valid run of its cell in the plan.
+  \item A run name such as \texttt{etcd-n3-r75-b1} gives the system, the number of nodes, the load in
+    percent of \(r_{\max}\) and the block. \texttt{lk} marks a node kill and \texttt{c50} 50\%
+    conflicts. Where a block holds several such runs, a last number counts them. CometBFT appears as
+    \texttt{tendermint}.
+  \item All times are UTC, 10.0.0.11 to 10.0.0.17 are nodes 1 to 7, and three dots in a
     log line mark a cut.
 \end{itemize}
 
@@ -215,7 +220,7 @@ wrote at its full speed in each of the 16 runs of E1 at 75 and 100\%. The Paxos 
 \meas{paxos.disk.leader.min} to
 \meas{paxos.disk.leader.max}~MB/s at \meas{pilot.rmax.paxos.n3} writes/s: the data of Paxi
 stays in memory, but its log does not. The log was on in the pilot and in every campaign run of
-Paxos and EPaxos (Section~\ref{sec:pilotsystems}).
+Paxos and EPaxos (Section~\ref{sec:commit}).
 Section~\ref{sec:resafter} shows what changes without it.
 
 The median \texttt{fsync} took
@@ -448,7 +453,7 @@ repeated E4.
 \meas{e1.tendermint.r25.ratio}, \meas{e1.tendermint.r75.ratio} and
 \meas{e1.tendermint.r100.ratio} times this interval. This is inside the registered band of 0.5
 to 1.5, so the median follows the blocks. The check is weak: the band is wide, and no run
-changed the commit timeout. From 25 to 100\% load the median grew by
+changed the commit timeout (\texttt{timeout\_commit}, Section~\ref{sec:cometbft}). From 25 to 100\% load the median grew by
 \meas{e1.tendermint.growth.p50}\% and the interval by only \meas{e1.tendermint.growth.blockintvl}\%.
 
 %%blk results.e1.graf
@@ -477,7 +482,6 @@ mechanism hold. In one datacenter, CometBFT with its default commit
 timeout is far slower than the three crash-tolerant systems: its median is 0.9 to 1.3~s and theirs
 0.5 to 6~ms. Most of a block interval is this timeout, a setting of 1~s, and not the exchange of
 votes. This is about CometBFT, not about every Byzantine protocol.
-\clearpage
 
 % ---------------------------------------------------------------------
 %%blk results.e2.head
@@ -888,8 +892,7 @@ without the log.
 Without a leader, the EPaxos of Paxi brought no gain in latency, rate or CPU
 with three nodes in one datacenter. Whether it helps when a node dies was not
 tested. This says nothing about the published protocol, which differs
-from it (Section~\ref{sec:threats}), or about distant regions.
-\clearpage
+from it (Section~\ref{sec:paxiepaxos}), or about distant regions.
 
 % ---------------------------------------------------------------------
 %%blk results.e5.head
@@ -940,7 +943,7 @@ its own timer~\cite{etcd3430raft}\grey. This happened six times before node~2 as
 %%blk results.e5.cmt
 \emph{CometBFT paused again and again.} Three validators still form a quorum, so blocks go on. When the stopped one should propose, however,
 the others wait for their timeouts and commit the block in a second round (log lines in
-Section~\ref{sec:reckill}). In
+Section~\ref{sec:reckillcmt}). In
 \meas{tendermint.failover.slow} of the 30 trials the first commit came after more than 5~s, and in
 the others within \meas{tendermint.failover.fastmax}~ms, the normal wait for a block. This fits a stopped validator that is the next proposer in some trials only. Its turn returns every
 four blocks, so a pause of about 6~s came about every \meas{tendermint.gap.spacing}~s until the end.
@@ -948,7 +951,7 @@ four blocks, so a pause of about 6~s came about every \meas{tendermint.gap.spaci
 %%blk results.e5.paxos
 \emph{Paxos stopped for good.} The writes entered through node~2, which knows only the dead leader, and no timer in Paxi starts an
 election (Figure~\ref{fig:paxiwrite}(b)). The two others logged connection errors again and
-again (Section~\ref{sec:reckill}).
+again (Section~\ref{sec:reckillpaxos}).
 
 %%blk results.e5.01
 \textbf{The numbers.} Table~\ref{tab:rese5} gives the times, and Figure~\ref{fig:rese5ecdf} shows
@@ -1254,7 +1257,7 @@ Differs \\
 Raft, timeout 12 to 24~ms~\cite[p.~317]{ongaro2014raft} &
 New leader in 35~ms on average, 152~ms at most &
 Median \meas{etcd.failover.p50}~ms, longest \meas{etcd.failover.max}~ms, timeout 1
-to 2~s & Agrees \\
+to 1.9~s & Agrees \\
 \addlinespace
 Tendermint, 128 validators, 16 regions~\cite[p.~29]{cason2021tendermint} &
 A block in 2.53~s, 1~s of it the commit timeout &
@@ -1288,7 +1291,7 @@ code and clients that send batches. Matte et al.\ do not name their code, and th
 and half reads. The size alone does not explain it, because Moraru et al.\ found the same with three
 nodes. One difference in the code is known: with three replicas, the EPaxos of the paper
 commits after one reply when it sends a command to the fast quorum only, and
-Paxi has no such mode (Section~\ref{sec:threats}). The load matters as well: the tests of Moraru et al.\ made it in two ways, which put EPaxos 12\% or
+Paxi has no such mode (Section~\ref{sec:paxiepaxos}). The load matters as well: the tests of Moraru et al.\ made it in two ways, which put EPaxos 12\% or
 27\% above Multi-Paxos when all writes conflict~\cite[p.~619]{tollman2021epaxosrevisited}.
 
 \textbf{CometBFT.} Buchman~\cite{buchman2016masc} and Alqahtani and
