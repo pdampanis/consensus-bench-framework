@@ -2,9 +2,11 @@
 %  CHAPTER 5 — METHODOLOGY AND VALIDITY
 %  English draft of 17 Dec 2026 (lane M). The method as designed, to be
 %  frozen with docs/PREDICTIONS.md before the cloud campaign (PLAN.md
-%  5.7). It contains NO measured result: every number below is a design
-%  parameter fixed in the code or the plan, or a worked example that says
-%  so. Chapter 6 reports the measurements.
+%  5.7). Numbers below are design parameters fixed in the code or the plan,
+%  worked examples that say so, or facts of the setup with their source in a
+%  comment. Chapter 6 reports the measurements; the few that a threat needs
+%  are \meas keys. Completed on 28 Dec 2026, after the campaign: what the
+%  campaign contradicted was corrected, no rule was changed.
 %  Style: skills/thesis-clarity (problem -> small example -> rule -> link
 %  to Chapter 6); n nodes, f tolerated faults. US spelling, IEEE cites.
 %
@@ -69,9 +71,6 @@
 %  The opt-in pause calibration test (PLAN 1.11) was cut on 18 Dec; the
 %  chapter never relied on it. The coordinated-omission rule is pinned by
 %  WorkloadEngineTest.stallLatencyIsChargedAgainstIntendedTime.
-%  No new \meas key: the chapter reports no measurement, and
-%  analyse.py --selftest requires every key of the register to have an
-%  analysis rule.
 %  Mann-Whitney (1947) and Holm (1979) are cited with \unver: neither
 %  is in corpus/ (bib entries UNVERIFIED; the Mann-Whitney DOI checked on
 %  Crossref, Holm has no DOI).
@@ -96,9 +95,9 @@ Section~\ref{sec:pilot} explains how the load levels are found, and
 Section~\ref{sec:experiments} specifies the experiments E1--E5.
 Sections~\ref{sec:runorder} to~\ref{sec:statistics} cover the run order,
 the checks that decide whether a run counts, and the statistics.
-Section~\ref{sec:repro} lists what makes the campaign reproducible, and
-Section~\ref{sec:threats} names the threats to validity that are known
-before the campaign.
+Section~\ref{sec:repro} lists what makes the campaign reproducible and why
+its numbers can be trusted, and Section~\ref{sec:threats} names the threats
+to validity.
 Chapter~\ref{ch:results} reports the measurements that the method
 produces.
 
@@ -345,6 +344,21 @@ the HTTP client never sends twice on its own. A write that a stopped validator h
 already received therefore stays indeterminate
 (Section~\ref{sec:outcomes}), instead of being sent again, refused and
 reported as rejected.
+
+%%blk method.commit.log
+A commit in Paxi touches no disk, but a run of Paxi does. The start command
+of the harness sets no log level, and the default of Paxi is
+\texttt{DEBUG}. Each Paxi server therefore writes every message, with its
+value as hexadecimal text, to a log file in its container. For one write of
+1~KiB, the log of the Paxos leader grows by about 11~KB, that of a follower
+by about 0.1~KB, and that of each EPaxos replica by about 6.5~KB. This was
+found during the campaign and not changed, so that all runs of a cell stay
+alike. It holds for the pilot and for every campaign run of Paxos and
+EPaxos. The data itself stays in memory, and the durability class of Paxi
+does not change. Section~\ref{sec:aftertests} describes the tests without
+this log.
+% Evidence: campaign/campaign-2026-12/DIARY.md, event 5 (bytes written to
+% the disk per 1 KB write, blocks 1 to 6).
 
 %%blk method.workload.head
 \subsection{The workload}
@@ -619,9 +633,11 @@ Each system keeps its defaults on the consensus path:
   chain. This changes file permissions only. Every run starts a new chain with new Ed25519 keys,
   and every validator has a voting power of~1, so the proposer rotates
   over the validators in turn.
-  \item[Paxi.] Paxos and EPaxos run in Paxi's default mode, with the log
-  and the store in memory, and without the optional mode in which every
-  replica tries to lead (Section~\ref{sec:paxi}).
+  \item[Paxi.] Paxos and EPaxos run in Paxi's default mode, without the
+  optional mode in which every replica tries to lead
+  (Section~\ref{sec:paxi}). The commands and the store stay in memory. The
+  log level is the default as well, so every message also goes to a debug
+  log on the disk (Section~\ref{sec:commit}).
 \end{description}
 
 %%blk method.testbed.fresh
@@ -686,38 +702,30 @@ the next steps fail, the true limit is at most 25\% above
 \(r_{\max}\).
 
 %%blk method.pilot.stages
-The pilot runs before the campaign, on deployments of its own, in five
+The pilot ran before the campaign, on deployments of its own, in four
 stages:
 \begin{enumerate}[topsep=3pt,itemsep=0pt]
   \item a canary, which tests the whole chain before any \(r_{\max}\)
   exists;
   \item a calibration of the harness against native benchmark tools;
-  \item the ladders of the E1 cells, which give \(r_{\max}\) and the
-  windows;
-  \item baseline runs, which set the provisional thresholds and check
-  the warmup;
-  \item the ladders of the larger sizes of E3. If they do not fit in the
-  time of the pilot's deployment, they run on the deployment of the
-  campaign, before its first run.
+  \item the ladders of every system and size, which give \(r_{\max}\) and
+  the windows;
+  \item baseline runs, which set the thresholds and check the warmup.
 \end{enumerate}
-The predictions are frozen before the pilot starts, because its
+The predictions were frozen before the pilot started, because its
 \(r_{\max}\) decides part of two of them
-(Section~\ref{sec:claimrule}). The pilot uses two deployments, because its
-load generator was replaced after the first ladders, as explained below.
-After the pilot, its machines are deleted,
-and the method is frozen with its final thresholds. The campaign runs
-on a new deployment with the configuration of the second one, on new
-machines of the
-same types, with the \(r_{\max}\) and the windows of the pilot. If the
-pilot changes the driver of CometBFT, the ladders of CometBFT run again
-on the new deployment, before the first run of the campaign. The rate
+(Section~\ref{sec:claimrule}). The pilot used three deployments. The first
+one ran the canary, the second one the first ladders, and the third one,
+with a larger load generator, all later steps. After the pilot, its machines
+were deleted, and the method was frozen with its final thresholds. The
+campaign ran on new machines of the same types as the third deployment, with
+the \(r_{\max}\) and the windows of the pilot. The rate
 check of the cells at 100\% shows whether each system sustains
 \(r_{\max}\) on the new machines. It cannot show that they would sustain more
 (Section~\ref{sec:threats}).
-% Sources: PLAN 5.2-5.7 and 6.1 (5.6 destroys, 6.1 applies anew);
-% PROJECT_STATE 5.0 ("fresh VMs"); CAMPAIGN_RUNBOOK 8 (the E3 ladders "at
-% the start of the campaign session" if they do not fit); PLAN 6.1.3 (a
-% changed CometBFT driver reruns its step test).
+% Sources: docs/PILOT_CHANGES.md, timeline of 26 and 27 Dec 2026
+% (deployments 1 to 3, the order of the ladders, the nine baselines, the
+% start of the campaign on new servers).
 
 %%blk method.pilot.03
 The canary has seven runs: one steady run of each system and one run
@@ -780,42 +788,43 @@ the nodes. For etcd and EPaxos, its CPU use passed the limit of 70\% at the
 first step that failed. For Paxos, it passed the limit at the top step, which
 still kept its rate. In that etcd step, the harness also ran out
 of memory. These steps therefore do not show the limit of the system. The
-ladder of CometBFT at \(n = 4\) ended for a reason of its own: its queue of
-waiting transactions was full, while the load generator was far below its
-limit.
+ladders of CometBFT, with four and with seven validators, ended for a reason
+of their own: the queue of waiting transactions was full, while the load
+generator was far below its limit.
 
 The load generator was therefore replaced by the larger
 machine of Table~\ref{tab:testbed} for the rest of the pilot and for the
 campaign. The consensus nodes, the load model, the limits of the checks and
 the registered predictions did not change.
 
-Four rules, set before the ladders run again, keep the results from
+Four rules, set before the ladders ran again, keep the results from
 steering this change:
 \begin{itemize}[topsep=3pt,itemsep=0pt]
   \item One criterion decides for all four systems: a ladder is repeated if
   the CPU use of the load generator passed 70\% at its last qualifying step
   or at the first step above it.
-  \item The ladders of etcd, Paxos and EPaxos run again on the new machine,
-  with the same steps. Only the new ladders set \(r_{\max}\) and the
-  windows, also when a new \(r_{\max}\) is lower.
-  Chapter~\ref{ch:results} reports the first ladders beside them.
+  \item The ladders of etcd, Paxos and EPaxos run again with the same steps.
+  Only the new ladders set \(r_{\max}\) and the windows, also when a new
+  \(r_{\max}\) is lower. Chapter~\ref{ch:results} reports the first ladders
+  beside them.
   \item All sizes of one system use the same load generator, because H-CFT-4
   and H-BFT-2 compare the sizes of one system. The ladders of CometBFT stay
   from the smaller machine at both sizes.
   \item Before the ladders, the steps at which the CPU use passed 70\% run
-  once on the new machine. The mean CPU use must stay below 70\%, and the
-  busiest core below 90\%. The mean must not climb by more than a quarter
-  during the measurement. The 99th percentile of the delay between the
-  planned and the real send must stay below 1~ms. These limits were set before the first
-  run on that machine. The steps of etcd and Paxos kept these limits at
-  once. The step of EPaxos kept them only after the changes described next.
+  once on the new machine, against limits set in advance. The mean CPU use
+  must stay below 70\% and must not climb by more than a quarter, and the
+  busiest core must stay below 90\%. The 99th percentile of the delay between
+  the planned and the real send must stay below 1~ms. etcd and Paxos kept
+  these limits at once, and EPaxos only after the changes described next.
 \end{itemize}
 Every run of the campaign uses the larger machine, so all comparisons of
-latency are made with one load generator.
+latency are made with one load generator. The check on its CPU passed in all
+\meas{runs.all.planned} runs.
 % The author confirmed the rules on 26 Dec 2026, 18:11 UK, before the first
 % repeated step (D61); addendum in docs/PREDICTIONS.md.
-% Evidence: docs/PILOT_CHANGES.md, C1. The numbers belong to Chapter 6
-% (block results.pilot.01).
+% Evidence: docs/PILOT_CHANGES.md, C1; for CometBFT with seven validators
+% also Table 6.3 (results.pilot.tab). loadgen_cpu is PASS in the
+% validity.json of all 279 runs, also of the eight that are not valid.
 
 %%blk method.pilot.client
 The same test showed two more limits of the client, both in runs of Paxi,
@@ -840,17 +849,16 @@ the first weakness too, but in its ladders the load generator stayed below
 % 10000-65535 is 55,536.
 
 %%blk method.pilot.systems
-Two limits came from the systems themselves, and the campaign keeps both.
-The first one is the storage of etcd, which every run limits to 8~GiB. At a
+Three limits came from the systems or their settings, and the campaign keeps
+all three. The first one is the storage of etcd, which every run limits to 8~GiB. At a
 high rate, one run writes more than that, and etcd then refuses every further
 write. The \(r_{\max}\) of etcd is therefore the highest step that etcd holds
 for the length of a run, and not its highest speed. This limit ends the ladder
 at the same step for every cluster size, so the ladders cannot show an effect
-of the size. For this reason, the author added nine shorter runs of etcd at a
-higher step, three for each size. They end before the storage is full. They
-are an extra observation: they set no \(r_{\max}\) and test no prediction.
-The way to read them was written down before the first one ran.
-Chapter~\ref{ch:results} reports them.
+of the size. Nine shorter runs at a higher step, three for each size, end
+before the storage is full. They are an extra observation, with a way to read
+them that was written down first. They set no \(r_{\max}\) and test no
+prediction (Section~\ref{sec:respilot}).
 
 The second limit is the memory of Paxi. A node that forwards a write to the
 leader never deletes it from its memory. In the leader kills of Paxos, every
@@ -861,7 +869,16 @@ therefore run at 12.5\% of \(r_{\max}\). The author fixed the rule after
 the first tests at 50\% and 25\% had failed, and before the three tests that
 decided: the planned 50\% if it is valid, otherwise the highest of the three
 tested rates that is valid. The prediction and the checks did not change.
-% D62 and D63; docs/PILOT_CHANGES.md C6 and C7; addendum in docs/PREDICTIONS.md.
+
+The third limit is the debug log of Paxi (Section~\ref{sec:commit}), and it
+was understood only during the campaign. At \meas{pilot.next.paxos.n3} writes
+per second, the log of the Paxos leader needs more than its disk can write.
+The data that waits for the disk grows, and after about 70~s the run no
+longer holds its rate. This happened in all three runs at that step. The
+\(r_{\max}\) of Paxos is therefore the limit of Paxi with its default log on
+these disks, and not a limit of the protocol.
+% D62 and D63; docs/PILOT_CHANGES.md C3, C6 and C7; DIARY.md, event 5;
+% addendum in docs/PREDICTIONS.md.
 
 %%blk method.pilot.native
 The calibration did not stay inside its band of 15\%. The harness and the
@@ -871,15 +888,14 @@ at the low rate and inside it at 75\% of \(r_{\max}\). For Paxos, it was inside
 the band with the smaller load generator, and outside it with the larger one at
 both rates.
 
-An independent review of the raw files found two parts. The first part is a
-difference of definition: the harness counts from the planned send, and the tool
-from its own send. The second and larger part arises in the client of the
-harness, on the load generator, and not in the nodes or the network. The likely
-reason is that the client of the harness hands each write from thread to thread,
-and that an idle processor needs time to wake up for each step. The review could
-not prove this reason.
+One part is a difference of definition: the harness counts from the planned
+send, and the tool from its own send. The second and larger part arises in the
+client of the harness, on the load generator, and not in the nodes or the
+network. The likely reason is that this client hands each write from thread to
+thread, and that an idle processor needs time to wake up for each step. This
+reason is not proven.
 
-The harness was not changed, because the difference does not block the campaign
+The harness was not changed, because the difference did not block the campaign
 and a late change could bring a new error. Its effect depends on the comparison:
 \begin{itemize}[topsep=3pt,itemsep=0pt]
   \item It does not change the throughput or \(r_{\max}\), and it is small beside
@@ -889,9 +905,9 @@ and a late change could bring a new error. Its effect depends on the comparison:
   \item The medians of Paxos and EPaxos are read slightly too high beside those
   of etcd.
 \end{itemize}
-Chapter~\ref{ch:results} gives the size of the difference and names every verdict
-that it could decide. After the last run of the campaign, the calibration runs
-again on the same machines, at the rates of the campaign.
+After the last run of the campaign, the calibration ran again on the same
+machines, at the rates of the campaign. Section~\ref{sec:resafter} gives the
+size of the difference and what depends on it.
 % D64; docs/PILOT_CHANGES.md C4. EPaxos has no native round: it shares the
 % driver of Paxos (PaxiDriver), so "EPaxos" is an inference from Paxos.
 
@@ -909,11 +925,6 @@ rate times 6~s. The pilot writes \(r_{\max}\) and the window of every
 system and size into one file. The plan of the campaign is generated
 from this file, and the archive of the campaign carries it
 (Section~\ref{sec:repro}).
-% OPEN AT THE PILOT (PROJECT_STATE §5.0): the plan generator refuses a
-% CometBFT row that needs 900 or more connections on one validator. If
-% the E5 cell of CometBFT does not fit on the three surviving validators,
-% its rate is lowered or the RPC limit is raised (a golden change).
-% Update this block with the outcome.
 
 %%blk method.pilot.baselines
 After the ladders of E1, nine more runs check the remaining settings.
@@ -1184,6 +1195,56 @@ Paxi elects no new leader. (4)~In etcd, the first commit under a new leader ends
 the failover time.}%
 {\input{figures/src/fig-exp-five}}
 
+%%blk method.exp.after.head
+\subsection{Tests after the campaign}
+\label{sec:aftertests}
+
+%%blk method.exp.after
+The campaign raised questions about its own setup. Four tests followed its
+last run, on the same servers (Table~\ref{tab:aftertests}). They were decided
+after the data of the campaign had been seen. For this reason, the way to read
+each test was written down before its first run, no test is pooled with the
+campaign, and none changes a verdict. Section~\ref{sec:resafter} gives their
+results.
+
+%%blk method.exp.after.tab
+\begin{table}[tbp]
+\centering
+\caption[The tests after the campaign.]%
+{The tests after the campaign, 27 and 28 December 2026. Their runs are not
+data of E1 to E5.}
+\label{tab:aftertests}
+\small
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash}p{2.7cm}
+    >{\raggedright\arraybackslash\hsize=1.10\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.90\hsize}X@{}}
+\toprule
+\textbf{Question} & \textbf{What ran} & \textbf{How it is read} \\
+\midrule
+Does the debug log decide E4? & All 80 runs of E4 again, with the same keys,
+order, rate, windows and program. The one change is the option
+\texttt{-log\_level info} of Paxi. Nine first runs came before them &
+With the rule of E4, printed beside the result of the campaign, also if the
+two differ \\
+\addlinespace
+Which rates does Paxi hold without the log? & The ladders of Paxos and
+EPaxos, with one run per step & The highest step that holds is named with its
+single run. It replaces no \(r_{\max}\) \\
+\addlinespace
+Why does EPaxos pause? & Two runs of EPaxos with the log and with one line
+for each collection of unused memory & The slow seconds are compared with the
+times of the collections. A match in time does not prove a cause \\
+\addlinespace
+How much does the harness add? & The calibration of Section~\ref{sec:pilot} at
+the three rates of E1 for etcd and Paxos, and a test of the sleep states of
+the load generator & With the band of 15\% that was set before the pilot \\
+\bottomrule
+\end{tabularx}
+\end{table}
+% Evidence: DIARY.md, "Tests after the campaign"; the rules were written
+% on 27 Dec 2026, 19:18, 23:26 and 23:30 UK, before the runs they concern.
+
 % ---------------------------------------------------------------------
 %%blk method.order.head
 \section{Run order}
@@ -1233,9 +1294,18 @@ with an error, that is, runs that the harness could not carry out. It
 also stops when such errors reach more than 25\% of at least eight
 attempted runs. A run that ends with the status \enquote{failed}
 (Section~\ref{sec:validity}) does not count as an error here. After
-every run, the runner also writes a heartbeat file, which a
-watchdog on the author's computer reads in order to raise an alarm when
-the campaign stalls.
+every run, the runner also writes a heartbeat file. A watchdog on the
+author's computer reads it and raises an alarm when the campaign stalls.
+About every five minutes, it also asks each server for its free disk space,
+during all runs alike.
+
+%%blk method.order.copy
+After each of the blocks 1 to 6, the results were copied to the author's
+computer while the next run was already being measured. Seven valid runs
+overlap such a copy, and Section~\ref{sec:respilot} says how they compare with
+the others. The copy after block 7 was therefore dropped, and blocks 7 and 8
+were copied together after the last run.
+% Evidence: DIARY.md, events 1 (the watchdog's disk check) and 6 (the copies).
 
 % ---------------------------------------------------------------------
 %%blk method.validity.head
@@ -1512,7 +1582,8 @@ Charapko and Aghayev~\cite{matte2021wasteful}: the committed writes per
 second of a run divided by the CPU use of its consensus nodes over the
 measured window. The CPU use of a node is its busy fraction averaged
 over its vCPUs, so 100\% is one whole node, and the values of the nodes
-of the cluster are summed. Because every node has the same type, the sum
+of the cluster are summed. Busy means not idle, so the time in which a CPU
+waits for the disk counts as busy. Because every node has the same type, the sum
 is comparable across systems. A run in which the CPU series of a node
 misses more than a fifth of its samples has no value, rather than a
 partial one. The metric helps to explain
@@ -1656,7 +1727,7 @@ A claim must also be explainable by the structure of the protocols,
 such as the message pattern, the quorum size or a wait for a timer. It
 must also carry its caveat in the same sentence. A claim about the
 latency of CometBFT, for example, names the block interval, and a claim
-about Paxi names its in-memory log. A difference that fails these
+about Paxi says that its data is in memory and that its debug log was on. A difference that fails these
 conditions is reported as an observation, not as a conclusion. Where a
 published measurement of the same system exists, the text also reports
 whether the direction of the claim agrees with it, and it explains a
@@ -1727,11 +1798,15 @@ generator. A verification script then checks every checksum and
 confirms that every row of the plan has a run directory, or is listed
 with a reason. It also confirms that the archive carries the file of
 \(r_{\max}\) and windows that the plan came from, with a value for every
-system and size of the plan. Only then are the machines deleted. Fourth, one
-command of the analysis script rebuilds every plot and every measured
-value of Chapter~\ref{ch:results} from the archive. The predictions,
-finally, were registered in writing before the first run
-(Section~\ref{sec:claimrule}), so the results cannot reshape them.
+system and size of the plan. Only then are the machines deleted. Fourth, two
+commands rebuild Chapter~\ref{ch:results} from the archive. The first one,
+\texttt{analyse.py}, computes the values and the statistics of the campaign.
+The second one, \texttt{make\_ch6.py}, adds the counts of runs and the tests
+after the campaign, and draws the figures.
+
+The repository of this thesis holds the code, the plan, the registered
+predictions and a diary of what happened during the campaign. The archive of
+the raw results, about 600~MB, is kept outside it.
 
 % ---------------------------------------------------------------------
 %%blk method.threats.head
@@ -1740,12 +1815,10 @@ finally, were registered in writing before the first run
 
 %%blk method.threats.01
 The measures of this chapter reduce the threats to validity, but they do
-not remove them. This section names the threats that are known before
-the campaign, grouped by the kind of conclusion that each threat could
-weaken, so that Chapter~\ref{ch:results} can state its claims within
-these limits. A threat that only the measurements can reveal is not
-listed here: Chapter~\ref{ch:decision} discusses it together with the
-results.
+not remove them. This section groups the threats by the kind of conclusion that each one
+could weaken. Most were known before the campaign. Those that came from it are
+the debug log of Paxi, the copies during runs and the lost cell of EPaxos.
+Chapter~\ref{ch:decision} discusses the threats together with the results.
 
 %%blk method.threats.internal
 \noindent\textbf{Internal validity: is a measured difference real?}
@@ -1762,8 +1835,9 @@ results.
   the cloud remains. The network of these machines is not of fixed
   performance: above a base rate it draws on a credit, and above its
   limits packets wait or are dropped~\cite{aws2026network}\grey. The counters of the
-  provider for this are copied after every block, so they show the block
-  and not the run. The provider does not spread the two placement
+  provider for this were copied after blocks 1 to 6 and after the last run, so
+  they show blocks and not single runs. The copies themselves used the network
+  of the load generator during seven valid runs (Section~\ref{sec:runorder}). The provider does not spread the two placement
   groups against each other, so the load generator can share a rack, or
   even a physical host, with a consensus node. Its path to that node can
   then be shorter than its path to the others. All systems of a
@@ -1799,7 +1873,7 @@ results.
   only the rate check to a step, so a step that the load generator limits
   could still set \(r_{\max}\). The limit that ends a ladder can also belong to
   the implementation or its settings and not to the protocol, such as the
-  storage limit of etcd or the memory of Paxi. Chapter~\ref{ch:results}
+  storage limit of etcd or the debug log of Paxi. Chapter~\ref{ch:results}
   therefore names what ended each ladder. The cells at 100\% run at the edge of
   what Paxos, EPaxos and CometBFT sustain, and they vary more from run to run.
   There, etcd is not at saturation. For both reasons, the cells at 75\% are the
@@ -1813,9 +1887,7 @@ results.
   they are no longer at saturation. The rate check can show the first
   case but not the second. A failed rate check does not prove that the
   machines are slower, because the pilot runs
-  each step only once. If the ladders of E3 run on the deployment of
-  the campaign, a capacity verdict of E3 compares ladders from two
-  deployments. A comparison of \(r_{\max}\) between CometBFT and another
+  each step only once. A comparison of \(r_{\max}\) between CometBFT and another
   system compares ladders from two load generators. No prediction depends
   on it.
   \item \emph{Changes during the pilot.} The load generator, its HTTP client for
@@ -1837,15 +1909,18 @@ results.
   failover time near zero. For this reason, the longest gap without a
   commit is reported beside it. For CometBFT, the killed
   validator is the proposer in some trials only, so the distribution
-  mixes the two cases. In addition, a small share of the writes after
-  the kill ends rejected or indeterminate at the client, because those
-  writes were sent to the stopped validator.
+  mixes the two cases. The failover time also says nothing about
+  later pauses. After the kill, \meas{etcd.failover.lost}\% of the writes to
+  etcd did not commit within their bound of 5~s, and
+  \meas{tendermint.failover.lost}\% of those to CometBFT, whose pause returns
+  at every turn of the stopped validator (Section~\ref{sec:rese5}).
   \item \emph{Selection by the rules.} The status rule and the validity
   checks decide which runs count. A run that is not complete, or
   that has no verdict, is retried once at the end of its block, and a run that fails a check is
   excluded and not repeated. A cell of E1 to E3 has eight planned runs, so
   it can lose two. A third lost run leaves it without a 95\%
-  interval and without a directional claim. At 100\% of \(r_{\max}\), a
+  interval and without a directional claim. This happened to EPaxos at 100\%
+  of \(r_{\max}\), and no run was added (Section~\ref{sec:rese1}). At 100\% of \(r_{\max}\), a
   run is most likely to drop out
   when the system fell behind, so the latency of such a cell describes
   the runs that kept up. Chapter~\ref{ch:results} gives the number of
@@ -1893,6 +1968,11 @@ results.
 % M7 (review T5): the etcd goldens have no -v and no --data-dir;
 % CometBFT mounts /root/thesis-tm; node_facts.sh probes /var/tmp;
 % DATA_ANALYSIS_METHODOLOGY 7 names the same limit.
+  \item \emph{The disk as a limit.} With three nodes, the leader of etcd
+  writes at the limit of its disk at 75 and 100\% of \(r_{\max}\)
+  (Section~\ref{sec:respilot}). The debug log of Paxi loads the disk of the
+  Paxos leader as well, although its data stays in memory. At these levels,
+  the results therefore hold for these disks.
   \item \emph{One shape of write.} Every write carries 1~KiB to one of
   1,000 keys, and conflicts come from one hot key. Reads, other value
   sizes and other patterns of conflict are not measured.
