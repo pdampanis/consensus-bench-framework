@@ -1,13 +1,13 @@
 % =====================================================================
 %  ABSTRACT
 %
-%  RULE: the abstract is written LAST. Everything it promises must exist
-%  in the body. The findings sentence below is a marked placeholder, and
-%  it stays until the benchmark campaign has produced them. Project rule
-%  R1: no number that was not measured.
+%  RULE: everything the abstract promises must exist in the body, and no
+%  number that was not measured (project rule R1). The rounded values and
+%  their keys in data/measurements.tex: 79% = e2.flushshare.p50, 30 trials
+%  and 1.3 s = etcd.failover.p50, about 6 s = the pauses of
+%  Section "Experiment E5".
 %
-%  Text: Chapter 1 v3, agreed with the author on 13 Dec 2026
-%  (chapter-review-2026-12-13/ch1-v3). US spelling.
+%  Text agreed with the author on 28 Dec 2026. US spelling.
 %
 %  Guidelines: 250-300 words, five keywords. `make check` measures both
 %  and tells you where you stand.
@@ -18,34 +18,34 @@ Consensus protocols let a group of machines agree on one order of
 commands when some machines crash or behave arbitrarily and the network
 delays messages. Since 1978 the field has moved from impossibility
 results and the crash-fault-tolerant protocols Paxos and Raft to the
-leaderless EPaxos and to Byzantine-fault-tolerant protocols such as PBFT,
-Tendermint and HotStuff. Published comparisons do not transfer well
-between papers, because the results depend on the hardware, the load
-model, storage durability and the deployment topology.
+leaderless EPaxos and to Byzantine-fault-tolerant protocols such as
+PBFT, Tendermint and HotStuff. Published results are hard to compare,
+because they depend on the hardware, the load model, storage durability
+and the deployment.
 
 This thesis studies the evolution of these protocols from their primary
-sources and relates each design step to the trade-off behind it. It then
-compares four implementations with one instrument: etcd v3.4.30 (Raft),
-Paxos and EPaxos in the Paxi framework, and CometBFT v0.38.17
-(Tendermint). Apache Kafka and HotStuff are covered from the literature,
-with the reason stated. The instrument is a Java harness with an
-open-loop load model that charges latency from the intended send time.
-The experiments run on fixed-performance cloud machines. They measure
-steady-state latency and throughput, and the cost of etcd's disk
-synchronization and client routing. They measure scaling from three to
-seven nodes, with crash-fault and Byzantine clusters compared at an equal
-number of tolerated faults. They also measure the effect of command
-conflicts on EPaxos, and recovery after a node is killed. Every base
-configuration runs eight times, in a randomized order across systems. The
-analysis reports medians with order-statistic confidence intervals and
-Cliff's delta, against predictions registered before the measurements.
+sources. It then compares four implementations with one instrument, a
+Java harness with an open-loop load model: etcd v3.4.30 (Raft), Paxos
+and EPaxos in the Paxi framework, and CometBFT v0.38.17 (Tendermint).
+Kafka and HotStuff are covered from the literature. The experiments run
+on cloud machines, with three to seven nodes. They measure latency and
+throughput, the cost of disk synchronization, scaling, the effect of
+conflicts on EPaxos, and recovery after a node is killed. The main
+experiments run each configuration eight times, in a randomized order.
+The analysis reports medians with confidence intervals and effect sizes,
+against predictions registered before the measurements.
 
-\emph{[Findings: two or three sentences, written after the measurement
-campaign in January 2027.]}
+At 75\% of each system's highest rate, forcing the log to disk explains
+79\% of the gap in median latency between etcd and the Paxos of Paxi,
+which keeps its data in memory. At one equal rate, the EPaxos of Paxi
+had a higher 99th-percentile latency than its Paxos, with and without
+conflicts. After its leader was killed, etcd resumed in all 30 trials,
+after a median of 1.3~s. CometBFT also resumed after losing a validator,
+but pauses of about 6~s kept returning. The experiments do not show what
+a larger cluster costs.
 
 What is measured is always an implementation at a named version and
-configuration, not the protocol itself. The cluster sizes are small
-compared with the scales where asymptotic behavior appears.
+configuration, not the protocol itself.
 
 \vspace{1.2em}
 \noindent\textbf{SCIENTIFIC AREA:} \thScientificAreaEN.
