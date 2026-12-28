@@ -328,6 +328,23 @@
 \declaremeasurement{epaxos.rmax.attempts}{15}   % runs and failed-attempts/ of epaxos-n3-r100-b1 to b8
 \declaremeasurement{epaxos.rmax.held}{2}   % final/cells.csv
 % ---------------------------------------------------------------------
+%  RQ5 — the pilot: what ended each ladder, the first ladders, the extra runs of etcd
+% ---------------------------------------------------------------------
+\declaremeasurement{pilot.next.etcd.n3}{35\,527}   % rates.json, next_rate
+\declaremeasurement{pilot.next.etcd.n5}{35\,527}   % rates.json, next_rate
+\declaremeasurement{pilot.next.etcd.n7}{35\,527}   % rates.json, next_rate
+\declaremeasurement{pilot.next.paxos.n3}{11\,369}   % rates.json, next_rate
+\declaremeasurement{pilot.next.epaxos.n3}{9\,095}   % rates.json, next_rate
+\declaremeasurement{pilot.next.tendermint.n4}{931}   % rates.json, next_rate
+\declaremeasurement{pilot.next.tendermint.n7}{1\,164}   % rates.json, next_rate
+\declaremeasurement{pilot.first.etcd.n3}{18\,190}   % docs/PILOT_CHANGES.md, C1 and C3
+\declaremeasurement{pilot.first.paxos.n3}{9\,095}   % docs/PILOT_CHANGES.md, C1 and C3
+\declaremeasurement{pilot.first.epaxos.n3}{5\,821}   % docs/PILOT_CHANGES.md, C1 and C3
+\declaremeasurement{pilot.extra.rate}{44\,409}   % docs/PILOT_CHANGES.md, C7
+\declaremeasurement{pilot.extra.held.n3}{1}   % docs/PILOT_CHANGES.md, C7, of 3 runs
+\declaremeasurement{pilot.extra.held.n5}{2}   % docs/PILOT_CHANGES.md, C7, of 3 runs
+\declaremeasurement{pilot.extra.held.n7}{2}   % docs/PILOT_CHANGES.md, C7, of 3 runs
+% ---------------------------------------------------------------------
 %  RQ4 — E1 steady state, the median of the per-run values with its interval
 % ---------------------------------------------------------------------
 \declaremeasurement{e1.etcd.r25.rate}{7\,106}   % final/cells.csv, rate
@@ -458,6 +475,8 @@
 \declaremeasurement{e3.tendermint.n7.p50.ci}{1\,340--1\,390}   % its order-statistic interval
 \declaremeasurement{e3.tendermint.n7.p99}{1\,990}   % final/cells.csv, p99_all_median_us
 \declaremeasurement{e3.tendermint.n7.p99.ci}{1\,850--2\,240}   % its order-statistic interval
+\declaremeasurement{e3.etcd.n7.b4.senddelay}{2.97}   % etcd-n7-r100-b4/manifest.json, send_delay_p99_us
+\declaremeasurement{e3.etcd.n7.b4.p50}{6.38}   % final/runs.csv
 % ---------------------------------------------------------------------
 %  RQ4 — E4 conflicts, the campaign (Paxi with its debug log)
 % ---------------------------------------------------------------------
@@ -481,6 +500,11 @@
 \declaremeasurement{e4.epaxos.c50.p99}{731}   % final/cells.csv, p99_all_median_us
 \declaremeasurement{e4.epaxos.c50.p99.ci}{490--815}   % its order-statistic interval
 \declaremeasurement{e4.epaxos.c50.tpcpu}{34.3}   % final/cells.csv, tpcpu_median
+\declaremeasurement{epaxos.dips.runs}{28}   % final/runs.csv, EPaxos at 5457 without conflicts, E1 and E4
+\declaremeasurement{epaxos.dips.over300}{22}   % of these, p99 above 300 ms
+\declaremeasurement{epaxos.dips.range}{35.2--1\,050}   % their p99
+\declaremeasurement{e4.paxos.first8.p99}{2.99--30.2}   % final/runs.csv, the first 8 of the 40 Paxos runs of E4 in time
+\declaremeasurement{e4.paxos.other32.p99}{1.58--3.03}   % the other 32
 % ---------------------------------------------------------------------
 %  RQ4 — E4 repeated without the debug log of Paxi; decided after the data was seen
 % ---------------------------------------------------------------------

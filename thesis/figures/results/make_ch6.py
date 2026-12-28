@@ -115,6 +115,18 @@ def values():
     add("epaxos.rmax.attempts", str(tries), "runs and failed-attempts/ of epaxos-n3-r100-b1 to b8")
     add("epaxos.rmax.held", cell(CELLS, system="epaxos", rate_pct=100, exp="E1")["n"], fin)
 
+    KEYS.append("RQ5 — the pilot: what ended each ladder, the first ladders, the extra runs of etcd")
+    rates = json.load((CAMP / "rates.json").open())
+    for s, sizes in rates.items() if isinstance(rates, dict) else ():
+        for n, e in sizes.items() if isinstance(sizes, dict) else ():
+            if isinstance(e, dict) and e.get("next_rate"):
+                add(f"pilot.next.{s}.n{n}", f"{int(e['next_rate']):,}".replace(",", "\\,"), "rates.json, next_rate")
+    for s, r in (("etcd", 18190), ("paxos", 9095), ("epaxos", 5821)):
+        add(f"pilot.first.{s}.n3", f"{r:,}".replace(",", "\\,"), "docs/PILOT_CHANGES.md, C1 and C3")
+    add("pilot.extra.rate", "44\\,409", "docs/PILOT_CHANGES.md, C7")
+    for n, k in ((3, 1), (5, 2), (7, 2)):
+        add(f"pilot.extra.held.n{n}", str(k), "docs/PILOT_CHANGES.md, C7, of 3 runs")
+
     KEYS.append("RQ4 — E1 steady state, the median of the per-run values with its interval")
     e1 = {}
     for s in NAMES:
@@ -174,12 +186,26 @@ def values():
     for s, n in (("etcd", 5), ("etcd", 7), ("tendermint", 7)):
         add_cell(f"e3.{s}.n{n}", cell(CELLS, system=s, size=n, exp="E3"), fin)
 
+    b4 = json.load((CAMP / "etcd/baseline/size7/etcd-n7-r100-b4/manifest.json").open())
+    add("e3.etcd.n7.b4.senddelay", b4["send_delay_p99_us"] / 1000, "etcd-n7-r100-b4/manifest.json, send_delay_p99_us")
+    add("e3.etcd.n7.b4.p50", next(ms(r["p50_all"]) for r in RUNS if r["run_id"] == "etcd-n7-r100-b4"), "final/runs.csv")
+
     KEYS.append("RQ4 — E4 conflicts, the campaign (Paxi with its debug log)")
     for s in ("paxos", "epaxos"):
         for k, x in ((0, "0.0"), (50, "0.5")):
             c = cell(CELLS, system=s, exp="E4", conflict=x)
             add_cell(f"e4.{s}.c{k}", c, fin)
             add(f"e4.{s}.c{k}.tpcpu", float(c["tpcpu_median"]), f"{fin}, tpcpu_median")
+    dips = [ms(r["p99_all"]) for r in RUNS if r["system"] == "epaxos" and float(r["rate_ops_s"]) == 5457
+            and float(r["conflict_ratio"]) == 0]
+    add("epaxos.dips.runs", str(len(dips)), "final/runs.csv, EPaxos at 5457 without conflicts, E1 and E4")
+    add("epaxos.dips.over300", str(sum(x > 300 for x in dips)), "of these, p99 above 300 ms")
+    add("epaxos.dips.range", interval(min(dips), max(dips)), "their p99")
+    early = sorted((json.load(open(r["dir"].replace("2026-12-27T223918Z", CAMP.parent.name) + "/manifest.json"))["started_at"],
+                    ms(r["p99_all"])) for r in RUNS if r["system"] == "paxos" and r["exp"] == "E4")
+    add("e4.paxos.first8.p99", interval(min(x for _, x in early[:8]), max(x for _, x in early[:8])),
+        "final/runs.csv, the first 8 of the 40 Paxos runs of E4 in time")
+    add("e4.paxos.other32.p99", interval(min(x for _, x in early[8:]), max(x for _, x in early[8:])), "the other 32")
     KEYS.append("RQ4 — E4 repeated without the debug log of Paxi; decided after the data was seen")
     for s in ("paxos", "epaxos"):
         for k, x in ((0, "0.0"), (50, "0.5")):
