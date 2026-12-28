@@ -44,7 +44,8 @@ rules hold everywhere:
     (Section~\ref{sec:statistics}). With seven or eight runs, this interval is
     the range of all runs.
   \item A difference between two cells is claimed only when their intervals do
-    not overlap (Section~\ref{sec:claimrule}). \enquote{No clear difference}
+    not overlap (Section~\ref{sec:claimrule}). In E4, the Holm-adjusted
+    \(p\)-value of the test must also be below 0.05. \enquote{No clear difference}
     does not mean \enquote{equal}. Cliff's \(\delta\) compares every run of
     one cell with every run of the other. At \(+1\) or \(-1\) the two do not
     mix: each run of one cell is slower than each run of the other.
@@ -188,8 +189,8 @@ median in E1 is less than twice this time.
 \caption[The highest rate of each system and what ended its ladder.]%
 {The highest rate \(r_{\max}\) of each system in the pilot, in writes/s, the
 window of open writes, the first step that failed and what ended the ladder.
-\enquote{First ladder} is the rate with the smaller load generator, whose own
-limit ended the first ladders of etcd, Paxos and EPaxos
+\enquote{First ladder} is the rate with the smaller load generator, which
+passed its own limit in the first ladders of etcd, Paxos and EPaxos
 (Section~\ref{sec:pilot}). CometBFT kept its first ladder. By a rule of the pilot, the
 value of Paxos is a lower bound, because the load generator passed 70\% of its CPU in the
 next step. It did so only after the leader had stalled.}
@@ -269,9 +270,10 @@ and~\ref{sec:bftsummary}):
 \(r_{\max}\), eight runs per cell, \meas{runs.e1.valid} of
 \meas{runs.e1.planned} valid. EPaxos at 100\% is the exception. Its eight
 planned runs took \meas{epaxos.rmax.attempts} attempts, and only
-\meas{epaxos.rmax.held} held. In the other 13, all commits stopped for good
-between seconds 116 and 173. In the pilot, the rate \meas{pilot.rmax.epaxos.n3} held in the
-ladder that counts, but it had failed twice before, in the tests of the new load
+\meas{epaxos.rmax.held} held. In the other 13, all commits stopped
+between seconds 116 and 173 and did not come back before the run ended. This
+chapter calls this a stop for good. In the pilot, the rate
+\meas{pilot.rmax.epaxos.n3} held in the ladder that counts, but it had failed twice before, in the tests of the new load
 generator. It is therefore at the edge of what EPaxos holds here.
 
 %%blk results.e1.measured
@@ -286,8 +288,13 @@ dashboard, Figure~\ref{fig:rese1graf}).
 latency, and Table~\ref{tab:rese1delta} compares each pair of systems. No
 valid steady run had a write that timed out.
 \begin{itemize}[topsep=3pt,itemsep=0pt]
-  \item \emph{Medians.} At 75\% the order is Paxos, EPaxos, etcd, CometBFT,
-  and all intervals are apart. At 25\% Paxos and EPaxos show no clear difference.
+  \item \emph{Medians.} At 75\%, the two systems of Paxi, with their data in
+  memory and their debug log on, have the lowest medians, Paxos before EPaxos.
+  etcd and CometBFT, which write to disk before they reply, follow in this order.
+  All intervals are apart. The gap between Paxos and EPaxos is smaller than the
+  largest known error of the client at the rates of E1,
+  \meas{g3.paxos.r2274.diff}~ms (Table~\ref{tab:resg3}), but E4 finds it again at
+  one equal rate. At 25\% Paxos and EPaxos show no clear difference.
   \item \emph{Tails.} The order changes. At 75\%, the 99th percentile of EPaxos
   is \meas{e1.epaxos.r75.p99}~ms, although its median is
   \meas{e1.epaxos.r75.p50}~ms (Figure~\ref{fig:rese1pct}). Its rate falls again and
@@ -358,9 +365,9 @@ CometBFT, \(n = 4\) & 25\% & \meas{e1.tendermint.r25.rate} & 8 &
 \dgfigure{fig:rese1runs}%
 {E1: the latency of every run.}%
 {E1: the latency of every valid run. One point is one run, and the black line
-is the median of the cell. The axes are logarithmic. The medians of a system
-lie close together. The 99th percentiles of Paxos and EPaxos at 75\% spread by a
-factor of 10 or more from run to run.}%
+is the median of the cell. The axes are logarithmic. The medians of the
+runs of a cell lie close together, except for etcd at 100\%. The 99th
+percentiles of Paxos and EPaxos at 75\% spread by a factor of 10 or more from run to run.}%
 {\includegraphics[width=\linewidth]{figures/results/fig-e1-runs.pdf}}
 
 \dgfigure{fig:rese1pct}%
@@ -570,20 +577,21 @@ from 04:35:29 to 04:37:29.}%
 \textbf{Verdict and meaning.} \emph{All three parts are supported.} Two known
 errors touch the gap of part~(b), and they do not change the outcome. First,
 the debug log can make Paxos slower. Even if Paxos took no time at all, the
-flush would explain \meas{e2.flushshare.floor}\% of the gap, which is above
-the limit of 50\%. Second, the client of the harness reads both medians too
-high, at these loads that of etcd by \meas{g3.etcd.r21316.diff}~ms and that of
-Paxos by \meas{g3.paxos.r6821.diff}~ms (Table~\ref{tab:resg3}). In the worst
-case of this error, the client added time only to the runs with the flush. The
-flush then still explains \meas{e2.flushshare.client}\%.
+flush would explain \meas{e2.flushshare.floor}\% of the gap, which is above the
+limit of 50\%. Second, the client of the harness reads both medians too high,
+at these loads that of etcd by \meas{g3.etcd.r21316.diff}~ms and that of Paxos
+by \meas{g3.paxos.r6821.diff}~ms (Table~\ref{tab:resg3}). In the worst case of
+this error, the client added time to etcd with the flush and to Paxos, but none
+to etcd without the flush. The flush then still explains
+\meas{e2.flushshare.client}\%.
 
 The share holds at this load only. At 75\% of \(r_{\max}\) the disk of the
 etcd leader writes at its limit (Section~\ref{sec:respilot}), and without the
 flush it writes \meas{etcd.disk.nofsync}~MB/s. The share therefore includes
 the wait for a full disk. At 25\%, etcd runs near the rate of Paxos in this
 comparison. There the gap is only \meas{e2.gap.r25}~ms, and the share of the
-flush was not measured. For a reader who must choose, durability costs etcd
-more than half of its median at this load, and a client that writes to the
+flush was not measured. At 75\%, durability costs etcd
+more than half of its median, and a client that writes to the
 leader saves about a quarter. One observation stays open. The slowest write in
 every thousand was slower without the flush (99.9th percentile of all runs
 merged: \meas{etcd.p999.nofsync} against \meas{etcd.p999.n3}~ms).
@@ -701,7 +709,7 @@ from 06:15:38 to 06:17:38.}%
 %%blk results.e3.read
 \textbf{Verdict and meaning.} \emph{H-CFT-4 ends with no clear difference.}
 The storage limit of etcd ends the ladder at the same step for every size, so
-these ladders could not show a fall. For a reader who must choose a size, etcd
+these ladders could show a fall only below this step, and there was none. etcd
 held \meas{pilot.rmax.etcd.n7} writes/s with seven nodes as with three.
 Whether seven nodes hold less above this rate, this thesis cannot say.
 
@@ -714,9 +722,10 @@ propose timeout of 3~s about \meas{tendermint.step.n4.late}~s after the start.
 This block came \meas{tendermint.step.n4.lateblock}~s after the one before,
 and the cluster did not return to its pace. The queue of waiting transactions
 was full only at second \meas{tendermint.step.n4.full}. The data cannot say
-whether the late block was chance or overload. The client also had room for
-more open writes with seven validators, 5\,586 against 3\,596
-(Section~\ref{sec:pilot}).
+whether the late block was chance or overload. In this step, the client also
+had room for more open writes with seven validators, 5\,586 against 3\,596
+(Section~\ref{sec:pilot}). The windows of Table~\ref{tab:respilot} are those of
+the campaign.
 
 The registered part on latency holds, with a median about 5\% higher at the
 higher rate. This does not show a cost of the size, because the rate rose as
@@ -778,13 +787,15 @@ writes/s without the log, one run of EPaxos has a 99th percentile of
 \meas{nolog.step.paxos.r9095.p99}~ms (Table~\ref{tab:resladder}).
 
 Conflicts add little: the median of EPaxos rises from \meas{e4.epaxos.c0.p50}
-to \meas{e4.epaxos.c50.p50}~ms with the log. Without it, only the 99th
+to \meas{e4.epaxos.c50.p50}~ms with the log. Its 99th percentile with the log
+shows no clear difference between the two ratios, because the intervals overlap.
+Without the log, only the 99th
 percentile rises, to \meas{nolog.epaxos.c50.p99}~ms.
 
 The comparison of the medians has two limits. Without the log, those of EPaxos
 and Paxos differ by less than 0.1~ms, which is below the known error of the
-client (Table~\ref{tab:resg3}). In these runs, only the 99th percentile, at
-least \meas{nolog.p99.factor} times as high, supports a statement. With the
+client (Table~\ref{tab:resg3}). In these runs, only the 99th percentile,
+about twice as high or more, supports a statement. With the
 log, the difference belongs to this load: at 25\% of \(r_{\max}\) the medians
 show no clear difference, and only the 99th percentile of EPaxos is higher
 (Table~\ref{tab:rese1delta}).
@@ -865,7 +876,8 @@ measured from 04:13:25 to 04:15:25.}%
 %%blk results.e4.read
 \textbf{Verdict and meaning.} \emph{H-CFT-5~(a) is refuted and (b) is
 supported}, so the prediction of a crossover is refuted as a whole. There is
-no crossover, because EPaxos starts behind Paxos. This goes against the
+no crossover: in Paxi, with its data in memory and its debug log on, EPaxos
+starts behind Paxos. This goes against the
 prediction of this thesis, and it agrees with Ailijiang et al., who found
 EPaxos the worst protocol of Paxi in one
 datacenter~\cite[p.~1705]{ailijiang2019dissecting}. EPaxos also needs more CPU
@@ -874,11 +886,10 @@ for the same writes. Without conflicts, a percent of CPU carried
 Paxos, and \meas{nolog.epaxos.c0.tpcpu} against \meas{nolog.paxos.c0.tpcpu}
 without the log.
 
-For a reader who must choose, a system without a leader brought no gain in
-latency, rate or CPU with three nodes in one datacenter. Whether it helps when
-a node dies was not tested. This holds for the EPaxos of Paxi, which differs
-from the published protocol (Section~\ref{sec:threats}), and not for distant
-regions.
+EPaxos in Paxi, which has no leader, brought no gain in latency, rate or CPU
+with three nodes in one datacenter. Whether it helps when a node dies was not
+tested. This result says nothing about the published protocol, which differs
+from it (Section~\ref{sec:threats}), or about distant regions.
 
 % ---------------------------------------------------------------------
 %%blk results.e5.head
@@ -1041,7 +1052,7 @@ has one point every 5~s, so the failover time cannot be read from it. Run
 etcd, \meas{etcd.failover.p50}~ms, lies between the limits of 500 and 3\,000~ms. The
 median longest gap of CometBFT, \meas{tendermint.failover.gap}, is below its limit of
 7.5~s. The stall of Paxos is a property of Paxi, which has no failure detector, and not
-of the protocol. For a reader who must choose, etcd returns to full service after one
+of the protocol. etcd returns to full service after one
 pause of 1 to 2~s in most trials and of almost 10~s in the worst one. CometBFT never
 stopped for much longer than 6~s, but its pauses came back until the end of every trial.
 
@@ -1059,7 +1070,7 @@ without the log, and each step of the new ladders ran once.
 
 %%blk results.after.ladder
 \textbf{The highest rates without the log.} Table~\ref{tab:resladder} repeats the
-ladders without the log, with one run per step. Paxos now holds
+ladders without the log. Paxos now holds
 \meas{nolog.rmax.paxos} writes/s instead of \meas{pilot.rmax.paxos.n3}, and EPaxos
 \meas{nolog.rmax.epaxos} instead of \meas{pilot.rmax.epaxos.n3}. The
 \(r_{\max}\) of Paxos in Table~\ref{tab:respilot} is therefore the limit of Paxi with
@@ -1121,7 +1132,8 @@ run, at \meas{e1.epaxos.r75.rate} writes/s, it was \meas{gc.r5457.inside} of
 \meas{gc.r7276first.share}, \meas{gc.r7276.share} and \meas{gc.r5457.share}\%
 of the time in such collections. By chance, only about a third of the slow
 seconds would fall inside one, but almost all did. The longest took
-\meas{gc.r7276.longest}~s. The limits of 95\% and 0.5~s were chosen while
+\meas{gc.r7276.longest}~s. The long collections of nodes~1 and~3 show no such
+match. The limits of 95\% and 0.5~s were chosen while
 reading the data. This is still a coincidence in time from three runs, and not
 a test with the collector switched off. Why node~2 collects for longer than
 the other two is not known.
@@ -1133,9 +1145,14 @@ stays within the band of 15\% that was set before the pilot. Paxos does not: the
 harness reads \meas{g3.paxos.r6821.diff} to \meas{g3.paxos.r2274.diff}~ms more than
 the tool. The harness counts from the planned time of a write, which explains about
 0.06~ms. The sleep states of the processor of the load generator explain a further
-part. The rest is not explained. No verdict depends on it. The gaps that decide
-E1 and E5 are much larger, Paxos and EPaxos share the same client in E4, and
-Section~\ref{sec:rese2} shows that the value of Paxos cannot decide H-CFT-2~(b).
+part. The rest is not explained. The gaps that decide
+E1 and E5 are much larger, and Section~\ref{sec:rese2} shows that the value of
+Paxos cannot decide H-CFT-2~(b). In E4, Paxos and EPaxos share the client and
+the rate, so most of the error should cancel. The gaps between their medians in
+the campaign are also larger than the whole error of Paxos at the nearest rate,
+\meas{g3.paxos.r6821.diff}~ms. The error for EPaxos itself was not measured,
+because only etcd and Paxos were compared with a native tool. H-CFT-5~(a) does not need the
+medians: the 99th percentile alone refutes it.
 
 %%blk results.after.g3tab
 \begin{table}[tbp]
@@ -1180,8 +1197,10 @@ that disagree are listed as well as papers that agree.
 
 The sharpest disagreement is about EPaxos. Its authors found it better than
 Multi-Paxos in latency and in throughput, also with three replicas and writes
-of 1~KB in one cluster, and Matte et al.\ in throughput. Ailijiang et al., who
-used Paxi as this thesis does, found it worse, as in E4. Matte et al.\ do not
+of 1~KB in one cluster~\cite[pp.~369--370]{moraru2013epaxos}, and Matte et al.\
+in throughput~\cite[p.~44]{matte2021wasteful}. Ailijiang et al., who
+used Paxi as this thesis does, found it worse, as in
+E4~\cite[p.~1705]{ailijiang2019dissecting}. Matte et al.\ do not
 name their code, so a part of the difference can come from the implementation.
 One such difference is known: with three replicas, the EPaxos of the paper
 commits after one reply when it sends a command to the fast quorum only, and
@@ -1191,9 +1210,10 @@ make the load gave different results, with EPaxos 12\% or 27\% above
 Multi-Paxos when all writes
 conflict~\cite[p.~619]{tollman2021epaxosrevisited}.
 
-The second disagreement is about CometBFT. In one datacenter, Buchman, and
-Alqahtani and Demirbas, measured a lower throughput with eight validators than
-with four, and E3 found a higher rate with seven.
+The second disagreement is about CometBFT. In one datacenter,
+Buchman~\cite[pp.~65--68]{buchman2016masc} and, with other code, Alqahtani and
+Demirbas~\cite[p.~7]{alqahtani2021bottlenecks} measured a lower throughput with
+eight validators than with four. E3 found a higher rate with seven.
 
 %%blk results.papers.tab
 \begin{table}[p]
@@ -1228,7 +1248,8 @@ The highest throughput of EPaxos is about 20\% above that of Multi-Paxos; 5
 nodes with 2 vCPUs, half writes, up to 10\% conflicts~\cite[p.~44]{matte2021wasteful} &
 It is lower: \meas{pilot.rmax.epaxos.n3} against \meas{pilot.rmax.paxos.n3} writes/s (log, one step),
 \meas{nolog.rmax.epaxos} against \meas{nolog.rmax.paxos} (no log) & Differs &
-There 5 nodes and half reads. By the row above, the size alone is no reason \\
+There 5 nodes and half reads. Moraru et al.\ found the same with 3 nodes, so the
+size alone does not explain it \\
 \addlinespace
 Multi-Paxos is nearly twice as efficient as EPaxos per unit of
 CPU~\cite[p.~46]{matte2021wasteful} &
@@ -1290,8 +1311,7 @@ Direction only: in one datacenter their wait is 2~ms, here it is 1~s \\
 \label{sec:resopen}
 
 %%blk results.open.01
-The data shows the following effects but not their cause. No statement of this thesis
-rests on a guess about them.
+The data shows the following effects but not their cause.
 \begin{enumerate}[topsep=3pt,itemsep=0pt]
   \item EPaxos at \meas{pilot.rmax.epaxos.n3} writes/s stops for good in 13 of
   \meas{epaxos.rmax.attempts} attempts (E1). A long collection of memory lies near the
@@ -1300,8 +1320,9 @@ rests on a guess about them.
   their memory is full.
   \item The median of etcd at \meas{pilot.rmax.etcd.n3} writes/s has two levels, which go
   with the place of the leader (E3).
-  \item In two runs of etcd, a pause of less than 0.1~s filled the window of open requests.
-  The time of the flushes shows nothing at these moments.
+  \item In two runs of etcd, the window of open requests was full at one
+  moment. At this rate, a stop of 0.05 to 0.07~s is enough for that. The time
+  of the flushes shows nothing at these moments.
   \item etcd without the flush has the lower median but the higher 99.9th percentile (E2).
   \item The first eight runs of Paxos in E4 have a 99th percentile of
   \meas{e4.paxos.first8.p99}~ms, and the other 32 of \meas{e4.paxos.other32.p99}~ms.
