@@ -170,8 +170,8 @@ Only HotStuff has no driver. Its benchmark runs its own client, which
 sends transactions at a fixed rate, and the harness can only parse the
 logs of that client and of the nodes afterwards. The load model of this
 section cannot be applied to it, so HotStuff is covered from the
-literature only (Section~\ref{sec:hotstuff}). Section~\ref{sec:scope} gives the
-reasons for the four measured systems.
+literature only (Section~\ref{sec:hotstuff}). Table~\ref{tab:tiers} gives the
+role of each of the four measured systems.
 
 %%blk method.openloop.head
 \subsection{Open loop and the intended send time}
@@ -367,13 +367,13 @@ reported as rejected.
 A commit in Paxi touches no disk, but a run of Paxi does. The start command
 of the harness sets no log level, and the default of Paxi is
 \texttt{DEBUG}. Each Paxi server therefore writes every message, with its
-value as hexadecimal text, to a log file in its container. For one write of
-1~KiB, the log of the Paxos leader grows by about 11~KB, that of a follower
-by about 0.1~KB, and that of each EPaxos replica by about 6.5~KB. This was
+value as hexadecimal text, to a log file in its container. For each write of
+1~KiB, the log of the Paxos leader grows by about 11~KB and that of a follower
+by about 0.1~KB. In EPaxos, the log of every replica grows by about 6.5~KB. This was
 found during the campaign and not changed, so that all runs of a cell stay
 alike. It holds for the pilot and for every campaign run of Paxos and
-EPaxos. The data itself stays in memory, and the durability class of Paxi
-does not change. Section~\ref{sec:aftertests} describes the tests without
+EPaxos. The data itself stays in memory, so Paxi keeps its
+durability class (Table~\ref{tab:tiers}). Section~\ref{sec:aftertests} describes the tests without
 this log.
 % Evidence: campaign/campaign-2026-12/DIARY.md, event 5 (bytes written to
 % the disk per 1 KB write, blocks 1 to 6).
@@ -428,7 +428,7 @@ one quarter. At \(c = 0\), two writes share a key with a probability of
 \label{sec:laptop}
 
 %%blk method.testbed.laptop
-The harness was built and tested on a laptop before any server was rented.
+The harness was built and tested on a laptop first.
 Table~\ref{tab:laptop} lists what ran there.
 
 %%blk method.testbed.laptop.tab
@@ -521,8 +521,8 @@ separate deployments, and each deployment is deleted after use
 Provider and location & Amazon Web Services (AWS), service EC2; one
 availability zone (by default \texttt{eu-north-1c}, in the Stockholm
 region); the record of each deployment names the zone used. \emph{Why:} a
-new account at another provider was limited to 8 vCPUs of fixed performance.
-This account allows 32, and the testbed uses 24. It costs about 1.65 US dollars
+new account at another provider was limited to 8 dedicated vCPUs. The AWS
+account allows 32, and the testbed uses 24. It costs about 1.65 US dollars
 per hour at list price, without tax \\
 \addlinespace
 Consensus nodes & 7 virtual machines of the fixed-performance type
@@ -1059,9 +1059,8 @@ both rates.
 One part is a difference of definition: the harness counts from the planned
 send, and the tool from its own send. The second and larger part arises in the
 client of the harness, on the load generator, and not in the nodes or the
-network. The likely reason is that this client hands each write from thread to
-thread, and that an idle processor needs time to wake up for each step. This
-reason is not proven.
+network. The likely reason is not proven: this client hands each write from thread to
+thread, and an idle processor needs time to wake up for each step.
 
 The harness was not changed, because the difference did not block the campaign
 and a late change could bring a new error. Its effect depends on the comparison:
@@ -2135,8 +2134,8 @@ Chapter~\ref{ch:decision} discusses the threats together with the results.
   validator is the proposer in some trials only, so the distribution
   mixes the two cases. The failover time also says nothing about
   later pauses. After the kill, \meas{etcd.failover.lost}\% of the writes to
-  etcd did not commit within their bound of 5~s, and
-  \meas{tendermint.failover.lost}\% of those to CometBFT, whose pause returns
+  etcd did not commit within their bound of 5~s. For CometBFT it was
+  \meas{tendermint.failover.lost}\%, because the pause returns
   at every turn of the stopped validator (Section~\ref{sec:rese5}).
   \item \emph{Selection by the rules.} The status rule and the validity
   checks decide which runs count. A run that is not complete, or
