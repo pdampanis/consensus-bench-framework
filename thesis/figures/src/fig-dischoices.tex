@@ -15,11 +15,11 @@
   \foreach \x/\e/\t/\q/\f/\r/\l/\m/\c in {
       4.0/a/\fl{dischoices.title.a}/\fl{dischoices.req.a}/\fl{dischoices.fault.a}/
       \fl{dischoices.by.power}/\fl{dischoices.left.a}/\fl{dischoices.meas.a}/\fl{dischoices.choice.a},
-      7.9/b/\fl{dischoices.title.b}/\fl{dischoices.req.b}/\fl{dischoices.fault.b}/
+      8.05/b/\fl{dischoices.title.b}/\fl{dischoices.req.b}/\fl{dischoices.fault.b}/
       \fl{dischoices.by.power}/\fl{dischoices.left.b}/\fl{dischoices.meas.b}/\fl{dischoices.choice.b},
-      11.8/c/\fl{dischoices.title.c}/\fl{dischoices.req.c}/\fl{dischoices.fault.c}/
+      11.95/c/\fl{dischoices.title.c}/\fl{dischoices.req.c}/\fl{dischoices.fault.c}/
       \fl{dischoices.by.recover}/\fl{dischoices.left.c}/\fl{dischoices.meas.c}/\fl{dischoices.choice.c}}{
-    \node[sqtitle, anchor=center] at (\x,-0.3) {\t};
+    \node[sqtitle, anchor=base] at (\x,-0.4) {\t};
     \node[sqwork] (req\e) at (\x,-1.6) {\q};
     \node[sqwork] (fault\e) at (\x,-3.7) {\f};
     \node[sqwork] (left\e) at (\x,-5.3) {\l};
