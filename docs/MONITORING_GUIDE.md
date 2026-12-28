@@ -17,7 +17,7 @@ this repo, and this guide keeps them separate so you are never fooled:
   Terraform, the remote SSH provider, the fault injector, the campaign
   Prometheus config. Here only *golden files and dry runs* check it. It has run
   on AWS since 26 Dec 2026 (canary, pilot, campaign). Its first run is the **canary**
-  (7 runs, about 4 h, about 5 USD on AWS), and this guide's §7 is the checklist for that day.
+  (7 runs, 38 minutes on 26 Dec 2026), and this guide's §7 is the checklist for that day.
 
 Laptop numbers are **functional evidence only** — proof the machinery
 works, never thesis performance data. The manifest tags them

@@ -30,7 +30,7 @@
       "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(node_network_transmit_bytes_total{role=\"consensus\",device!~\"lo|docker.*\"}[30s])", "legendFormat": "{{instance}}", "refId": "A"}]
     },
     {
-      "id": 4, "type": "timeseries", "title": "Disk writes (bytes/s)", "description": "Paxi keeps its log in memory, so its commits need no disk write.",
+      "id": 4, "type": "timeseries", "title": "Disk writes (bytes/s)", "description": "Paxi keeps its log in memory, so its commits need no disk write. The bytes here come mostly from the debug log of Paxi.",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 18},
       "fieldConfig": {"defaults": {"unit": "Bps", "min": 0}, "overrides": []},

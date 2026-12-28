@@ -31,7 +31,7 @@ On 27 December 2026, 279 runs measured the four systems on AWS, and 271 of them 
 | CometBFT (4) | 745 | 1,130 ms | 1,720 ms | keeps going, but pauses for about 6 s every 11 s (30 trials) |
 
 ¹ Found in the pilot. For etcd and Paxos it is a limit of this set-up: etcd filled its storage limit of 8 GiB, and Paxi's
-debug log filled the disk. Without that log, Paxos held at least 27,756 writes/s, with one run per step.<br>
+debug log used the full write speed of the disk. Without that log, Paxos held at least 27,756 writes/s, with one run per step.<br>
 ² At 75 % of the highest rate of that system, so the loads differ.<br>
 ³ Only 2 of 15 attempts of the campaign held this rate.
 
@@ -100,24 +100,70 @@ The common mistake is called coordinated omission. All checks and statistics:
 [docs/DATA_ANALYSIS_METHODOLOGY.md](docs/DATA_ANALYSIS_METHODOLOGY.md).
 </details>
 
-## Use it
+## Reproduce it
+
+There are three ways. The [full guide](docs/REPLICATE.md) has every step with its machine, its command, what you should see, and
+what to do when it fails. It also shows how to run [only one experiment](docs/REPLICATE.md#only-one-experiment), for about 1 USD.
+
+### On your computer, without a cloud (a few minutes)
 
 You need Linux, Docker, Java 21 and Maven 3.9.
 
 ```bash
-docker build -t paxi:6823d0b infra/paxi     # once, only for Paxos and EPaxos
-cd harness && mvn -DskipTests package       # builds the program
-
-java -jar target/consensus-bench-0.1.0-SNAPSHOT.jar local-run --size 3    # etcd, 3 nodes
-mvn -Dtest=PaxiDriverTest test              # Paxos, 3 nodes
-mvn -Dtest=PaxiConflictSweepTest test       # EPaxos, 3 nodes
-mvn -Dtest='CometBft*Test' test             # CometBFT, 1, 4 and 7 nodes
+git clone https://github.com/pdampanis/consensus-bench-framework && cd consensus-bench-framework
+docker build -t paxi:6823d0b infra/paxi              # only for Paxos and EPaxos
+(cd harness && mvn -DskipTests package)              # builds the program
+java -jar harness/target/consensus-bench-0.1.0-SNAPSHOT.jar local-run --size 3
 ```
 
-`local-run` starts three real etcd nodes in Docker, sends 200 writes per second for 10 seconds,
-prints the latency and removes the nodes. You see `errors=0` and `teardown complete`. It works for
-etcd only, so the other systems start through their tests, also on real nodes in Docker. Laptop
-numbers only show that the program works. They are never thesis data.
+`local-run` starts three real etcd nodes in Docker, sends 200 writes per second for 10 seconds, prints the latency and
+removes the nodes. You see `errors=0` and `teardown complete`. The other systems start through their tests:
+
+```bash
+cd harness
+mvn -Dtest=PaxiDriverTest test                       # Paxos, 3 nodes
+mvn -Dtest=PaxiConflictSweepTest test                # EPaxos, 3 nodes
+mvn -Dtest='CometBft*Test' test                      # CometBFT, 1, 4 and 7 nodes
+```
+
+The full suite (`mvn clean verify`) has 551 tests and takes about 7 minutes. It needs one more image: [step 2](docs/REPLICATE.md#2-build-the-images).
+Laptop numbers only show that the program works. They are never thesis data.
+
+**See Grafana:** `docker compose -f observability/local-demo/docker-compose.yml up -d`, then `http://localhost:3000` (user `admin`, password
+`demo-only`). The dashboards are those of the campaign, but they show your own computer. The monitoring data of the campaign is not in
+this repository. Stop it with the same command and `down`.
+
+### The full campaign on AWS (about 20 hours, about 33 USD)
+
+**This costs money from step 3 to step 9:** 1.654 USD per hour for nine servers, without VAT, at the prices of 24 December 2026. The seven
+nodes delete themselves after the deadline, and the other two servers 24 hours later. Delete them yourself in step 9. You type every command on your own computer. The runs go on when you close it.
+
+| | Command | Time | You should see |
+|---|---|---|---|
+| 1 | install the [tools](docs/REPLICATE.md#1-install-the-tools), build the [images](docs/REPLICATE.md#2-build-the-images) and the [jar](docs/REPLICATE.md#3-test-and-build-the-program) | 7 min for the tests | `Tests run: 551, Failures: 0` |
+| 2 | `aws login --profile thesis` and `export AWS_PROFILE=thesis`, after the [account, the key](docs/REPLICATE.md#4-prepare-the-aws-account-the-key-and-the-login) and the [free check](docs/REPLICATE.md#5-look-at-the-plan-of-the-servers-without-cost) | minutes; days for a higher limit | `Plan: 30 to add` |
+| 3 | [`scripts/aws/deploy.sh '+36 hours'`](docs/REPLICATE.md#6-create-the-servers) | 1 min | `30 added` |
+| 4 | [`scripts/aws/setup.sh`](docs/REPLICATE.md#7-set-up-the-servers) | 8 min | `preflight: 65 passed, 0 failed` |
+| 5 | [canary](docs/REPLICATE.md#10-run-the-canary-7-short-runs): 7 short runs | 40 min | 7 runs `kept` |
+| 6 | [`scripts/aws/run_plan.sh campaign/campaign-2026-12/campaign.tsv campaign campaign/pilot-2026-12/rates-e1.json`](docs/REPLICATE.md#14-run-the-campaign) | 18 h 24 min | `66 passed`, then `plan done` |
+| 7 | [`REMOTE_RESULTS=campaign scripts/campaign_watchdog.sh deploy/inventory.env`](docs/REPLICATE.md#15-watch-the-campaign), beside 6 | | one line every 5 min |
+| 8 | [`REMOTE_RESULTS=campaign scripts/collect.sh deploy/inventory.env ~/thesis-archives/campaign`](docs/REPLICATE.md#17-copy-and-check-the-data) | 2 min | 279 manifests |
+| 9 | [`scripts/aws/close_session.sh ~/thesis-archives/campaign/<UTC>`](docs/REPLICATE.md#18-delete-the-servers-and-prove-it), after a new `aws login` | 1 min | `30 destroyed`, then `ZERO` |
+
+The load generator runs the program and sends every write. The nodes run the systems. Our speeds fit our server types only. With others,
+[find the highest rates](docs/REPLICATE.md#12-find-the-highest-rates-of-your-servers) first (about 7 hours more).
+
+**What to expect:** the same order and size of the effects, not the same digits. In our own runs the median of etcd at its highest rate had two
+levels: 3.1 to 3.2 ms and 4.9 to 5.6 ms. [How far numbers can differ, and why](docs/REPLICATE.md#what-to-expect). What the pilot changed: [docs/PILOT_CHANGES.md](docs/PILOT_CHANGES.md).
+
+### From the data to every number and plot (about 1 minute)
+
+```bash
+python3 analysis/analyse.py ~/thesis-archives/campaign/<UTC>/results --out analysis-out
+```
+
+This gives the tables and the plots of your runs. Our raw data is not in this repository. With it, `scripts/rebuild_ch6.sh` rebuilds every
+value of Chapter 6. [Step 19](docs/REPLICATE.md#19-from-the-data-to-the-values-and-plots) has the details.
 
 <details>
 <summary><b>All options of <code>local-run</code></b></summary>
@@ -142,7 +188,7 @@ An unknown option stops the program. `local-run` first removes old containers na
 <details>
 <summary><b>Every system with the Java program, on servers</b></summary>
 
-On the load machine, after the setup of [docs/REPLICATE.md](docs/REPLICATE.md):
+On the load generator, after [step 7](docs/REPLICATE.md#7-set-up-the-servers) of the guide:
 
 ```bash
 java -jar consensus-bench.jar remote-run --system etcd       --size 3 --rate 300
@@ -160,10 +206,6 @@ Without AWS, [infra/fakecloud/compose.yml](infra/fakecloud/compose.yml) starts c
 as the servers, for a rehearsal with the same scripts. Tests and debugging for each system:
 [docs/PER_ALGORITHM_TEST_GUIDE.md](docs/PER_ALGORITHM_TEST_GUIDE.md).
 </details>
-
-**On AWS:** [docs/REPLICATE.md](docs/REPLICATE.md) goes from `git clone` to the tables of the thesis.
-Servers cost money from step 6. What the pilot changed, and why:
-[docs/PILOT_CHANGES.md](docs/PILOT_CHANGES.md).
 
 ## Folders
 

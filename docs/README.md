@@ -8,7 +8,7 @@ Find the document for your question. If two documents disagree, the code wins, t
 |---|---|
 | Where does the project stand? Decisions (D numbers), open issues | `PROJECT_STATE.md` |
 | What did the campaign show, and what ran where? | [the campaign report](../campaign/campaign-2026-12/REPORT.md) |
-| How do I repeat the campaign from a clone? | `REPLICATE.md` |
+| How do I repeat the campaign, or one experiment, from a clone? | [REPLICATE.md](REPLICATE.md) |
 | What does each cloud step do, and what can go wrong? | `CAMPAIGN_RUNBOOK.md` |
 | What did the pilot change, and why? | `PILOT_CHANGES.md` |
 | What did we expect before any result? | [PREDICTIONS_SHORT.md](PREDICTIONS_SHORT.md) (one page); [PREDICTIONS.md](PREDICTIONS.md) (frozen, the one that counts) |
