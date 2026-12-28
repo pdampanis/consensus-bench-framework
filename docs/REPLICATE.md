@@ -659,7 +659,7 @@ python3 analysis/analyse.py ~/thesis-archives/campaign/<UTC>/results --out analy
 
 With `--write-meas thesis/data/measurements.tex` it also writes the values that the thesis prints. This changes a file in git, so use a branch.
 
-**With our raw data,** one command rebuilds every value and plot of Chapter 6: `scripts/rebuild_ch6.sh <archives>`. We ran it on 28 December
+**With our raw data,** one command rebuilds every value and plot of Chapter 6: `scripts/rebuild_results.sh <archives>`. We ran it on 28 December
 2026 in a fresh clone. It took 77 seconds, and no file of the thesis changed. The data is not in the repository, and the script names the
 folder of our campaign, so it does not work with other data. The method is in [DATA_ANALYSIS_METHODOLOGY.md](DATA_ANALYSIS_METHODOLOGY.md).
 

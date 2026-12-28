@@ -4198,10 +4198,10 @@ def selftest_write_meas(root: Path, td: Path, meas: Path, rates: Path):
     assert len(copy.read_text().split("\n")) == len(real.read_text().split("\n"))
     status = {r["key"]: r for r in csv.DictReader((td / "out-real" / "meas.csv").open())}
     untouched = sorted(k for k, r in status.items() if r["status"] == "untouched")
-    # The one exception, named key by key: the block that figures/results/make_ch6.py
+    # The one exception, named key by key: the block that figures/results/plot_results.py
     # writes (counts, single runs, the tests after the campaign). A key outside it
     # without a rule fails, and so does a key inside it that has one.
-    block = real.read_text().partition("% >>> CHAPTER-6")[2].partition("% <<< CHAPTER-6")[0]
+    block = real.read_text().partition("% >>> PLOT-RESULTS")[2].partition("% <<< PLOT-RESULTS")[0]
     other = sorted(MEAS_LINE.match(ln)[2] for ln in block.split("\n") if MEAS_LINE.match(ln))
     assert untouched == other, sorted(set(untouched) ^ set(other))
     assert (status["etcd.tput.n3"]["value"], status["etcd.p50.n3"]["value"]) == (

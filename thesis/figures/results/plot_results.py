@@ -2,11 +2,11 @@
 """The figures of Chapter 6, and the values of its register that
 analysis/analyse.py has no rule for.
 
-    python3 make_ch6.py <thesis-archives>
+    python3 plot_results.py <thesis-archives>
 
 Reads the sealed archives and the tables that analyse.py wrote from them
 (analysis/final, analysis/e4-nolog, analysis/ladder-nolog). Writes the PDF and PNG files of this folder, and
-replaces the text between the two CHAPTER-6 marker lines of
+replaces the text between the two PLOT-RESULTS marker lines of
 thesis/data/measurements.tex. It changes no key of analyse.py.
 """
 import csv
@@ -551,11 +551,11 @@ def panels():
 
 def register():
     reg = HERE.parents[1] / "data/measurements.tex"
-    head, tail = "% >>> CHAPTER-6", "% <<< CHAPTER-6"
+    head, tail = "% >>> PLOT-RESULTS", "% <<< PLOT-RESULTS"
     text = reg.read_text()
     if head in text:
         text = text[:text.index(head)].rstrip("\n") + "\n" + text[text.index(tail):].split("\n", 1)[1]
-    lines = ["", head + " (written by figures/results/make_ch6.py; analyse.py has no rule for these keys)",
+    lines = ["", head + " (written by figures/results/plot_results.py; analyse.py has no rule for these keys)",
              "%  The files are in the archive under analysis/, sidetests/ and g3/. Latency in ms."]
     for k in KEYS:
         if isinstance(k, str):

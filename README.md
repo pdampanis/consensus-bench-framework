@@ -162,7 +162,7 @@ levels: 3.1 to 3.2 ms and 4.9 to 5.6 ms. [How far numbers can differ, and why](d
 python3 analysis/analyse.py ~/thesis-archives/campaign/<UTC>/results --out analysis-out
 ```
 
-This gives the tables and the plots of your runs. Our raw data is not in this repository. With it, `scripts/rebuild_ch6.sh` rebuilds every
+This gives the tables and the plots of your runs. Our raw data is not in this repository. With it, `scripts/rebuild_results.sh` rebuilds every
 value of Chapter 6. [Step 19](docs/REPLICATE.md#19-from-the-data-to-the-values-and-plots) has the details.
 
 <details>

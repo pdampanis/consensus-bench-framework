@@ -244,7 +244,7 @@ results/etcd/leader_kill/size3/etcd-n3-lk-r50-b1-1/      an example
 command computes every value and plot of Chapter 6 again:
 
 ```bash
-scripts/rebuild_ch6.sh <archives>
+scripts/rebuild_results.sh <archives>
 ```
 
 | Output of the analysis | What it holds |

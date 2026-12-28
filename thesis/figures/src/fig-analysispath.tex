@@ -1,13 +1,13 @@
 % Words: figures/labels-en.tex (Greek: labels-el.tex), keys anapath.*.
 % See it, in thesis/: make figure FIG=fig-analysispath
 %
-% fig-analysispath - from the raw files to a statement of Chapter 6
+% fig-analysispath - from the raw files to the values and plots of Chapter 6
 % (Appendix B). Structure figure: dgflow. One direction, top to bottom, no
 % crossing, as in fig-runlife. The left column is the script, the right
 % column the files that the step writes. The steps of analyse.py are dgboxkey.
 % Sources: analysis/analyse.py (analyse(), OUTPUTS, write_meas_file),
-% figures/results/make_ch6.py (values(), register(), figures()),
-% scripts/rebuild_ch6.sh (runs both).
+% figures/results/plot_results.py (values(), register(), figures()),
+% scripts/rebuild_results.sh (runs both).
 \begin{dgflow}[x={\dgwidth/12.9}, y=0.92cm]
   \node[dgnote] at (1.25, 0.8) {\fl{anapath.col.script}};
   \node[dgnote] at (5.6, 0.8) {\fl{anapath.col.step}};
@@ -15,7 +15,7 @@
 
   \foreach \k/\sty/\y in {raw/dgbox/0, choose/dgboxkey/-1.1,
       cells/dgboxkey/-2.2, compare/dgboxkey/-3.3, values/dgboxkey/-4.4,
-      plots/dgbox/-5.5, text/dgbox/-6.6}{
+      plots/dgbox/-5.5, result/dgbox/-6.6}{
     \draw[\sty] (3.0,{\y+0.38}) rectangle (8.2,{\y-0.38});}
   \node at (5.6, 0.0) {\fl{anapath.raw}};
   \node at (5.6,-1.1) {\fl{anapath.choose}};
@@ -23,15 +23,15 @@
   \node at (5.6,-3.3) {\fl{anapath.compare}};
   \node at (5.6,-4.4) {\fl{anapath.values}};
   \node at (5.6,-5.5) {\fl{anapath.plots}};
-  \node at (5.6,-6.6) {\fl{anapath.text}};
+  \node at (5.6,-6.6) {\fl{anapath.result}};
   \foreach \y in {0,-1.1,-2.2,-3.3,-4.4,-5.5}{
     \draw[dgarrow] (5.6,{\y-0.38}) -- (5.6,{\y-0.72});}
 
   % --- the script that does the step -----------------------------------------
-  \draw[dgCFT]  (2.6,-0.72) -- (2.6,-4.78);
-  \draw[dgGrey] (2.6,-5.12) -- (2.6,-5.88);
+  \draw[dgCFT]  (2.75,-0.72) -- (2.75,-4.78);
+  \draw[dgGrey] (2.75,-5.12) -- (2.75,-5.88);
   \node at (1.25,-2.75) {\fl{anapath.analyse}};
-  \node at (1.25,-5.5)  {\fl{anapath.makech}};
+  \node at (1.2,-5.5)  {\fl{anapath.plotscript}};
 
   % --- the files that the step writes ----------------------------------------
   \node at (10.7,-1.1) {\fl{anapath.files.choose}};
