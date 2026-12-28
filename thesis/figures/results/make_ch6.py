@@ -287,6 +287,19 @@ def values():
              if int(re.search(r":(?:>=)?(\d+)", g)[1]) >= 5] for r in ev["tendermint"]]
     add("tendermint.gap.spacing", st.median(b - a for g in gaps for a, b in zip(g, g[1:])),
         "zero_gaps_s, start to start of the gaps of 5 s or more, s")
+    # Every gap of the 30 trials, and those of the steady runs with the same four validators.
+    size = Counter(int(n) for r in ev["tendermint"] for n in re.findall(r":(?:>=)?(\d+)", r["zero_gaps_s"]))
+    assert len(ev["tendermint"]) == 30 and set(size) <= {1, 5, 6, 7}, size
+    add("tendermint.gaps.kill", str(sum(size.values())), "final/runs.csv, zero_gaps_s, all gaps of the 30 trials")
+    add("tendermint.gaps.kill.long", str(sum(size.values()) - size[1]), "of these, 5 to 7 whole seconds")
+    add("tendermint.gaps.kill.one", str(size[1]), "of these, one second")
+    for pct in (25, 75, 100):
+        runs = [r for r in RUNS if r["exp"] == "E1" and r["system"] == "tendermint" and r["rate_pct"] == str(pct)]
+        steady = [n for r in runs for _, n in A.read_throughput(
+            CAMP / "tendermint/baseline/size4" / r["run_id"],
+            {"warmup_secs": int(r["warmup_secs"]), "duration_secs": int(r["duration_secs"])})["zero_gaps_s"]]
+        assert len(runs) == 8 and set(steady) <= {1}, (pct, len(runs), steady)
+        add(f"tendermint.gaps.steady.r{pct}", str(len(steady)), "throughput.csv of the 8 runs of E1, gaps of one second")
     votes = {}
     for r in ev["etcd"]:
         n, short = 0, False

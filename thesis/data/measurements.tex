@@ -561,6 +561,12 @@
 \declaremeasurement{tendermint.failover.lost}{22.3}   % share of the writes after the mark that did not commit, %
 \declaremeasurement{tendermint.failover.refused}{0.268}   % of these, refused by the stopped validator, % of all writes after the mark
 \declaremeasurement{tendermint.gap.spacing}{11.0}   % zero_gaps_s, start to start of the gaps of 5 s or more, s
+\declaremeasurement{tendermint.gaps.kill}{356}   % final/runs.csv, zero_gaps_s, all gaps of the 30 trials
+\declaremeasurement{tendermint.gaps.kill.long}{325}   % of these, 5 to 7 whole seconds
+\declaremeasurement{tendermint.gaps.kill.one}{31}   % of these, one second
+\declaremeasurement{tendermint.gaps.steady.r25}{129}   % throughput.csv of the 8 runs of E1, gaps of one second
+\declaremeasurement{tendermint.gaps.steady.r75}{38}   % throughput.csv of the 8 runs of E1, gaps of one second
+\declaremeasurement{tendermint.gaps.steady.r100}{5}   % throughput.csv of the 8 runs of E1, gaps of one second
 \declaremeasurement{etcd.votes.none.trials}{21}   % logs/*.gz, rejected MsgVote after the kill
 \declaremeasurement{etcd.votes.none.time}{0.927--1.72}   % their failover_ms, s
 \declaremeasurement{etcd.votes.none.count}{0}   % refused votes per trial
