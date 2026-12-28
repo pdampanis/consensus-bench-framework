@@ -188,21 +188,20 @@ Toueg~\cite{chandra1996unreliable,buchman2016masc}, has four properties:
 \end{enumerate}
 
 %%blk background.smr.consensus.02
-Databases, configuration stores and blockchains need an unbounded
-sequence of decisions, not one value. The matching abstraction is
-\emph{atomic broadcast}, also called total-order
-broadcast~\cite{defago2004total}. It adds one property to reliable
-broadcast: if two correct processes deliver the messages \(m\) and
-\(m'\), they deliver them in the same order~\cite{buchman2016masc}.
-Chandra and Toueg show that consensus and atomic broadcast are
-equivalent in asynchronous systems with crash
-failures~\cite{chandra1996unreliable}, and Buchman sketches the two
-reductions~\cite{buchman2016masc}. Consensus reduces to atomic
-broadcast, because every process can decide the first value that is
-delivered. Atomic broadcast reduces to consensus, because the processes
-can run one consensus instance after the other, one for each position in
-the sequence. Buchman notes that the second reduction needs care,
-especially with Byzantine faults.
+Databases, configuration stores and blockchains need an unbounded sequence of
+decisions, not one value. The matching abstraction is \emph{atomic broadcast},
+also called total-order broadcast~\cite{defago2004total}. It adds one property
+to reliable broadcast: if two correct processes deliver the messages \(m\) and
+\(m'\), they deliver them in the same order~\cite{buchman2016masc}. Chandra
+and Toueg prove that neither of the two problems is harder than the other if
+the only faults are crashes, even without any bound on message delays and
+processor speeds~\cite{chandra1996unreliable}. Buchman sketches the reductions
+in both directions~\cite{buchman2016masc}. Consensus reduces to atomic
+broadcast, because every process can decide the first value that is delivered.
+Atomic broadcast reduces to consensus, because the processes can run one
+consensus instance after the other, one for each position in the sequence.
+Buchman notes that the second reduction needs care, especially with Byzantine
+faults.
 
 %%blk background.smr.consensus.03
 Practical systems use this equivalence in two ways. Log-based
@@ -369,30 +368,27 @@ each protocol uses timeouts to make progress again once the network is stable.
 \subsection{The FLP result}
 
 %%blk background.flp.01
-The FLP result turns the dilemma of Chapter~\ref{ch:intro} into a
-theorem. A replica that hears nothing from a peer cannot tell whether the
-peer has crashed or whether its messages are only delayed. In the
-running example, suppose that \(A\) has proposed \texttt{PUT(x=5)} and
-\(B\) has proposed \texttt{PUT(x=7)} for the same position of the log,
-and that \(C\) is silent. The protocol must be able to decide without
-\(C\), because \(C\) may have crashed, yet \(C\) may only be slow. The
-proof imagines a scheduler that controls the message delays. Whatever
-rule the protocol follows, there is a starting state from which this
-scheduler can leave the decision open forever. It only chooses the order
-of delivery: no process crashes, and every message is delivered
-eventually.\footnote{The
-proof calls a configuration \emph{bivalent} if both decisions can still
-be reached from it. It shows that some initial configuration is
-bivalent, and that from any bivalent configuration any pending message
-can be delayed and then delivered so that the configuration stays
-bivalent. Repeating this step for each process in turn gives an
-admissible run in which no process ever
-decides~\cite[pp.~377--380]{fischer1985impossibility}.} In 1985
-Fischer, Lynch and Paterson proved that no
-completely asynchronous consensus protocol tolerates even one
-unannounced process crash. In their own words, \enquote{No consensus
-protocol is totally correct in spite of one
-fault}~\cite{fischer1985impossibility}.
+The FLP result turns the dilemma of Chapter~\ref{ch:intro} into a theorem. A
+replica that hears nothing from a peer cannot tell whether the peer has
+crashed or whether its messages are only delayed. In the running example,
+suppose that \(A\) has proposed \texttt{PUT(x=5)} and \(B\) has proposed
+\texttt{PUT(x=7)} for the same position of the log, and that \(C\) is silent.
+The protocol must be able to decide without \(C\), because \(C\) may have
+crashed, yet \(C\) may only be slow. The proof imagines a scheduler that
+controls the message delays. Whatever rule the protocol follows, there is a
+starting state from which this scheduler can leave the decision open forever.
+It only chooses the order of delivery: no process crashes, and every message
+is delivered eventually.\footnote{The proof calls a configuration
+\emph{bivalent} if both decisions can still be reached from it. It shows that
+some initial configuration is bivalent, and that from any bivalent
+configuration any pending message can be delayed and then delivered so that
+the configuration stays bivalent. Repeating this step for each process in turn
+gives an admissible run in which no process ever
+decides~\cite[pp.~377--380]{fischer1985impossibility}.} In 1985 Fischer, Lynch
+and Paterson proved that in a fully asynchronous system no deterministic
+protocol can guarantee a decision if even one process may stop without notice.
+In their own words, \enquote{No consensus protocol is totally correct in spite
+of one fault}~\cite{fischer1985impossibility}.
 
 %%blk background.bounds.02
 The one-line statement, however, carries two assumptions, and the paper
@@ -413,20 +409,18 @@ harsher setting as well~\cite{fischer1985impossibility}.
 \subsection{Three ways around FLP}
 
 %%blk background.escape.01
-Practical systems do not contradict FLP. They relax one of its
-assumptions, which are full asynchrony, determinism and unconditional
-termination, and three mechanisms do this:
+Practical systems do not contradict FLP. Each of them gives up one part of its
+statement: full asynchrony, determinism, or a decision in every execution.
+Three mechanisms do this:
 
 %%blk background.escape.list
 \begin{enumerate}
-  \item \textbf{Partial synchrony.} Safety holds at all times, and
-  liveness holds after the GST. Paxos, Raft, Practical Byzantine Fault
-  Tolerance (PBFT), Tendermint and HotStuff take this
-  route~\cite{dwork1988consensus,castro1999pbft,%
-ongaro2014raft,yin2019hotstuff}, \cite{buchman2018gossip}\prep. They
-  stay safe during an unbounded partition before the GST, and they make
-  progress once the network is stable and a correct leader stays in
-  office long enough to complete a quorum round.
+  \item \textbf{Partial synchrony.} Safety holds at all times, also during a
+  partition of any length before the GST. Liveness holds after the GST, once a
+  correct leader stays in office long enough to complete a quorum round.
+  Paxos, Raft, Practical Byzantine Fault Tolerance (PBFT), Tendermint and
+  HotStuff take this route~\cite{dwork1988consensus,castro1999pbft,%
+  ongaro2014raft,yin2019hotstuff}, \cite{buchman2018gossip}\prep.
   \item \textbf{Unreliable failure detectors.} A timeout is a guess, and it
   can be wrong: \(A\) may suspect \(C\) after a second of silence while \(C\)
   is only paused, for example by garbage collection. Chandra and Toueg model
@@ -437,15 +431,15 @@ ongaro2014raft,yin2019hotstuff}, \cite{buchman2018gossip}\prep. They
   its \emph{completeness} (every crashed process is eventually suspected) and
   its \emph{accuracy} (a limit on the suspicion of correct processes). The
   eventually weak detector \(◊\mathcal{W}\) needs only the weakest form of
-  both: eventually every crashed process is permanently suspected by some
-  correct process, and eventually some correct process is never suspected by
-  any correct process. Chandra and Toueg prove that \(◊\mathcal{W}\) solves
-  consensus with a majority of correct processes. They point to a companion
-  paper by Chandra, Hadzilacos and Toueg which proves that it is the weakest
-  failure detector that does~\cite{chandra1996unreliable}.} Paxi in its
-  default configuration has no failure detector at all (Chapter~\ref{ch:cft}),
-  which is why its leader-kill runs in Experiment~E5 stalled
-  (Chapter~\ref{ch:results}).
+  both. From some moment on, every crashed process is suspected for good by at
+  least one correct process, and at least one correct process is no longer
+  suspected by any correct one. Chandra and Toueg prove that \(◊\mathcal{W}\)
+  solves consensus with a majority of correct processes. They point to a
+  companion paper by Chandra, Hadzilacos and Toueg which proves that it is the
+  weakest failure detector that does~\cite{chandra1996unreliable}.} Paxi in
+  its default configuration has no failure detector at all
+  (Chapter~\ref{ch:cft}), which is why its leader-kill runs in Experiment~E5
+  stalled (Chapter~\ref{ch:results}).
   \item \textbf{Randomization.} A randomized protocol is not
   deterministic, so FLP does not apply to it, and it terminates with
   probability~1.\footnote{Buchman summarizes the early work. In
@@ -543,10 +537,10 @@ neither \(A\) nor \(B\) can detect this alone.}%
 %%blk background.faults.crypto
 Practical Byzantine protocols therefore use cryptography that crash-fault
 protocols do not need. Digital signatures, such as the Ed25519 Schnorr
-signatures of Tendermint~\cite{buchman2016masc}, prevent impersonation.
-They also give \emph{accountability}: a validator that signs two
-conflicting votes leaves a proof, and the honest validators can use it
-to identify and punish the validator~\cite{cason2021tendermint}.
+signatures of Tendermint~\cite{buchman2016masc}, prevent impersonation. They
+also give \emph{accountability}: a validator that signs two conflicting votes
+leaves a proof, and the honest (correct) validators can use it to identify and
+punish the validator~\cite{cason2021tendermint}.
 
 %%blk background.faults.locking
 A leader-based protocol must also stay safe when a decision runs over
@@ -598,13 +592,12 @@ each of these view changes, and Table~\ref{tab:viewchange} compares their
 costs.
 
 %%blk background.faults.04
-Table~\ref{tab:dls} combines the two axes, and it explains why partial
-synchrony is not free. Read for one fault, it says that a partially
-synchronous system needs three nodes against crash faults and four against
-Byzantine faults, whether or not the messages are signed. These are the
-cluster sizes of every experiment at \(f = 1\): three nodes for the
-crash-fault systems of Chapter~\ref{ch:cft} and four for CometBFT
-(Chapter~\ref{ch:bft}).
+Table~\ref{tab:dls} combines the two axes, and it shows what partial synchrony
+costs. Read for one fault, it says that a partially synchronous system needs
+three nodes against crash faults and four against Byzantine faults, whether or
+not the messages are signed. These are the cluster sizes of every experiment
+at \(f = 1\): three nodes for the crash-fault systems of Chapter~\ref{ch:cft}
+and four for CometBFT (Chapter~\ref{ch:bft}).
 
 %%blk background.faults.tab.dls
 \begin{table}[t]
@@ -789,21 +782,19 @@ against Table~\ref{tab:delays}.
 \label{sec:quorums}
 
 %%blk background.quorums.01
-A cluster cannot wait for every node, because a crashed node never
-answers. It therefore treats a decision as final once a large enough
-group has accepted it. That group is a \emph{quorum}, a set of
-nodes that is large enough to make a decision final. The danger is that two
-quorums that do not overlap decide differently. Suppose that the
-store of the running example accepted a single replica as a quorum. Then
-\(A\) alone could commit \texttt{PUT(x=5)} at the first position of the log while \(C\)
-alone commits \texttt{PUT(x=7)} at the same position. The only property that a
-quorum needs is therefore intersection. The cluster size \(n\) and the
-quorum size \(Q\) that tolerate \(f\) faults follow from two
-constraints. \emph{Liveness}: the cluster must commit while \(f\) nodes
-are silent, so \(Q \le n - f\). \emph{Safety}: two quorums must overlap
-in enough nodes to carry a committed value into every later quorum. By
-inclusion--exclusion, two quorums of size \(Q\) overlap in at least
-\(2Q - n\) nodes.
+A cluster cannot wait for every node, because a crashed node never answers. It
+therefore treats a decision as final once a large enough group, a
+\emph{quorum}, has accepted it. The danger is that two quorums that do not
+overlap decide differently. Suppose that the store of the running example
+accepted a single replica as a quorum. Then \(A\) alone could commit
+\texttt{PUT(x=5)} at the first position of the log while \(C\) alone commits
+\texttt{PUT(x=7)} at the same position. What keeps the decisions consistent is
+therefore the intersection of the quorums. The cluster size \(n\) and the
+quorum size \(Q\) that tolerate \(f\) faults follow from two constraints.
+\emph{Liveness}: the cluster must commit while \(f\) nodes are silent, so \(Q
+\le n - f\). \emph{Safety}: two quorums must overlap in enough nodes to carry
+a committed value into every later quorum. By inclusion--exclusion, two
+quorums of size \(Q\) overlap in at least \(2Q - n\) nodes.
 
 %%blk background.quorums.sub.derivation
 \subsection{The derivation}
@@ -829,18 +820,18 @@ still tolerates only one fault. This is the majority rule that Paxos and
 Raft use in Chapter~\ref{ch:cft}.
 
 %%blk background.quorums.bft
-In the Byzantine model one common node is not enough, because that node
-can be Byzantine and equivocate (Figure~\ref{fig:equivocation}). Buchman
-gives the smallest example~\cite{buchman2016masc}, shown here with the
-commands of the running example. The honest replicas \(A\) and \(B\)
-propose \texttt{PUT(x=5)} and \texttt{PUT(x=7)}, and \(C\) is Byzantine:
-it sends \texttt{PUT(x=5)} to \(A\) and \texttt{PUT(x=7)} to \(B\).
-\(A\) collects \(\{5, 7, 5\}\), a majority for 5, and decides
-\(x = 5\), while \(B\) collects \(\{5, 7, 7\}\), a majority for 7, and
-decides \(x = 7\). The two honest replicas now disagree. The
-intersection must therefore hold at least
-\(f + 1\) nodes, so that one honest witness remains even when all \(f\)
-Byzantine nodes sit in it~\cite{castro1999pbft},
+In the Byzantine model one common node is not enough, because that node can be
+Byzantine and equivocate (Figure~\ref{fig:equivocation}). Buchman gives the
+smallest example~\cite{buchman2016masc}, shown here with the commands of the
+running example. The honest replicas \(A\) and \(B\) propose \texttt{PUT(x=5)}
+and \texttt{PUT(x=7)}, and \(C\) is Byzantine: it sends \texttt{PUT(x=5)} to
+\(A\) and \texttt{PUT(x=7)} to \(B\). \(A\) collects \(\{5, 7, 5\}\), a
+majority for 5, and decides \(x = 5\), while \(B\) collects \(\{5, 7, 7\}\), a
+majority for 7, and decides \(x = 7\). The two honest replicas now disagree,
+because their majorities, \(\{A, C\}\) and \(\{B, C\}\), share only \(C\),
+which sent each of them a different value. The intersection must therefore
+hold at least \(f + 1\) nodes, so that one honest witness remains even when
+all \(f\) Byzantine nodes sit in it~\cite{castro1999pbft},
 \cite{buchman2018gossip}\prep:
 \begin{equation}
   2Q - n \ge f + 1 \;\wedge\; Q \le n - f
@@ -957,8 +948,7 @@ at \(f = 1\).
 Two separate questions decide whether a replicated service is correct. The
 first is what the protocol guarantees about the order it builds, which is the
 subject of safety and liveness. The second is what a client can observe from
-outside, which is the subject of linearizability. The second is stated in
-terms of the first.
+outside, which is the subject of linearizability.
 
 %%blk background.correctness.sub.safety
 \subsection{Safety and liveness}
@@ -1003,28 +993,24 @@ and its response, and operations that do not overlap in time keep their
 order.
 
 %%blk background.correctness.04
-The definition is a constraint of \emph{real time}: the order that
-clients observe must agree with the order in which the operations
-happened. This constraint is what separates linearizability from the
-weaker criterion below, and it is why linearizability costs
-coordination.
+The definition is a constraint of \emph{real time}: the order that clients
+observe must agree with the order in which the operations happened. This
+constraint is what separates linearizability from the weaker criterion below.
 
 %%blk background.correctness.seq
 Lamport defined a weaker criterion for multiprocessors, \emph{sequential
-consistency}~\cite{lamport1979multiprocessor}. The result of an
-execution must be the same as if the operations of all processes ran in
-one sequential order. In that order, the operations of each process
-appear as its program issued them. The definition has no
-constraint of real time, so a read can return an old value after the
-write of another client has completed. The stale read of client~2 above
-is therefore allowed by sequential consistency but forbidden by
-linearizability.\footnote{Herlihy and Wing also show that
-linearizability is \emph{local}, because a system is linearizable if
-each of its objects is. It is also \emph{nonblocking}, because a pending
-total operation never has to wait for another pending operation. The
-serializability of databases has neither property. They describe
-linearizability as the special case of strict serializability in which
-each transaction is one operation on one
+consistency}~\cite{lamport1979multiprocessor}. An execution is sequentially
+consistent if some single order of all its operations gives the same results,
+and if this order keeps the operations of each process in the order of its
+program. The definition has no constraint of real time, so a read can return
+an old value after the write of another client has completed. The stale read
+of client~2 above is therefore allowed by sequential consistency but forbidden
+by linearizability.\footnote{Herlihy and Wing also show that linearizability
+is \emph{local}, because a system is linearizable if each of its objects is.
+It is also \emph{nonblocking}, because a pending total operation never has to
+wait for another pending operation. The serializability of databases has
+neither property. They describe linearizability as the special case of strict
+serializability in which each transaction is one operation on one
 object~\cite{herlihy1990linearizability}.}
 
 %%blk background.correctness.sub.read
@@ -1120,7 +1106,7 @@ etcd (Raft, with linearizable reads), Multi-Paxos, EPaxos \\
 \addlinespace
 Byzantine-fault SMR (PC/EC) & One total order of the writes. Safe with
 \(f\) arbitrary nodes &
-\(n = 3f+1\), \(Q = 2f+1\) (signed votes) &
+\(n = 3f+1\), \(Q = 2f+1\) (authenticated votes) &
 PBFT, Tendermint/CometBFT, the HotStuff family \\
 \addlinespace
 Local read & The state of one replica: a consistent prefix that can lag
@@ -1159,10 +1145,10 @@ message delays and real time.
 
 %%blk background.performance.list
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
-  \item[Phases.] How many consecutive rounds of proposal and vote a
-  command needs before it commits. This is a property of the
-  \emph{protocol}, and it is \emph{comparable} across papers, provided
-  that the counting convention is stated.
+  \item[Phases.] How many consecutive rounds of votes a command needs before
+  it commits. This is a property of the \emph{protocol}, and it is
+  \emph{comparable} across papers, provided that the counting convention is
+  stated.
   \item[Message delays.] How many consecutive transmissions a command
   needs before it commits. In HotStuff one phase corresponds to two
   delays, because the leader sends a proposal and the replicas send
@@ -1229,8 +1215,8 @@ refereed~\cite{malkhi2023hotstuff2}\prep.
 
 \smallskip
 \textbf{A phase is not a message delay.} The table counts \emph{phases}, with
-the convention of its source. The two units are not comparable, and the note
-of Table~\ref{tab:delays} converts one into the other.
+the convention of its source. The note of Table~\ref{tab:delays} gives the
+message delays of a phase in HotStuff and in PBFT.
 \end{minipage}
 \end{table}
 
@@ -1270,11 +1256,10 @@ states this \emph{for HotStuff}, so its three phases are six delays. The
 correspondence is \emph{not} universal. PBFT appears with $2$ because it has
 two rounds of voting after the proposal. A round of voting in PBFT is
 all-to-all and costs one delay, which makes three delays in total and not
-four. The table therefore compares \emph{phases as its source counts them},
-not delays. The Multi-Paxos / Raft row does not come from the same source, and
-the caption marks it separately. The number of phases does \emph{not}
-translate into time without a statement of the network: three phases in a
-local-area network cost less than two in a wide-area network.
+four. The Multi-Paxos / Raft row does not come from the same source, and the
+caption marks it separately. The number of phases does \emph{not} translate
+into time without a statement of the network: three phases in a local-area
+network cost less than two in a wide-area network.
 \end{minipage}
 \end{table}
 
@@ -1288,14 +1273,14 @@ Chapter~\ref{ch:method} gives the rules for such a comparison.
 \label{sec:lmin}
 
 %%blk background.lmin.01
-Asymptotic tables describe consensus protocols in message delays and
-message counts. In a real deployment, however, disk flushes, forwarding
-between replicas, block timers and signature checks can cost as much as
-the network delay or more~\cite{etcd34performance}\grey,
-\cite{cason2021tendermint}. The etcd documentation gives the
-minimum time to finish a request as the sum of two terms. One is the round trip between
-the members, and the other is the time that \texttt{fdatasync} needs to
-commit the data to permanent storage~\cite{etcd34performance}\grey.
+Asymptotic tables describe consensus protocols in message delays and message
+counts. In a real deployment, however, disk flushes, forwarding between
+replicas, block timers and signature checks can cost as much as the network
+delay or more~\cite{etcd34performance}\grey, \cite{cason2021tendermint}. The
+etcd documentation gives the minimum time to finish a request as the sum of
+two terms. One is the round trip between the members, and the other is the
+time that \texttt{fdatasync} takes to force the entry to
+disk~\cite{etcd34performance}\grey.
 
 %%blk background.lmin.02
 As a baseline for reading the measurements, this thesis uses its own
@@ -1363,12 +1348,12 @@ not a prediction of the measured values.
   CometBFT v0.38.17 keeps 1~s as the
   default~\cite{cometbft0381config}\grey, and the deployment of this
   thesis does not change it.
-  \item[\(t_{\mathrm{crypto}}\)] The CPU time to sign proposals and votes
-  and to verify them. It is zero in the crash-fault systems. Tendermint
-  signs with the Schnorr scheme over the Ed25519 curve~\cite{buchman2016masc}.
-  The HotStuff paper assumes threshold signatures, but the original
-  implementation of HotStuff uses elliptic-curve signatures (secp256k1)
-  without aggregation~\cite{berger2023simulation}.
+  \item[\(t_{\mathrm{crypto}}\)] The CPU time to sign proposals and votes and
+  to verify them. It is zero in the crash-fault systems. Tendermint signs with
+  Ed25519, a scheme of the Schnorr family~\cite{buchman2016masc}. The HotStuff
+  paper assumes threshold signatures, but the original implementation of
+  HotStuff uses elliptic-curve signatures (secp256k1) without
+  aggregation~\cite{berger2023simulation}.
 \end{description}
 
 %%blk background.lmin.example
@@ -1383,22 +1368,24 @@ one (Section~\ref{sec:durability}). The peer term of CometBFT, however, grows
 to \(k = 1.5\), and \(t_{\mathrm{batch}}\) and \(t_{\mathrm{crypto}}\) join
 the sum. Paxos in Paxi has \(k = 1\) like etcd but \(d = 0\), which is why
 Experiment E2 reads etcd without the flush against Paxos in Paxi
-(Table~\ref{tab:rqmap}). Chapter~\ref{ch:results} uses the model only in this
-sense, to name the terms that a measured difference can contain.
+(Table~\ref{tab:rqmap}). Chapter~\ref{ch:cft} uses the model only to name such
+terms: its predictions for Experiment~E2 name the flush and the forwarding
+hop, which is a part of \(\mathit{RTT}_{\mathrm{client}}\), as what the
+experiment removes from etcd.
 
 %%blk background.performance.sub.durability
 \subsection{Durability classes}
 \label{sec:durability}
 
 %%blk background.durability.01
-The factor \(d\) in Equation~\eqref{eq:lmin} changes the commit path of
-the same algorithm, and it also changes what an acknowledged write
-survives. Suppose that a three-node store acknowledges
-\texttt{PUT(x=5)} and that, a moment later, a power cut stops all three
-machines at once. Whether \(x = 5\) is still there after the restart
-depends only on where each replica put the entry before it replied.
-This thesis therefore uses three durability classes, and it never
-compares two systems of different classes without naming the classes.
+The factor \(d\) in Equation~\eqref{eq:lmin} changes the commit path of the
+same algorithm, and it also changes what an acknowledged write survives.
+Suppose that a three-node store acknowledges \texttt{PUT(x=5)} and that, a
+moment later, a power cut stops all three machines at once. Whether \(x = 5\)
+is still there after the restart depends only on where each replica put the
+entry before it replied. This thesis therefore uses three durability classes.
+A comparison of two systems of different classes is about the two whole
+systems, and not about their protocols.
 
 %%blk background.durability.list
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
@@ -1467,15 +1454,15 @@ the network dictates most of the performance. They also state that their
 simulation ignores the CPU time of signatures.
 
 %%blk background.sim.02
-Simulation explores large clusters cheaply and checks safety on many
-traces. It can, however, abstract away the tail latency of disk flushes,
-contention in the kernel network stack, garbage-collection pauses and
-the crash of a real process. Live measurement on several virtual
-machines covers the other side. At cluster sizes with a constant \(f\)
-(\(n = 3\) to 7), it measures the end-to-end write latency on real
-storage, kernels and networks. Table~\ref{tab:livesim} compares the two
-methods. This thesis takes the second approach, and
-Chapter~\ref{ch:method} describes its testbed.
+Simulation explores large clusters cheaply and checks safety on many traces.
+It can, however, abstract away the tail latency of disk flushes, contention in
+the kernel network stack, garbage-collection pauses and the crash of a real
+process. Live measurement on several virtual machines covers the other side.
+At the cluster sizes of this thesis (\(n = 3\) to 7, which tolerate one to
+three faults), it measures the end-to-end write latency on real storage,
+kernels and networks. Table~\ref{tab:livesim} compares the two methods. This
+thesis takes the second approach, and Chapter~\ref{ch:method} describes its
+testbed.
 
 %%blk background.sim.tab.livesim
 \begin{table}[tbp]
@@ -1512,7 +1499,7 @@ scheduling by the operating system \\
 \addlinespace
 Main role & Limits at large \(n\), and checks of safety on many traces &
 End-to-end write latency, throughput and failover on real disks,
-kernels and networks at constant \(f\) \\
+kernels and networks, at small \(n\) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -1523,10 +1510,8 @@ kernels and networks at constant \(f\) \\
 
 %%blk background.timeline.01
 The results of this chapter appeared over almost five decades.
-Figure~\ref{fig:timeline} places the protocols of this thesis on one
-axis, and the text below groups the work into four eras. Most of
-the work in each later era addresses a limit that the previous one
-exposed.
+Figure~\ref{fig:timeline} places the protocols of this thesis on one axis, and
+the text below groups the work into four eras.
 
 %%blk background.timeline.era1
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
@@ -1598,8 +1583,8 @@ exposed.
   side~\cite{ailijiang2019dissecting}. Tollman, Park and Ousterhout showed
   that under highly skewed workloads the dependency chains of EPaxos can grow
   without bound and delay execution~\cite{tollman2021epaxosrevisited}. Matte,
-  Charapko and Aghayev found that EPaxos was faster than Multi-Paxos on
-  dedicated virtual machines but used CPU less efficiently, and that
+  Charapko and Aghayev found that EPaxos had more throughput than Multi-Paxos
+  on dedicated virtual machines but used CPU less efficiently, and that
   Multi-Paxos completed more operations per second when several instances of
   each protocol shared a fixed set of machines~\cite{matte2021wasteful}.
   Section~\ref{sec:confounds} gives the numbers. Maricq et al.\ had already
