@@ -83,9 +83,9 @@
 % rule wins. They are headed APPENDIX A, B, ... and appear in the table
 % of contents. To add one, create content/en/appA.tex starting with
 % \chapter{Title}, uncomment the two lines, and do the same in main-el.tex.
-% FIRST fix the .docx side: docx/config.py chapters() takes EVERY
-% content/<lang>/*.tex as a chapter, so appA.tex would become Chapter 1.
-% \appendix
-% \include{content/en/appA}
+% The .docx does NOT carry the appendix yet: docx/config.py chapters()
+% takes only content/<lang>/ch*.tex.
+\appendix
+\include{content/en/appA}
 
 \end{document}

@@ -1,0 +1,396 @@
+% =====================================================================
+%  APPENDIX A: THE RECORD OF THE CAMPAIGN
+%  Every log line below is copied from the archive of the campaign; "..."
+%  marks a cut. Paths are relative to the root of the archive.
+%  The pictures in figures/evidence/ are crops; nothing is drawn on them.
+% =====================================================================
+
+%%blk record.head
+\chapter{The record of the campaign}
+\label{app:record}
+
+%%blk record.lead
+This appendix lets a reader check by eye that the runs of
+Chapter~\ref{ch:results} took place, and shows what the servers did in
+some of them. It proves no verdict. The verdicts rest on all the runs of a
+cell, not on one picture or one log. All times are UTC. The private
+addresses 10.0.0.11 to 10.0.0.17 are the nodes 1 to~7. In the log lines,
+three dots mark text that was cut.
+
+%%blk record.data.head
+\section{Where the data is}
+\label{sec:recdata}
+
+%%blk record.data.01
+The repository of this thesis holds the plan of the campaign and its diary,
+in \path{campaign/campaign-2026-12/}. The raw results are not in the
+repository (Section~\ref{sec:repro}). The author gives the archive on
+request. Its root holds \path{results/}, \path{failed-attempts/} (the eight
+first attempts that did not complete), \path{prometheus-snapshot/} and
+\path{provenance/}. A file \path{SHA256SUMS} in \path{results/} and in
+\path{failed-attempts/} lets a reader check a copy. Each run has its own
+folder, named after the run, under the directories of
+Table~\ref{tab:recdirs}.
+
+% Planned runs: counted per directory from results/plan.tsv of the archive.
+%%blk record.data.dirs
+\begin{table}[htbp]
+\centering
+\small
+\caption[Where the runs of each system are.]%
+{Where the runs of each system are. All directories start with
+\path{results/}. The second column counts the planned runs, valid or not.}
+\label{tab:recdirs}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Directory & Planned \\
+\midrule
+\path{etcd/baseline/size3/} & 24 \\
+\path{etcd/baseline/size3/no-fsync-round_robin/} & 8 \\
+\path{etcd/baseline/size3/fsync-leader/} & 8 \\
+\path{etcd/baseline/size5/}, \path{size7/} & 8 + 8 \\
+\path{etcd/leader_kill/size3/} & 30 \\
+\addlinespace
+\path{paxos/baseline/size3/} & 44 \\
+\path{paxos/baseline/size3/c50/} (50\,\% conflicts) & 20 \\
+\path{paxos/leader_kill/size3/} & 3 \\
+\addlinespace
+\path{epaxos/baseline/size3/} & 44 \\
+\path{epaxos/baseline/size3/c50/} (50\,\% conflicts) & 20 \\
+\addlinespace
+\path{tendermint/baseline/size4/}, \path{size7/} (CometBFT) & 24 + 8 \\
+\path{tendermint/leader_kill/size4/} & 30 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%%blk record.data.files
+\begin{table}[htbp]
+\centering
+\small
+\caption[The files of one run.]{The files in the folder of one run.}
+\label{tab:recfiles}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+File or folder & What it holds \\
+\midrule
+\path{manifest.json} & The settings of the run, its times, its counts, its
+percentiles in microseconds and its status \\
+\path{validity.json} & Each check of the run, with its result and the number
+behind it \\
+\path{throughput.csv} & Committed writes in each second \\
+\path{outcomes.csv} & Committed, rejected and indeterminate writes in each
+second \\
+\path{latency.hlog} & The histogram of the latency; \path{latency.csv} is its
+summary; \path{latency_timedout.hlog} holds the writes that timed out \\
+\path{metrics/} & The measurements of the servers during the run, one CSV
+file for each quantity \\
+\path{events/} & What Docker did to the containers on each node, for example
+a kill \\
+\path{logs/} & The output of each server container, compressed \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%%blk record.runs.head
+\section{One run of each system}
+\label{sec:recruns}
+
+%%blk record.runs.rule
+A fixed rule picks the runs, so that nobody chose a good one: in each system,
+the first valid run, in the order of the plan, of the cell of E1 at 75\,\% of
+the highest rate. All four are in the first block. Each picture is one panel
+of the dashboards, taken from the monitoring server during the campaign. A
+panel averages over 30~s, so a change looks slower than it was.
+
+%%blk record.etcd.head
+\subsection{etcd}
+
+%%blk record.etcd.01
+Run \path{etcd-n3-r75-b1}, \meas{e1.etcd.r75.rate} writes/s offered. In
+\path{logs/thesis-etcd1.log.gz}, node~1 wins the election when the cluster
+starts. Later it only reports how far it has cut its log:
+
+{\scriptsize
+\begin{verbatim}
+raft2026/12/27 04:34:29 INFO: a4c6d5cef6184633 became candidate at term 2
+raft2026/12/27 04:34:29 INFO: a4c6d5cef6184633 became leader at term 2
+2026-12-27 04:34:33.967031 I | etcdserver: compacted raft log at 95008
+2026-12-27 04:34:38.669158 I | etcdserver: compacted raft log at 195010
+\end{verbatim}}
+
+The last two lines are 4.7~s and about 100\,000 log entries apart. This is
+close to the offered rate. Figure~\ref{fig:recetcd} shows the same rate on
+all three members.
+
+%%blk record.etcd.fig
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/evidence/run-etcd.png}
+\caption[etcd: committed writes in one run.]%
+{Run \path{etcd-n3-r75-b1}, 04:34 to 04:37. Each of the three members
+commits the offered rate after the warm-up ramp.}
+\label{fig:recetcd}
+\end{figure}
+
+%%blk record.paxi.head
+\subsection{Paxos and EPaxos in Paxi}
+
+%%blk record.paxi.01
+Runs \path{paxos-n3-r75-b1} and \path{epaxos-n3-r75-b1-1}. The saved logs of
+these runs are empty. Paxi writes its log to a file inside its container, and
+the file was deleted with the container (event~5 of the diary). The harness
+kept the other files of Table~\ref{tab:recfiles}. These lines are from the
+two \path{manifest.json} files:
+
+{\scriptsize
+\begin{verbatim}
+  "run_id": "paxos-n3-r75-b1",            "run_id": "epaxos-n3-r75-b1-1",
+  "rate_ops_s": 6821,                     "rate_ops_s": 5457,
+  "ops_after_warmup": 818520,             "ops_after_warmup": 654840,
+  "errors": 0,                            "errors": 0,
+  "p50_all": 535,                         "p50_all": 677,
+  "p99_all": 8139,                        "p99_all": 607743,
+  "status": "complete",                   "status": "complete",
+\end{verbatim}}
+
+The two files are side by side here. The pictures show the difference between
+the protocols. In Paxos the leader sends far more than the two followers
+(Figure~\ref{fig:recpaxos}). In EPaxos the three nodes send the same amount,
+because each one leads the writes that it receives
+(Figure~\ref{fig:recepaxos}).
+
+%%blk record.paxi.fig.paxos
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/evidence/run-paxos.png}
+\caption[Paxos: bytes sent by each node.]%
+{Run \path{paxos-n3-r75-b1}, 04:56 to 04:59: bytes sent by each node. Node~1
+is the leader. Nodes~4 to~7 are not part of this cluster.}
+\label{fig:recpaxos}
+\end{figure}
+
+%%blk record.paxi.fig.epaxos
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/evidence/run-epaxos.png}
+\caption[EPaxos: bytes sent by each node.]%
+{Run \path{epaxos-n3-r75-b1-1}, 04:24 to 04:26: bytes sent by each node. The
+lines of the three nodes of the cluster lie together.}
+\label{fig:recepaxos}
+\end{figure}
+
+%%blk record.paxi.side
+The messages of the two protocols can be read in Paxi's own log. It was saved
+in a test after the campaign (Section~\ref{sec:resafter}), not in a campaign
+run. The files are \path{campaign-extra/paxi-log-paxos/} and
+\path{campaign-extra/paxi-log-epaxos/}, beside the campaign archive. In
+Paxos, node~1 first asks to lead (\texttt{P1a}, \texttt{P1b}). Then it sends
+each write (\texttt{P2a}), gets the answer (\texttt{P2b}) and announces the
+commit (\texttt{P3}). The level and the date are cut from the start of each
+line:
+
+{\scriptsize
+\begin{verbatim}
+23:42:27.307119 socket.go:70: node 1.1 send message P1a {b=1.1.1} to 1.2
+23:42:27.308250 socket.go:70: node 1.2 send message P1b {b=1.1.1 id=1.2 log=map[]} to 1.1
+23:42:27.308625 socket.go:70: node 1.1 send message P2a {b=1.1.1 s=0 cmd=Put{key=1 ...
+23:42:27.308854 socket.go:70: node 1.2 send message P2b {b=1.1.1 id=1.2 s=0} to 1.1
+23:42:27.309120 socket.go:70: node 1.1 send message P3 {b=1.1.1 s=0 cmd=Put{key=1 ...
+\end{verbatim}}
+
+EPaxos has no first step. The node that receives a write sends
+\texttt{PreAccept}, gets a reply and commits on the fast path:
+
+{\scriptsize
+\begin{verbatim}
+06:16:38.798039 socket.go:70: node 1.1 send message PreAccept {bal=65537 id=1.1 s=0 ...
+06:16:38.799636 replica.go:194: Replica 1.1 receives PreAcceptReply ...
+06:16:38.799658 replica.go:223: Replica 1.1 number of fast instance: 1
+06:16:38.799686 socket.go:70: node 1.1 send message {Ballot:0.1.1 Replica:1.1 Slot:0 ...
+\end{verbatim}}
+
+The dates of these lines are 27~December for Paxos and 28~December for
+EPaxos.
+
+%%blk record.cmt.head
+\subsection{CometBFT}
+
+%%blk record.cmt.01
+Run \path{tendermint-n4-r75-b1}, \meas{e1.tendermint.r75.rate} writes/s
+offered. Each block passes through a proposal and a commit in the first
+round (\texttt{61/0} is height~61, round~0), and the chain grows steadily
+(Figure~\ref{fig:reccmt}). From
+\path{logs/thesis-tm1.log.gz}:
+
+{\scriptsize
+\begin{verbatim}
+I[2026-12-27|05:49:04.162] received proposal  ... proposal="Proposal{61/0 (C85D40DE...
+I[2026-12-27|05:49:04.390] finalizing commit of block  ... height=61 ... num_txs=727
+I[2026-12-27|05:49:04.400] committed state  ... height=61 ...
+I[2026-12-27|05:49:05.434] received proposal  ... proposal="Proposal{62/0 (7DE53B23...
+\end{verbatim}}
+
+%%blk record.cmt.fig
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/evidence/run-cometbft.png}
+\caption[CometBFT: height of the chain in one run.]%
+{Run \path{tendermint-n4-r75-b1}, 05:47 to 05:50: the height of the chain on
+the four validators. It grows at a steady pace, and the four agree.}
+\label{fig:reccmt}
+\end{figure}
+
+%%blk record.kill.head
+\section{Node kills}
+\label{sec:reckill}
+
+%%blk record.kill.rule
+The same rule picks the trials: the first valid trial in the order of the
+plan. The results of all trials are in Section~\ref{sec:rese5}. The time from
+the kill to the first commit is measured at the client
+(Section~\ref{sec:experiments}).
+
+%%blk record.kill.etcd.head
+\subsection{etcd: a new leader in one election}
+
+%%blk record.kill.etcd.01
+Trial \path{etcd-n3-lk-r50-b1-1}. The leader is node~2. The file
+\path{events/10.0.0.12.txt} records the kill at second 1798345289, which is
+04:21:29. Node~3 (\path{logs/thesis-etcd3.log.gz}) loses the connection,
+starts an election and wins it with no refused vote:
+
+{\scriptsize
+\begin{verbatim}
+2026-12-27 04:21:29.953705 W | rafthttp: lost the TCP streaming connection with peer
+    8c0fe366485c940a (stream Message reader)
+raft2026/12/27 04:21:31 INFO: b121c39a868b294a is starting a new election at term 2
+raft2026/12/27 04:21:31 INFO: b121c39a868b294a became candidate at term 3
+raft2026/12/27 04:21:31 INFO: b121c39a868b294a has received 2 MsgVoteResp votes and
+    0 vote rejections
+raft2026/12/27 04:21:31 INFO: b121c39a868b294a became leader at term 3
+\end{verbatim}}
+
+Two entries are wrapped here to fit the page. The
+Raft lines carry whole seconds only. In \path{manifest.json} of the trial:
+the field \texttt{failover\_ms} is 1320. In Figure~\ref{fig:recetcdkill} the line of
+the killed node falls, and the two others stay near the offered rate. Their
+small dip is the 30~s average over a short pause, not 30~s of slow service.
+
+%%blk record.kill.etcd.fig
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/evidence/kill-etcd.png}
+\caption[etcd: committed writes around a leader kill.]%
+{Trial \path{etcd-n3-lk-r50-b1-1}, 04:19 to 04:23. The leader, node~2, is
+killed at 04:21:29.}
+\label{fig:recetcdkill}
+\end{figure}
+
+%%blk record.kill.cmt.head
+\subsection{CometBFT: a second round when the dead validator should propose}
+
+%%blk record.kill.cmt.01
+Trial \path{tendermint-n4-lk-r50-b1-3}. \path{events/10.0.0.11.txt} records
+the kill of node~1 at second 1798349468, which is 05:31:08. Node~2
+(\path{logs/thesis-tm2.log.gz}) loses the peer. At height~96 the proposal of
+round~0 does not come. After the timeouts, round~1 has a proposal and commits:
+
+{\scriptsize
+\begin{verbatim}
+E[...|05:31:08.360] Stopping peer for error  ... 10.0.0.11:26656 ... err=EOF
+I[...|05:31:11.487] Timed out  ... dur=3s height=96 round=0 step=RoundStepPropose
+I[...|05:31:12.724] Timed out  ... dur=1s height=96 round=0 step=RoundStepPrecommitWait
+I[...|05:31:12.738] received proposal  ... proposal="Proposal{96/1 (EDC6E833...
+I[...|05:31:13.518] finalizing commit of block  ... height=96 ... num_txs=1988
+I[...|05:31:22.760] Timed out  ... dur=3s height=100 round=0 step=RoundStepPropose
+I[...|05:31:24.080] received proposal  ... proposal="Proposal{100/1 (0B1D5289...
+I[...|05:31:24.742] finalizing commit of block  ... height=100 ... num_txs=2108
+\end{verbatim}}
+
+In this log, round~1 occurs at heights 96, 100, 104 and so on up to 144: at
+every fourth height, about every 11~s. With four validators that take turns,
+this is the turn of the dead one. In \path{manifest.json} of the trial:
+the field \texttt{failover\_ms} is 5846. Figure~\ref{fig:reccmtkill} shows that the
+mean time between two blocks rises from about 1.3~s to about 3~s.
+
+%%blk record.kill.cmt.fig
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/evidence/kill-cometbft.png}
+\caption[CometBFT: time between blocks around a validator kill.]%
+{Trial \path{tendermint-n4-lk-r50-b1-3}, 05:29 to 05:33: mean time between
+two blocks. The line of node~1 ends after the kill at 05:31:08. The legend of
+the panel lists each node twice.}
+\label{fig:reccmtkill}
+\end{figure}
+
+%%blk record.kill.paxos.head
+\subsection{Paxos: errors and no new leader}
+
+%%blk record.kill.paxos.01
+Trial \path{paxos-n3-lk-r12-b1}. \path{events/10.0.0.11.txt} records
+\texttt{1798346830 thesis-paxi1 kill} (04:47:10). Here the servers that stayed
+up did write to the saved output: node~2
+(\path{logs/thesis-paxi2.log.gz}) writes errors again and again, millions of
+lines. Among them:
+
+{\scriptsize
+\begin{verbatim}
+[ERROR] 2026/12/27 04:47:10.572610 transport.go:157: EOF
+[ERROR] 2026/12/27 04:47:10.574835 transport.go:113: write tcp
+    10.0.0.12:57872->10.0.0.11:1735: write: broken pipe
+\end{verbatim}}
+
+The second entry is one line in the log. No write committed after the kill
+(Section~\ref{sec:rese5}). The CPU of the
+two survivors goes to almost 100\,\% (Figure~\ref{fig:recpaxoskill}), and
+the diary records the end: the memory of node~2 filled up (event~2).
+
+%%blk record.kill.paxos.fig
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/evidence/kill-paxos.png}
+\caption[Paxos: CPU of the nodes around a leader kill.]%
+{Trial \path{paxos-n3-lk-r12-b1}, 04:45 to 04:49: CPU of each node. Node~1,
+the leader, is killed; nodes~2 and~3 become busy and stay busy.}
+\label{fig:recpaxoskill}
+\end{figure}
+
+%%blk record.cloud.head
+\section{The servers in the cloud}
+\label{sec:reccloud}
+
+%%blk record.cloud.01
+Section~\ref{sec:machines} describes the machines.
+Figure~\ref{fig:recaws} is a table that was drawn from the answer of the AWS
+interface during the first block; it is not a picture of the AWS console.
+Figure~\ref{fig:reccpu} is the graph of AWS's own monitoring service,
+CloudWatch, for the same block. The servers were deleted after the campaign.
+
+%%blk record.cloud.fig.list
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/evidence/aws-instances.png}
+\caption[The list of servers, read from AWS.]%
+{The first 8 of 36 rows of the list, read on 27~December at 07:02. There were
+four deployments of nine servers. The last one, started at 04:02, ran the
+campaign. The other rows, for nodes 2 to~7 and the monitoring server, are cut
+off, as is the column of launch times.}
+\label{fig:recaws}
+\end{figure}
+
+%%blk record.cloud.fig.cpu
+\begin{figure}[p]
+\centering
+\includegraphics[angle=90,width=\linewidth,height=0.9\textheight,keepaspectratio]%
+{figures/evidence/aws-cpu.png}
+\caption[CPU of the nine servers in the first block, from CloudWatch.]%
+{CPU of the nine servers in the first block, 27~December, 04:12 to 06:42, from
+CloudWatch: 5-minute averages, in percent; a point marks the start of its
+5~minutes. CloudWatch repeats colours: red is the load generator and node~5,
+grey nodes 1 and~6, orange nodes 2 and~7, brown node~3 and the monitoring
+server. The high point of node~3 at 04:50 falls after the Paxos leader kill of
+Figure~\ref{fig:recpaxoskill}. The title of the graph is cut off.}
+\label{fig:reccpu}
+\end{figure}

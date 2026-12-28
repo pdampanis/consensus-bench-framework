@@ -46,7 +46,7 @@ def content_dir():
 def chapters():
     d = content_dir()
     return [os.path.join(d, f) for f in sorted(os.listdir(d))
-            if f.endswith('.tex')]
+            if f.startswith('ch') and f.endswith('.tex')]
 
 
 def frontmatter_dir():
