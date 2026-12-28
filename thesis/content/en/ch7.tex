@@ -169,7 +169,8 @@ same step for all sizes, because the storage limit ends them. They could show a 
 this step, and there was none. The highest rate of CometBFT rose by one step from
 four to seven validators, and one late block decides this step. For larger clusters
 only the literature speaks. In one datacenter or local network, throughput falls
-as the quorum grows (Section~\ref{sec:bftscale}).
+as the quorum grows. For Tendermint, however, one study shows no fall from 4 to 16
+validators on machines with 32 vCPUs (Section~\ref{sec:bftscale}).
 
 %%blk decision.synth.papers
 \textbf{Agreement with published work.} Table~\ref{tab:respapers} sets 12 published results
@@ -179,7 +180,8 @@ proposer in Tendermint, and the wait before each of its blocks. The other two co
 place among the protocols of Paxi and its cost in CPU. Three of the four differences concern
 throughput, and one of them latency as well: Moraru et al.\ found EPaxos ahead of
 Multi-Paxos in both. Matte et al.\ found it ahead in throughput, and two studies found that
-the throughput of Tendermint falls from four to eight validators. The fourth difference is about routing. At full
+in one datacenter the throughput of Tendermint falls from four to eight validators. One of these
+two found no fall up to 16 validators on machines with 32 vCPUs. The fourth difference is about routing. At full
 load, the etcd guide measured a lower latency when all members take the
 writes~\cite{etcd34performance}\grey, and E2 at 75\% load when only the leader takes them. The table is a selection and not a survey. Within
 it, the behavior that a timer sets agrees with the papers. For throughput, and for EPaxos
@@ -741,7 +743,7 @@ Table~\ref{tab:disquestions} names:
   the capacity verdict for etcd from 3 to 7 nodes and for CometBFT from
   4 to 7 validators. For etcd it shows no fall below the storage limit, and for CometBFT one
   late block decides it (Table~\ref{tab:discaveats}). Section~\ref{sec:bftscale} explains why the step from 4 to
-  7 validators cannot be placed on a published curve for large sizes.
+  7 validators cannot be placed on a published curve that reaches large sizes in one datacenter.
 \end{description}
 
 %%blk decision.framework.ex.head

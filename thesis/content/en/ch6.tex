@@ -1213,7 +1213,10 @@ conflict~\cite[p.~619]{tollman2021epaxosrevisited}.
 The second disagreement is about CometBFT. In one datacenter,
 Buchman~\cite[pp.~65--68]{buchman2016masc} and, with other code, Alqahtani and
 Demirbas~\cite[p.~7]{alqahtani2021bottlenecks} measured a lower throughput with
-eight validators than with four. E3 found a higher rate with seven.
+eight validators than with four. On machines with 32 vCPUs, however, Buchman
+measured the same rate with 4 and with 16, with the largest blocks
+tested~\cite[p.~69]{buchman2016masc}. E3 found a higher rate with seven, on
+machines with 2 vCPUs.
 
 %%blk results.papers.tab
 \begin{table}[p]
@@ -1283,10 +1286,11 @@ timeout~\cite[p.~29]{cason2021tendermint} &
 \meas{e1.tendermint.r75.blockintvl}~ms with 4 validators in one datacenter (E1) & Not comparable &
 Other distance and size; in both, the timeout is 1~s of the block \\
 \addlinespace
-The throughput of Tendermint falls. In one datacenter, from 4 to 8 validators: from about 27\,000
-to about 15\,000 transactions/s~\cite[pp.~65--68]{buchman2016masc}, and in other code from about
-800 to about 330~\cite[p.~7]{alqahtani2021bottlenecks}, both read from plots. From 16 to 32
-validators: by 3\%~\cite[p.~29]{cason2021tendermint} &
+The throughput of Tendermint falls. In one datacenter, 4 to 8 validators: from about 27\,000 to
+15\,000~transactions/s~\cite[pp.~65--68]{buchman2016masc}, in other code from about 800 to
+330~\cite[p.~7]{alqahtani2021bottlenecks}. No fall from 4 to 16 with 32 vCPUs and the largest
+blocks tested~\cite[p.~69]{buchman2016masc}. All from plots. 16 to 32:
+by 3\%~\cite[p.~29]{cason2021tendermint} &
 \(r_{\max}\) rises by one step, from \meas{pilot.rmax.tendermint.n4} to
 \meas{pilot.rmax.tendermint.n7} writes/s, from 4 to 7 (E3) & Differs &
 Here one step in one ladder decides. Buchman loaded the transactions in advance, with a commit
