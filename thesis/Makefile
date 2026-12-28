@@ -24,10 +24,10 @@ all: pdf docx
 # latexmk runs xelatex and bibtex as many times as the cross-references
 # need. -halt-on-error would stop at the first problem; nonstopmode gets
 # a full log instead, which is what you want when a chapter is broken.
-thesis-en.pdf: main-en.tex content/en/*.tex frontmatter/en/*.tex $(SOURCES)
+thesis-en.pdf: main-en.tex content/en/*.tex frontmatter/en/*.tex frontmatter/el/abstract.tex $(SOURCES)
 	@latexmk -xelatex -interaction=nonstopmode -jobname=thesis-en main-en.tex
 
-thesis-el.pdf: main-el.tex content/el/*.tex frontmatter/el/*.tex $(SOURCES)
+thesis-el.pdf: main-el.tex content/el/*.tex frontmatter/el/*.tex frontmatter/en/abstract.tex $(SOURCES)
 	@latexmk -xelatex -interaction=nonstopmode -jobname=thesis-el main-el.tex
 
 # --- One drawing ------------------------------------------------------
