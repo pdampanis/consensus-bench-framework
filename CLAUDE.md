@@ -137,6 +137,9 @@ make sync           # which Greek blocks are behind the English
 make clean          # deletes the build files AND both PDFs
 docker build -t thesis-tex docker && docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/thesis" thesis-tex make
 ```
+- `tools/`, `truth/`, `skills/`, `docs/SYNC.md`, `docs/REVIEW.md` and `data/quote-allow.tsv` are
+  local links, not in the repository (author, 28 Dec 2026). The `check*`, `sync` and `data`
+  targets work only where they exist.
 - XeLaTeX only (fontspec; pdflatex fails). Never build with `-outdir`: the
   `\include`d chapters write `.aux` files into subfolders TeX cannot create.
   `make` prints no `file:line`; find errors with `grep -n -A1 '^!' thesis-en.log`.

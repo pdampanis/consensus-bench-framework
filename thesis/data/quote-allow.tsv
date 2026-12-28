@@ -1,3 +1,0 @@
-# Phrases that quote-check.py accepts without quotation marks.
-# One per line: phrase, TAB, reason. Only fixed technical terms and titles,
-# never copied prose. A line that matches nothing any more is a warning.

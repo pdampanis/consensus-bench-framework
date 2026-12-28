@@ -82,8 +82,6 @@ make</pre><button type="button">Copy</button></div>
 <thead><tr><th>Command</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>make thesis-en.pdf</code></td><td>English only. <code>make thesis-el.pdf</code> for Greek only.</td></tr>
-<tr><td><code>make check</code></td><td>Runs every check and prints a report. Always exits 0.</td></tr>
-<tr><td><code>make check-strict</code></td><td>Fewer checks (sync, parity, diagrams, measurements, citations), and it stops at the first failure. Run it before you submit.</td></tr>
 <tr><td><code>make sync</code></td><td>Lists the Greek blocks that are behind the English.</td></tr>
 <tr><td><code>make data</code></td><td>Lists the measurements still marked [PENDING].</td></tr>
 <tr><td><code>make clean</code></td><td>Deletes the build files and both PDFs. Use it when a build acts strangely, then run <code>make</code>.</td></tr>
@@ -136,8 +134,7 @@ latexmk -xelatex -pvc -view=none -interaction=nonstopmode -file-line-error -jobn
 docker build -t thesis-tex thesis/docker</pre><button type="button">Copy</button></div>
 <p>Then build from the thesis folder. Your files are mounted, not copied, and the PDFs belong to you, not to root:</p>
 <div class="cmd"><pre>cd ~/consensus-bench-framework/thesis
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/thesis" thesis-tex make
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/thesis" thesis-tex make check</pre><button type="button">Copy</button></div>
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/thesis" thesis-tex make</pre><button type="button">Copy</button></div>
 <p>Docker does not cover <code>make docx</code>, which also needs pandoc, python-docx, docxcompose and LibreOffice.</p>
 
 <h2 id="look">6. Switch to the department's Word look</h2>
@@ -145,9 +142,9 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/thesis" thesis-tex make che
 
 <h2 id="rules">7. Rules the build enforces</h2>
 <ul>
-<li>Edit the English first (<code>content/en/</code>), then the Greek. After you translate a block, run <code>python3 tools/sync.py --stamp --id BLOCKID</code>.</li>
-<li>New text: start each English paragraph with <code>%%blk chapter.topic.01</code>. Above its Greek translation, write <code>%%blk chapter.topic.01 from=PLACEHOLDER</code>, then stamp it. <code>python3 tools/sync.py --new</code> lists the blocks not translated yet.</li>
-<li>New chapter: <code>content/en/chN.tex</code> and <code>content/el/chN.tex</code>, with an <code>\include</code> line at the same place in <code>main-en.tex</code> and <code>main-el.tex</code>. <code>make check</code> compares the two page orders.</li>
+<li>Edit the English first (<code>content/en/</code>), then the Greek.</li>
+<li>New text: start each English paragraph with <code>%%blk chapter.topic.01</code>. Above its Greek translation, write <code>%%blk chapter.topic.01 from=PLACEHOLDER</code>.</li>
+<li>New chapter: <code>content/en/chN.tex</code> and <code>content/el/chN.tex</code>, with an <code>\include</code> line at the same place in <code>main-en.tex</code> and <code>main-el.tex</code>.</li>
 <li>A number from your own measurements goes into <code>data/measurements.tex</code> and is used as <code>\meas{key}</code>. It prints [PENDING] until you fill it in.</li>
 <li>Do not commit PDFs or <code>.docx</code> files. They are build outputs.</li>
 </ul>

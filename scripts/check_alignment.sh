@@ -37,15 +37,20 @@ python3 scripts/corpus.py verify || rc=1
 
 echo
 echo "=== 2. numbers the thesis is still waiting for ============"
-python3 thesis/tools/data-check.py || true
+[ -d thesis/tools ] || echo "skipped: thesis/tools is a local folder, not in the repository"
+[ ! -d thesis/tools ] || python3 thesis/tools/data-check.py || true
 
 echo
 echo "=== 3. the two editions, and the citations ================"
-python3 thesis/tools/parity.py    || rc=1
-python3 thesis/tools/mainparity.py || rc=1
-python3 thesis/tools/sync.py      || true
-python3 thesis/tools/cite-check.py thesis/content/*/*.tex \
-        --bib thesis/bib/references.bib || true
+if [ -d thesis/tools ]; then
+  python3 thesis/tools/parity.py    || rc=1
+  python3 thesis/tools/mainparity.py || rc=1
+  python3 thesis/tools/sync.py      || true
+  python3 thesis/tools/cite-check.py thesis/content/*/*.tex \
+          --bib thesis/bib/references.bib || true
+else
+  echo "skipped: thesis/tools is a local folder, not in the repository"
+fi
 
 echo
 echo "=== 4. what only a person can check ======================="
