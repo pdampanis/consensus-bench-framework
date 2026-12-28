@@ -14,7 +14,7 @@ PDFS    = $(addprefix thesis-,$(addsuffix .pdf,$(LANGS)))
 SOURCES = style/*.tex figures/src/*.tex figures/labels-*.tex \
           frontmatter/meta.tex data/*.tex bib/references.bib
 
-.PHONY: all pdf docx docx-check docx-selftest clean distclean help
+.PHONY: all pdf figure docx docx-check docx-selftest clean distclean help
 
 pdf: $(PDFS)
 
@@ -29,6 +29,17 @@ thesis-en.pdf: main-en.tex content/en/*.tex frontmatter/en/*.tex $(SOURCES)
 
 thesis-el.pdf: main-el.tex content/el/*.tex frontmatter/el/*.tex $(SOURCES)
 	@latexmk -xelatex -interaction=nonstopmode -jobname=thesis-el main-el.tex
+
+# --- One drawing ------------------------------------------------------
+# figures/out/<FIG>-<FIGLANG>.pdf, for work on one drawing of figures/src/.
+FIGLANG = en
+figure:
+	@test -f "figures/src/$(FIG).tex" || { echo "use: make figure FIG=fig-smr [FIGLANG=el]"; exit 1; }
+	@mkdir -p figures/out
+	@xelatex -interaction=nonstopmode -halt-on-error -output-directory=figures/out \
+	  -jobname=$(FIG)-$(FIGLANG) "\def\figname{$(FIG)}\def\figlang{$(FIGLANG)}\input{figures/single}" \
+	  >/dev/null || { grep -A5 '^!' figures/out/$(FIG)-$(FIGLANG).log; exit 1; }
+	@echo figures/out/$(FIG)-$(FIGLANG).pdf
 
 # --- Word -------------------------------------------------------------
 docx: $(PDFS)
@@ -62,4 +73,5 @@ distclean: clean
 help:
 	@echo "make          both PDFs"
 	@echo "make docx     both .docx (run make first)"
+	@echo "make figure FIG=fig-smr   one drawing as its own PDF"
 	@echo "make all      everything"

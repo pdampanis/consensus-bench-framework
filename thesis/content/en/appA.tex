@@ -138,6 +138,7 @@ all three members.
 commits the offered rate. The load was at its full rate from the first second; the slope at
 the start is the 30~s average of the panel.}
 \label{fig:recetcd}
+\dgsoftware{fig:recetcd}
 \end{figure}
 
 %%blk record.paxi.head
@@ -175,6 +176,7 @@ because each one leads the writes that it receives
 {Run \path{paxos-n3-r75-b1}, 04:56 to 04:59: bytes sent by each node. Node~1
 is the leader. Nodes~4 to~7 are not part of this cluster.}
 \label{fig:recpaxos}
+\dgsoftware{fig:recpaxos}
 \end{figure}
 
 %%blk record.paxi.fig.epaxos
@@ -185,6 +187,7 @@ is the leader. Nodes~4 to~7 are not part of this cluster.}
 {Run \path{epaxos-n3-r75-b1-1}, 04:24 to 04:26: bytes sent by each node. The
 lines of the three nodes of the cluster lie together.}
 \label{fig:recepaxos}
+\dgsoftware{fig:recepaxos}
 \end{figure}
 
 %%blk record.paxi.side
@@ -246,6 +249,7 @@ I[2026-12-27|05:49:05.434] received proposal  ... proposal="Proposal{62/0 (7DE53
 {Run \path{tendermint-n4-r75-b1}, 05:47 to 05:50: the height of the chain on
 the four validators. It grows at a steady pace, and the four agree.}
 \label{fig:reccmt}
+\dgsoftware{fig:reccmt}
 \end{figure}
 
 %%blk record.kill.head
@@ -292,6 +296,7 @@ small dip is the 30~s average over a short pause, not 30~s of slow service.
 {Trial \path{etcd-n3-lk-r50-b1-1}, 04:19 to 04:23. The leader, node~2, is
 killed at 04:21:29.}
 \label{fig:recetcdkill}
+\dgsoftware{fig:recetcdkill}
 \end{figure}
 
 %%blk record.kill.cmt.head
@@ -331,6 +336,7 @@ mean time between two blocks rises from about 1.3~s to about 3~s.
 two blocks. The line of node~1 ends after the kill at 05:31:08. The legend of
 the panel lists each node twice.}
 \label{fig:reccmtkill}
+\dgsoftware{fig:reccmtkill}
 \end{figure}
 
 %%blk record.kill.paxos.head
@@ -364,6 +370,7 @@ the diary records the end: the memory of node~2 filled up (event~2).
 the leader, is killed; nodes~2 and~3 become busy and stay busy. Before the kill, node~2 is as
 busy as the leader, because all writes enter through it at this low rate.}
 \label{fig:recpaxoskill}
+\dgsoftware{fig:recpaxoskill}
 \end{figure}
 
 %%blk record.cloud.head
@@ -392,5 +399,54 @@ grey nodes 1 and~6, orange nodes 2 and~7, brown node~3 and the monitoring
 server. The high point of node~3 at 04:50 falls after the Paxos leader kill of
 Figure~\ref{fig:recpaxoskill}. The title of the graph is cut off.}
 \label{fig:reccpu}
+\dgsoftware{fig:reccpu}
 \end{minipage}
 \end{figure}
+
+%%blk record.figs.head
+\section{How the figures were made}
+\label{sec:recfigs}
+
+%%blk record.figs.01
+Under each figure, a small line names its software. Table~\ref{tab:recfigs}
+gives the versions, the sources and the commands. Commands starting with
+\texttt{make} run in \path{thesis/}, the others at the root of the
+repository. The steps are in \path{thesis/figures/README.md}.
+
+%%blk record.figs.tab
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption[How the figures were made.]{How the figures were made.
+\texttt{ARCHIVES} is the folder of the archives of results.}
+\label{tab:recfigs}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.18\linewidth}
+  >{\raggedright\arraybackslash}p{0.22\linewidth}
+  >{\raggedright\arraybackslash}X@{}}
+\toprule
+Figures & Software & Source and command \\
+\midrule
+Drawings & PGF/TikZ 3.1.10, PGFPlots 1.18.1, XeTeX (TeX Live 2023) &
+\path{figures/src/}, words in \path{figures/labels-en.tex}.
+\newline \texttt{make figure FIG=fig-smr} \\
+\addlinespace
+Plots of Chapter~\ref{ch:results} & Python 3.12.3, matplotlib 3.11.2 &
+\path{thesis/figures/results/make_ch6.py}.
+\newline \texttt{python3 thesis/figures/results/make\_ch6.py ARCHIVES} \\
+\addlinespace
+Panels of Chapter~\ref{ch:results} & Grafana 11.1.0 on Prometheus 2.53.0,
+Google Chrome, Pillow 13.0.0 &
+\path{scripts/evidence.py} takes the pictures from a copy of the database;
+\path{make_ch6.py} cuts the panels.
+\newline \texttt{scripts/evidence.py ARCHIVE ARCHIVES/evidence} \\
+\addlinespace
+Panels of this appendix & Grafana 11.1.0, Google Chrome &
+\path{scripts/aws/capture.py} took the pictures from the running servers;
+the panels are cut from them.
+\newline \texttt{scripts/aws/capture.py STAGE START END} \\
+\addlinespace
+Figure~\ref{fig:reccpu} & Amazon CloudWatch &
+\path{scripts/aws/capture.py} asked CloudWatch for the image; same command. \\
+\bottomrule
+\end{tabularx}
+\end{table}

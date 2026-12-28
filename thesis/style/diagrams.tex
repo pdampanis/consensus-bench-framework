@@ -183,4 +183,22 @@
     #4
     \caption[#2]{#3}
     \label{#1}
+    \dgsoftware{#1}
   \end{figure}}
+
+% ---------------------------------------------------------------------
+%  The software of a figure, in a small line under its caption. The list
+%  is data/figure-software.tex. \dgfigure prints the line itself; a figure
+%  written by hand calls \dgsoftware{label} after its \label.
+% ---------------------------------------------------------------------
+\newcommand{\declaresoftware}[2]{%
+  \expandafter\newcommand\csname dgsw@#1\endcsname{#2}}
+\newcommand{\dgsoftware}[1]{%
+  \ifcsname dgsw@#1\endcsname
+    \par\vspace{2pt}%
+    {\centering\footnotesize\color{dgGrey}\swWord: \csname dgsw@#1\endcsname\par}%
+  \else
+    \PackageError{diagrams}{No software given for figure #1}%
+      {Add #1 to data/figure-software.tex.}%
+  \fi}
+\input{data/figure-software}

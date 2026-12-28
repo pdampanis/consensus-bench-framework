@@ -1,0 +1,15 @@
+% One drawing of figures/src/ as its own PDF, cut to the size of the drawing.
+% Use:  make figure FIG=fig-smr  [FIGLANG=el]
+\documentclass[11pt,a4paper]{report}
+\input{style/common}
+\input{style/lang-\figlang}
+\input{figures/labels-\figlang}
+\input{frontmatter/meta}
+\input{data/measurements}
+\usepackage[active,tightpage]{preview}
+\PreviewEnvironment{tikzpicture}
+\setlength{\PreviewBorder}{2pt}
+\begin{document}
+\thesisnames
+\input{figures/src/\figname}
+\end{document}
