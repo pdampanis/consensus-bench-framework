@@ -486,7 +486,7 @@ configuration of E1, E2 and E3 ran eight times, once in each of eight blocks
 with a randomized order across systems, and each configuration of E4 ran 20
 times. E5, the kill of one node, had 30 trials for etcd, 30 for CometBFT and 3
 for Paxos, and it did not test EPaxos. Not every run counts:
-Section~\ref{sec:respilot} gives the valid ones. Every steady-state run
+Section~\ref{sec:respilot} names the eight that do not. Every steady-state run
 measured at least 15\,000 writes, so that the 99.9th percentile rests on at
 least 15 samples per run. Table~\ref{tab:tiers} groups the systems by how
 durable a write is when it is acknowledged.

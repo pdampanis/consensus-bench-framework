@@ -41,10 +41,12 @@ numbers, and the verdict with its meaning. These rules hold everywhere:
     (Section~\ref{sec:statistics}). With seven or eight runs, this is the range of all runs.
   \item A difference between two cells is claimed only when their intervals do
     not overlap (Section~\ref{sec:claimrule}). In E4, the Holm-adjusted
-    \(p\)-value must also be below 0.05. The analysis script writes the medians, the intervals and
-    Cliff's \(\delta\) (Listing~\ref{lst:claim}). No script gives a verdict on a latency: it is read
+    \(p\)-value must also be below 0.05. The analysis script writes the medians, the intervals,
+    Cliff's \(\delta\) and, for E4, the \(p\)-values (Listing~\ref{lst:claim}). No script gives a verdict on a latency: it is read
     from these values. \enquote{No clear
     difference} does not mean \enquote{equal}.
+  \item A difference between two highest rates is claimed only when it is at least one whole step of
+    the ladder, 25\% (Section~\ref{sec:claimrule}).
   \item At a Cliff's \(\delta\) of \(+1\) or \(-1\), each run of one cell is slower than each run of
     the other.
   \item A steady run lasts 180~s, and only seconds 60 to 180 count. In E5 the
@@ -243,7 +245,7 @@ and~\ref{sec:bftpred}):
 %%blk results.e1.ran
 \textbf{What ran.} Each system ran alone at 25, 75 and 100\% of its own
 \(r_{\max}\), eight runs per cell, \meas{runs.e1.valid} of
-\meas{runs.e1.planned} valid. The six others are runs of EPaxos at 100\%.
+\meas{runs.e1.planned} valid.
 
 %%blk results.e1.happened
 % Sources, campaign archive, seconds 60 to 180 of each run, median of the runs of a cell:
@@ -251,8 +253,9 @@ and~\ref{sec:bftpred}):
 % 41.8 against 1.36 and 1.20 MB/s, EPaxos 12.4, 12.4, 12.3 MB/s; cmt_rounds.csv: 0 in all
 % 2,400 samples; cmt_block_txs.csv at 75 %: 733. Stop: throughput.csv of
 % failed-attempts/epaxos-n3-r100-b1-1, seconds 153 to 156.
-\textbf{What happened.} The systems worked as Chapters~\ref{ch:cft} and~\ref{ch:bft}
-describe (Section~\ref{sec:recruns} shows one run of each), except EPaxos at \(r_{\max}\).
+\textbf{What happened.} The leaders and the traffic were as Chapters~\ref{ch:cft}
+and~\ref{ch:bft} describe (Section~\ref{sec:recruns} shows one run of each). EPaxos was the least
+steady: it had slow seconds at 75\% (Section~\ref{sec:rese4}), and most attempts at 100\% stopped.
 \begin{itemize}[topsep=3pt,itemsep=0pt]
   \item \emph{etcd.} In all 24 runs, the members elected one leader at the start and kept it.
   \item \emph{Paxos.} Node~1 led and sent every write to the two others. At 75\% it sent
@@ -265,8 +268,8 @@ describe (Section~\ref{sec:recruns} shows one run of each), except EPaxos at \(r
   writes in seconds 153 to 155, and then none. In the pilot, this rate held in the ladder that counts, but failed twice
   before, in the tests of the new load generator. It is therefore at the edge of what EPaxos holds here.
   \item \emph{CometBFT.} A block followed about every 1.3~s, with about 730 writes at 75\%, and a
-  write waited for the next one. No sample of the round counter, taken every
-  5~s, shows a second round.
+  write waited for the next one. The logs of the validators
+  show no second round in any of the 24 runs.
 \end{itemize}
 No valid steady run had a write that timed out.
 
@@ -502,14 +505,17 @@ Paxos at 75\% completes the comparison.
 
 %%blk results.e2.happened
 % Sources: counter etcd_disk_wal_fsync_duration_seconds_count in the saved Prometheus data,
-% runs etcd-n3-r75-b1 (5026.8, 3279.4, 4169.7 per s) and etcd-n3-r75-nofsync-b1 (0.4 per s on
-% each node); node_disk_write.csv; node_net_tx.csv, seconds 60 to 180, median of 8 runs:
+% run etcd-n3-r75-b1 (5026.8, 3282.4, 4169.7 per s) and the 8 runs of E2a (42 or 43 flushes per
+% node in 120 s: etcd v3.4.30, wal.go, cut(), the Fsync of the directory at a new log file, which
+% --unsafe-no-fsync does not remove); node_disk_write.csv; node_net_tx.csv, seconds 60 to 180, median of 8 runs:
 % each follower 10 MB/s in E1 and 0.9 to 1.0 MB/s in E2b.
 \textbf{What happened.} Each change removed one step from the path of a write
 (Figure~\ref{fig:exp-two}):
 \begin{itemize}[topsep=3pt,itemsep=0pt]
   \item \emph{Without the flush.} In the first run of the E1 cell, each node flushed its log
-  3\,280 to 5\,030 times per second, and in the first run of E2a 0.4 times. The disk of the
+  3\,280 to 5\,030 times per second. In E2a, etcd did not flush the writes. Only
+  the flush of the log directory was left, each time a new log file starts~\cite{etcd3430source}\grey:
+  about 0.4 per second on each node. The disk of the
   leader wrote \meas{etcd.disk.nofsync}~MB/s instead of \meas{etcd.disk.n3.min}.
   \item \emph{Writes to the leader.} The followers had no writes to forward. Each sent about
   1~MB/s instead of 10.
@@ -517,7 +523,7 @@ Paxos at 75\% completes the comparison.
 
 %%blk results.e2.measured
 \textbf{The numbers.} Table~\ref{tab:rese2} gives the latency. The etcd dashboard
-shows the time of a flush (Figure~\ref{fig:rese2graf}). No panel shows the forwarding hop.
+shows the time of a flush (Figure~\ref{fig:rese2graf}).
 
 %%blk results.e2.01
 The median of etcd falls by \meas{e2.flush.ms}~ms without the flush and by
@@ -558,14 +564,15 @@ Paxos in E1 & \meas{e1.paxos.r75.p50} [\meas{e1.paxos.r75.p50.ci}] &
 \end{table}
 
 %%blk results.e2.graf
-% E2a draws no line: etcd v3.4.30, wal.go, sync() returns on unsafeNoSync
-% before it starts the timer of the flush.
+% E2a: metrics/etcd_fsync_p99.csv of the 8 runs holds 114 to 129 samples each. sync() of wal.go
+% (etcd v3.4.30) returns on unsafeNoSync before its timer, but cut() still times the flush of the
+% directory.
 \dgfigure{fig:rese2graf}%
 {E2: the time of a flush on the etcd dashboard}%
 {E2: the panel \enquote{WAL fsync p99} over one run of the baseline. The line lies
 at 1~ms, the smallest step of the histogram that etcd exports, so 99\% of the flushes took 1~ms or
-less. Without the flush (E2a) the panel is
-empty. Run \texttt{etcd-n3-r75-b1}, start 04:34:29.}%
+less. In E2a, the panel shows only the flushes of the directory that are left, about 0.4 per
+second. Run \texttt{etcd-n3-r75-b1}, start 04:34:29.}%
 {\includegraphics[width=0.72\linewidth]{figures/results/graf-e2.png}}
 
 %%blk results.e2.read
@@ -612,15 +619,15 @@ comes from the ladders of the pilot (Table~\ref{tab:respilot}).
 % Sources: node_net_tx.csv, seconds 60 to 180, leader, median of the 8 runs at r_max: 64.8, 128
 % and 191 MB/s; node_cpu.csv, leader: 87.0, 90.8 and 89.9 %. final/cells.csv: block interval of
 % CometBFT with seven validators 1363.6 ms. cmt_block_txs.csv at r_max: 1,010 with four
-% validators, 1,280 with seven. Log lines: pilot-step/2026-12-26T171419Z,
+% validators, 1,270 with seven. Log lines: pilot-step/2026-12-26T171419Z,
 % tendermint-n4-step-r931, logs/thesis-tm1.log.gz. The timeout of height 15, round 0, fired at
 % nodes 1, 2 and 4.
 \textbf{What happened.} \emph{etcd.} The leader had to send every write to more followers. At
 the same rate, it sent 65~MB/s with three nodes, 128 with five and 191 with seven. It used about
 90\% of its CPU at each size (Figure~\ref{fig:rese3graf}) and still kept the rate.
 
-\emph{CometBFT.} In the runs, a block came every 1.36~s with seven validators and every 1.35~s with
-four, and it held about 1\,280 writes instead of 1\,010. In the pilot, one late block ended
+\emph{CometBFT.} With seven validators, a block came every 1.36~s and held about 1\,270 writes. With
+four, at the lower rate, one came every 1.35~s and held about 1\,010. In the pilot, one late block ended
 the ladder with four validators, at \meas{pilot.next.tendermint.n4} writes/s (log of node~1,
 \path{tendermint-n4-step-r931/logs/thesis-tm1.log.gz}):
 
@@ -717,7 +724,7 @@ The storage limit ends every ladder of etcd at the same step, so
 they could show a fall only below this step, and there was none.
 This thesis cannot say whether seven nodes hold less above it.
 
-\emph{H-BFT-2 is refuted} by the registered rule, but on thin evidence. Seven validators held the
+\emph{H-BFT-2 is refuted} by the rule of one whole step, but on thin evidence. Seven validators held the
 higher rate in nine of nine runs. That four do not hold it rests on the one
 run of the pilot with the late block, and the data cannot say whether this block was chance or
 overload. In this step, the client also had room for more open writes with seven validators,
@@ -765,25 +772,24 @@ and \meas{nolog.load.paxos}\% of that of Paxos (Table~\ref{tab:resladder}).
 % Sources: throughput.csv, seconds 60 to 179, seconds below 95 % of 5,457 writes. Median per run:
 % EPaxos 7 (28 runs of E1 and E4, no conflicts) and 9 (20 runs, 50 %); Paxos 0 and 1 (20 runs each).
 \textbf{What happened.} In Paxos, node~1 orders every write, so a shared key changes no step. In
-EPaxos, each node leads a third of the writes, and a write to the shared key can need a second round
-trip (Figure~\ref{fig:exp-four}). Paxi exports no counter of it, so the data does not show how many writes did.
+EPaxos, each node leads a third of the writes (Figure~\ref{fig:rese4graf} shows their CPU), and a
+write to the shared key can need a second round trip (Figure~\ref{fig:exp-four}). Paxi counts these
+writes only in its debug log, which was deleted with each container, so their number is not known.
 
 In the campaign, EPaxos did not hold an even speed, also without conflicts. In run
-\texttt{epaxos-n3-r75-b1-1}, 3\,616
-writes committed in second 154 instead of 5\,457, and then 6\,631 and 6\,073, when the late ones
-followed. Let a second be \emph{slow} when less than 95\% of the offered writes commit in it. Of its
-120 measured seconds, the median run of EPaxos had 7 slow ones without conflicts and 9 with them,
-and that of Paxos none and one.
+\texttt{epaxos-n3-r75-b1-1} of E1, 3\,616
+writes committed in second 154 instead of 5\,457, and then 6\,631 and 6\,073. Let a second be \emph{slow} when less than 95\% of the offered writes commit in it. Of the
+120 measured seconds, EPaxos had a median of 7 slow ones without conflicts (28 runs of E1
+and E4) and 9 with them (20 runs), and Paxos 0 and 1 (20 runs each).
 
 %%blk results.e4.dips
 The writes that wait in the slow seconds make the tail of EPaxos long. Without conflicts, its 99th
-percentile ranges over \meas{epaxos.dips.range}~ms in E1 and E4, and is above 300~ms in
-\meas{epaxos.dips.over300} of the \meas{epaxos.dips.runs} runs. Section~\ref{sec:resafter} shows where these pauses lie.
+percentile ranges over \meas{epaxos.dips.range}~ms, and is above 300~ms in
+\meas{epaxos.dips.over300} of these \meas{epaxos.dips.runs} runs. Section~\ref{sec:resafter} shows where these pauses lie.
 
 %%blk results.e4.01
 \textbf{The numbers.} EPaxos is slower than Paxos in all eight comparisons of
-Table~\ref{tab:rese4} and Figure~\ref{fig:rese4runs}, with and without
-conflicts and with and without the log. All eight pairs of intervals are
+Table~\ref{tab:rese4} and Figure~\ref{fig:rese4runs}. All eight pairs of intervals are
 apart, and the Mann--Whitney U test with the Holm correction
 (Section~\ref{sec:statistics}) agrees. The log changes the size of the difference, not its direction.
 
@@ -873,7 +879,7 @@ two. Nodes 4 to 7 are not part of the cluster. Run
 supported}, so the prediction of a crossover is refuted as a whole: in Paxi, with its data in memory
 and its debug log on, EPaxos starts behind Paxos. This agrees with Ailijiang et al., who found
 EPaxos the worst protocol of Paxi in one
-datacenter~\cite[p.~1705]{ailijiang2019dissecting}. EPaxos also needs more CPU for the same writes (Figure~\ref{fig:rese4graf}): without conflicts, a
+datacenter~\cite[p.~1705]{ailijiang2019dissecting}. EPaxos also needs more CPU for the same writes: without conflicts, a
 percent of CPU carried
 \meas{e4.epaxos.c0.tpcpu} writes/s in EPaxos and \meas{e4.paxos.c0.tpcpu} in
 Paxos, and \meas{nolog.epaxos.c0.tpcpu} against \meas{nolog.paxos.c0.tpcpu}
@@ -912,7 +918,7 @@ the leader of etcd (30 trials) and one validator of CometBFT (30), both at 50\% 
 are valid.
 
 %%blk results.e5.happened
-\textbf{What happened.} Each system reacted differently (Figure~\ref{fig:exp-five}).
+\textbf{What happened.} Figure~\ref{fig:exp-five} shows the three reactions.
 
 %%blk results.e5.votes
 \emph{etcd stopped once and elected a new leader.} Section~\ref{sec:reckillfull} follows one trial
@@ -983,13 +989,15 @@ Paxos, \(n = 3\) & 0 of 3 & -- & -- & \(\geq\)~119~s & 100\% \\
 % campaign.log (campaign-extra/2026-12-28T004431Z): median 0.0495 s, 0.043 to 0.082 s.
 \begin{itemize}[topsep=3pt,itemsep=0pt]
   \item The \emph{failover time} runs from the mark, the return of the kill command, to the first
-  commit (\texttt{manifest.json}). It is slightly too short, because the node dies before the mark.
-  The other servers lost their connection to it \meas{etcd.killdelay}~s (etcd) and
-  \meas{tendermint.killdelay}~s (CometBFT) before the mark (medians, from their logs). In etcd the
-  writes had stopped even earlier: the last one that committed was planned
-  0.05~s before the mark (median of the 30 trials, 0.04 to 0.09~s), so its times are too
-  short by about this much. CometBFT replies in blocks, which do not show this moment. Its
-  kill command took 0.05~s (median, at most 0.08~s), and its times miss no more than this.
+  commit (\texttt{manifest.json}). It is slightly too short, because the node dies before the mark:
+  \begin{itemize}[topsep=1pt,itemsep=0pt]
+    \item \emph{etcd}: about 0.05~s too short. By the number of writes that still committed, the last of them
+    was planned this long before the mark (median of the 30 trials, 0.04 to 0.09~s).
+    \item \emph{CometBFT}: at most 0.08~s too short, the longest time that a kill command took
+    (median 0.05~s). Its replies come in blocks, which do not show when the node died.
+  \end{itemize}
+  The other servers lost their connection to the node \meas{etcd.killdelay}~s (etcd) and
+  \meas{tendermint.killdelay}~s (CometBFT) before the mark (medians, from their logs).
   \item The \emph{longest gap} counts whole seconds without a commit (\texttt{throughput.csv}), so
   the real pause can be almost 2~s longer. For CometBFT, the logs of the validators give it exactly:
   the longest pause of a trial has a median of \meas{tendermint.pause}~s
@@ -1266,14 +1274,14 @@ Blocks of crashed proposers dominated by timeouts &
 1 of 4 killed: a pause of about 6~s every \meas{tendermint.gap.spacing}~s (E5) & Agrees \\
 \addlinespace
 Own code, 2 vCPUs~\cite[pp.~6, 8]{alqahtani2021bottlenecks} &
-Tendermint the slowest of all protocols tested, because it waits before each block &
+Tendermint has the highest latency of all protocols tested, because it waits before each block &
 CometBFT the highest median of the four (E1) & Agrees \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 %%blk results.papers.02
-\textbf{EPaxos} is the sharpest one. Moraru et al.~\cite{moraru2013epaxos} and Matte et
+\textbf{EPaxos} is the sharpest disagreement. Moraru et al.~\cite{moraru2013epaxos} and Matte et
 al.~\cite{matte2021wasteful} found it ahead of Multi-Paxos. Ailijiang et al., who used Paxi as this
 thesis does, found it behind~\cite{ailijiang2019dissecting}, as in E4. Moraru et al.\ used their own
 code and clients that send batches. Matte et al.\ do not name their code, and they used five nodes
@@ -1286,8 +1294,8 @@ Paxi has no such mode (Section~\ref{sec:threats}). The load matters as well: the
 \textbf{CometBFT.} Buchman~\cite{buchman2016masc} and Alqahtani and
 Demirbas~\cite{alqahtani2021bottlenecks} measured a lower throughput with eight validators than with
 four, and E3 a higher rate with seven. In E3, one step in one ladder decides. Buchman loaded the
-transactions in advance and set the commit timeout to 1~ms, and found no fall on machines with
-32~vCPUs. Those of E3 have two.
+transactions in advance and set the commit timeout to 1~ms. On machines with 32~vCPUs and with the
+largest blocks, Buchman found no fall from 4 to 16 validators. The machines of E3 have two vCPUs.
 
 \textbf{The routing of etcd.} The etcd guide measures at full load, and E2 at 75\%.
 

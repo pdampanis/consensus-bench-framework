@@ -321,7 +321,7 @@ counts the nodes from~0:
 04:21:29.982 ... phase: fault marked at t=120133 ms
 \end{verbatim}}
 
-The mark is set when the command has returned, and the recovery time counts from it.
+The mark is set when the command has returned, and the failover time counts from it.
 On node~2, Docker records the kill in the same second
 (\path{events/10.0.0.12.txt}).
 
@@ -350,7 +350,7 @@ only. The connection broke 0.03~s before the mark.
 Table~\ref{tab:recetcdkill} shows what happened to the writes that were planned for
 each second. In second~120, 989 writes committed, as many as are
 planned in 0.07~s, and the mark is at 0.13~s. The writes therefore stopped about
-0.06~s before the mark, and the recovery time of this trial is too short by about this
+0.06~s before the mark, and the failover time of this trial is too short by about this
 much.
 
 In total, 19\,640 writes have an unknown result. The connection of 170 of
