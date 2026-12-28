@@ -3212,7 +3212,7 @@ def selftest_stats(td: Path):
         "as never recovered: brief; undecided, in no failover value and no gap: null"), \
         failover_doubt(trials)
     assert failover_doubt(trials[:1] + trials[3:4]) == ""
-    # Table 6.9: a median of 0 counted seconds is a stall of less than 2 s,
+    # Table 6.8: a median of 0 counted seconds is a stall of less than 2 s,
     # never "0 s"; a lower bound of 0 and every other value print as they are.
     def gap_text(*obs):
         return gap_tex([{"throughput": {"zero_gap_longest_s": s, "zero_gap_censored": c,
