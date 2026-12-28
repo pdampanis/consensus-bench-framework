@@ -94,6 +94,30 @@
 \usepackage{subcaption}
 \usepackage{float}
 
+% ---- Code listings ---------------------------------------------------
+% One plain style for every listing: monospace, small line numbers, a thin
+% frame, long lines broken. No colours. Ligatures off, so that quotes and
+% dashes print as they are in the code. Only ASCII inside a listing: the
+% package misplaces other characters under XeLaTeX.
+%   \begin{dgcode}{short caption}{long caption}\label{lst:x}
+%   \begin{lstlisting} ... \end{lstlisting}
+%   \end{dgcode}
+% dgcode keeps the caption and the code on one page. The label stands
+% outside lstlisting, where tools/latex-check.py can see it.
+\usepackage{listings}
+\newfontfamily\dgcodefont[Scale=\thesismonoscale,Ligatures=TeXOff]{\thesismono}
+\lstset{
+  basicstyle=\dgcodefont\fontsize{8.5}{9.9}\selectfont, columns=fullflexible, keepspaces=true,
+  upquote=true, showstringspaces=false, breaklines=true, breakatwhitespace=true,
+  numbers=left, numberstyle=\scriptsize\color{black!60}, numbersep=6pt,
+  xleftmargin=1.9em, framexleftmargin=1.7em, frame=single, framerule=0.3pt,
+  rulecolor=\color{black!40}, aboveskip=4pt, belowskip=0pt,
+}
+\newenvironment{dgcode}[2]
+  {\par\addvspace{10pt}\noindent\minipage{\linewidth}%
+   \captionsetup{type=lstlisting,position=top,skip=4pt}\caption[#1]{#2}}
+  {\endminipage\par\addvspace{10pt}}
+
 % ---- Diagrams --------------------------------------------------------
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds,shapes.geometric,
