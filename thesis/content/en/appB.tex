@@ -215,7 +215,7 @@ check excluded two runs of the campaign, one of etcd at \(n = 5\) and one at
 One script does the data analysis, \path{analysis/analyse.py}. It reads the
 folder of every run (Table~\ref{tab:recfiles}), the plan, the list of
 checksums and the \(r_{\max}\) values of the pilot. It works in four steps,
-and a second script, \path{thesis/figures/results/make_ch6.py}, adds the
+and a second script, \path{thesis/figures/results/plot_results.py}, adds the
 fifth. Figure~\ref{fig:analysispath} shows the files that each step writes.
 
 %%blk app.code.analysis.steps
@@ -227,25 +227,25 @@ fifth. Figure~\ref{fig:analysispath} shows the files that each step writes.
   computes the distribution of the failover times.
   \item It compares pairs of cells with Cliff's \(\delta\), and in E4 also
   with the test of significance. It also compares the \(r_{\max}\) values.
-  \item It writes the values into a file of the thesis. The text of
-  Chapter~\ref{ch:results} calls each of these values by its name.
-  \item The second script adds the counts of runs and the tests after the
-  campaign, and draws the plots.
+  \item It writes the values into one file. Every value that
+  Chapter~\ref{ch:results} prints from it has a name there.
+  \item The second script adds the counts of runs and the values of the tests
+  after the campaign, and draws the plots.
 \end{enumerate}
 
 %%blk app.code.analysis.fig
 \dgfigure{fig:analysispath}%
-{From the raw files to the text of the results.}%
-{From the raw files to Chapter~\ref{ch:results}. The left column names the
+{From the raw files to the values and plots of the results.}%
+{From the raw files to the values and plots of Chapter~\ref{ch:results}. The left column names the
 script, and the right column names the files that each step writes. The files
-of steps 1 to~3 go to the folder \path{analysis/} of the archives. The files of steps 4 and~5 are part
-of the source of the thesis.}%
+of steps 1 to~3 go to the folder \path{analysis/} of the archives, and those of steps 4 and~5 to the
+repository.}%
 {\input{figures/src/fig-analysispath}}
 
 %%blk app.code.analysis.cmd
-One command, \texttt{scripts/rebuild\_ch6.sh ARCHIVES}, runs both scripts,
-where \texttt{ARCHIVES} is the folder of the archives. If the files of the
-thesis do not change, the thesis prints what the archive gives.
+One command, \texttt{scripts/rebuild\_results.sh ARCHIVES}, runs both scripts,
+where \texttt{ARCHIVES} is the folder of the archives. If the files in the
+repository do not change, the printed values are those that the archive gives.
 
 %%blk app.code.filter
 A run that is not valid leaves the analysis in step~1

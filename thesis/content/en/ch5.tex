@@ -1403,9 +1403,9 @@ difference becomes a claim. One script, \mbox{\texttt{analysis/analyse.py}}, com
 the raw results and writes the medians with their confidence intervals, Cliff's \(\delta\) and the
 \(p\)-values with the correction of Holm, which the next paragraphs explain. It also compares the
 \(r_{\max}\) of two ladders. It gives no verdict on a latency: that verdict is read from its files,
-by the rule of Section~\ref{sec:claimrule}. A second script, \path{make_ch6.py}, makes the other
+by the rule of Section~\ref{sec:claimrule}. A second script, \path{plot_results.py}, makes the other
 values and the plots of Chapter~\ref{ch:results}. Section~\ref{sec:codeanalysis} shows the code, and
-its Figure~\ref{fig:analysispath} the path from the raw files to the text.
+its Figure~\ref{fig:analysispath} the path from the raw files to these values and plots.
 
 %%blk method.stats.01
 Six to eight valid runs per cell are a small sample, and latency distributions are skewed, with
@@ -1735,8 +1735,8 @@ and to repeat the campaign. Four measures serve this purpose:
   reason, and that the archive carries the file of \(r_{\max}\) and windows that the plan came
   from, with a value for every system and size of the plan. Only then are the machines deleted.
   \item \textbf{Scripts rebuild the values and the plots of Chapter~\ref{ch:results}} from the
-  archive. One command, \texttt{scripts/rebuild\_ch6.sh}, runs \texttt{analyse.py} and
-  \texttt{make\_ch6.py} (Section~\ref{sec:codeanalysis}).
+  archive. One command, \texttt{scripts/rebuild\_results.sh}, runs \texttt{analyse.py} and
+  \texttt{plot\_results.py} (Section~\ref{sec:codeanalysis}).
 \end{enumerate}
 
 %%blk method.repro.02

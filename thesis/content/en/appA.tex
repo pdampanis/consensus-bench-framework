@@ -545,13 +545,13 @@ Drawings & PGF/TikZ 3.1.10, PGFPlots 1.18.1, XeTeX (TeX Live 2023) &
 \newline \texttt{make figure FIG=fig-smr} \\
 \addlinespace
 Plots of Chapter~\ref{ch:results} & Python 3.12.3, matplotlib 3.11.2 &
-\path{thesis/figures/results/make_ch6.py}.
-\newline \texttt{python3 thesis/figures/results/make\_ch6.py ARCHIVES} \\
+\path{thesis/figures/results/plot_results.py}.
+\newline \texttt{python3 thesis/figures/results/plot\_results.py ARCHIVES} \\
 \addlinespace
 Panels of Chapter~\ref{ch:results} & Grafana 11.1.0 on Prometheus 2.53.0,
 Google Chrome, Pillow 13.0.0 &
 \path{scripts/evidence.py} takes the pictures from a copy of the database;
-\path{make_ch6.py} cuts the panels.
+\path{plot_results.py} cuts the panels.
 \newline \texttt{scripts/evidence.py ARCHIVE ARCHIVES/evidence} \\
 \addlinespace
 Panels of this appendix & Grafana 11.1.0, Google Chrome &
