@@ -93,12 +93,15 @@ def cmd_manifest():
     thing here a person filled in by hand."""
     known = {r[0]: (r[1], r[5] if len(r) > 5 else "") for r in read_manifest()}
     rows = scan()
+    here = {r[0] for r in rows}
+    absent = [r for r in read_manifest() if r[0] not in here]
     kept = 0
     for r in rows:
         sha, key = known.get(r[0], ("", ""))
         if key and sha == r[1]:          # same file, same content -> same paper
             r[5] = key
             kept += 1
+    rows = sorted(rows + absent)         # a paper that is not here keeps its row
     write_manifest(rows)
     mapped = sum(1 for r in rows if r[5])
     print(f"{MANIFEST.relative_to(ROOT)}: {len(rows)} files, {mapped} mapped to a "
@@ -119,13 +122,16 @@ def cmd_verify():
         if name not in recorded:
             print(f"FAIL  {name}: on disk, not in the manifest")
             problems += 1
-        elif name not in disk:
-            print(f"FAIL  {name}: in the manifest, not on disk")
-            problems += 1
-        elif disk[name][1] != recorded[name][1]:
+        elif name in disk and disk[name][1] != recorded[name][1]:
             print(f"FAIL  {name}: content changed "
                   f"({recorded[name][1]} -> {disk[name][1]})")
             problems += 1
+
+    # The papers are not in the repository (rights), so a clone has only the list.
+    missing = set(recorded) - set(disk)
+    if missing:
+        print(f"WARN  {len(missing)} of {len(recorded)} papers are not on this disk "
+              f"(links: corpus/README.md)")
 
     # Byte-identical copies are not an error, but a rename that leaves two
     # names for one file makes `[corpus N]` ambiguous. Say so.
@@ -177,7 +183,7 @@ def bib_entries():
 def cmd_fetch(dry_run):
     """Three buckets, and the order matters: a paper the corpus already
     holds must never be reported as one to chase through a paywall."""
-    rows = read_manifest()
+    rows = [r for r in read_manifest() if (CORPUS / r[0]).exists()]
     have_ids = {r[3] for r in rows if r[3]}
     # The bibkey column is the STRONGER signal — it is the one a person
     # filled in — and ignoring it told you to chase a dozen papers the

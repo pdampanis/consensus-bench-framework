@@ -24,6 +24,7 @@ deletes() { "$S/deadman.sh" --dry-run --servers "$FIX" --now "$1" 2>&1 | sed -n 
 # --- the Python tools run directly, as the runbook calls them ------------
 check "gen_plan.py runs directly (executable, shebang)" "$S/gen_plan.py" --selftest
 check "step_test.py runs directly (executable, shebang)" "$S/step_test.py" --selftest
+check "test_corpus.py: the paper list works without the papers" python3 "$S/test_corpus.py"
 check "g3.py runs directly (executable, shebang)" "$S/g3.py" --selftest
 check "evidence.py runs directly (executable, shebang)" "$S/evidence.py" --selftest
 

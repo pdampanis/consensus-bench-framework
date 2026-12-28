@@ -151,6 +151,6 @@ Servers cost money from step 6. What the pilot changed, and why:
 | [analysis/](analysis/README.md) | from collected results to tables, figures and thesis numbers |
 | [thesis/](thesis/README.md) | the thesis text, English and Greek (LaTeX) |
 | [docs/](docs/README.md) | decisions, method, runbook, history |
-| [corpus/](corpus/README.md) | the source papers |
+| [corpus/](corpus/README.md) | the list of the source papers, with links |
 
 If two documents disagree, the code wins. License: [MIT](LICENSE).

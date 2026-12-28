@@ -124,7 +124,7 @@ reports `failed`, never data.
 Around the harness: `infra/` (Terraform `main.tf`, `cloud-init.yaml`, pinned
 Dockerfiles for paxi and hotstuff), `observability/` (Prometheus + Grafana as
 code, offline replay), `scripts/` (bootstrap, deploy, `collect.sh` +
-`verify.sh`, watchdog, dead-man switch), `corpus/` (source papers).
+`verify.sh`, watchdog, dead-man switch), `corpus/` (list of the source papers; the PDFs stay on your own disk).
 
 ## Thesis (`thesis/`)
 ```bash
