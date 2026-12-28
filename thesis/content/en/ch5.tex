@@ -170,7 +170,8 @@ Only HotStuff has no driver. Its benchmark runs its own client, which
 sends transactions at a fixed rate, and the harness can only parse the
 logs of that client and of the nodes afterwards. The load model of this
 section cannot be applied to it, so HotStuff is covered from the
-literature only (Section~\ref{sec:hotstuff}).
+literature only (Section~\ref{sec:hotstuff}). Section~\ref{sec:scope} gives the
+reasons for the four measured systems.
 
 %%blk method.openloop.head
 \subsection{Open loop and the intended send time}
@@ -759,6 +760,85 @@ that chrony estimates to stay small. These two conditions became part of
 the check after the canary of Section~\ref{sec:pilot} had shown their
 values on the testbed.
 
+%%blk method.studies.head
+\subsection{Setups of earlier studies}
+\label{sec:otherstudies}
+
+%%blk method.studies
+Published measurements of the same protocols shaped parts of this setup.
+Table~\ref{tab:otherstudies} lists six of them. Besides Paxi itself, two
+parts of the code come directly from such a study: the 1,000 keys of the Paxi
+benchmark, and the throughput per unit of CPU of Matte et al. The other matches make it easier to set the results
+beside published ones (Section~\ref{sec:respapers}). The rules for measuring
+come from other papers, which are cited where the rule is used: the intended
+send time (Section~\ref{sec:openloop}), the order of the runs
+(Section~\ref{sec:runorder}) and the statistics
+(Section~\ref{sec:statistics}).
+
+%%blk method.studies.tab
+\begin{table}[tbp]
+\centering
+\caption[Setups of earlier studies beside the setup of this thesis.]%
+{Setups of earlier studies beside the setup of this thesis. The first five
+ran on machines of AWS.}
+\label{tab:otherstudies}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash}p{2.3cm}
+    >{\raggedright\arraybackslash\hsize=1.12\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.92\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.96\hsize}X@{}}
+\toprule
+\textbf{Study} & \textbf{Its machines and load} & \textbf{The same here} &
+\textbf{Different here} \\
+\midrule
+Ailijiang et al., Paxi~\cite[pp.~1703--1704]{ailijiang2019dissecting} &
+9 nodes with 2 vCPUs and 8~GB in one zone; 1,000 keys; half reads; more and
+more clients until the system is full &
+Paxi, the number of keys, the size of the nodes, one zone &
+3 nodes; only writes; open loop; etcd as a product with its log on disk, which
+they switched off \\
+\addlinespace
+Matte et al.~\cite[pp.~44--45]{matte2021wasteful} &
+5 nodes with 2 vCPUs and 8~GiB; half writes; up to 90 clients in a closed loop &
+Throughput per unit of CPU, summed over the nodes &
+Open loop; one value for each run \\
+\addlinespace
+Alqahtani and Demirbas~\cite[p.~6]{alqahtani2021bottlenecks} &
+4 to 20 nodes with 2 vCPUs; up to 90 clients; small messages &
+The number of vCPUs; four nodes as the smallest cluster &
+CometBFT as it is released, not a new implementation in one framework;
+values of 1~KiB \\
+\addlinespace
+Moraru et al., EPaxos~\cite[pp.~369--371]{moraru2013epaxos} &
+3 and 5 replicas; one client machine that sends batches in an open loop; 16~B
+and 1~KB; one replica fails &
+Separate client machine, open loop, values of about 1~KB, reply after
+execution, failure of the leader &
+No batches at the client; the EPaxos of Paxi, not the code of the authors \\
+\addlinespace
+Cason et al., Tendermint~\cite[p.~28]{cason2021tendermint} &
+Up to 128 validators in 16 regions; 1~KB; all clients on one server, in a closed
+loop, spread over the validators; default settings &
+One client machine, writes spread over all validators, value size, default
+timeouts &
+4 and 7 validators in one datacenter; open loop \\
+\addlinespace
+Ongaro and Ousterhout, Raft~\cite[p.~317]{ongaro2014raft} &
+5 servers; the leader crashes 1,000 times for each choice of timeout &
+Many trials of one fault, shown as a distribution &
+30 trials; an unchanged product with its default timeout \\
+\bottomrule
+\end{tabularx}
+\end{table}
+% Read again on 28 Dec 2026 in corpus/: Ailijiang PDF p. 8 (load), p. 9
+% (m5.large, 9 replicas, 1000 objects, persistent logging disabled); Matte
+% PDF pp. 3-4; Alqahtani p. 6 (m5a.large); Moraru PDF pp. 12-14; Cason PDF
+% p. 6; Ongaro PDF p. 14. The design records that name a source:
+% docs/OBSERVABILITY_AND_EXPECTATIONS.md (K = 1000), docs/PREDICTIONS.md
+% (Matte et al.).
+
 % ---------------------------------------------------------------------
 %%blk method.pilot.head
 \section{The pilot and the load levels}
@@ -919,8 +999,7 @@ latency are made with one load generator. The check on its CPU passed in all
 The same test showed two more limits of the client, both in runs of Paxi,
 whose nodes are reached over HTTP. First, the HTTP client of Java keeps every
 connection that a short stall has opened. For each request, it then walks
-through the list of all idle ones. After a stall, a test on a laptop spent
-most of its CPU time on this walk. The driver of Paxi therefore shares its
+through the list of all idle ones, which can take most of the CPU time. The driver of Paxi therefore shares its
 writes among 16 such clients, so that each list stays short. Second, Paxi
 never answers a write that waits for a dead leader. The write times out at
 the client, but Linux keeps its local port for another 60~s. After a leader
@@ -1016,35 +1095,28 @@ from this file, and the archive of the campaign carries it
 (Section~\ref{sec:repro}).
 
 %%blk method.pilot.baselines
-After the ladders of E1, nine more runs check the remaining settings.
-There are two baseline runs per system at 75\% of its \(r_{\max}\), in the
-shape
-of the campaign, and one kill of the Paxos leader. Three validity checks
-still have provisional thresholds: the share of writes that did not
-commit, the peak
-occupancy of the window and the convergence of the throughput
-(Section~\ref{sec:validity}). The two runs per system give the values of
-these checks, and the author sets each threshold from them, with its
-number on record, before the campaign. The same runs check the warmup.
+After the ladders, nine more runs checked the remaining settings: two
+baseline runs per system at 75\% of its \(r_{\max}\), in the shape of the
+campaign, and one kill of the Paxos leader. Three validity checks
+still had provisional thresholds: the share of writes that did not
+commit, the peak occupancy of the window and the convergence of the throughput
+(Section~\ref{sec:validity}). The author set each threshold from the values of
+these runs, before the campaign. The same runs checked the warmup.
 For the committed and timed-out writes, the median latency of the last
 30~s of the warmup is compared with the median of the first 30~s of the
 measurement, both by intended send time. The \emph{drift} is the
 absolute difference of the two medians divided by the second one. A
 median of 2.0~ms at the end of the warmup and 1.5~ms at the start of
-the measurement, for example, gives a drift of 33\%. If the drift
-exceeds 10\% in any baseline run that is kept, the warmup is lengthened
-before the campaign. This limit of 10\% is provisional as well, and the
-author confirms it together with the thresholds. The drift is reported,
-not used as a check of each run. The Paxos kill confirms that the stall of Paxos without its leader
-(Section~\ref{sec:experiments}) stays in the data as a valid run. If
-this run is excluded, the author decides how to proceed before the
-campaign starts.
+the measurement, for example, gives a drift of 33\%. A drift above 10\% in
+any baseline run would have lengthened the warmup. The drift is reported,
+not used as a check of each run. The Paxos kill tested that the stall of Paxos
+without its leader (Section~\ref{sec:experiments}) stays in the data as a valid
+run.
 
 All nine runs passed every check, with values far from the thresholds, and the
 drift stayed under its limit in every one. The three thresholds, the limit of
-the drift and the warmup therefore stay as they were, and they are the final ones
-of the campaign. The Paxos kill was valid too. None of the runs of the pilot is
-pooled into a cell of
+the drift and the warmup therefore stayed as they were. The Paxos kill was
+valid too. None of the runs of the pilot is pooled into a cell of
 the campaign. The ladders give only \(r_{\max}\) and the windows, which
 Chapter~\ref{ch:results} reports together with the capacity verdicts of
 E3 (Section~\ref{sec:claimrule}).
@@ -1435,14 +1507,11 @@ stopped earlier: the archive is not accepted until every run has them
 (Section~\ref{sec:repro}).
 
 %%blk method.validity.tab
-% PILOT: the thresholds marked provisional in validity/ValidityChecker
-% .java (window, error share, convergence) are fixed by the pilot
-% (Section 5.3). Update this table if the pilot changes any of them.
 \begin{table}[tbp]
 \centering
 \caption[The validity checks of every run.]%
-{The validity checks of every run. The author sets the thresholds of
-the window, the error share and the convergence check from the pilot
+{The validity checks of every run. The baseline runs of the pilot confirmed the
+thresholds of the window, the error share and the convergence
 (Section~\ref{sec:pilot}).}
 \label{tab:gates}
 \small
@@ -1897,6 +1966,79 @@ The repository of this thesis holds the code, the plan, the registered
 predictions and a diary of what happened during the campaign. The archive of
 the raw results, about 600~MB, is kept outside it.
 
+%%blk method.trust.head
+\subsection{Why the numbers can be trusted}
+\label{sec:trust}
+
+%%blk method.trust
+No single check shows that a number is right. Table~\ref{tab:trust} collects
+the checks of this thesis. Each one looks for a different kind of error, and
+each has a limit.
+
+%%blk method.trust.tab
+\begin{table}[tbp]
+\centering
+\caption[The checks behind the numbers of this thesis.]%
+{The checks behind the numbers of this thesis. A steady run is a run without a
+node kill.}
+\label{tab:trust}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}
+    >{\raggedright\arraybackslash}p{2.5cm}
+    >{\raggedright\arraybackslash\hsize=1.12\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.94\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.94\hsize}X@{}}
+\toprule
+\textbf{Question} & \textbf{Check} & \textbf{Result} & \textbf{Limit} \\
+\midrule
+Does the harness work as described? & About 550 automated tests, with the
+simulated stall of Section~\ref{sec:openloop}; reference files for the start
+commands & All passed in the last full run, on 26 December 2026 & Tests check
+the program, not a server under load \\
+\addlinespace
+Does it measure like the native tools? & Harness and tool, one after the other,
+at the rates of E1 (Section~\ref{sec:aftertests}) & etcd is inside the band of
+15\%, Paxos is not & The harness reads the median of Paxos
+\meas{g3.paxos.r6821.diff} to \meas{g3.paxos.r2274.diff}~ms higher, and only a
+part of this is explained \\
+\addlinespace
+Did the load generator limit a run? & CPU, backlog and window of every run
+(Table~\ref{tab:gates}) & The CPU stayed below its limit in all
+\meas{runs.all.planned} runs & Two runs of etcd filled their window and do not
+count \\
+\addlinespace
+Did the system commit what the harness counted? & The commit counter of the
+system itself, read by Prometheus, for every steady run & Less than 0.1\% apart for
+etcd, at most 2\% for CometBFT, which counts whole blocks & Paxi has no such
+counter: the reply to the client is the only count \\
+\addlinespace
+Is the analysis correct? & Separate code computes percentiles, counts, rates
+and failover times again from the raw files & No difference in
+\meas{runs.all.planned} runs & Both read the same files \\
+\addlinespace
+Are the CPU values correct? & The formula of the Grafana panels, for the busiest
+node of every valid steady run & At most 1.2 percentage points apart & Both use
+the same samples, one every 5~s \\
+\addlinespace
+Is the archive complete? & Checksums, and a script that repeats these checks on
+a copy & It accepted the good copy and rejected eight damaged ones & It finds
+damage, not a wrong setup \\
+\bottomrule
+\end{tabularx}
+\end{table}
+% Evidence: metrics review of 27 Dec 2026 and final review of 28 Dec 2026:
+% 279 runs computed again, 0 differences; etcd_server_proposals_committed_
+% total, 56 runs, at most 0.07 %; cometbft_consensus_total_txs, 32 runs,
+% at most 2.0 %; CPU, 208 runs, at most 1.2 points. The scripts
+% (check_block.sh, prove_fail.sh) are not in the repository yet.
+
+%%blk method.trust.limits
+Two limits hold for the whole table. Nobody outside this project has repeated
+the campaign or the checks. And the checks show that a number describes this
+testbed correctly, not that it holds elsewhere. Section~\ref{sec:threats}
+deals with that question.
+
 % ---------------------------------------------------------------------
 %%blk method.threats.head
 \section{Threats to validity}
@@ -1948,15 +2090,12 @@ Chapter~\ref{ch:decision} discusses the threats together with the results.
   stall. The bound of 5~s and the window also cut long stalls short, so a longer wait
   appears as a lower bound or as a censored failover, never as a
   measured time.
-  \item \emph{The load levels.} \(r_{\max}\) is an estimate from the
-  pilot, taken from one ladder for each system and size, with the
-  resolution of
-  one step of the ladder, a factor of 1.25. If the rate made the next steps fail, the true limit can lie up to 25\%
-  above \(r_{\max}\). If a short disturbance did, it can lie higher. A
-  difference in capacity smaller than one step cannot be shown. A difference of exactly one step can also
-  arise by chance, because each step runs once. Of the validity checks, the pilot applies
-  only the rate check to a step, so a step that the load generator limits
-  could still set \(r_{\max}\). The limit that ends a ladder can also belong to
+  \item \emph{The load levels.} \(r_{\max}\) comes from one ladder for each
+  system and size, with the resolution of one step (Section~\ref{sec:pilot}). If
+  a short disturbance ended a ladder, the true limit can lie more than 25\%
+  above \(r_{\max}\). A
+  difference in capacity smaller than one step cannot be shown. A difference of
+  exactly one step can also arise by chance, because each step runs once. The limit that ends a ladder can also belong to
   the implementation or its settings and not to the protocol, such as the
   storage limit of etcd or the debug log of Paxi. Chapter~\ref{ch:results}
   therefore names what ended each ladder. The cells at 100\% run at the edge of
