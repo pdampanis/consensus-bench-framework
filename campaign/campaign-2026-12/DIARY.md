@@ -298,8 +298,10 @@ the median, because the level of a run can weigh more than the size of the clust
 
 ## Tests after the campaign (27 Dec 22:43 to 28 Dec 06:27 UTC, same servers)
 
-These tests are not campaign data. They were decided after the campaign data was seen, and no campaign value was changed. Each one had its rules
-written before its first run.
+These tests are not campaign data. No campaign value was changed. Tests 1 to 3 were decided after
+the campaign data was seen. The comparison with the native tools (G3) and the test of the sleep states were planned before the campaign (D64).
+The rules for reading the runs without the log were written before the first of them, and G3 keeps its band of 15 %. For the garbage collections
+only the question was written down before the runs; the limits (95 % of the rate, 0.5 s) were chosen while reading the data. (Corrected 28 Dec.)
 
 **1. Paxos and EPaxos without Paxi's debug log.** Paxi writes one debug line or more for each write (event 5). First 9 runs, then all 80 runs of E4 again,
 with the same keys, order, rate (5457 writes/s), windows and program; only `-log_level info` was added. 80 of 80 runs are valid.

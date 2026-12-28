@@ -412,9 +412,11 @@ latencies that Cason et al.\ report also include this delay of
 
 %%blk bft.tm.impl.fault
 In Experiment~E5 the fault injector kills one of the four validators, and
-the client keeps its round-robin order after the kill. A small share of
-the writes therefore goes to the stopped validator and fails at the
-client. The analysis reports these writes (Chapter~\ref{ch:method}).
+the client keeps its round-robin order after the kill. When the stopped
+validator refuses a write, the client skips it for one second, so only a small
+share of the writes fails there. A write also fails when it waits longer than its
+bound of 5~s, for example while the cluster waits for the stopped proposer. The
+analysis reports both kinds (Chapter~\ref{ch:method}).
 
 %%blk bft.tm.pred.head
 \subsection{Predictions}

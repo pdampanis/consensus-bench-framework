@@ -236,6 +236,9 @@ def values():
         lost = [100 * x / (x + float(r["post_mark_committed"])) for r in ev[s]
                 for x in [float(r["post_mark_rejected"]) + float(r["post_mark_indeterminate"])]]
         add(f"{s}.failover.lost", st.median(lost), "share of the writes after the mark that did not commit, %")
+    add("tendermint.failover.refused", st.median(
+        100 * float(r["post_mark_rejected"]) / sum(float(r[f"post_mark_{k}"]) for k in ("committed", "rejected", "indeterminate"))
+        for r in ev["tendermint"]), "of these, refused by the stopped validator, % of all writes after the mark")
     gaps = [[int(re.match(r"\d+", g)[0]) for g in r["zero_gaps_s"].split("|")
              if int(re.search(r":(?:>=)?(\d+)", g)[1]) >= 5] for r in ev["tendermint"]]
     add("tendermint.gap.spacing", st.median(b - a for g in gaps for a, b in zip(g, g[1:])),

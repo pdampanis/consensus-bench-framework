@@ -918,7 +918,9 @@ proposer in some trials only. Its turn comes back every four blocks, so a pause 
 to \meas{tendermint.gap.longest}~s returned about every
 \meas{tendermint.gap.spacing}~s until the end of the run. The cluster therefore stayed
 alive, but \meas{tendermint.failover.lost}\% of the writes after the kill waited longer
-than their bound of 5~s. In etcd it was \meas{etcd.failover.lost}\%.
+than their bound of 5~s. In etcd it was \meas{etcd.failover.lost}\%. These writes were
+not lost at the stopped validator: it refused only \meas{tendermint.failover.refused}\%
+of the writes, because the client then skips it for one second.
 
 %%blk results.e5.graf
 \dgfigure{fig:rese5graf}%
@@ -949,9 +951,9 @@ The campaign left three questions about its own setup: what the debug log of Pax
 does, why EPaxos pauses, and how much the harness itself adds. Four tests on the same
 machines looked for answers, from 27 December 2026, 22:43, to 28 December, 06:27 UTC.
 The first is the repeat of E4 in Table~\ref{tab:rese4}, which followed a first try with
-nine of its rows. All four were decided after
-the data of the campaign was seen, and the rules for reading them were written before
-their runs. They change no verdict. E1, E5 and the ladders with repeated steps were
+nine of its rows. The first three were decided after the data of the campaign was
+seen, and the fourth, the comparison with the native tools, was planned before the
+campaign (Section~\ref{sec:aftertests}). They change no verdict. E1, E5 and the ladders with repeated steps were
 not run again without the log.
 
 %%blk results.after.ladder
@@ -1012,7 +1014,8 @@ of the run had less than 95\% of the offered writes, and all
 0.5~s. At \meas{e1.epaxos.r75.rate} it was \meas{gc.r5457.inside} of
 \meas{gc.r5457.slow}. Such collections cover \meas{gc.r7276.share} and
 \meas{gc.r5457.share}\% of the time, so chance alone does not explain the match. The
-longest took \meas{gc.r7276.longest}~s. This is still a coincidence in time from two
+longest took \meas{gc.r7276.longest}~s. The limits of 95\% and 0.5~s were chosen while
+reading the data. This is still a coincidence in time from two
 runs, and not a test with the collector switched off. Why node~2 collects for longer
 than the other two is not known.
 

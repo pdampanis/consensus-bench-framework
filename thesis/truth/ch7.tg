@@ -426,10 +426,10 @@ serves = ch7 RQ2 RQ3
 [claim decision.framework.matrix.order#1]
 says  = A measured row separates two systems only under the claim rule; no clear difference and not testable are possible outcomes.
 ev    = supports repo | repo:thesis/content/en/ch5.tex | method.claim.01 | A measured difference becomes a claim only under a fixed rule
-        supports repo | repo:thesis/content/en/ch6.tex | results.lead | or not testable
+        supports repo | repo:thesis/content/en/ch6.tex | results.lead | is not testable
 
 [block decision.framework.matrix.rows]
-hash   = b7efd498b010
+hash   = dafa1f0eb99d
 gist   = What each row of the matrix holds, what the experiments add to it, and which comparisons it allows.
 serves = ch7 RQ3 RQ4 RQ5 E1 E2 E3 E4 E5
 

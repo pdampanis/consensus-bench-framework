@@ -553,7 +553,7 @@ cites = romano2006ordinal
 ev    = supports romano2006ordinal | note | abstract | an effect size for ordinal data
 
 [block intro.contrib.artifact]
-hash   = 1e8f4f8ea414
+hash   = 30703b6de2ca
 gist   = Contribution 4: a reproducible artifact (Terraform, pinned systems, monitoring, a script that rebuilds the results of Chapter 6).
 serves = ch1.plan ch5
 

@@ -294,7 +294,7 @@ ev    = supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Diss
         supports ailijiang2019dissecting | corpus:Ailijiang et al. - 2019 - Dissecting the Performance of Strongly-Consistent Replication Protocols.pdf | PDF p. 9 | differences in message serialization
 
 [block cft.paxos.impl.02]
-hash   = 972890397a70
+hash   = c9a66a0ce221
 gist   = In Paxi a write commits in memory after one round trip to a majority, the client is answered after execution, and the first replica asked becomes the leader.
 serves = RQ3 RQ4 E1
 
@@ -305,10 +305,10 @@ ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b
         supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | line 12, the same flag in EPaxos | Reply to client when request is committed, instead of executed
 
 [claim cft.paxos.impl.02#2]
-says  = Paxi keeps its log and its key-value store in memory and never writes them to disk.
+says  = Paxi keeps its log of commands and its key-value store in memory; only its debug log goes to the disk.
 cites = paxi6823d0b
 ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/db.go | NewDatabase, lines 69-76 | data: make(map[Key]Value)
-review = That nothing is written is an absence: a search of the tree at 6823d0b finds only the debug log files (log/log.go:117).
+review = That nothing is written is an absence: a search of the tree at 6823d0b finds only the debug log files (log/log.go:117), which hold every message at the default level.
 
 [claim cft.paxos.impl.02#3]
 says  = The leader is elected lazily: the first replica that receives a request while it knows no leader runs Phase 1.

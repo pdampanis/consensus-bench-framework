@@ -297,7 +297,7 @@ gist   = Table 6.10: refused votes against the failover time in 30 trials.
 serves = E5
 
 [block results.e5.cmt]
-hash   = 42b6b3ed7b1d
+hash   = f38725112479
 gist   = The pause of CometBFT returns at each turn of the dead validator, so 22% of the later writes miss their bound.
 serves = E5 RQ4
 
@@ -312,13 +312,13 @@ gist   = All three predictions supported; etcd pauses once, CometBFT again and a
 serves = E5 RQ4
 
 [block results.after.01]
-hash   = 32b001778fc3
-gist   = Four tests after the campaign, decided after its data was seen; they change no verdict.
+hash   = 8fe574ec1060
+gist   = Four tests after the campaign, three decided after its data was seen and one planned before it; they change no verdict.
 serves = ch6 RQ5
 
 [claim results.after.01#1]
-says  = All four tests were decided after the campaign data was seen and had their rules written before.
-ev    = supports repo | repo:campaign/campaign-2026-12/DIARY.md | Tests after the campaign | They were decided after the campaign data was seen
+says  = Three of the tests were decided after the campaign data was seen; the comparison with the native tools was planned before the campaign.
+ev    = supports repo | repo:campaign/campaign-2026-12/DIARY.md | Tests after the campaign | were planned before the campaign (D64)
 
 [block results.after.ladder]
 hash   = 67dd8f879857
@@ -331,7 +331,7 @@ gist   = Table 6.11: the ladders of Paxi without the log.
 serves = ch6 RQ5
 
 [block results.after.gc]
-hash   = d112f0f8fe1d
+hash   = df1e169c4efd
 gist   = The pauses of EPaxos lie inside long memory collections of node 2; a coincidence in time from two runs.
 serves = ch6 RQ5
 

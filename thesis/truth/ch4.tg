@@ -554,8 +554,8 @@ cites = cason2021tendermint
 ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | artificial delay of 1s
 
 [block bft.tm.impl.fault]
-hash   = 1536b6965a6e
-gist   = In E5 one validator of four is killed; the client keeps its rotation, so a small share of the writes fails, and the analysis reports them.
+hash   = 1ae4c4de0dd7
+gist   = In E5 one validator of four is killed; a small share of the writes fails at it, others wait longer than their bound, and the analysis reports both.
 serves = E5 RQ4
 
 [claim bft.tm.impl.fault#1]
@@ -563,8 +563,9 @@ says  = The fault injector kills one of the four validators.
 ev    = supports repo | repo:scripts/gen_plan.py | line 270 | target = str(n % row["size"] + 1)
 
 [claim bft.tm.impl.fault#2]
-says  = A small share of the writes after the kill fails at the client and is reported, not avoided.
+says  = The client skips the stopped validator for one second after a refusal, so a small share of the writes fails there; these are reported, not avoided.
 ev    = supports repo | repo:docs/PROJECT_STATE.md | line 489 | of post-kill writes sent to the stopped validator are reported, not avoided
+        supports repo | repo:harness/src/main/java/gr/thesis/bench/driver/CometBftDriver.java | lines 114-115 | for 1 s after it refused a connection
 
 [block bft.tm.pred.01]
 hash   = 0162d9fa580e

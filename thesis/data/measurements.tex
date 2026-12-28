@@ -550,6 +550,7 @@
 \declaremeasurement{paxos.killdelay}{0.956--3.52}   % kill_to_mark_ms, s
 \declaremeasurement{etcd.failover.lost}{1.11}   % share of the writes after the mark that did not commit, %
 \declaremeasurement{tendermint.failover.lost}{22.3}   % share of the writes after the mark that did not commit, %
+\declaremeasurement{tendermint.failover.refused}{0.268}   % of these, refused by the stopped validator, % of all writes after the mark
 \declaremeasurement{tendermint.gap.spacing}{11.0}   % zero_gaps_s, start to start of the gaps of 5 s or more, s
 \declaremeasurement{tendermint.gap.longest}{7}   % zero_gap_longest_s
 \declaremeasurement{etcd.votes.none.trials}{21}   % logs/*.gz, rejected MsgVote after the kill

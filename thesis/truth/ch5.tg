@@ -1408,17 +1408,17 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Remo
         supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/paxos/replica.go | handleRequest, line 64 | go r.Forward(r.Paxos.Leader(), m)
 
 [block method.exp.after]
-hash   = 95b47bf0ccdd
-gist   = Four tests followed the campaign on the same servers; they were decided after its data was seen, have their own rules, are not pooled and change no verdict.
+hash   = ce103e37ffd4
+gist   = Four tests followed the campaign on the same servers; three were decided after its data was seen and one was planned before; none is pooled or changes a verdict.
 serves = RQ4
 
 [claim method.exp.after#1]
-says  = The tests are no campaign data, were decided after its data was seen, and had their rules written before.
-ev    = supports repo | repo:campaign/campaign-2026-12/DIARY.md | Tests after the campaign | Each one had its rules
-review = For the test of the garbage collection only this sentence of the diary was found, no separate file with its rule.
+says  = Tests 1 to 3 were decided after the data was seen; the rules without the log came before the runs, the limits for the collections did not; the fourth test was planned before the campaign (D64).
+ev    = supports repo | repo:campaign/campaign-2026-12/DIARY.md | Tests after the campaign | were planned before the campaign (D64)
+        supports repo | repo:docs/PROJECT_STATE.md | D64 | After the last run: G3 at the campaign's rates
 
 [block method.exp.after.tab]
-hash   = d5b601301148
+hash   = b07de28c91af
 gist   = Table: the question, the design and the way to read each of the four tests after the campaign.
 serves = RQ4
 
@@ -1927,7 +1927,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvRe
         supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvResultsWriter.java | line 138 | digest-pinned image the cluster ran
 
 [block method.repro.02]
-hash   = cf9eeb46be6c
+hash   = f105e6c5bf4e
 gist   = The archive is sealed with checksums and verified before the machines are deleted; two commands rebuild Chapter 6; the repository has code, plan, predictions and diary, the raw archive is outside it.
 serves = ch5 RQ4
 

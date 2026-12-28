@@ -306,8 +306,9 @@ Protocol (HTTP), and the leader sends an accept request (Phase~2a) to
 every other replica. When a majority, the leader included, has accepted,
 the leader marks the slot as committed and tells the others. By default, Paxi replies to the client only after it
 has also executed the command in slot order. It keeps its log and its
-key-value store in memory and never writes them to disk, so it belongs
-to the memory-only class of Section~\ref{sec:durability}. The leader is
+key-value store in memory, so it belongs
+to the memory-only class of Section~\ref{sec:durability}. Only its debug
+log goes to the disk (Section~\ref{sec:commit}). The leader is
 elected lazily: the first replica that receives a client request while
 it knows no leader runs Phase~1 and becomes the
 leader~\cite{paxi6823d0b}\grey.
