@@ -206,15 +206,16 @@ request~\cite{castro1999pbft}.
 A view change costs PBFT more than a normal decision. Each VIEW-CHANGE
 message carries quorum proofs of size \(O(n)\), and the NEW-VIEW
 message carries \(O(n)\) of these messages to each of the \(n\)
-replicas. Yin et al.\ count \(O(n^3)\) authenticators for one view
-change, against \(O(n^2)\) for each decision under a stable
-primary~\cite{yin2019hotstuff}.
+replicas. Yin et al.\ count \(O(n^3)\) authenticators (signatures or MACs
+that the replicas receive) for one view change, against \(O(n^2)\) for each
+decision under a stable primary~\cite{yin2019hotstuff}.
 Table~\ref{tab:viewchange} gives \(O(n^2)\) for the view change, the
 bound after an improvement by a factor of \(O(n)\).
 
 %%blk bft.pbft.alg.05
-PBFT keeps the normal case cheap in three ways. First, the replicas
-authenticate their normal messages with MACs, and they use public-key
+PBFT keeps the normal case cheap in several ways, and three of them matter
+here. First, the replicas authenticate their normal messages with MACs, and
+they use public-key
 signatures only when there are faults~\cite{castro1999pbft}. Second, a
 replica can execute a request \emph{tentatively} once the request has
 prepared and all earlier requests have committed. A view change can still
@@ -377,11 +378,12 @@ that it has signed~\cite{cometbft0381store}\grey. Because
 consensus, but not for durable application state.
 
 %%blk bft.tm.impl.lock
-The locking rules of v0.38.17 differ from those of the paper in two
-details. A locked validator that receives a different block prevotes for
-its locked block, where the paper prevotes nil. It also releases its lock
-when more than two thirds of the voting power prevotes
-nil~\cite{cometbft0381store}\grey.
+The locking rules of v0.38.17 are not exactly those of the paper. A locked
+validator that receives a different block prevotes for its locked block,
+where the paper prevotes nil. It also releases its lock earlier: when more
+than two thirds of the voting power prevotes nil, or when it prevotes for
+another block in a later round, without waiting for a proposal that carries
+this round~\cite{cometbft0381store}\grey.
 
 %%blk bft.tm.impl.03
 The deployment keeps the consensus defaults of
@@ -391,9 +393,8 @@ v0.38.17~\cite{cometbft0381config}\grey:
   round.
   \item \texttt{timeout\_prevote} and \texttt{timeout\_precommit} are
   1~s each, plus 0.5~s for each further round.
-  \item \texttt{timeout\_commit} is 1~s. After a commit, a validator
-  waits this long before it starts the next height. The wait gives it a
-  chance to receive more precommits.
+  \item \texttt{timeout\_commit} is 1~s. The next height starts only after
+  this wait, so that late precommits for the last block can still arrive.
   \item \texttt{create\_empty\_blocks} is true. The proposer therefore
   proposes a block even when no transaction waits.
 \end{itemize}
@@ -542,8 +543,8 @@ replica votes there only when it holds the prepare QC of the block. Any
 \(n - f\) new-view messages therefore bring this QC, or a higher one, to
 the new leader~\cite[p.~3]{malkhi2023hotstuff2}\prep. The leader extends
 the highest QC that it receives and needs no further proof, and the change
-of leader costs as little as any other phase~\cite{yin2019hotstuff}. This is
-the step that Tendermint replaces with a timeout
+of leader costs as little as any other phase~\cite{yin2019hotstuff}. Tendermint
+has no such phase and waits for a timeout instead
 (Section~\ref{sec:tendermint}).
 
 %%blk bft.hs.alg.03
@@ -588,13 +589,14 @@ HotStuff-2 has two phases per view. Like HotStuff, it is linear and
 responsive in the optimistic case and has \(O(n^2)\) communication in the
 worst case. The authors state that it improves the optimistic latency of
 the HotStuff family by 33\%. Their key observation concerns the leader of
-a new view. If the leader holds the lock of the previous view, no higher
-lock can exist, and the leader proposes at once. Otherwise it waits
-\(O(\Delta)\), where \(\Delta\) is the bound on the message delay after
-the GST, to hear the locks of all correct
-replicas~\cite{malkhi2023hotstuff2}\prep. This wait happens only after a
-faulty leader or before the GST, where responsiveness is not possible
-anyway. The extended abstract reports no measurement.
+a new view. A leader that holds the lock of the previous view proposes at once,
+because that lock is the highest. A leader without it first waits
+\(O(\Delta)\), where \(\Delta\) is the bound on the message delay after the
+GST, so that the lock of every correct replica can reach it. Such a wait
+comes only after a faulty leader or after a view before the GST. After the
+GST, a series of correct leaders therefore waits at most once, before its
+first block~\cite[p.~3]{malkhi2023hotstuff2}\prep. The extended abstract
+reports no measurement.
 
 %%blk bft.hs.impl.head
 \subsection{Implementation in the repository and reason for absence}
@@ -667,8 +669,27 @@ blocks~\cite[p.~30]{cason2021tendermint}. Throughput fell by
 63\%~\cite[p.~31]{cason2021tendermint}, and the authors observed no
 violation of safety or liveness~\cite[p.~23]{cason2021tendermint}. H-BFT-3
 expects the same mechanism at four validators, where every fourth height
-has a stopped first proposer (Section~\ref{sec:cometbft}), and
-Experiment~E5 showed it there (Section~\ref{sec:rese5}).
+has a stopped first proposer (Section~\ref{sec:cometbft}), and the
+pauses of Experiment~E5 fit it (Section~\ref{sec:rese5}).
+
+%%blk bft.scale.buchman
+Buchman also measured Tendermint at several sizes, with transactions of
+250~bytes that were loaded in advance and with every timeout except that of
+the proposal set to 1~ms. The highest throughput measured falls with the
+size~\cite[pp.~65--68]{buchman2016masc}. In one datacenter, it fell from
+about 27\,000 transactions per second with 4 validators to about 15\,000
+with 8 and about 10\,500 with 16. Over seven datacenters, it fell from about
+10\,600 with 4 validators to about 4\,300 with 64. On machines with 32
+vCPUs, however, 4 and 16 validators reached the same rate, about 19\,500,
+with the largest blocks tested, and 32 validators reached about
+16\,200~\cite[p.~69]{buchman2016masc}. All these rates are read from the
+plots.
+% Read on 28 Dec 2026 in corpus/, PDF pp. 76-80 as images. Figure 9.1 (seven
+% datacenters): 10 600 (4), 9 500 (8), 7 600 (16), 5 400 (32), 4 300 (64).
+% Figure 9.2 (one datacenter): 27 400 (4), 15 400 (8), 10 500 (16). Figure
+% 9.3 (32 vCPUs, place not given): 19 500 (4 and 16), 16 200 (32); the curve
+% of 8 validators ends one block size earlier. In Figures 9.2 and 9.3 the
+% rate still grows at the largest block size, so these are no maxima.
 
 %%blk bft.scale.platform
 Amiri et al.\ implemented PBFT, HotStuff, Kauri and other protocols on
@@ -705,10 +726,10 @@ about 350 transactions per second at 4 nodes to about 900 at
 Berger, Ben Toumia and Reiser ran unmodified BFT implementations on the
 Phantom simulator (Section~\ref{sec:performance}), and they first
 compared it with published measurements. For
-HotStuff with empty payloads, the simulation gave 20k against the
-measured 19.2k operations per second at \(n = 4\), but 19.2k against 15.1k
-at \(n = 128\)~\cite{berger2022dicg}. For 400 replicas with 25~Mbit/s
-each, the difference stayed below 10\%: 4518 against 4584 operations per
+HotStuff with empty payloads and a delay of 10~ms on every link, the
+simulation gave 20k against the measured 19.2k operations per second at
+\(n = 4\), but 19.2k against 15.1k at \(n = 128\)~\cite{berger2022dicg}. For
+400 replicas with 25~Mbit/s each, the difference stayed below 10\%: 4518 against 4584 operations per
 second for Kauri, and 230 against 252.67 for HotStuff with BLS
 (Boneh-Lynn-Shacham) signatures~\cite{berger2023simulation}. In
 their own simulation of 256 replicas over 21 AWS regions, Kauri reached almost 20 times the
@@ -719,11 +740,11 @@ reasonably at large scale, because there the network mostly dictates the
 performance~\cite{berger2023simulation}.
 
 %%blk bft.scale.rq5
-For RQ5, the two studies on a common platform agree inside one datacenter
-or local network. Throughput falls as the quorum grows. It falls faster
-for PBFT and Tendermint, in which every replica sends to every other
-replica, than for HotStuff and Kauri, which route the votes through a
-leader or a tree~\cite{amiri2024bedrock,alqahtani2021bottlenecks}. The
+For RQ5, the two studies that run several protocols on a platform of their
+own agree inside one datacenter or local network. Throughput falls as the
+quorum grows. It falls faster for PBFT and Tendermint, in which every
+replica sends to every other replica, than for HotStuff and Kauri, which
+route the votes through a leader or a tree~\cite{amiri2024bedrock,alqahtani2021bottlenecks}. The
 message pattern is not the only cause. In PaxiBFT, Paxos also collects
 its votes at one leader. From 4 to 16 nodes it still fell from about 4900
 to about 1500 transactions per second, almost as steeply as
@@ -731,18 +752,20 @@ PBFT~\cite[p.~7]{alqahtani2021bottlenecks}. H-BFT-2 expects the
 same direction from four to seven validators in one datacenter.
 Experiment~E3 did not show it: the highest rate of CometBFT rose by one
 step, on thin evidence (Section~\ref{sec:rese3}). H-BFT-2 also expects the
-fall to be small, but in the local network of PaxiBFT, Tendermint lost more
-than half of its throughput from 4 to 8 nodes, from about 800 to about 330
-transactions per second~\cite{alqahtani2021bottlenecks}. The size of
-a fall may differ between implementations: that one waits only 2~ms before
-it commits a block, while CometBFT waits 1~s after each commit
-(\texttt{timeout\_commit}).
+fall to be small and compares it with the smooth degradation of Cason et
+al. This support is weak, because their 18\% comes from one fixed load over
+16 regions and not from the highest rate at each size. In the local network
+of PaxiBFT, Tendermint lost more than half of its throughput from 4 to 8
+nodes, from about 800 to about 330 transactions per
+second~\cite{alqahtani2021bottlenecks}. The size of a fall may differ
+between implementations: PaxiBFT waits only 2~ms before it commits a block,
+while CometBFT waits 1~s after each commit (\texttt{timeout\_commit}).
 
 Over wide-area links, the studies do not agree. HotStuff had a very low
 throughput at every size in Bedrock~\cite{amiri2024bedrock}, but in
 PaxiBFT its throughput rose from 4 to 16
-nodes~\cite{alqahtani2021bottlenecks}. Cason et al.\ call the loss of
-18\% in their study graceful~\cite[p.~29]{cason2021tendermint}. The result
+nodes~\cite{alqahtani2021bottlenecks}. In both studies, the same code gave a
+different picture inside one datacenter or local network. The result
 therefore depends on the network as well as on the size.
 
 %%blk bft.scale.limits
@@ -754,21 +777,17 @@ of the protocols. Here CometBFT runs in one datacenter under an
 open-loop load (Chapter~\ref{ch:method}). Second, none of these studies
 measures Tendermint in one datacenter both at the sizes of this thesis and
 at large sizes. Cason et al.\ start at 16 validators, Alqahtani and
-Demirbas stop at 20 nodes, and Amiri et al.\ do not evaluate Tendermint.
-Buchman ran 2 to 64 validators in one series, but over seven datacenters on
-five continents, with transactions loaded in advance and every timeout
-except that of the proposal set to 1~ms~\cite[pp.~64--67]{buchman2016masc}.
-The plot for a single datacenter shows only 4, 8 and 16
-validators~\cite[p.~68]{buchman2016masc}. The step from
-\(n = 4\) to \(n = 7\) therefore cannot be placed on a curve of Tendermint at large sizes. Third, creating or verifying a signature
-takes no time in the simulations~\cite{berger2022dicg}. This
-thesis therefore takes from the literature only the direction and the shape
-of the scaling. Section~\ref{sec:respapers} sets published numbers beside
+Demirbas stop at 20 nodes, and Amiri et al.\ and Berger et al.\ do not
+evaluate Tendermint. Buchman's series from 2 to 64 validators runs over
+seven datacenters on five continents~\cite[pp.~64--67]{buchman2016masc}, and
+the series in one datacenter stops at 16~\cite[p.~68]{buchman2016masc}. The
+step from \(n = 4\) to \(n = 7\) therefore cannot be placed on a curve of
+Tendermint in one datacenter that reaches large sizes. Third, creating or
+verifying a signature takes no time in the
+simulations~\cite{berger2022dicg}. This thesis therefore takes from the
+literature only the direction and the shape of the scaling. Section~\ref{sec:respapers} sets published numbers beside
 the results, and there only the direction and the order of magnitude can be
 compared.
-% Buchman 2016 read again on 28 Dec 2026 in corpus/: PDF pp. 75-79 (printed
-% pp. 64-68). Figure 9.1: 2 to 64 validators, seven datacenters. Figure 9.2:
-% 4, 8 and 16 validators, one datacenter.
 
 % ---------------------------------------------------------------------
 %%blk bft.summary.head
