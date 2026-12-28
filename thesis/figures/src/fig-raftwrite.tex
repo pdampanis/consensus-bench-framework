@@ -1,0 +1,35 @@
+% Words: figures/labels-en.tex (Greek: labels-el.tex), keys raftwrite.*.
+% See it, in thesis/: make figure FIG=fig-raftwrite
+%
+% fig-raftwrite — Chapter 3: one write to etcd v3.4.30 that enters through a
+% follower, steps 1 to 7 of cft.raft.impl.01. Sequence diagram: dgflow, sq*.
+% Sources (tag v3.4.30): raft/raft.go stepFollower(), MsgProp: the follower
+% forwards to its leader; etcdserver/raft.go:240-271: the leader sends the
+% entries before its own storage.Save, a follower saves first and answers
+% after it; raft/raft.go stepLeader(), MsgAppResp: maybeCommit, then
+% bcastAppend with the new commit index; etcdserver/v3_server.go:731-748:
+% the member that took the request answers after it has applied the entry.
+% The acknowledgment of C is not drawn: A needs only one.
+\begin{dgflow}[x={\dgwidth/13.7}]
+  \sqlife{0.8}{-5.6}{\fl{raftwrite.client}}
+  \sqlife[sqlead]{4.6}{-5.6}{\(A\), \fl{raftwrite.leader}}
+  \sqlife{8.6}{-5.6}{\(B\)}
+  \sqlife{12.4}{-5.6}{\(C\)}
+  \draw[sqmsg] (0.8,-0.75) -- (8.6,-0.95) node[sqtext, pos=0.27] {\texttt{PUT(x=5)}};
+  \draw[sqmsg] (8.6,-1.4) -- (4.6,-1.6) node[sqtext] {\fl{raftwrite.forward}};
+  \draw[sqmsg] (4.6,-2.1) -- (8.6,-2.2) node[sqtext] {\fl{raftwrite.copy}};
+  \draw[sqmsg] (4.6,-2.1) -- (12.4,-2.6);
+  % each node flushes to its own disk
+  \node[sqwork, draw=dgAux] at (4.6,-2.75) {\fl{raftwrite.flush}};
+  \node[sqwork, draw=dgAux] at (8.6,-2.8) {\fl{raftwrite.flush}};
+  \node[sqwork, draw=dgAux] at (12.4,-3.1) {\fl{raftwrite.flush}};
+  \draw[sqmsg] (8.6,-3.4) -- (4.6,-3.6) node[sqtext] {\fl{raftwrite.ack}};
+  \node[sqwork, anchor=east] at (4.3,-4.1) {\fl{raftwrite.commit}};
+  \draw[sqmsg] (4.6,-4.1) -- (8.6,-4.2) node[sqtext] {\fl{raftwrite.committed}};
+  \draw[sqmsg] (4.6,-4.1) -- (12.4,-4.6);
+  \node[sqwork, anchor=west] at (8.9,-5.05) {\fl{raftwrite.apply}};
+  \draw[sqmsg] (8.6,-5.05) -- (0.8,-5.25) node[sqtext, pos=0.73] {\fl{raftwrite.done}};
+  \foreach \x/\y/\n in {0.8/-0.75/1, 8.6/-1.4/2, 4.6/-2.1/3, 7.88/-2.8/4,
+                        11.68/-3.1/4, 8.6/-3.4/5, 4.6/-4.1/6, 8.6/-5.05/7}{
+    \pic at (\x,\y) {dgnum=\n};}
+\end{dgflow}

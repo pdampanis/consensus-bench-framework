@@ -22,6 +22,11 @@ Needs XeLaTeX with TikZ and PGFPlots.
 4. Colours, line widths and box styles are in `../style/diagrams.tex`.
    A change there changes every drawing.
 5. Put it in the thesis: `make thesis-en.pdf`.
+6. A sequence diagram (Chapters 3 and 4) uses the `sq*` styles of
+   `../style/diagrams.tex`: `\sqlife{x}{y}{name}` for a lifeline, `sqmsg` and
+   `sqtext` for a message, `\pic {dgnum=1}` for the number of a step. The text
+   uses the same numbers. `\sqvotes{senders}{receivers}{y}{y'}` draws a step
+   in which every node sends to every other node.
 
 ## 2. The plots of Chapter 6 (`results/fig-*.pdf`)
 
@@ -29,12 +34,12 @@ Needs Python with `matplotlib`, `pillow` and `hdrhistogram` (used here:
 Python 3.12.3, matplotlib 3.11.2, Pillow 13.0.0, hdrhistogram 0.10.8).
 At the root of the repository:
 
-    python3 thesis/figures/results/make_ch6.py ARCHIVES
+    python3 thesis/figures/results/plot_results.py ARCHIVES
 
 It reads `ARCHIVES/campaign`, `ARCHIVES/analysis` and other folders of the
 archive, and takes about 30 seconds. It writes the five plots, the five
 dashboard panels and the Chapter 6 values of `../data/measurements.tex`.
-`scripts/rebuild_ch6.sh ARCHIVES` also makes the tables of `ARCHIVES/analysis`
+`scripts/rebuild_results.sh ARCHIVES` also makes the tables of `ARCHIVES/analysis`
 again first, from the raw runs, and takes about a minute.
 To change a plot, edit `figures()` in that script. `git status` then shows
 what changed.
@@ -42,7 +47,7 @@ what changed.
 ## 3. A dashboard panel
 
 The five panels of Chapter 6 (`results/graf-e*.png`) are cuts of the pictures
-in `ARCHIVES/evidence/pictures`. `panels()` in `make_ch6.py` names each
+in `ARCHIVES/evidence/pictures`. `panels()` in `plot_results.py` names each
 picture and its cut (left, top, right, bottom). `scripts/evidence.py` takes
 such pictures; it needs Docker and Google Chrome.
 
@@ -60,7 +65,7 @@ To open a dashboard and take a panel picture by hand:
 5. Stop with `docker compose down` in `observability/offline`.
 
 A screenshot by hand shows the same data, but its size differs. Do not put it
-in place of a `graf-e*.png`: `make_ch6.py` writes those files.
+in place of a `graf-e*.png`: `plot_results.py` writes those files.
 
 ## 4. The panels of Appendix A (`evidence/*.png`)
 
@@ -90,3 +95,6 @@ The servers are deleted.
 - The CloudWatch graph (`aws-cpu.png`). `capture.py` asked CloudWatch for the
   image and takes only servers that exist. The numbers are saved in
   `ARCHIVES/campaign-extra/cloudwatch/`.
+- The picture of the EC2 console (`aws-servers.png`). It was taken on
+  26 December 2026, 13:47 UTC, during the second deployment of the pilot. The
+  columns with identifiers and addresses are cut out.

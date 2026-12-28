@@ -254,8 +254,8 @@ Three limits belong to the setup and not to the protocols.
 
 %%blk results.e1.pred
 \textbf{Question.} How do the four systems behave under a steady load? E1
-tests two predictions (Sections~\ref{sec:cftsummary}
-and~\ref{sec:bftsummary}):
+tests two predictions (Sections~\ref{sec:paxos}
+and~\ref{sec:bftpred}):
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-CFT-1 (a).] At the maximum sustainable rate, the leader of the
   Multi-Paxos of Paxi has the highest CPU use of the three replicas,
@@ -498,7 +498,7 @@ This is a result about CometBFT and not about every Byzantine protocol.
 %%blk results.e2.pred
 \textbf{Question.} What do the flush to disk and the forwarding hop cost etcd?
 E2 changes one setting of the E1 cell of etcd at 75\% and tests one prediction
-in three parts (Section~\ref{sec:cftsummary}):
+in three parts (Section~\ref{sec:raft}):
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-CFT-2 (a).] Without the flush of the write-ahead log (E2a),
   etcd has a lower median write latency than in E1.
@@ -603,8 +603,8 @@ merged: \meas{etcd.p999.nofsync} against \meas{etcd.p999.n3}~ms).
 
 %%blk results.e3.pred
 \textbf{Question.} How do capacity and latency change with the number of nodes?
-E3 tests two predictions (Sections~\ref{sec:cftsummary}
-and~\ref{sec:bftsummary}):
+E3 tests two predictions (Sections~\ref{sec:raft}
+and~\ref{sec:bftpred}):
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-CFT-4.] As \(n\) grows from 3 to 7, the maximum sustainable
   rate of etcd falls, and its latency at that rate rises.
@@ -746,7 +746,7 @@ timeout of 1~s.
 
 %%blk results.e4.pred
 \textbf{Question.} Does EPaxos fall behind Paxos when writes conflict? E4 tests one
-prediction in two parts (Section~\ref{sec:cftsummary}):
+prediction in two parts (Section~\ref{sec:epaxos}):
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-CFT-5 (a).] At 0\% conflict, EPaxos has a median and a 99th
   percentile latency at least as low as those of Multi-Paxos.
@@ -898,7 +898,7 @@ from it (Section~\ref{sec:threats}), or about distant regions.
 
 %%blk results.e5.pred
 \textbf{Question.} What happens to the writes when a node dies? E5 tests three
-predictions (Sections~\ref{sec:cftsummary} and~\ref{sec:bftsummary}):
+predictions (Sections~\ref{sec:paxos}, \ref{sec:raft} and~\ref{sec:bftpred}):
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-CFT-1 (b).] After a kill of its leader, the Multi-Paxos of
   Paxi stops committing and does not resume for the rest of the run.
@@ -1063,8 +1063,8 @@ stopped for much longer than 6~s, but its pauses came back until the end of ever
 
 %%blk results.after.01
 Four tests followed the campaign on the same machines, from 27 December 2026, 22:43, to
-28 December, 06:27 UTC. Table~\ref{tab:aftertests} describes them, and
-Section~\ref{sec:aftertests} says when each one was decided. They change no verdict.
+28 December, 06:27 UTC. Section~\ref{sec:aftertests} describes them and says when each one was
+decided. They change no verdict.
 The first is the repeat of E4 in Table~\ref{tab:rese4}. E1 and E5 were not run again
 without the log, and each step of the new ladders ran once.
 

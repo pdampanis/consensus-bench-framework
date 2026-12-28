@@ -1,0 +1,49 @@
+% Words: figures/labels-en.tex (Greek: labels-el.tex), keys cometwrite.*.
+% See it, in thesis/: make figure FIG=fig-cometwrite
+%
+% fig-cometwrite — Chapter 4: one write to CometBFT v0.38.17, steps 1 to 7 of
+% bft.tm.impl.01. Sequence diagram: dgflow, sq*. The thick bars are the wait
+% timeout_commit. Not to scale: the wait is 1 s.
+% Sources (tag v0.38.17): rpc/core/mempool.go BroadcastTxCommit() answers on
+% the event of the transaction; mempool/reactor.go broadcastTxRoutine();
+% consensus/state.go: enterPropose(), receiveRoutine() (WriteSync before an
+% own message is handled), enterCommit() sets CommitTime, finalizeCommit()
+% saves the block, then calls ApplyVerifiedBlock(); updateToState() sets the
+% start of the next height to CommitTime + timeout_commit; store/store.go
+% saveStateAndWriteDB() (WriteSync); state/execution.go applyBlock() fires
+% the events last.
+\begin{dgflow}[x={\dgwidth/13.7}]
+  \sqlife{0.8}{-8.85}{\fl{cometwrite.client}}
+  \sqlife{4.0}{-8.85}{\(A\)}
+  \sqlife{7.0}{-8.85}{\(B\)}
+  \sqlife{10.0}{-8.85}{\(C\)}
+  \sqlife{12.8}{-8.85}{\(D\)}
+  \foreach \x in {4.0,7.0,10.0,12.8}{
+    \draw[sqwait] (\x,-0.35) -- (\x,-2.35);
+    \draw[sqwait] (\x,-5.42) -- (\x,-8.3);}
+  \node[dgtag] at (11.4,-0.85) {\fl{cometwrite.lastwait}};
+  \draw[sqmsg] (0.8,-0.8) -- (7.0,-1.0) node[sqtext, pos=0.27] {\texttt{PUT(x=5)}};
+  \draw[sqmsg] (7.0,-1.6) -- (4.0,-1.75) node[sqtext] {\fl{cometwrite.pass}};
+  \draw[sqmsg] (7.0,-1.6) -- (10.0,-1.7);
+  \draw[sqmsg] (7.0,-1.6) -- (12.8,-2.05);
+  \node[sqwork, anchor=east] at (3.7,-2.6) {\fl{cometwrite.proposer}};
+  \draw[sqmsg] (4.0,-2.6) -- (7.0,-2.65) node[sqtext] {\fl{cometwrite.block}};
+  \draw[sqmsg] (4.0,-2.6) -- (10.0,-2.95);
+  \draw[sqmsg] (4.0,-2.6) -- (12.8,-3.2);
+  \sqvotes{4.0,7.0,10.0,12.8}{4.0,7.0,10.0,12.8}{-3.6}{-4.3}
+  \node[dgtag] at (8.5,-3.95) {prevote};
+  \sqvotes{4.0,7.0,10.0,12.8}{4.0,7.0,10.0,12.8}{-4.7}{-5.4}
+  \node[dgtag] at (8.5,-5.05) {precommit};
+  \foreach \x in {4.0,7.0,10.0,12.8}{
+    \node[sqwork, draw=dgAux] at (\x,-5.95) {\fl{cometwrite.save}};}
+  \draw[sqmsg] (7.0,-6.7) -- (0.8,-6.9) node[sqtext, pos=0.73] {\fl{cometwrite.done}};
+  \node[dgtag] at (11.4,-7.9) {\texttt{timeout\_commit}\\1 s};
+  \node[sqwork, anchor=west] at (7.3,-8.5) {\fl{cometwrite.next}};
+  \foreach \x/\y/\n in {0.8/-0.8/1, 7.0/-1.6/2, 4.0/-2.6/3, 7.0/-6.7/6}{
+    \pic at (\x,\y) {dgnum=\n};}
+  \foreach \x in {4.0,7.0,10.0,12.8}{
+    \pic at (\x,-3.6) {dgnum=4};
+    \pic at (\x,-4.7) {dgnum=4};
+    \pic at (\x-1.25,-5.95) {dgnum=5};
+    \pic at (\x,-7.35) {dgnum=7};}
+\end{dgflow}

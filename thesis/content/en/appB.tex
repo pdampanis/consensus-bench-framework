@@ -1,0 +1,428 @@
+% =====================================================================
+%  APPENDIX B: THE CODE
+%  Every listing is cut from the file that its caption names. "// ..." and
+%  "# ..." mark a cut; the comments of the source are left out. The logic is
+%  not changed.
+%  Harness listings: harness/src/main/java compiles to the class files of the
+%  jar of the campaign (SHA-256 56715a49..., provenance.txt of each archive).
+%  analysis/analyse.py: since the freeze (1455a01) only its self-test changed
+%  (d82a562).
+% =====================================================================
+
+%%blk app.code.head
+\chapter{The code}
+\label{app:code}
+
+%%blk app.code.lead
+This appendix shows the parts of the code that decide what a number of
+Chapter~\ref{ch:results} means. The harness is written in Java~21, and the
+analysis is two Python scripts. The full code is in the public repository
+\url{https://github.com/pdampanis/consensus-bench-framework}. The harness
+listings are the code that ran. All archives of the campaign record the same
+program file, with a SHA-256 checksum that starts with \texttt{56715a49}. The
+source in the repository compiles to the same class files. The listings
+are shortened. A comment with three dots marks code that was cut, and the
+other comments of the source are left out. Where a listing joins parts of two
+files, a comment names each file.
+
+%%blk app.code.harness.head
+\section{The harness}
+\label{sec:codeharness}
+
+%%blk app.code.openloop
+Listing~\ref{lst:openloop} shows when a write is sent and from which moment
+its latency counts. The rule is in Section~\ref{sec:openloop}.
+
+%%blk app.code.openloop.lst
+\begin{dgcode}{The open-loop schedule and the latency.}%
+{The open-loop schedule and
+the latency, from \path{core/WorkloadEngine.java}.}
+\label{lst:openloop}
+\begin{lstlisting}
+while (openLoop ? opIndex < plannedSlots : System.nanoTime() < endNanos) {
+    final long slotNanos = openLoop
+            ? startNanos + slotOffsetNanos(opIndex, cfg.targetRatePerSec()) : 0L;
+    if (openLoop) {
+        long now;
+        while ((now = System.nanoTime()) < slotNanos) {
+            parker.parkNanos(slotNanos - now);
+        }
+    }
+    // ...
+    final long intended = openLoop ? slotNanos : System.nanoTime();
+    final int key = keyFor(cfg.keySeed(), opIndex++, cfg.conflictRatio());
+    final long issued = System.nanoTime();
+    driver.write(key, value).toCompletableFuture()
+            .orTimeout(boundMillis, TimeUnit.MILLISECONDS)
+            .whenComplete((v, err) -> {
+        final long completed = System.nanoTime();
+        // ...
+        final long sinceWarmupEnd = intended - startNanos - warmupNanos;
+        // ...
+        final long latencyMicros = (completed - intended) / 1_000L;
+        recorder.recordAt(latencyMicros, sinceWarmupEnd);
+        // ...
+    });
+}
+\end{lstlisting}
+\end{dgcode}
+
+%%blk app.code.openloop.note
+The loop counts planned writes, not seconds, so a stall delays the next writes
+and does not skip them. The code cut at line~10 waits while the window of
+writes in flight is full. A write that still waits when the run ends is not
+sent, and it is counted as unsent. The campaign had no such write. A write that
+leaves late keeps its planned time \texttt{intended}, and line~21 counts its
+latency from there. The code cut at line~20 counts a write that failed and
+returns, so line~22 records committed writes only. \texttt{orTimeout} gives up
+on a write 5~s after it was sent, but the system may still commit it.
+
+%%blk app.code.commit
+Listing~\ref{lst:commit} shows when a write counts as committed
+(Section~\ref{sec:commit}). An error that the code throws here ends the write
+as rejected or indeterminate (Section~\ref{sec:outcomes}).
+
+%%blk app.code.commit.lst
+\begin{dgcode}{When a write counts as committed.}%
+{When a write counts as committed,
+from \path{driver/EtcdDriver.java} and \path{driver/CometBftDriver.java}.}
+\label{lst:commit}
+\begin{lstlisting}
+// EtcdDriver.java
+@Override public CompletionStage<Void> write(int keyId, byte[] value) {
+    return kv.put(keys[keyId], ByteSequence.from(value))
+            .thenApply(r -> (Void) null)
+            .orTimeout(OP_BACKSTOP.toMillis(), TimeUnit.MILLISECONDS)
+            .exceptionally(e -> { throw classify(e); });
+}
+
+// CometBftDriver.java, for the reply of broadcast_tx_commit
+static void requireCommitted(int status, String body) {
+    if (status != 200) throw classify(status, body);
+    // ...
+    if (root.get("error") != null) throw classify(status, body);
+    JsonNode result = root.path("result");
+    long checkCode = result.path("check_tx").path("code").asLong(-1);
+    long txCode = result.path("tx_result").path("code").asLong(-1);
+    if (checkCode > 0) throw failure(WriteOutcome.REJECTED, status, body);
+    if (checkCode != 0 || txCode != 0) throw failure(WriteOutcome.INDETERMINATE, status, body);
+}
+\end{lstlisting}
+\end{dgcode}
+
+%%blk app.code.commit.note
+The driver of Paxos and EPaxos is not shown, and Table~\ref{tab:commitpaths}
+gives its rule. A member of etcd answers a put only after the entry has committed, so the
+reply is enough. \texttt{OP\_BACKSTOP} is a second limit of 6~s, behind the
+5~s of the engine. CometBFT can also answer with HTTP~200 when a transaction
+failed. The driver therefore reads both result codes, and a code that is
+missing counts as \(-1\), not as success.
+
+%%blk app.code.kill
+In E5, the harness kills a node and measures the time to the next commit
+(Section~\ref{sec:experiments}). Listing~\ref{lst:failover} shows both steps.
+
+%%blk app.code.kill.lst
+\begin{dgcode}{The kill and the first commit after it.}%
+{The kill and the first
+commit after it, from \path{campaign/RemoteRunner.java} and
+\path{core/EventLog.java}.}
+\label{lst:failover}
+\begin{lstlisting}
+// RemoteRunner.java, in the thread that injects the fault
+awaitEngineStart(events, ENGINE_START_WAIT);
+Thread.sleep(spec.faultAtSecs() * 1000L);
+int target = faultTarget(spec, driver);
+// ...
+injector.apply(spec.scenario(), nodes, target, spec.packetLossPercent());
+long mark = events.faultInjectedNow();
+
+// EventLog.java
+public OptionalLong failoverMillis() {
+    if (faultRelNanos == Long.MIN_VALUE) return OptionalLong.empty();
+    long first = firstCommitAfterMark();
+    return first == Long.MAX_VALUE
+            ? OptionalLong.empty()
+            : OptionalLong.of((first - faultRelNanos) / 1_000_000L);
+}
+private long firstCommitAfterMark() {
+    long first = Long.MAX_VALUE;
+    int n = Math.min(next.get(), events.length);
+    for (int i = 0; i < n; i++) {
+        long e = events[i];
+        if (e >= 0 && e >= faultRelNanos && e < first) first = e;
+    }
+    return first;
+}
+\end{lstlisting}
+\end{dgcode}
+
+%%blk app.code.kill.note
+For etcd, \texttt{faultTarget} asks the members at that moment which one
+leads. For CometBFT and Paxos, the plan names the node. \texttt{apply} runs
+\texttt{docker kill} on the node and returns when the command has ended. The
+log stores a write that failed as a negative number, so \texttt{e >= 0}
+selects the commits. If no commit follows, the result is empty, not zero.
+
+%%blk app.code.validity
+Listing~\ref{lst:validity} is one validity check of
+Section~\ref{sec:validity}. The window of writes in flight must never be
+nearly full, because the client would then set the rate.
+
+%%blk app.code.validity.lst
+\begin{dgcode}{The check of the window, and the verdict on a run.}%
+{The check of the
+window, and the verdict on a run, from \path{validity/ValidityChecker.java}.}
+\label{lst:validity}
+\begin{lstlisting}
+List<double[]> s = metricValues(dir, "harness_inflight");
+if (s.isEmpty()) {
+    return GateResult.fail("window_headroom", /* ... */);
+}
+// ...
+double to = Double.MAX_VALUE;
+if (fault) {
+    JsonNode mark = m.get("fault_injected_at_ms");
+    // ...
+    to = startSec + mark.asLong() / 1000.0;
+}
+double from = startSec + m.path("warmup_secs").asInt(0);
+double end = to;
+s = s.stream().filter(v -> v[0] >= from && v[0] < end).toList();
+// ...
+double peak = s.stream().mapToDouble(v -> v[1]).max().orElse(0);
+double occupancy = peak / window;
+return occupancy < WINDOW_OCCUPANCY_MAX
+        ? GateResult.pass("window_headroom", /* ... */)
+        : GateResult.fail("window_headroom", /* ... */);
+
+// in check(), after all the checks of the run
+boolean valid = gates.stream().noneMatch(g -> g.state() == State.FAIL);
+\end{lstlisting}
+\end{dgcode}
+
+%%blk app.code.validity.note
+An empty series fails the check. The constant \texttt{WINDOW\_OCCUPANCY\_MAX}
+is 0.95. In a run with a kill, only the time before the kill counts. This
+check excluded two runs of the campaign, one of etcd at \(n = 5\) and one at
+\(n = 7\), both at 100\% of \(r_{\max}\).
+
+%%blk app.code.analysis.head
+\section{The analysis script}
+\label{sec:codeanalysis}
+
+%%blk app.code.analysis.01
+One script does the data analysis, \path{analysis/analyse.py}. It reads the
+folder of every run (Table~\ref{tab:recfiles}), the plan, the list of
+checksums and the \(r_{\max}\) values of the pilot. It works in four steps,
+and a second script, \path{thesis/figures/results/plot_results.py}, adds the
+fifth. Figure~\ref{fig:analysispath} shows the files that each step writes.
+
+%%blk app.code.analysis.steps
+\begin{enumerate}
+  \item It keeps a run, or excludes it and writes the reason.
+  \item It groups the runs of one experiment with the same system, size, load
+  and settings into one cell. For each cell it computes the medians with their intervals and the
+  percentiles of the merged histograms. For the trials with a kill, it also
+  computes the distribution of the failover times.
+  \item It compares pairs of cells with Cliff's \(\delta\), and in E4 also
+  with the test of significance. It also compares the \(r_{\max}\) values.
+  \item It writes the values into one file. Every value that
+  Chapter~\ref{ch:results} prints from it has a name there.
+  \item The second script adds the counts of runs and the values of the tests
+  after the campaign, and draws the plots.
+\end{enumerate}
+
+%%blk app.code.analysis.fig
+\dgfigure{fig:analysispath}%
+{From the raw files to the values and plots of the results.}%
+{From the raw files to the values and plots of Chapter~\ref{ch:results}. The left column names the
+script, and the right column names the files that each step writes. The files
+of steps 1 to~3 go to the folder \path{analysis/} of the archives, and those of steps 4 and~5 to the
+repository.}%
+{\input{figures/src/fig-analysispath}}
+
+%%blk app.code.analysis.cmd
+One command, \texttt{scripts/rebuild\_results.sh ARCHIVES}, runs both scripts,
+where \texttt{ARCHIVES} is the folder of the archives. If the files in the
+repository do not change, the printed values are those that the archive gives.
+
+%%blk app.code.filter
+A run that is not valid leaves the analysis in step~1
+(Section~\ref{sec:validity} and Listing~\ref{lst:filter}). Each \texttt{yield} hands over a run
+with the reason to exclude it, or with \texttt{None} if the run stays.
+
+%%blk app.code.filter.lst
+\begin{dgcode}{How a run is excluded.}%
+{How a run is excluded, from
+\texttt{load\_runs} in \path{analysis/analyse.py}.}
+\label{lst:filter}
+\begin{lstlisting}
+for manifest in sorted(root.rglob("manifest.json")):
+    d = manifest.parent
+    # ...
+    if run["status"] != "complete":
+        yield run, f"status={run['status']}"
+        continue
+    # ...
+    if verdict.get("valid") is not True:
+        failed = failed_gates(verdict)
+        reason = (f"validity.json: invalid (valid={verdict.get('valid')!r}; failed: "
+                  + (", ".join(failed) or "none") + ")")
+        if (run["scenario"] == "baseline" or verdict.get("valid") is not False
+                or failed != [FAULT_GATE]):
+            yield run, reason
+            continue
+        # ...
+    # ...
+    if run["run_id"] not in plan_ids:
+        yield run, f"run_id {run['run_id']} not in plan.tsv"
+        continue
+    # ...
+    problem = seal_problem(d, sealed)
+    if problem:
+        yield run, problem
+        continue
+    # ...
+    yield run, None
+\end{lstlisting}
+\end{dgcode}
+
+%%blk app.code.filter.note
+Lines 12 and~13 leave room for the one exception of
+Section~\ref{sec:validity}, a trial that never recovered and failed only the check
+of the fault. No trial of the campaign needed it: the three trials of Paxos never
+recovered, but they passed all checks. \texttt{seal\_problem} compares the files of the run with
+the checksums. In the campaign, \meas{runs.all.excluded} runs were
+excluded. Six runs of EPaxos had the status \enquote{failed}, and two runs of
+etcd failed the check of Listing~\ref{lst:validity}.
+
+%%blk app.code.ci
+Step~2 finds the 95\% interval of a median with the code of
+Listing~\ref{lst:medianci}, which is Equation~\eqref{eq:oscoverage} of
+Section~\ref{sec:statistics}. The median itself comes from the Python library.
+Only the median of the failover times does not: it is the 15th smallest of the
+30 times, a time that was measured.
+
+%%blk app.code.ci.lst
+\begin{dgcode}{The interval of a median.}%
+{The interval of a median, from
+\path{analysis/analyse.py}.}
+\label{lst:medianci}
+\begin{lstlisting}
+def _order_stat(n, alpha=0.05):
+    def tail(j):
+        return sum(math.comb(n, k) for k in range(j)) / 2 ** n
+    j = 1
+    while j + 1 <= (n + 1) // 2 and 2 * tail(j + 1) <= alpha:
+        j += 1
+    return j, round(1 - 2 * tail(j), 3)
+
+def median_ci(values):
+    xs = sorted(values)
+    j, coverage = _order_stat(len(xs))
+    return xs[j - 1], xs[len(xs) - j], coverage
+\end{lstlisting}
+\end{dgcode}
+
+%%blk app.code.ci.note
+For six to eight runs, \(j\) stays 1, and the interval goes from the smallest
+to the largest value. For the 20 runs of a cell of E4, \(j = 6\), and for the
+30 trials of E5, \(j = 10\).
+
+%%blk app.code.claim
+Step~3 prepares the claim rule of Section~\ref{sec:claimrule}
+(Listing~\ref{lst:claim}).
+
+%%blk app.code.claim.lst
+\begin{dgcode}{The comparison of two cells.}%
+{The comparison of two cells, from
+\texttt{compare\_cells} in \path{analysis/analyse.py}.}
+\label{lst:claim}
+\begin{lstlisting}
+for (ka, ra), (kb, rb) in itertools.combinations(items, 2):
+    found = pairing(ka, kb)
+    if found is None:
+        continue
+    i, basis = found
+    # ...
+    test = i == SYSTEM and {ka[i], kb[i]} == MWU_PAIR and ka in e4
+    # ...
+    tested = []
+    for metric in ("p50", "p99"):
+        xa, xb, source = pair_samples(ra, rb, metric, strict=test)
+        # ...
+        row = {"factor": CELL_COLUMNS[i], "a": ka[i], "b": kb[i], "basis": basis,
+               # ...
+               "cliffs_delta": round(cliffs_delta(xa, xb), 4),
+               # ...
+               "points_b": "|".join(str(int(v)) for v in sorted(xb))}
+        if test:
+            u, p, method = mann_whitney(xa, xb)
+            row.update(mwu_u=u, mwu_p=p, mwu_method=method)
+            tested.append(row)
+        rows.append(row)
+    for r, adjusted in zip(tested, holm([r["mwu_p"] for r in tested])):
+        r["mwu_p"], r["holm_p"] = sig(r["mwu_p"]), sig(adjusted)
+\end{lstlisting}
+\end{dgcode}
+
+%%blk app.code.claim.note
+The script prints no verdict on a latency. The verdict is read from its files:
+a claim needs the two intervals in \path{cells.csv} not to overlap. With six to eight
+runs in each cell, each interval is the range of its cell. Two such intervals
+do not overlap exactly when \texttt{cliffs\_delta} is 1 or \(-1\). The cells of
+E4 have 20 runs, and their intervals are narrower than the range. They can be
+apart although \texttt{cliffs\_delta} is not 1 or \(-1\). Only the pairs of Paxos
+and EPaxos in E4 have \texttt{test} true, and their claim also
+needs a \texttt{holm\_p} below 0.05. The list \texttt{tested} starts empty for
+each pair, so the correction covers the two tests of one pair, p50 and p99.
+
+%%blk app.code.trial.head
+\section{One trial, from the plan to the text}
+\label{sec:codetrial}
+
+%%blk app.code.trial.01
+Listing~\ref{lst:trial} follows one trial through the files: the leader kill
+of etcd that Section~\ref{sec:reckillfull} shows step by step. The plan is
+\path{campaign/campaign-2026-12/campaign.tsv} in the repository. The trial
+wrote 40 files into the folder
+\path{results/etcd/leader_kill/size3/etcd-n3-lk-r50-b1-1/} of the archive.
+After the run, the harness sent the 27 queries of
+\path{observability/export_queries.txt} to Prometheus and saved each answer in
+\path{metrics/}.
+
+%%blk app.code.trial.lst
+\begin{dgcode}{One trial in the plan, in its own files and in the results.}%
+{One trial in the plan, in its own files and in the results. Parts 1 and~4
+show some of the columns, set in line here. In part~2, three dots mark a cut.}
+\label{lst:trial}
+\begin{lstlisting}
+# 1. campaign.tsv: the row of the plan
+run_id               exp  scenario     rate_ops_s  duration  fault_at  target
+etcd-n3-lk-r50-b1-1  E5   leader_kill  14211       240       120       leader
+
+# 2. export_queries.txt: one query; metrics/etcd_leader_chg.csv: two samples of node 1
+etcd_leader_chg  | etcd_server_leader_changes_seen_total
+1798345294,2026-12-27T04:21:34Z,... instance=10.0.0.11 job=etcd,1
+1798345299,2026-12-27T04:21:39Z,... instance=10.0.0.11 job=etcd,2
+
+# 3. manifest.json: the fault
+"fault_injected_at_ms": 120133,
+"failover_ms": 1320,
+"failover_censored": false,
+
+# 4. runs.csv: the row of the results
+run_id               exp  rate_ops_s  failover_ms  zero_gap_longest_s  recovery
+etcd-n3-lk-r50-b1-1  E5   14211       1320         0                   recovered
+\end{lstlisting}
+\end{dgcode}
+
+%%blk app.code.trial.note
+The kill was at 04:21:29. The counter of leader changes rises from 1 to 2
+within 60~s after it, so the check of the fault passes. The longest gap is 0,
+because every whole second had a commit, although the pause lasted more than
+one second. Sorted by failover time, this trial is the 15th of the 30. Its
+time is therefore the median that Table~\ref{tab:rese5} prints
+(Section~\ref{sec:statistics}).
+

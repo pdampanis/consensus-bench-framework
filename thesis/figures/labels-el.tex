@@ -10,6 +10,40 @@
 \providecommand{\deflabel}[2]{\expandafter\newcommand\csname figlabel@#1\endcsname{#2}}
 \providecommand{\fl}[1]{\csname figlabel@#1\endcsname}
 
+\deflabel{epaxospaths.accepted}{αποδοχή}
+\deflabel{epaxospaths.adds}{προσθέτει}
+\deflabel{epaxospaths.client}{πελάτης}
+\deflabel{epaxospaths.done}{έγινε}
+\deflabel{epaxospaths.knows}{γνωρίζει}
+\deflabel{epaxospaths.same}{καμία αλλαγή}
+\deflabel{epaxospaths.title.fast}{γρήγορη διαδρομή}
+\deflabel{epaxospaths.title.slow}{αργή διαδρομή}
+% anapath.*: fig-analysispath, από τα αρχεία των runs ως το Κεφάλαιο 6 (Παράρτημα Β).
+\deflabel{anapath.analyse}{\texttt{analyse.py}}
+\deflabel{anapath.cells}{\textbf{2.} Σύνοψη κάθε cell}
+\deflabel{anapath.choose}{\textbf{1.} Επιλογή των έγκυρων runs}
+\deflabel{anapath.col.files}{αρχεία που γράφει}
+\deflabel{anapath.col.script}{script}
+\deflabel{anapath.col.step}{βήμα}
+\deflabel{anapath.compare}{\textbf{3.} Σύγκριση ζευγών από cells}
+\deflabel{anapath.files.cells}{\texttt{cells.csv},\\\texttt{failover\_ecdf.csv}}
+\deflabel{anapath.files.choose}{\texttt{runs.csv},\\\texttt{excluded.csv}}
+\deflabel{anapath.files.compare}{\texttt{comparisons.csv},\\\texttt{capacity\_pairs.csv}}
+\deflabel{anapath.files.plots}{\texttt{measurements.tex},\\διαγράμματα (PDF)}
+\deflabel{anapath.files.values}{\texttt{measurements.tex}}
+\deflabel{anapath.plotscript}{\texttt{plot\_results.py}}
+\deflabel{anapath.plots}{\textbf{5.} Πλήθη runs και διαγράμματα}
+\deflabel{anapath.raw}{Runs, πλάνο, checksums, \(r_{\max}\)}
+\deflabel{anapath.result}{Τιμές και διαγράμματα}
+\deflabel{anapath.values}{\textbf{4.} Εγγραφή των τιμών}
+\deflabel{cometwrite.block}{block με \texttt{x=5}}
+\deflabel{cometwrite.client}{client}
+\deflabel{cometwrite.done}{έγινε}
+\deflabel{cometwrite.lastwait}{προηγούμενη\\αναμονή}
+\deflabel{cometwrite.next}{προτείνει μετά}
+\deflabel{cometwrite.pass}{προώθηση}
+\deflabel{cometwrite.proposer}{proposer}
+\deflabel{cometwrite.save}{αποθήκευση,\\εκτέλεση}
 \deflabel{equivocation.byzantine.note}{ο $C$ ζει και συνεχίζει\\\textbf{αντιφατική δήλωση}}
 \deflabel{equivocation.byzantine.title}{ΒΥΖΑΝΤΙΝΟ}
 \deflabel{equivocation.crash.note}{ο $C$ σταματά\\κανένα αντιφατικό μήνυμα}
@@ -83,6 +117,23 @@
 \deflabel{harness.tag.scrape}{node metrics,\\every 5 s}
 \deflabel{harness.tag.start}{start, kill, stop}
 \deflabel{harness.tag.write}{write}
+\deflabel{hotstuff.block}{πρόταση, highQC}
+\deflabel{hotstuff.commits}{γίνεται commit με το}
+\deflabel{hotstuff.three}{τρεις φάσεις: Three-Chain}
+\deflabel{hotstuff.title.chain}{αλυσίδα από blocks}
+\deflabel{hotstuff.title.view}{ένα view}
+\deflabel{hotstuff.two}{δύο φάσεις: 2-chain}
+\deflabel{hotstuff.vote}{ψήφος}
+\deflabel{kafka.active}{ενεργός\\controller}
+\deflabel{kafka.broker}{broker}
+\deflabel{kafka.controller}{controller}
+\deflabel{kafka.fetch}{ζητούν αλλαγές}
+\deflabel{kafka.load}{φορτώνει μεταδεδομένα}
+\deflabel{kafka.metadata}{μεταδεδομένα}
+\deflabel{kafka.push}{στέλνει αλλαγές}
+\deflabel{kafka.standby}{εφεδρικός\\controller}
+\deflabel{kafka.title.after}{λειτουργία KRaft}
+\deflabel{kafka.title.before}{λειτουργία ZooKeeper}
 % openloop.*: Figure 5.2 (fig-openloop), open versus closed loop.
 \deflabel{openloop.note.closed}{one write charged 600 ms; five writes never sent}
 \deflabel{openloop.note.open}{six writes charged 600, 500, \dots, 100 ms}
@@ -90,6 +141,34 @@
 \deflabel{openloop.row.open}{open loop}
 \deflabel{openloop.stall}{stall: no replies}
 \deflabel{openloop.time}{time (s)}
+\deflabel{paxiwrite.accept}{accept}
+\deflabel{paxiwrite.accepted}{αποδοχή}
+\deflabel{paxiwrite.client}{πελάτης}
+\deflabel{paxiwrite.commit}{commit}
+\deflabel{paxiwrite.done}{έγινε}
+\deflabel{paxiwrite.forward}{προώθηση}
+\deflabel{paxiwrite.noelection}{κανένα χρονόμετρο,\\καμία εκλογή}
+\deflabel{paxiwrite.title.stop}{ο leader σταματά}
+\deflabel{paxiwrite.title.write}{μία εγγραφή}
+\deflabel{paxiwrite.waits}{καμία απάντηση}
+\deflabel{paxosphases.accept}{accept}
+\deflabel{paxosphases.accepted}{αποδοχή}
+\deflabel{paxosphases.chosen}{επιλέγεται}
+\deflabel{paxosphases.has}{έχει}
+\deflabel{paxosphases.prepare}{prepare}
+\deflabel{paxosphases.promise}{υπόσχεση}
+\deflabel{paxosphases.stays}{παραμένει}
+\deflabel{paxosphases.wants}{θέλει}
+\deflabel{pbft.client}{client}
+\deflabel{pbft.faulty}{ελαττωματικός,\\σιωπηλός}
+\deflabel{pbft.goeson}{όπως στο (a), με ηγέτη τον \(B\)}
+\deflabel{pbft.need.reply}{2 ίδιες\\απαντήσεις}
+\deflabel{pbft.need.three}{3 commits}
+\deflabel{pbft.need.two}{2 prepares}
+\deflabel{pbft.reply}{reply}
+\deflabel{pbft.timers}{timers}
+\deflabel{pbft.title.stop}{ο primary σταματά}
+\deflabel{pbft.title.write}{μία εγγραφή}
 \deflabel{quorum.byzantine}{βυζαντινό, κανονική περίπτωση}
 \deflabel{quorum.crash}{κατάρρευση (και βυζαντινό με έμπιστο υλικό)}
 \deflabel{quorum.fairorder}{δίκαιη διάταξη}
@@ -99,6 +178,28 @@
 \deflabel{quorum.ylabel}{απαιτούμενοι κόμβοι}
 \deflabel{quote.close}{\guillemotright}
 \deflabel{quote.open}{\guillemotleft}
+\deflabel{raftelection.ask}{ψήφος;}
+\deflabel{raftelection.entry}{πρώτη εγγραφή}
+\deflabel{raftelection.leader}{leader}
+\deflabel{raftelection.longer}{μακρύτερο log}
+\deflabel{raftelection.newtimer}{περιμένει ξανά\\1 έως 1,9 s}
+\deflabel{raftelection.no}{όχι}
+\deflabel{raftelection.shorter}{κοντύτερο log}
+\deflabel{raftelection.term}{όρος}
+\deflabel{raftelection.timer}{χρονόμετρο}
+\deflabel{raftelection.title.given}{η ψήφος δίνεται}
+\deflabel{raftelection.title.refused}{η ψήφος δεν δίνεται}
+\deflabel{raftelection.yes}{ναι}
+\deflabel{raftwrite.ack}{στον δίσκο}
+\deflabel{raftwrite.apply}{εκτέλεση}
+\deflabel{raftwrite.client}{πελάτης}
+\deflabel{raftwrite.commit}{commit}
+\deflabel{raftwrite.committed}{έγινε commit}
+\deflabel{raftwrite.copy}{εγγραφή}
+\deflabel{raftwrite.done}{έγινε}
+\deflabel{raftwrite.flush}{flush}
+\deflabel{raftwrite.forward}{προώθηση}
+\deflabel{raftwrite.leader}{leader}
 % rqmap.* (Σχήμα 1.1). Οι αριθμοί κεφαλαίων γράφονται, όχι \ref: το .docx
 % αποδίδει κάθε σχήμα μόνο του, χωρίς το .aux της εργασίας.
 \deflabel{rqmap.col.evidence}{Τεκμήρια}
@@ -164,6 +265,11 @@
 \deflabel{sync.note.partial}{καθυστέρηση $\le\Delta$\\μόνο μετά από\\μια άγνωστη GST}
 \deflabel{sync.note.synchronous}{κάθε καθυστέρηση\\$\le\Delta$, το $\Delta$ γνωστό}
 \deflabel{sync.safety}{ασφάλεια εγγυημένη}
+\deflabel{tendermint.block}{block}
+\deflabel{tendermint.decided}{απόφαση}
+\deflabel{tendermint.next}{επόμενος γύρος:\\προτείνει ο \(A\)}
+\deflabel{tendermint.title.height}{ένα height}
+\deflabel{tendermint.title.stop}{ο proposer έχει σταματήσει}
 \deflabel{timeline.milestone.byzmodel}{βυζαντινή συμφωνία}
 \deflabel{timeline.milestone.clocks}{λογικά ρολόγια}
 \deflabel{timeline.milestone.linearizability}{γραμμικοποιησιμότητα}

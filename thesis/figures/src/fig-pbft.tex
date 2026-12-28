@@ -1,0 +1,67 @@
+% Words: figures/labels-en.tex (Greek: labels-el.tex), keys pbft.*.
+% See it, in thesis/: make figure FIG=fig-pbft
+%
+% fig-pbft — Chapter 4: PBFT with four replicas. Left: one write, steps 1 to
+% 5 of bft.pbft.alg.01, with D faulty and silent, as in Figure 1 of the
+% paper. Right: the primary A stops, steps 1 to 5 of bft.pbft.alg.03.
+% Sequence diagram: dgflow, sq*. Not to scale. The thick bar is a running
+% timer.
+% Sources: Castro and Liskov 1999, Sec. 4.1 (the client sends the request to
+% all replicas when no reply comes), 4.2 and Fig. 1 (prepared: pre-prepare
+% and 2f prepares; committed-local: 2f + 1 commits; the client waits for
+% f + 1 replies), 4.4 (timer, VIEW-CHANGE, 2f valid messages from others,
+% NEW-VIEW). The messages to D are not drawn in (a).
+\begin{dgflow}[x={\dgwidth/14.1}]
+  % --- one write -----------------------------------------------------------
+  \node[sqtitle] at (0,1.05) {(a) \fl{pbft.title.write}};
+  \sqlife{0.5}{-6.4}{\fl{pbft.client}}
+  \sqlife[sqlead]{2.0}{-6.4}{\(A\)}
+  \sqlife{3.4}{-6.4}{\(B\)}
+  \sqlife{4.8}{-6.4}{\(C\)}
+  \sqlife{6.2}{-0.75}{\(D\)}
+  \pic at (6.2,-0.75) {sqstop};
+  \node[dgnote] at (6.2,-1.4) {\fl{pbft.faulty}};
+  \draw[sqmsg] (0.5,-0.7) -- (2.0,-0.85) node[sqtext] {\texttt{x=5}};
+  \draw[sqmsg] (2.0,-1.55) -- (3.4,-1.6);
+  \draw[sqmsg] (2.0,-1.55) -- (4.8,-2.05);
+  \node[dgtag] at (3.4,-1.25) {pre-prepare};
+  \sqvotes{3.4,4.8}{2.0,3.4,4.8}{-2.6}{-3.5}
+  \node[dgtag] at (2.7,-3.05) {prepare};
+  \node[dgnote] at (6.0,-3.05) {\fl{pbft.need.two}};
+  \sqvotes{2.0,3.4,4.8}{2.0,3.4,4.8}{-4.0}{-4.9}
+  \node[dgtag] at (2.7,-4.45) {commit};
+  \node[dgnote] at (6.0,-4.45) {\fl{pbft.need.three}};
+  \sqvotes{2.0,3.4,4.8}{0.5}{-5.35}{-6.1}
+  \node[dgtag] at (1.25,-5.3) {\fl{pbft.reply}};
+  \node[dgnote] at (6.0,-5.75) {\fl{pbft.need.reply}};
+  \foreach \x/\y/\n in {0.5/-0.7/1, 2.0/-1.55/2, 3.4/-2.6/3, 4.8/-2.6/3,
+                        2.0/-4.0/4, 3.4/-4.0/4, 4.8/-4.0/4,
+                        2.0/-5.35/5, 3.4/-5.35/5, 4.8/-5.35/5}{
+    \pic at (\x,\y) {dgnum=\n};}
+
+  % --- the primary stops ---------------------------------------------------
+  \begin{scope}[shift={(7.4,0)}]
+    \node[sqtitle] at (0,1.05) {(b) \fl{pbft.title.stop}};
+    \sqlife{0.5}{-6.4}{\fl{pbft.client}}
+    \sqlife[sqlead]{2.0}{-0.75}{\(A\)}
+    \sqlife{3.4}{-6.4}{\(B\)}
+    \sqlife{4.8}{-6.4}{\(C\)}
+    \sqlife{6.2}{-6.4}{\(D\)}
+    \foreach \x/\y in {3.4/-1.6, 4.8/-1.85, 6.2/-2.1}{\draw[sqwait] (\x,\y) -- (\x,-3.0);}
+    \draw[sqmsg] (0.5,-1.4) -- (3.4,-1.6) node[sqtext, pos=0.35] {\texttt{x=5}};
+    \draw[sqmsg] (0.5,-1.4) -- (4.8,-1.85);
+    \draw[sqmsg] (0.5,-1.4) -- (6.2,-2.1);
+    \node[dgtag, anchor=east] at (3.2,-2.45) {\fl{pbft.timers}};
+    \sqvotes{3.4,4.8,6.2}{3.4,4.8,6.2}{-3.0}{-3.95}
+    \node[dgtag] at (4.8,-3.5) {view-change};
+    \draw[sqmsgkey] (3.4,-4.75) -- (4.8,-4.8);
+    \draw[sqmsgkey] (3.4,-4.75) -- (6.2,-5.25);
+    \node[dgtag] at (4.7,-4.45) {new-view};
+    \node[sqwork, anchor=west] at (3.75,-5.85) {\fl{pbft.goeson}};
+    \pic at (2.0,-0.75) {sqstop};
+    \pic at (2.5,-0.75) {dgnum=1};
+    \foreach \x/\y/\n in {0.5/-1.4/2, 3.4/-3.0/3, 4.8/-3.0/3, 6.2/-3.0/3,
+                          3.4/-4.75/4, 3.4/-5.85/5}{
+      \pic at (\x,\y) {dgnum=\n};}
+  \end{scope}
+\end{dgflow}

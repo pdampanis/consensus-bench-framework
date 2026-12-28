@@ -1,0 +1,55 @@
+% Words: figures/labels-en.tex (Greek: labels-el.tex), keys hotstuff.*.
+% See it, in thesis/: make figure FIG=fig-hotstuff
+%
+% fig-hotstuff — Chapter 4: HotStuff. Left: one view of Basic HotStuff with
+% four replicas, steps 1 to 5 of bft.hs.alg.01. Right: the chained form,
+% where the certificate of a block counts for its ancestors, with a
+% Three-Chain and with a 2-chain. Structure figure: dgflow, sq*.
+% Sources: Yin et al. 2019, Algorithm 2 (new-view, prepare, pre-commit,
+% commit, decide; the leader waits for n - f messages of each kind), Section
+% 5 and Figures 1 and 2 (Three-Chain). The 2-chain: Jalalzai et al. 2024, and
+% asonnino/hotstuff dc01ac8, consensus/src/core.rs:331. The messages of D to
+% the leader are not needed and not drawn.
+\begin{dgflow}[x={\dgwidth/14.1}]
+  % --- one view ------------------------------------------------------------
+  \node[sqtitle] at (0,1.05) {(a) \fl{hotstuff.title.view}};
+  \sqlife[sqlead]{0.8}{-7.3}{\(A\)}
+  \sqlife{2.6}{-7.3}{\(B\)}
+  \sqlife{4.4}{-7.3}{\(C\)}
+  \sqlife{6.2}{-7.3}{\(D\)}
+  \draw[sqmsg] (2.6,-0.75) -- (0.8,-0.8);
+  \draw[sqmsg] (4.4,-0.75) -- (0.8,-1.15);
+  \node[dgtag] at (1.6,-0.5) {new-view};
+  \foreach \y/\t/\v in {-1.95/{\fl{hotstuff.block}}/2, -3.5/{prepare QC}/3, -5.05/{pre-commit QC}/4}{
+    \draw[sqmsgkey] (0.8,\y) -- (2.6,\y-0.03);
+    \draw[sqmsgkey] (0.8,\y) -- (4.4,\y-0.2);
+    \draw[sqmsgkey] (0.8,\y) -- (6.2,\y-0.45);
+    \node[dgtag] at (2.6,\y+0.28) {\t};
+    \draw[sqmsg] (2.6,\y-0.72) -- (0.8,\y-0.77) node[sqtext] {\fl{hotstuff.vote}};
+    \draw[sqmsg] (4.4,\y-0.72) -- (0.8,\y-1.05);
+    \pic at (0.8,\y) {dgnum=\v};}
+  \draw[sqmsgkey] (0.8,-6.6) -- (2.6,-6.63);
+  \draw[sqmsgkey] (0.8,-6.6) -- (4.4,-6.8);
+  \draw[sqmsgkey] (0.8,-6.6) -- (6.2,-7.05);
+  \node[dgtag] at (2.6,-6.32) {commit QC};
+  \pic at (0.8,-6.6) {dgnum=5};
+  \pic at (2.6,-0.75) {dgnum=1};
+  \pic at (4.4,-0.75) {dgnum=1};
+
+  % --- the chained form ----------------------------------------------------
+  \begin{scope}[shift={(7.4,0)}]
+    \node[sqtitle] at (0,1.05) {(b) \fl{hotstuff.title.chain}};
+    \node[dgnote, anchor=west] at (0,0) {\fl{hotstuff.three}};
+    \foreach \x/\n in {0.7/1, 2.55/2, 4.4/3, 6.25/4}{
+      \node[sqhead] (t\n) at (\x,-1.1) {\(b_{\n}\)};}
+    \foreach \a/\b in {2/1, 3/2, 4/3}{\draw[sqmsgkey] (t\a) -- (t\b) node[sqtext] {QC};}
+    \pic at (0.7,-1.85) {dgdone};
+    \node[dgtag, anchor=west] at (1.0,-1.85) {\(b_1\) \fl{hotstuff.commits} \(b_4\)};
+    \node[dgnote, anchor=west] at (0,-3.2) {\fl{hotstuff.two}};
+    \foreach \x/\n in {0.7/1, 2.55/2, 4.4/3}{
+      \node[sqhead] (s\n) at (\x,-4.3) {\(b_{\n}\)};}
+    \foreach \a/\b in {2/1, 3/2}{\draw[sqmsgkey] (s\a) -- (s\b) node[sqtext] {QC};}
+    \pic at (0.7,-5.05) {dgdone};
+    \node[dgtag, anchor=west] at (1.0,-5.05) {\(b_1\) \fl{hotstuff.commits} \(b_3\)};
+  \end{scope}
+\end{dgflow}

@@ -10,6 +10,40 @@
 \providecommand{\deflabel}[2]{\expandafter\newcommand\csname figlabel@#1\endcsname{#2}}
 \providecommand{\fl}[1]{\csname figlabel@#1\endcsname}
 
+\deflabel{epaxospaths.accepted}{accepted}
+\deflabel{epaxospaths.adds}{adds}
+\deflabel{epaxospaths.client}{client}
+\deflabel{epaxospaths.done}{done}
+\deflabel{epaxospaths.knows}{knows}
+\deflabel{epaxospaths.same}{no change}
+\deflabel{epaxospaths.title.fast}{fast path: one round trip}
+\deflabel{epaxospaths.title.slow}{slow path: two round trips}
+% anapath.*: fig-analysispath, from the raw files to Chapter 6 (Appendix B).
+\deflabel{anapath.analyse}{\texttt{analyse.py}}
+\deflabel{anapath.cells}{\textbf{2.} Summarize each cell}
+\deflabel{anapath.choose}{\textbf{1.} Keep or exclude each run}
+\deflabel{anapath.col.files}{files it writes}
+\deflabel{anapath.col.script}{script}
+\deflabel{anapath.col.step}{step}
+\deflabel{anapath.compare}{\textbf{3.} Compare pairs of cells}
+\deflabel{anapath.files.cells}{\texttt{cells.csv},\\\texttt{failover\_ecdf.csv}}
+\deflabel{anapath.files.choose}{\texttt{runs.csv},\\\texttt{excluded.csv}}
+\deflabel{anapath.files.compare}{\texttt{comparisons.csv},\\\texttt{capacity\_pairs.csv}}
+\deflabel{anapath.files.plots}{\texttt{measurements.tex},\\plots (PDF)}
+\deflabel{anapath.files.values}{\texttt{measurements.tex}}
+\deflabel{anapath.plotscript}{\texttt{plot\_results.py}}
+\deflabel{anapath.plots}{\textbf{5.} Add counts, draw plots}
+\deflabel{anapath.raw}{Runs, plan, checksums, \(r_{\max}\)}
+\deflabel{anapath.result}{Values and plots of the results}
+\deflabel{anapath.values}{\textbf{4.} Write the values}
+\deflabel{cometwrite.block}{block with \texttt{x=5}}
+\deflabel{cometwrite.client}{client}
+\deflabel{cometwrite.done}{done}
+\deflabel{cometwrite.lastwait}{wait of the\\last height}
+\deflabel{cometwrite.next}{proposes next}
+\deflabel{cometwrite.pass}{pass on}
+\deflabel{cometwrite.proposer}{proposer}
+\deflabel{cometwrite.save}{save, execute}
 \deflabel{equivocation.byzantine.note}{$C$ continues to work\\\textbf{equivocation}}
 \deflabel{equivocation.byzantine.title}{Byzantine}
 \deflabel{equivocation.crash.note}{$C$ stops\\no contradictory message}
@@ -79,6 +113,23 @@
 \deflabel{harness.tag.scrape}{node metrics,\\every 5 s}
 \deflabel{harness.tag.start}{start, kill, stop}
 \deflabel{harness.tag.write}{write}
+\deflabel{hotstuff.block}{proposal, highQC}
+\deflabel{hotstuff.commits}{commits with}
+\deflabel{hotstuff.three}{three phases: a Three-Chain}
+\deflabel{hotstuff.title.chain}{chained blocks}
+\deflabel{hotstuff.title.view}{one view}
+\deflabel{hotstuff.two}{two phases: a 2-chain}
+\deflabel{hotstuff.vote}{vote}
+\deflabel{kafka.active}{active\\controller}
+\deflabel{kafka.broker}{broker}
+\deflabel{kafka.controller}{controller}
+\deflabel{kafka.fetch}{fetch changes}
+\deflabel{kafka.load}{loads all metadata}
+\deflabel{kafka.metadata}{metadata}
+\deflabel{kafka.push}{pushes changes}
+\deflabel{kafka.standby}{standby\\controller}
+\deflabel{kafka.title.after}{KRaft mode}
+\deflabel{kafka.title.before}{ZooKeeper mode}
 % openloop.*: Figure 5.2 (fig-openloop), open versus closed loop.
 \deflabel{openloop.note.closed}{one write charged 600 ms; five writes never sent}
 \deflabel{openloop.note.open}{six writes charged 600, 500, \dots, 100 ms}
@@ -86,6 +137,34 @@
 \deflabel{openloop.row.open}{open loop}
 \deflabel{openloop.stall}{stall: no replies}
 \deflabel{openloop.time}{time (s)}
+\deflabel{paxiwrite.accept}{accept}
+\deflabel{paxiwrite.accepted}{accepted}
+\deflabel{paxiwrite.client}{client}
+\deflabel{paxiwrite.commit}{commit}
+\deflabel{paxiwrite.done}{done}
+\deflabel{paxiwrite.forward}{forward}
+\deflabel{paxiwrite.noelection}{no timer,\\no election}
+\deflabel{paxiwrite.title.stop}{the leader stops}
+\deflabel{paxiwrite.title.write}{one write}
+\deflabel{paxiwrite.waits}{no reply}
+\deflabel{paxosphases.accept}{accept}
+\deflabel{paxosphases.accepted}{accepted}
+\deflabel{paxosphases.chosen}{is chosen}
+\deflabel{paxosphases.has}{has}
+\deflabel{paxosphases.prepare}{prepare}
+\deflabel{paxosphases.promise}{promise}
+\deflabel{paxosphases.stays}{stays chosen}
+\deflabel{paxosphases.wants}{wants}
+\deflabel{pbft.client}{client}
+\deflabel{pbft.faulty}{faulty,\\silent}
+\deflabel{pbft.goeson}{as in (a), \(B\) leads}
+\deflabel{pbft.need.reply}{2 equal\\replies}
+\deflabel{pbft.need.three}{3 commits}
+\deflabel{pbft.need.two}{2 prepares}
+\deflabel{pbft.reply}{reply}
+\deflabel{pbft.timers}{timers}
+\deflabel{pbft.title.stop}{the primary stops}
+\deflabel{pbft.title.write}{one write}
 \deflabel{quorum.byzantine}{Byzantine}
 \deflabel{quorum.crash}{crash}
 \deflabel{quorum.fairorder}{fair ordering}
@@ -95,6 +174,28 @@
 \deflabel{quorum.ylabel}{nodes required}
 \deflabel{quote.close}{\textquotedblright}
 \deflabel{quote.open}{\textquotedblleft}
+\deflabel{raftelection.ask}{vote?}
+\deflabel{raftelection.entry}{first entry}
+\deflabel{raftelection.leader}{leader}
+\deflabel{raftelection.longer}{longer log}
+\deflabel{raftelection.newtimer}{waits again\\1 to 1.9 s}
+\deflabel{raftelection.no}{no}
+\deflabel{raftelection.shorter}{shorter log}
+\deflabel{raftelection.term}{term}
+\deflabel{raftelection.timer}{timer}
+\deflabel{raftelection.title.given}{the vote is given}
+\deflabel{raftelection.title.refused}{the vote is refused}
+\deflabel{raftelection.yes}{yes}
+\deflabel{raftwrite.ack}{on disk}
+\deflabel{raftwrite.apply}{apply}
+\deflabel{raftwrite.client}{client}
+\deflabel{raftwrite.commit}{commit}
+\deflabel{raftwrite.committed}{committed}
+\deflabel{raftwrite.copy}{entry}
+\deflabel{raftwrite.done}{done}
+\deflabel{raftwrite.flush}{flush}
+\deflabel{raftwrite.forward}{forward}
+\deflabel{raftwrite.leader}{leader}
 % rqmap.*: Figure 1.1. The chapter numbers are typed, not \ref: the .docx
 % renders each figure on its own, without the thesis .aux.
 \deflabel{rqmap.col.evidence}{Evidence}
@@ -158,6 +259,11 @@
 \deflabel{sync.note.partial}{delay $\le\Delta$\\only after an\\unknown GST}
 \deflabel{sync.note.synchronous}{every delay $\le\Delta$,\\$\Delta$ known}
 \deflabel{sync.safety}{safety guaranteed}
+\deflabel{tendermint.block}{block}
+\deflabel{tendermint.decided}{decided}
+\deflabel{tendermint.next}{next round:\\\(A\) proposes}
+\deflabel{tendermint.title.height}{one height}
+\deflabel{tendermint.title.stop}{the proposer has stopped}
 \deflabel{timeline.milestone.byzmodel}{Byzantine agreement}
 \deflabel{timeline.milestone.clocks}{logical clocks}
 \deflabel{timeline.milestone.linearizability}{linearizability}
