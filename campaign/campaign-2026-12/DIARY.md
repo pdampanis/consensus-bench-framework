@@ -306,10 +306,10 @@ with the same keys, order, rate (5457 writes/s), windows and program; only `-log
 
 | Median of 20 runs, ms | EPaxos | Paxos | EPaxos in the campaign, with the log | Paxos in the campaign, with the log |
 |---|---|---|---|---|
-| no conflicts, p50 | 0.578 | 0.495 | 0.720 | 0.538 |
-| no conflicts, p99 | 1.74 | 0.89 | 545 | 2.42 |
-| 50 % conflicts, p50 | 0.569 | 0.509 | 0.793 | 0.544 |
-| 50 % conflicts, p99 | 2.29 | 0.89 | 657 | 2.49 |
+| no conflicts, p50 | 0.578 | 0.495 | 0.729 | 0.536 |
+| no conflicts, p99 | 1.74 | 0.89 | 499 | 2.18 |
+| 50 % conflicts, p50 | 0.569 | 0.509 | 0.793 | 0.539 |
+| 50 % conflicts, p99 | 2.29 | 0.89 | 731 | 2.51 |
 
 The order is the same with and without the log: EPaxos is slower in all four. The size of the difference in the tail belongs to the log.
 
@@ -319,8 +319,9 @@ In the four failed steps the writes stopped first (Paxos after 2 to 3 s, EPaxos 
 because their memory was full. So the full memory is not the cause of the stop. The cause is not known.
 
 **3. Why EPaxos pauses.** Two campaign rows, with the log and with one line for each garbage collection of the Go runtime. Each second with less than
-95 % of the usual writes lies inside a collection of node 2 that lasted longer than 0.5 s: 30 of 30 seconds at 7276 writes/s, 5 of 5 at 5457.
-These collections cover 43 % and 34 % of the time. With nodes 1 and 3 there is no such match. The heap grew to 4.5 GB and one collection took up to 5.5 s.
+95 % of the offered writes lies inside a collection of node 2 that lasted longer than 0.5 s: 31 of 31 seconds at 7276 writes/s (before the run
+stopped for good), 5 of 5 at 5457.
+These collections cover 38 % and 27 % of the time from second 60 on. With nodes 1 and 3 there is no such match. The heap grew to 4.5 GB and one collection took up to 5.5 s.
 This is a coincidence in time, not a test with the collector switched off. Why node 2 is the slow one is not known.
 
 **4. The harness against the systems' own tools, at the campaign's rates.**
