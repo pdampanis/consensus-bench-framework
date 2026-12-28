@@ -51,8 +51,9 @@ bases, one default setting carries a large part of a measured value:
   accounts for \meas{e2.flush.ms}~ms of a median of \meas{e1.etcd.r75.p50}~ms (E2).
   \item \emph{Paxi: the debug log.} In E4 without conflicts, the 99th percentile of
   EPaxos is \meas{e4.epaxos.c0.p99}~ms with this log. In the later runs without it,
-  at the same rate, it is \meas{nolog.epaxos.c0.p99}~ms. At a higher rate, one run
-  without the log also had a long tail (Table~\ref{tab:resladder}).
+  at the same rate, it is \meas{nolog.epaxos.c0.p99}~ms. At the two highest rates
+  that EPaxos held without the log, with one run each, its 99th percentile was again near one
+  second (Table~\ref{tab:resladder}).
   \item \emph{CometBFT: the commit timeout.} It is 1~s of a block interval of
   \meas{e1.tendermint.r25.blockintvl} to \meas{e1.tendermint.r100.blockintvl}~ms (E1).
 \end{itemize}
@@ -75,8 +76,8 @@ carries about three times the rate of Paxos there, and the disk of its leader wr
 limit. At a rate near that of Paxos, the gap is only \meas{e2.gap.r25}~ms, and the share of
 the flush in it was not measured.
 
-The rest of the gap does not vanish:
-without the flush, etcd is still slower than Paxos. It contains the
+The flush does not explain the whole gap: without it, etcd is still
+slower than Paxos. The rest contains the
 forwarding hop, the log that etcd still writes without a flush, and the
 code of two unrelated projects. E2b measures the hop alone, at
 \meas{e2.hop.ms}~ms with the flush on. No run combines the two changes, so the two
@@ -92,8 +93,8 @@ data. The leader is the busiest replica. In the repeat of E4 without the debug l
 The other half is that a protocol without a single leader then does better. The data does
 not support it for the EPaxos of Paxi, which spreads this work over all replicas and
 brought no gain here in latency, rate or CPU. In E4 its 99th percentile is higher than that of Paxos
-at both conflict ratios. Without the debug log, it is at least
-\meas{nolog.p99.factor} times as high. The highest rates of EPaxos are lower
+at both conflict ratios. Without the debug log, it is about
+twice as high or more. The highest rates of EPaxos are lower
 as well (Table~\ref{tab:discaveats} gives their limits). The CPU values fit
 this picture. In the same repeat without conflicts, a percent of CPU carried
 \meas{nolog.epaxos.c0.tpcpu} writes/s in EPaxos and \meas{nolog.paxos.c0.tpcpu} in
@@ -104,7 +105,8 @@ missing leader. E4 fits this reason and does not prove it.
 Conflicts are not what puts EPaxos behind. It is behind without
 them, and one hot key that takes half of the writes adds little to its median. Without the
 debug log, it raises the 99th percentile from \meas{nolog.epaxos.c0.p99} to
-\meas{nolog.epaxos.c50.p99}~ms (Table~\ref{tab:rese4}). The writes that took the slow path were not
+\meas{nolog.epaxos.c50.p99}~ms (Table~\ref{tab:rese4}). With the log, the 99th percentile
+shows no clear difference between the two ratios. The writes that took the slow path were not
 counted, so E4 shows what the conflicts cost and not how often they
 forced a second round trip.
 
@@ -120,8 +122,9 @@ because no experiment killed a node of EPaxos.
 \textbf{Crash faults against Byzantine faults (RQ4, RQ5).} For one
 tolerated fault, etcd with three nodes has a median of \meas{e1.etcd.r75.p50}~ms and
 CometBFT with four validators one of \meas{e1.tendermint.r75.p50}~ms, each at 75\% of its own
-\(r_{\max}\). For two tolerated faults, etcd with five nodes and CometBFT with seven validators
-are similarly far apart, each at its own highest rate (Table~\ref{tab:rese3}). This
+\(r_{\max}\). For two tolerated faults, etcd with five nodes has a median of
+\meas{e3.etcd.n5.p50}~ms and CometBFT with seven validators one of
+\meas{e3.tendermint.n7.p50}~ms, each at its own highest rate (Table~\ref{tab:rese3}). This
 difference cannot be read as the price of the Byzantine fault model. The experiments contain one Byzantine system with one value of the commit
 timeout, and this timeout alone is longer than every median of etcd.
 The time for the votes was not separated from it.
@@ -134,8 +137,8 @@ another Byzantine system, or a shorter timeout, would do was not measured.
 
 %%blk decision.synth.failure
 \textbf{Failure of a node (RQ4).} The order of the medians in E1 says nothing about
-what happens after a kill. Paxos has the lowest median at 75\% load, and it is the only system in
-E5 that never committed again, because Paxi has no failure detector. etcd
+what happens after a kill. Paxos, with its data in memory, has the lowest median at 75\% load, and
+it is the only system in E5 that never committed again, because Paxi has no failure detector. etcd
 and CometBFT recovered in all their trials without help, but in two different ways:
 \begin{itemize}[topsep=3pt,itemsep=0pt]
   \item etcd stops once, for a median of \meas{etcd.failover.p50}~ms and
@@ -153,14 +156,17 @@ writes after the kill missed their bound of 5~s, against
 
 That the pauses return follows from the structure of the protocols: an election removes the
 failed leader once, while a rotating proposer meets the failed validator in every rotation.
-How long each pause lasts, and so how many writes miss a bound of 5~s, follows mostly from the
-default timeouts of CometBFT, which no run changed. The two kills are not the same event, because one hit
+How long a stop lasts follows mostly from default timeouts, the election timeout of 1~s in
+etcd and the timeouts of a round in CometBFT, and no run changed them. The share of the writes
+that miss their bound also depends on the bound: 5~s is a setting of the harness, and the pauses
+of CometBFT are only about 1~s longer. The two kills are not the same event, because one hit
 the leader and the other one of four equal validators.
 
 %%blk decision.synth.scale
 \textbf{Cluster size (RQ5).} Up to seven nodes, the experiments show no cost of
 a larger cluster, and they do not show that there is none. The ladders of etcd end at the
-same step for all sizes, because the storage limit ends them. The highest rate of CometBFT rose by one step from
+same step for all sizes, because the storage limit ends them. They could show a fall only below
+this step, and there was none. The highest rate of CometBFT rose by one step from
 four to seven validators, and one late block decides this step. For larger clusters
 only the literature speaks. In one datacenter or local network, throughput falls
 as the quorum grows (Section~\ref{sec:bftscale}).
@@ -176,9 +182,9 @@ Multi-Paxos in both. Matte et al.\ found it ahead in throughput, and two studies
 the throughput of Tendermint falls from four to eight validators. The fourth difference is about routing. At full
 load, the etcd guide measured a lower latency when all members take the
 writes~\cite{etcd34performance}\grey, and E2 at 75\% load when only the leader takes them. The table is a selection and not a survey. Within
-it, the behavior that a timer sets agrees with the papers. Throughput, and for EPaxos also
-latency, does not carry over from one implementation, cluster size or
-load to another.
+it, the behavior that a timer sets agrees with the papers. For throughput, and for EPaxos
+also for latency, the results depend on the study. Code, cluster size and load all differ
+between the studies, and which of them is the reason was not tested.
 
 % ---------------------------------------------------------------------
 %%blk decision.caveats.head
@@ -217,17 +223,19 @@ In E4, the 99th percentile of EPaxos is higher than that of Paxos with the log a
 \addlinespace
 The harness reads the median of Paxos \meas{g3.paxos.r6821.diff} to
 \meas{g3.paxos.r2274.diff}~ms higher than the tool of Paxi, outside the band of 15\% &
-The absolute medians of Paxos and EPaxos, and differences of about 0.1~ms, such as Paxos
-against EPaxos without the log &
-Every outcome of Table~\ref{tab:resverdicts}: Paxos and EPaxos share one client, and the
-other gaps are much larger (Section~\ref{sec:resafter}) \\
+The absolute medians of Paxos and EPaxos, and small differences, such as Paxos
+against EPaxos in E1 and without the log &
+The outcomes of Table~\ref{tab:resverdicts}. In E4, the gaps between the medians of the campaign
+are larger than the error of Paxos at the nearest rate, and the gaps that decide E1 and E5 are
+much larger. The error for EPaxos was not measured (Section~\ref{sec:resafter}) \\
 \addlinespace
 Both highest rates of Paxos are lower bounds: \meas{pilot.rmax.paxos.n3} writes/s with
 the log and \meas{nolog.rmax.paxos} without it &
 Any ratio between the capacity of Paxos and that of another system &
 In each ladder, Paxos held the first rate at which EPaxos failed, in one run per step \\
 \addlinespace
-The three ladders that give the \(r_{\max}\) of etcd ended when its storage of 8~GiB was full &
+The three ladders that give the \(r_{\max}\) of etcd ended when the storage quota of
+8~GiB, which this thesis set, was full &
 The \(r_{\max}\) of etcd, which is no measure of its speed, and H-CFT-4 &
 etcd held \meas{pilot.rmax.etcd.n3} writes/s with three, five and seven nodes for a whole run \\
 \addlinespace
@@ -263,7 +271,7 @@ The other seven runs look like the rest of their cells \\
 
 %%blk decision.caveats.02
 Three of the twelve outcomes of Table~\ref{tab:resverdicts} rest directly on one of these points. The storage
-limit hides any effect of the size in H-CFT-4, the lost runs of EPaxos make H-BFT-1 not testable,
+limit of etcd hides any effect of the size above its highest rate in H-CFT-4, the lost runs of EPaxos make H-BFT-1 not testable,
 and one late block refutes H-BFT-2. The other nine outcomes hold, each for the load and
 the settings of its runs.
 
@@ -277,12 +285,11 @@ An engineer who chooses a consensus protocol starts from the
 requirements of a service, not from a protocol. The framework therefore
 asks one question per requirement and names the evidence that answers
 it. Table~\ref{tab:disquestions} lists the questions and where this
-thesis finds the evidence for each. Section~\ref{sec:dismatrix} answers
-each question for eight of the ten protocols of Chapters~\ref{ch:cft}
+thesis finds the evidence for each. Section~\ref{sec:dismatrix} gives the
+evidence on each question for eight of the ten protocols of Chapters~\ref{ch:cft}
 and~\ref{ch:bft}, from Chapter~\ref{ch:results} and from the
 literature.
-Section~\ref{sec:disexamples} applies the answers to three example
-services.
+Section~\ref{sec:disexamples} applies it to three example services.
 
 %%blk decision.framework.tab
 \begin{table}[tbp]
@@ -318,8 +325,9 @@ fails? & E5; Chapters~\ref{ch:cft} and~\ref{ch:bft} \\
 \addlinespace
 Conflicts & How often do concurrent writes touch the same key? & E4 \\
 \addlinespace
-Cluster size & How many replicas does the service need? & E3 for
-\(n \leq 7\); the literature for larger \(n\) \\
+Cluster size & How many replicas does the service need, and what do more of
+them cost? & Equations~\eqref{eq:cftquorum} and~\eqref{eq:bftquorum} for the number.
+Its cost: E3 for \(n \leq 7\), the literature for larger \(n\) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -407,7 +415,7 @@ Pilot: \(r_{\max}\) at least \meas{pilot.rmax.paxos.n3} writes/s, and at least
 Every replica leads its own
 commands\textsuperscript{L}~\cite{moraru2013epaxos}. Throughput against
 Multi-Paxos: about 1.5 times for writes of 1~KB, three
-replicas\textsuperscript{L}~\cite[p.~369]{moraru2013epaxos}. About 20\% more, five VMs, half
+replicas (read from a plot)\textsuperscript{L}~\cite[p.~369]{moraru2013epaxos}. About 20\% more, five VMs, half
 writes, but nearly twice the CPU per
 operation\textsuperscript{L}~\cite{matte2021wasteful}. Paxi, local network: worst of
 those tested\textsuperscript{L}~\cite[pp.~1704--1705]{ailijiang2019dissecting}.\newline
@@ -569,8 +577,9 @@ waits the commit timeout of
 1~s\textsuperscript{L}~\cite{cometbft0381config}\grey.\newline
 E1: p50 \meas{e1.tendermint.r75.p50}, p99
 \meas{e1.tendermint.r75.p99}~ms\textsuperscript{M} &
-3 phases through the leader, 2 message delays
-each\textsuperscript{L}~\cite{yin2019hotstuff} \\
+3 phases through the
+leader\textsuperscript{L}~\cite{yin2019hotstuff}, 2 message delays
+each\textsuperscript{L}~\cite{malkhi2023hotstuff2}\prep \\
 \addlinespace
 Capacity &
 Local network or one datacenter: throughput below HotStuff in PaxiBFT,
@@ -647,13 +656,8 @@ CometBFT therefore give its cost in normal operation and under a crash.
 \end{table}
 
 %%blk decision.framework.matrix.letters
-A letter after each statement gives its kind. The letter~L marks a
-statement from the literature, from the source cited beside it. The
-letter~D marks a statement that this thesis derives from an algorithm.
-The letter~M marks a measurement of this thesis, which
-Chapter~\ref{ch:results} reports.
-Chapter~\ref{ch:results} reads each such value under the claim rule of
-Section~\ref{sec:claimrule}. A latency is the median of the runs of its cell. Paxi ran
+The letter after each statement gives its kind (notes of
+Table~\ref{tab:dismatrixcft}). A latency is the median of the runs of its cell. Paxi ran
 with its debug log, except where a cell says that it did not. The runs without the log
 came after the campaign, and in their ladders each step ran once.
 
@@ -662,8 +666,9 @@ The matrix is read from the top down. A crash-fault protocol assumes
 that a faulty replica never sends a wrong message
 (Chapter~\ref{ch:cft}), so the first row decides which part of the
 matrix applies. The durability row then removes every system whose
-acknowledged writes do not survive what the service must survive. The
-remaining columns are compared on latency, capacity and the failure of
+acknowledged writes do not survive what the service must survive. A system
+whose durability this thesis did not confirm is not removed, but it comes
+after those whose durability is confirmed. The remaining columns are compared on latency, capacity and the failure of
 a node. The last two rows refine the choice inside a table. A measured
 row separates two systems only when the claim rule of
 Section~\ref{sec:claimrule} supports a difference. If it shows no clear
@@ -734,8 +739,8 @@ Table~\ref{tab:disquestions} names:
   this direction can differ between one datacenter and a wide-area
   network. E3 adds
   the capacity verdict for etcd from 3 to 7 nodes and for CometBFT from
-  4 to 7 validators. Neither one supports a statement about the effect of the size
-  (Table~\ref{tab:discaveats}). Section~\ref{sec:bftscale} explains why the step from 4 to
+  4 to 7 validators. For etcd it shows no fall below the storage limit, and for CometBFT one
+  late block decides it (Table~\ref{tab:discaveats}). Section~\ref{sec:bftscale} explains why the step from 4 to
   7 validators cannot be placed on a published curve for large sizes.
 \end{description}
 
@@ -746,7 +751,9 @@ Table~\ref{tab:disquestions} names:
 %%blk decision.framework.ex.01
 Three example services show how the framework turns requirements into a
 choice. Each example states its requirements in the terms of
-Table~\ref{tab:disquestions}. It takes the fault model and the durability
+Table~\ref{tab:disquestions}. The time limits in these requirements are
+examples and come from no source. They were written down on 22~December
+2026, before the pilot, and did not change afterwards. Each example takes the fault model and the durability
 first, because they remove protocols, and then the other rows that matter
 for the service. A step that rests on the literature narrows the list of
 protocols. A step that needs a measurement reads an M cell of
@@ -761,7 +768,7 @@ servers inside one organization keeps its configuration and its
 membership in a replicated store. One operator runs every replica, so a
 replica can crash, but it is not expected to lie. A change that the
 store has acknowledged must survive a power cut of the whole cluster.
-Writes are rare, at most 100 per second. As an illustration, suppose that
+Writes are rare, at most 100 per second. Suppose that
 99\% of them must commit within 100~ms and that they may stop for at most
 10~s when the leader fails.
 \begin{enumerate}[label=\arabic*.,leftmargin=2.2em]
@@ -781,8 +788,8 @@ Writes are rare, at most 100 per second. As an illustration, suppose that
   (Section~\ref{sec:zabkraft}).
   \item \emph{Failure of a node.} In etcd, a follower starts an
   election about 1 to 1.9~s after the last message from the leader,
-  with the defaults. ZooKeeper runs a leader election
-  (Table~\ref{tab:dismatrixlit}). In E5, etcd committed again in all 30
+  with the defaults. For ZooKeeper, this thesis names
+  a leader election as the mechanism and has no time for it (Table~\ref{tab:dismatrixlit}). In E5, etcd committed again in all 30
   trials, after a median of \meas{etcd.failover.p50}~ms. The limit of 10~s is read
   against the longest trial, which took \meas{etcd.failover.max}~ms. Every trial
   meets the limit, but the longest one only just. All slow trials
@@ -796,20 +803,23 @@ Writes are rare, at most 100 per second. As an illustration, suppose that
   the closest to this service. At \meas{e1.etcd.r25.rate} writes/s, the median is
   \meas{e1.etcd.r25.p50}~ms and the 99th percentile \meas{e1.etcd.r25.p99}~ms. Even at
   \meas{e1.etcd.r100.rate} writes/s, the 99th percentile of every run stays below the
-  100~ms of the requirement (Table~\ref{tab:rese1}). The flush has to stay on. At
+  100~ms of the requirement (Table~\ref{tab:rese1}). The latency at 100 writes per second was
+  not measured. The flush has to stay on. At
   75\% load, the median falls from \meas{e1.etcd.r75.p50} to
   \meas{e2.nofsync.p50}~ms without it. The service does not need this gain, and it would lose
   the durability of step~2.
   \item \emph{Conflicts and cluster size.} Every write passes through
   one leader in both candidates, so the conflict rate does not change
   the choice. Three replicas tolerate one crash, and five tolerate two
-  (Equation~\eqref{eq:cftquorum}). E3 cannot say whether more members
-  lower the capacity of etcd (Table~\ref{tab:discaveats}). For this service it is
-  enough that five and seven members also held \meas{pilot.rmax.etcd.n5} writes/s. The
+  (Equation~\eqref{eq:cftquorum}). Above \meas{pilot.rmax.etcd.n5} writes/s,
+  E3 cannot say whether more members hold less (Table~\ref{tab:discaveats}). For this service it is
+  enough that five and seven members also held this rate, with a 99th percentile of
+  \meas{e3.etcd.n5.p99} and \meas{e3.etcd.n7.p99}~ms (Table~\ref{tab:rese3}). The
   number of crashes that the store must survive therefore sets the size.
 \end{enumerate}
 \emph{Decision.} The evidence supports etcd with its default flush, with three or
-five members. The durability leaves only Raft and Zab. The measured
+five members. Among the implementations that this thesis covers, the durability leaves
+only etcd and ZooKeeper. The measured
 values of etcd meet the stated limits, the latency with a wide margin and the pause
 after a failure of the leader with a small one. The pause was measured with three members
 only. The data does not rank etcd against
@@ -823,8 +833,8 @@ keep one ordered log of transactions, and each organization runs its
 own replicas. The replicas stand in different regions, so they
 communicate over a wide-area network. No organization trusts the replicas of the others, so a
 replica may behave arbitrarily. A committed entry must survive a
-restart of every replica. A write may take seconds, but the log must
-keep growing when a replica fails. As an illustration, suppose that half
+restart of every replica, also after a power cut. A write may take seconds, but the log must
+keep growing when a replica fails. Suppose that half
 of the writes must commit within 5~s and that the log may stop for at
 most 10~s when one replica fails. The group may grow
 from four to tens of organizations.
@@ -836,14 +846,14 @@ from four to tens of organizations.
   \item \emph{Durability.} CometBFT saves each block with a synchronous
   write, and it flushes its consensus log before it sends a signed
   message (Section~\ref{sec:cometbft}). A committed block therefore
-  survives a restart of every replica, so CometBFT meets this
+  survives such a restart, if the disks honor the flush, so CometBFT meets this
   requirement for the log. The state of the \texttt{kvstore}
   application of this thesis, however, stays in memory.
   The file system that Castro and Liskov built on PBFT relies on
   replication and writes to disk
   asynchronously~\cite[\S6.2]{castro1999pbft}, so it does not show that
-  PBFT meets this requirement. Chapter~\ref{ch:bft} does not report the
-  storage of HotStuff.
+  PBFT meets this requirement. This thesis did not examine the storage
+  of HotStuff.
   \item \emph{Latency.} Tendermint decides in three steps, and CometBFT
   then waits its commit timeout of 1~s before the next height
   (Section~\ref{sec:cometbft}). PBFT needs three message delays, and
@@ -868,8 +878,8 @@ from four to tens of organizations.
   committing in all 30 trials after one validator of four was killed. The longest pause of a
   trial was \meas{tendermint.pause.range}~s, below the limit of 10~s. The pause came back about
   every \meas{tendermint.gap.spacing}~s until the end of the run. Of the writes after the
-  kill, \meas{tendermint.failover.lost}\% did not commit within 5~s. Half of the writes
-  therefore still met their limit, but the users of the ledger notice the failure
+  kill, \meas{tendermint.failover.lost}\% did not commit within 5~s. More than three quarters of the
+  writes therefore still met the limit of 5~s, but the users of the ledger notice the failure
   while the validator is down.
   \item \emph{Cluster size.} For tens of members, only the literature
   speaks, and each result holds on its own platform and network. In the
@@ -905,7 +915,10 @@ fall of its maximum rate (Section~\ref{sec:bftscale}). At 128 validators,
 a transaction took 3.45~s on average between its submission and the delivery
 of its block. About 40\% of the transactions took between 2 and 3~s, and a
 similar share about 4.5~s~\cite[p.~29]{cason2021tendermint}. Most writes
-therefore committed within the 5~s of the requirement.
+therefore committed within the 5~s of the requirement. The study ran
+Tendermint 0.33.8, an older version, on other machines. Its times show
+what was possible over 16 regions, and they do not predict the times of
+this ledger.
 
 In the crash run of the same study, a block that needed one extra round
 took about 8.4~s~\cite[p.~30]{cason2021tendermint}. One crashed validator
@@ -921,22 +934,19 @@ networks~\cite{alqahtani2021bottlenecks}.
 The ledger may need more writes per second than the
 \meas{pilot.rmax.tendermint.n4} to \meas{pilot.rmax.tendermint.n7} that CometBFT held here. PBFT and
 HotStuff are then the alternatives, once the storage of the chosen implementation is known to
-meet step~2. Over four AWS regions, PBFT was ahead of HotStuff at four
-nodes in both studies, but at 16 nodes the studies disagree, so they
-favor neither. Inside one datacenter, the published results favor
-HotStuff for throughput, and PBFT kept the lower latency at 64 replicas
-(Section~\ref{sec:bftscale}). All these results come from other
-platforms, so they show a direction only (level~4 of
+meet step~2. The studies of step~5 favor neither of them over wide-area links. They
+come from other platforms, so they show a direction only (level~4 of
 Table~\ref{tab:comparability}).
 
 \emph{Decision.} The evidence supports CometBFT for this ledger, with four validators to
 tolerate one faulty replica and seven for two. For tens of organizations it stays the first
-candidate, on one published study only. Its storage is documented, and
+candidate, on one published study of an older version only. Its storage is documented, and
 its values in one datacenter leave room for the delays between regions. In the published study
 over 16 regions, most writes stayed within 5~s. The weak point of this choice is the limit of
 10~s after a crash, because the closest published case is only just below it. The measurements do not
-decide between CometBFT and the other two protocols. What decides is that this thesis found no
-evidence that the storage of these two meets step~2. Before the ledger runs, its latency and its pause after a crash have to be measured between its own regions.
+decide between CometBFT and the other two protocols. What decides is that this thesis confirmed
+durable storage for CometBFT only (step~2). It did not examine the storage of a HotStuff
+implementation. This is a gap in the evidence of this thesis and not a weakness of HotStuff. Before the ledger runs, its latency and its pause after a crash have to be measured between its own regions.
 
 %%blk decision.framework.ex.c
 \noindent\textbf{Example C: a session store.} A web service keeps the
@@ -945,7 +955,7 @@ datacenter. Each user writes mostly its own keys, so concurrent writes
 rarely touch the same key, but a few shared keys are hot. A lost
 session can be rebuilt, so a write must survive the crash of one
 replica, but not a power cut of all of them. The tail latency of a
-write matters more than its median. As an illustration, suppose that the
+write matters more than its median. Suppose that the
 service sends at most 1\,000 writes per second and that 99\% of them must
 commit within 50~ms.
 \begin{enumerate}[label=\arabic*.,leftmargin=2.2em]
@@ -962,8 +972,9 @@ commit within 50~ms.
   metadata of Kafka (Section~\ref{sec:zabkraft}). Steps~3 and~4 first ask
   a narrower question: does this workload suit one leader or many? The two
   protocols of Paxi answer it best, because they share one framework and
-  one durability class (level~2 of Table~\ref{tab:comparability}). The
-  limits of Section~\ref{sec:paxi} apply. Step~5 then returns to the whole
+  one durability class (level~2 of Table~\ref{tab:comparability}). Both
+  are prototypes without a recovery from a failed node (Sections~\ref{sec:paxi}
+  and~\ref{sec:paxiepaxos}). Step~5 then returns to the whole
   list.
   \item \emph{Conflicts.} The conflict row separates EPaxos from the
   protocols with one leader. A leader-based protocol orders every write, whatever its
@@ -974,32 +985,24 @@ commit within 50~ms.
   Tollman et al.\ ran five replicas in five wide-area regions. There,
   EPaxos had a better p99 than Multi-Paxos only when fewer than 1\% of
   the operations met a conflict in
-  PreAccept~\cite[p.~621]{tollman2021epaxosrevisited}. This is a
-  conflict rate of the protocol, not a share of writes to one
-  key~\cite[p.~618]{tollman2021epaxosrevisited}. They measured each
-  command up to its execution in the order of the dependency graph,
-  which the EPaxos of Paxi does not use
-  (Section~\ref{sec:paxiepaxos}). Tollman et al.\ state that, in their
-  setup, conflicts do not occur with three replicas: ``the originator
-  can simply agree with the first replica to
-  respond''~\cite[p.~621]{tollman2021epaxosrevisited}. With PreAccept to
-  every replica, the rule of the paper also compares that reply with the
-  proposed attributes (Section~\ref{sec:epaxosalg}). The code of its
-  authors does the same~\cite{epaxos791b115}\grey.
+  PreAccept~\cite[p.~621]{tollman2021epaxosrevisited}. They
+  measured each command up to its execution in the order of the
+  dependency graph, which the EPaxos of Paxi does not use. These results do not settle
+  the question for three replicas in one datacenter. In the setup of Tollman et al.,
+  three replicas have no conflicts, because ``the originator can simply
+  agree with the first replica to
+  respond''~\cite[p.~621]{tollman2021epaxosrevisited}. The EPaxos of Paxi
+  also compares that reply with the proposed attributes, so a conflict can
+  still force its slow path at \(n = 3\) (Section~\ref{sec:paxiepaxos}).
 
-  The EPaxos of Paxi sends PreAccept to every replica. It takes the fast
-  path only when no reply changes the proposed attributes and every
-  dependency has committed. At \(n = 3\), a conflict can therefore still
-  force its slow path (Section~\ref{sec:paxiepaxos}). These sources therefore do not
-  settle the question for a store in one datacenter with three
-  replicas. E4 measures two conflict ratios in Paxi, \(c = 0\)
+  E4 measures two conflict ratios in Paxi, \(c = 0\)
   and \(c = 50\%\) with one hot key, at \meas{e1.epaxos.r75.rate} writes/s. The 99th
   percentile of EPaxos is higher at both. In the later runs without the debug log it is
   \meas{nolog.epaxos.c0.p99} against \meas{nolog.paxos.c0.p99}~ms without conflicts, and
   \meas{nolog.epaxos.c50.p99} against \meas{nolog.paxos.c50.p99}~ms with them. With the log, as Paxi is
   delivered, it is \meas{e4.epaxos.c0.p99} against \meas{e4.paxos.c0.p99}~ms and
-  \meas{e4.epaxos.c50.p99} against \meas{e4.paxos.c50.p99}~ms. The tail thus favors one
-  leader even when almost no writes conflict. E4 says nothing
+  \meas{e4.epaxos.c50.p99} against \meas{e4.paxos.c50.p99}~ms. In Paxi, the tail thus
+  favors one leader even when almost no writes conflict. E4 says nothing
   about the ratios between them or above 50\%.
   \item \emph{Latency and capacity.} The lowest load of E1 is the closest to this
   service. It is \meas{e1.paxos.r25.rate} writes/s for Paxos and \meas{e1.epaxos.r25.rate} for EPaxos. The medians show no clear
@@ -1034,8 +1037,9 @@ commit within 50~ms.
   Prepare. This thesis measures neither. A deployed store needs an
   implementation that has them, with its own failover test.
 \end{enumerate}
-\emph{Decision.} The framework gives two answers for Example~C, one for the protocol and one
-for the system. For the protocol, the evidence supports one leader. With three
+\emph{Decision.} The framework gives two answers for Example~C, one for the two
+prototypes of Paxi and one for the system to run. Between the prototypes, the evidence supports
+the one with a single leader. With three
 replicas in one datacenter, the EPaxos of Paxi brought no gain in latency at either conflict
 ratio. Without conflicts, it also brought no gain in the highest rate or in CPU. The requirement alone does not decide this, because both protocols met it at about
 twice the load of the service. What decides is that Paxos has the shorter tail, uses less CPU
@@ -1043,8 +1047,9 @@ and leaves more room when the load grows. This answer holds only for normal oper
 protocol without a leader helps when a replica dies was not tested, and the published
 EPaxos may behave differently.
 
-For a system that can run today, the failure row leaves etcd and ZooKeeper, and
-this thesis measures only etcd. The evidence supports etcd, and ZooKeeper stays a candidate, as in Example~A.
+For a system that can run today, the failure row leaves etcd and ZooKeeper. Both have
+one leader, so this answer does not depend on the first one. This thesis measures only etcd. The
+evidence supports etcd, and ZooKeeper stays a candidate, as in Example~A.
 The 99th percentile of etcd is
 \meas{e1.etcd.r25.p99}~ms at \meas{e1.etcd.r25.rate} writes/s and
 \meas{e1.etcd.r75.p99}~ms at \meas{e1.etcd.r75.rate}. Both are below the 50~ms, at far more
@@ -1060,21 +1065,24 @@ this gain, so the data gives no reason to give up the durability.
 %%blk decision.summary.01
 Read together, the results say three things. Default settings carry a large part of the
 measured values: the flush of etcd, the debug log of Paxi and the commit timeout of
-CometBFT. The order of the systems in normal operation does not predict what happens after a failure. And
+CometBFT. The order of the systems in normal operation did not predict what happened after a kill. And
 the experiments do not show what a larger cluster costs.
 
 %%blk decision.summary.02
 For a choice, the fault model and the durability of the service come first, because they
 remove protocols. For a configuration store that must survive a power cut, the
-evidence supports etcd. For a ledger between organizations it supports CometBFT, because this
-thesis found durable storage documented for CometBFT only. Measurements in one datacenter and a published
-study across regions agree with this choice. For a session store in
-one datacenter it supports a protocol with one leader, and etcd as the system to run.
+evidence supports etcd. For a ledger between organizations it supports CometBFT, the only
+Byzantine system whose durable storage this thesis confirmed. Measurements in one datacenter and a
+published study of an older version across regions agree with this choice. For a session store in
+one datacenter it supports etcd, and between the two prototypes of Paxi the one with a single
+leader.
 
-In all three examples, documentation and source code removed most of the candidates. The
-measurements then showed whether the remaining system meets the limits, for the ledger only
-inside one datacenter. In Example~C they also decided between one leader and many. The
+In all three examples, the fault model, the documentation and the source code removed most of
+the candidates. The measurements then showed whether etcd or CometBFT meets the limits, for the
+ledger only inside one datacenter. In Example~C they also compared one leader with many, in two
+prototypes. The
 measurements do not rank etcd against ZooKeeper or CometBFT against PBFT and HotStuff, and
 they do not judge the published EPaxos. Each measured value describes one implementation in one
-datacenter, and each published value gives only a direction.
+datacenter, and each published value gives only a direction or an order of
+magnitude.
 Chapter~\ref{ch:conclusions} answers the research questions.
