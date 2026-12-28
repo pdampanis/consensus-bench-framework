@@ -302,7 +302,7 @@ valid steady run had a write that timed out.
 \caption[E1: latency at three loads.]%
 {E1: latency in ms, the median of the runs with its interval, at 25, 75 and
 100\% of \(r_{\max}\). \(^{*}\)With two runs, the brackets hold only the two
-values, and the cell supports no claim.}
+values, with a coverage of 50\%, and the cell supports no claim.}
 \label{tab:rese1}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -526,10 +526,11 @@ etcd stays slower than Paxos (\(\delta = \meas{e2.delta.p50.nofsync.paxos}\)).
 \begin{table}[tbp]
 \centering
 \caption[E2: the variants of etcd against the E1 cell.]%
-{E2: etcd at \(n = 3\) and 75\% of \(r_{\max}\), latency in ms with intervals, and
-Cliff's \(\delta\) of each variant against the E1 cell. Paxos at 75\% of its own
-\(r_{\max}\) stands below for comparison. \(^{\dagger}\)No claim, because the
-intervals overlap.}
+{E2: etcd at \(n = 3\) and 75\% of \(r_{\max}\), latency in ms with intervals,
+and Cliff's \(\delta\) of each variant against the E1 cell. Paxos at 75\% of
+its own \(r_{\max}\) stands below for comparison. \(^{\dagger}\)No claim,
+because the intervals overlap. The value of every run is in
+\texttt{runs.csv}.}
 \label{tab:rese2}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -668,15 +669,16 @@ CometBFT, \(n = 7\) & \meas{pilot.rmax.tendermint.n7} &
 (Figure~\ref{fig:rese3runs}). With three nodes, the five runs led by node~1
 are slow and the three led by node~2 are fast. With seven nodes it is the
 other way round. The two runs led by node~2 are slow (one of them is not valid
-and not in the figure), and those led by node~1 are fast. The level of a run
-therefore goes with the place of its leader, and this place can weigh more
-than the size of the cluster. The cause is not known.
+and not in the figure), and the six others, led by nodes 1, 3, 4 and 6, are
+fast. The level of a run therefore goes with the place of its leader, and this
+place can weigh more than the size of the cluster. The cause is not known.
 
-In the run \texttt{etcd-n7-r100-b4} (\meas{e3.etcd.n7.b4.p50}~ms), 1\% of the
-writes left the load generator \meas{e3.etcd.n7.b4.senddelay}~ms late or more,
-while an automatic copy of earlier results was running. Its leader stayed slow
-after the copy, so the copy alone does not explain it. The run passed every
-check and counts.
+One of these two slow runs needs a remark. In \texttt{etcd-n7-r100-b4}
+(\meas{e3.etcd.n7.b4.p50}~ms), 1\% of the writes left the load generator
+\meas{e3.etcd.n7.b4.senddelay}~ms late or more, while an automatic copy of
+earlier results was running. Its leader stayed slow after the copy, so the
+copy alone does not explain the slow level. The run passed every check and
+counts.
 
 %%blk results.e3.fig
 \dgfigure{fig:rese3runs}%
@@ -716,10 +718,12 @@ whether the late block was chance or overload. The client also had room for
 more open writes with seven validators, 5\,586 against 3\,596
 (Section~\ref{sec:pilot}).
 
-The registered part on latency holds, with a median about 5\% higher at the higher rate.
-This is no cost of the size. At an equal rate of \meas{pilot.rmax.tendermint.n4} writes/s, the
-one run of the pilot with seven validators had a median of \meas{tendermint.r745.n7}~ms, below
-all nine runs with four (\meas{tendermint.r745.n4.range}~ms).
+The registered part on latency holds, with a median about 5\% higher at the
+higher rate. This does not show a cost of the size, because the rate rose as
+well. At an equal rate of \meas{pilot.rmax.tendermint.n4} writes/s, the one
+run of the pilot with seven validators had a median of
+\meas{tendermint.r745.n7}~ms, below all nine runs with four
+(\meas{tendermint.r745.n4.range}~ms).
 
 At an equal number of tolerated faults, \(f = 2\), etcd with
 five nodes answers in \meas{e3.etcd.n5.p50}~ms and CometBFT with seven in
@@ -1002,22 +1006,25 @@ kills, the 30 trials have \meas{tendermint.gaps.kill} gaps without a commit:
 \meas{tendermint.gaps.kill.one} of one second. The steady runs of E1 with four
 validators have gaps of one second only: \meas{tendermint.gaps.steady.r25} in
 the eight runs at 25\% of \(r_{\max}\), \meas{tendermint.gaps.steady.r75} at
-75\% and \meas{tendermint.gaps.steady.r100} at 100\%. By the logs of the
-validators, the longest pause of a trial has a median of
+75\% and \meas{tendermint.gaps.steady.r100} at 100\%. A single second without
+a commit therefore also occurs without a kill, and in these runs a gap of 5~s
+or more appears only after a kill. The counts are totals and not rates: 30
+trials at 50\% of \(r_{\max}\) against eight runs at each load. By the logs of
+the validators, the longest pause of a trial has a median of
 \meas{tendermint.pause}~s (\meas{tendermint.pause.range}~s in all 30).
 
-The cluster therefore stayed alive, but \meas{tendermint.failover.lost}\% of
-the writes after the kill did not commit within their bound of 5~s (in etcd,
-\meas{etcd.failover.lost}\%). Almost all of these writes waited too long in a
-pause: the stopped validator itself refused only
-\meas{tendermint.failover.refused}\% of the writes, because the client then
-skips it for one second.
+Every pause ended, so the cluster stayed alive, but
+\meas{tendermint.failover.lost}\% of the writes after the kill did not commit
+within their bound of 5~s (in etcd, \meas{etcd.failover.lost}\%). Almost all
+of these writes waited too long in a pause: the stopped validator itself
+refused only \meas{tendermint.failover.refused}\% of the writes, because the
+client then skips it for one second.
 
 The logs of the validators confirm the failover times: in
 \meas{tendermint.failover.agree} of the 30 trials the first block after the
 kill and the first commit at the client lie within 0.03~s. In the four trials
 above 5~s, the client heard of the new block
-\meas{tendermint.failover.replylag}~s after it was made. In the last two
+\meas{tendermint.failover.replylag}~s after it was made. In the two remaining
 trials, a reply about a block from before the kill arrived first.
 
 %%blk results.e5.graf
@@ -1328,7 +1335,8 @@ not about their protocols (Section~\ref{sec:comparability}).
 %   - The r_max of etcd is a storage limit (8 GiB in a 180 s run), equal at
 %     all sizes. It is no capacity of etcd and shows no effect of size.
 %   - The rise of CometBFT from n = 4 to 7 is one step in one ladder, decided
-%     by one late block. Its median does not rise with n at an equal rate.
+%     by one late block. One run at an equal rate shows no rise of its median
+%     with n; this is no proof.
 %   - The flush share of 79 % holds at 75 % load, with the disk at its limit.
 %   - "The fault model decides the latency" is not shown: one BFT system,
 %     whose block interval is mostly a setting of 1 s.

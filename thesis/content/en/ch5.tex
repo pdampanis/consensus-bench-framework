@@ -1692,22 +1692,23 @@ trial that never recovered, or whose failover time was censored, is placed
 after every measured time. A quantile, or an end of the interval, that lands
 on such a trial is reported as unknown, never as a number.
 
-For the longest gap without a commit, each cell reports the median over its
-decided trials and the raw values. It also reports a 95\% confidence interval
-when it has at least six valid trials, so Paxos, with three, has none. A gap
-that is still open at the end of the window ends at the first commit after it.
-Only a gap that no commit follows is a lower bound. For CometBFT, the stopped
-validator stalls every height for which it is the first proposer. The analysis
-therefore lists every gap of every decided trial, not only the first or the
-longest (\texttt{runs.csv}, a file that \texttt{analyse.py} writes), and
-Section~\ref{sec:rese5} says how long these pauses are and how often they come
-back. Its blocks are about one second apart, so a single second without a
-commit can occur without a fault, and the E1 runs of CometBFT give the
-reference (Section~\ref{sec:rese5}). The harness does not record which
-validator proposes at the moment of the kill. How the failover time depends on
-the place of the stopped validator in the rotation is therefore described from
-the spread of the failover times, not tested. Each fault run also reports how
-many of its writes after the kill ended rejected or indeterminate.
+For the longest gap without a commit, the output of the analysis gives for
+each cell the median over its decided trials and the raw values. It also gives
+a 95\% confidence interval when the cell has at least six valid trials, so
+Paxos, with three, has none. A gap that is still open at the end of the window
+ends at the first commit after it. Only a gap that no commit follows is a
+lower bound. For CometBFT, the stopped validator stalls every height for which
+it is the first proposer. The analysis therefore lists every gap of every
+decided trial, not only the first or the longest (\texttt{runs.csv}, a file
+that \texttt{analyse.py} writes), and Section~\ref{sec:rese5} says how long
+these pauses are and how often they come back. Its blocks are about one second
+apart, so a single second without a commit can occur without a fault, and the
+E1 runs of CometBFT give the reference (Section~\ref{sec:rese5}). The harness
+does not record which validator proposes at the moment of the kill. How the
+failover time depends on the place of the stopped validator in the rotation is
+therefore described from the spread of the failover times, not tested. Each
+fault run also reports how many of its writes after the kill ended rejected or
+indeterminate.
 
 %%blk method.stats.cpu
 CPU-normalized throughput is a supporting metric of E1, after Matte,
@@ -1724,14 +1725,14 @@ throughput, but it does not replace it, and a correlation with it is
 never read as a cause.
 
 %%blk method.stats.predmetrics
-Three further quantities decide parts of the predictions. Each one is reported
-with the raw per-run values beside it. The first is the CPU use of each node,
-from the same node metrics, which shows whether the leader of Multi-Paxos is
-the busiest replica at \(r_{\max}\). Cliff's \(\delta\) compares its per-run
-values with those of the busier follower. The leader is node~1 by design,
-because the probe write at start-up makes it the leader
-(Section~\ref{sec:commit}). The harness does not observe the leader in each
-run.
+Three further quantities decide parts of the predictions. The output of the
+analysis gives the raw per-run values behind each one (\texttt{runs.csv}). The
+first is the CPU use of each node, from the same node metrics, which shows
+whether the leader of Multi-Paxos is the busiest replica at \(r_{\max}\).
+Cliff's \(\delta\) compares its per-run values with those of the busier
+follower. The leader is node~1 by design, because the probe write at start-up
+makes it the leader (Section~\ref{sec:commit}). The harness does not observe
+the leader in each run.
 
 The second is the share of the latency gap between etcd and Paxos that the
 flush explains. It is the difference between the median p50 of etcd in E1 and
@@ -2127,17 +2128,18 @@ the debug log of Paxi, the copies during runs and the lost cell of EPaxos.
     decide which runs count. A run that is not complete, or that has no
     verdict, is retried once (Section~\ref{sec:runorder}), and a run that
     fails a check is excluded and not repeated. When a cell of E1 to E3 loses
-    a third run, it has no 95\% interval
-and supports no directional claim. This happened to EPaxos at 100\%
-  of \(r_{\max}\), and no run was added (Section~\ref{sec:rese1}). At 100\% of
-  \(r_{\max}\), a run is most likely to drop out when the system fell behind,
-  so the latency of such a cell describes the runs that kept up. The window
-  check is also not equally strict. At \(r_{\max}\), a full stop of 0.05 to
-  0.07~s fills the window of etcd, 0.1~s that of Paxos, about 4~s that of
-  CometBFT and 6~s that of EPaxos. Two runs of etcd were excluded for this
-  reason, and with them the outcome of E3 is the same.
-  Chapter~\ref{ch:results} gives the number of valid runs of every cell, and
-  the analysis lists every excluded or missing run with its reason.
+    a third run, it has no 95\% interval and supports no directional claim.
+    This happened to EPaxos at 100\% of \(r_{\max}\)
+    (Section~\ref{sec:rese1}). Beyond the one repeat of each failed run, no
+    run was added (Section~\ref{sec:respilot}). At 100\% of \(r_{\max}\), a
+    run is most likely to drop out when the system fell behind, so the latency
+    of such a cell describes the runs that kept up. The window check is also
+    not equally strict. At \(r_{\max}\), a full stop of 0.05 to 0.07~s fills
+    the window of etcd, 0.1~s that of Paxos, about 4~s that of CometBFT and
+    6~s that of EPaxos. Two runs of etcd were excluded for this reason, and
+    with them the outcome of E3 is the same. Chapter~\ref{ch:results} gives
+    the number of valid runs of every cell, and the analysis lists every
+    excluded or missing run with its reason.
 \end{itemize}
 
 %%blk method.threats.construct
