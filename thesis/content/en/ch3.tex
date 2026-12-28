@@ -138,8 +138,8 @@ either, because all experiments run in one datacenter
 \label{sec:paxos}
 
 %%blk cft.paxos.lead
-Paxos is the first protocol of the family and the reference point for
-the others.
+Paxos comes first because Raft and EPaxos are described by what they
+change in it.
 
 %%blk cft.paxos.hist.head
 \subsection{History and primary sources}
@@ -262,8 +262,8 @@ gaps between the description of the Paxos algorithm and the needs of a
 real-world system''~\cite{chandra2007paxoslive}.
 
 %%blk cft.paxos.gaps.02
-Four gaps matter most in practice. The papers describe how to close the
-second one, and they only sketch the other
+Four parts of such an implementation matter in this chapter. The papers
+describe the second one, and they only sketch the other
 three~\cite[\S\S2.4, 3.3]{lamport1998parttime}:
 \begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
   \item \textbf{Leader election and failure detection.} \emph{The
@@ -292,8 +292,8 @@ This thesis measures the Multi-Paxos of Paxi, a framework in Go that
 Ailijiang, Charapko and Demirbas built to compare strongly consistent
 replication protocols~\cite{ailijiang2019dissecting}. All protocols in
 Paxi share the networking layer, the client and an in-memory key-value
-store, so a difference between two protocols in Paxi is not a difference
-of code base. The thesis uses the Multi-Paxos and the EPaxos of Paxi at
+store, so two protocols in Paxi do not differ in these parts. The thesis uses
+the Multi-Paxos and the EPaxos of Paxi at
 commit 6823d0b~\cite{paxi6823d0b}\grey, without changes.
 
 %%blk cft.paxos.impl.etcd
@@ -321,7 +321,7 @@ knows no leader runs Phase~1 and becomes the
 leader~\cite{paxi6823d0b}\grey.
 
 %%blk cft.paxos.impl.03
-Of the four gaps above, the first one shapes the experiments. In its
+Of the four parts above, the first one shapes the experiments. In its
 default mode, Paxi has no failure detector. A follower forwards every
 client request to the leader that it knows, and no timer ever starts a
 new election. When the leader has stopped, the request waits for a reply
@@ -337,13 +337,10 @@ Because the election is lazy, the harness makes node~1 the leader with
 one probe write. In Experiments E1 and E4 the client sends every
 Multi-Paxos write to this node. In Experiment E5, the client enters
 through node~2, a follower, and the harness kills node~1
-(Section~\ref{sec:experiments}). Paxi runs in E5 at 12.5\% of its
-maximum sustainable rate, not at 50\% as etcd and CometBFT do. The reason
-is that a node never deletes a write that it forwards, so its memory use
-grows with every write~\cite{paxi6823d0b}\grey.
-Section~\ref{sec:pilot} gives the rule that set the rate. The three
-trials only recorded that the writes stall
-(Section~\ref{sec:rese5}). This stall is a property of the prototype, not
+(Section~\ref{sec:experiments}). Paxi runs in E5 at a lower share of its
+maximum sustainable rate than etcd and CometBFT, because of its memory use
+(Section~\ref{sec:pilot}). The three trials only recorded that the writes
+stall (Section~\ref{sec:rese5}). This stall is a property of the prototype, not
 of the Paxos protocol (Section~\ref{sec:threats}).
 
 %%blk cft.paxos.pred.head
@@ -406,15 +403,19 @@ subproblems''~\cite[p.~307]{ongaro2014raft}:
   no message from a leader within its election timeout starts a new
   term. It becomes a candidate, votes for itself and requests votes from
   the other nodes. A candidate with the votes of a majority becomes the
-  leader. Election timeouts are random, for example 150--300~ms, so split
-  votes, in which no candidate gets a majority, are
+  leader. A node gives only one vote per term, so no term has two leaders.
+  Election timeouts are random, for example 150--300~ms, so split votes, in
+  which no candidate gets a majority, are
   rare~\cite[p.~310]{ongaro2014raft}.
   \item[Log replication.] The leader appends each command to its log and
   sends it to the followers with AppendEntries. Each request carries the
   index and the term of the entry before the new entries, and a follower
   rejects the request if its log has no such entry. The leader then
-  retries with earlier entries until the logs match. Entries flow only
-  from the leader to the followers~\cite{ongaro2014raft}.
+  retries with earlier entries until the logs match. The leader commits an
+  entry that it has appended when a majority of the nodes holds it. It then
+  applies the entry and answers the client, and later AppendEntries requests
+  tell the followers that the entry is committed. Entries flow only from the
+  leader to the followers~\cite[pp.~305, 310--311]{ongaro2014raft}.
   \item[Safety.] A node refuses its vote to a candidate whose log is
   less up-to-date than its own. The terms of the last entries decide which
   log is more up-to-date: the later term wins, and between equal terms the
@@ -482,19 +483,19 @@ leader election~\cite[pp.~1, 5]{howard2020paxosraft}:
 \end{enumerate}
 
 %%blk cft.raft.cmp.04
-They also conclude that Raft is easier to understand in large part
-because its paper is clear, and not because of the
-algorithm~\cite[p.~1]{howard2020paxosraft}.
+They find no significant difference in how understandable the two
+algorithms are. In their view, much of what makes Raft easy to follow
+comes from the clear presentation of its
+paper~\cite[pp.~1, 5]{howard2020paxosraft}.
 
 %%blk cft.raft.impl.head
 \subsection{Implementation: etcd v3.4.30}
 \label{sec:etcd}
 
 %%blk cft.raft.impl.01
-etcd is a distributed key-value store and a widely used production
-implementation of Raft, and this thesis measures etcd v3.4.30. A client
-sends a write over gRPC, a framework for remote procedure calls. The
-leader appends the entry to its write-ahead log (WAL) and sends it to the
+etcd is a distributed key-value store that replicates its data with Raft,
+and this thesis measures etcd v3.4.30. A client sends a write over gRPC, a
+framework for remote procedure calls. The leader appends the entry to its write-ahead log (WAL) and sends it to the
 followers. Each member, as etcd calls a node, flushes its WAL with
 \texttt{fdatasync} before it
 acknowledges~\cite{etcd3430source}\grey. When a majority holds the
@@ -605,10 +606,9 @@ the commands that conflict.
 
 %%blk cft.epaxos.hist.01
 Moraru, Andersen and Kaminsky name several consequences of a single
-leader. Two of them concern load and distance. The leader handles more
-messages than any other replica, which limits scalability, and in
-geo-replication, clients far from the leader pay additional
-latency~\cite{moraru2013epaxos}. In 2013 they proposed Egalitarian Paxos
+leader. The leader handles more messages than any other replica, which
+limits scalability, and in geo-replication, clients far from the leader pay
+additional latency~\cite{moraru2013epaxos}. In 2013 they proposed Egalitarian Paxos
 (EPaxos), which has no designated leader. Its first goal is the lowest
 possible commit latency across a wide area in a system that tolerates
 one or two failures. The other two are an equal load on all replicas and
@@ -684,8 +684,8 @@ only after the groups that it depends on, and the commands inside a group
 by increasing sequence number~\cite{moraru2013epaxos}. In the example,
 every replica executes \texttt{PUT(x=7)} before \texttt{PUT(x=5)}, or, if
 each command depends on the other, orders the two by their sequence
-numbers. If a command leader fails, another replica completes its
-instances with Explicit Prepare, a phase that runs only on failure
+numbers, with a fixed rule for a tie. If a command leader fails, another
+replica completes its instances with Explicit Prepare, a phase that runs only on failure
 recovery~\cite{moraru2013epaxos}.
 
 %%blk cft.epaxos.crit.01
@@ -699,8 +699,8 @@ worse than reported. Many conflicting operations were more than four
 times slower than with Multi-Paxos, and EPaxos had a better p99 than
 Multi-Paxos only when fewer than 1\% of the operations
 conflicted~\cite[pp.~613, 621]{tollman2021epaxosrevisited}. Under highly
-skewed workloads, the chains of dependencies grew without bound, and tail
-latencies exceeded 5~s, until the authors changed EPaxos to bound the
+skewed workloads, the chains of dependencies could grow without bound, with
+tail latencies above 5~s, until the authors changed EPaxos to bound the
 chains~\cite[p.~613]{tollman2021epaxosrevisited}. In mean latency, EPaxos
 stayed better than Multi-Paxos for almost all workloads, except for the
 clients in the same region as the Multi-Paxos
@@ -768,10 +768,10 @@ Experiment~E5 does not test EPaxos.
 
 %%blk cft.epaxos.pred.lead
 The first part of the prediction, that the latency of EPaxos at 0\%
-conflict is at least as low as that of Multi-Paxos, follows from the
-protocol: most commands commit in one round trip, as in Multi-Paxos, and
-no single leader handles every write. One published result points the other way. Ailijiang et
-al.\ measured five protocols of Paxi in a local
+conflict is at least as low as that of Multi-Paxos, rests on the design of
+the protocol: most commands commit in one round trip, as in Multi-Paxos, and
+no single leader handles every write. One published result points the other
+way. Ailijiang et al.\ measured five protocols of Paxi in a local
 network, with keys drawn uniformly from 1\,000 objects, much as at 0\%
 conflict in this thesis. EPaxos performed worst. The authors attribute
 this to the cost of finding and resolving conflicts, which means larger
@@ -850,9 +850,11 @@ follower the proposals that it misses, or a full
 snapshot~\cite{zookeeper384internals}\grey.
 
 %%blk cft.zk.alg.paper
-The paper on Zab also requires primary order: each change of the state
-builds on the one before it, so if a change is skipped, the changes that
-depend on it must be skipped too~\cite[p.~248]{junqueira2011zab}.
+The paper on Zab also requires primary order. Changes from one leader are
+delivered without gaps in the order in which it sent them, and a change
+from an earlier leader is never delivered after one from a later leader.
+The reason is that a leader computes each change from the state that the
+changes before it have left~\cite[p.~248]{junqueira2011zab}.
 
 %%blk cft.zk.alg.02
 The option \texttt{forceSync} makes ZooKeeper sync the transaction log to
@@ -863,20 +865,24 @@ is on by default~\cite{zookeeper384source}\grey.
 KIP-500 describes three problems of the design with
 ZooKeeper~\cite{kafka2019kip500}\grey:
 \begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
-  \item Operators must learn and deploy two separate distributed systems.
-  \item The controller pushes metadata changes to the brokers. A broker
-  can miss some of them and be left in a divergent state, and the state
-  in ZooKeeper often does not match the memory of the controller.
-  \item A newly elected controller must load the full metadata from
-  ZooKeeper, and this loading period is long.
+  \item Kafka with ZooKeeper is two distributed systems, each with its own
+  configuration and tools, and an operator has to learn and run both.
+  \item The controller pushes metadata changes to the brokers, and a
+  broker that misses some of them can be left with outdated metadata. The
+  controller itself often lags behind ZooKeeper, because it learns late of
+  changes that others write there.
+  \item A newly elected controller first loads all metadata from
+  ZooKeeper, and this takes long.
 \end{enumerate}
 
 %%blk cft.zk.alg.04
 KRaft replaces ZooKeeper with a Raft quorum of controller nodes, which
 manages a metadata log. The leader of this quorum is the active
-controller. Its followers act as hot standbys, which can replace it if it
-fails, and a broker usually fetches only the changes from the active
-controller, not the full state~\cite{kafka2019kip500}\grey.
+controller. Leaders are elected almost as in Raft, but the followers fetch
+new entries from the leader, while a Raft leader sends
+them~\cite{kafka391raftsource}\grey. The followers act as hot standbys,
+which can replace the leader if it fails, and a broker usually fetches only
+the changes from the active controller, not the full state~\cite{kafka2019kip500}\grey.
 
 %%blk cft.zk.absence.head
 \subsection{Implementation: reason for absence}
@@ -1012,9 +1018,12 @@ This chapter leads to five predictions, in short:
 \end{description}
 
 %%blk cft.summary.03
-The crash-fault family thus offers one round trip to a majority, a
-choice of durability that changes the commit path, and a failover that
-depends on the implementation as much as on the protocol.
+In the common case, the protocols of this family commit a write after one
+round trip to a quorum. The quorum is a majority, or in EPaxos the fast
+quorum, which is larger than a majority from \(n = 7\) upward. Durability
+and failover also depend on the implementation: Paxos, Raft and Zab write
+to stable storage before they reply, while Paxi keeps its data in memory
+and, in its default mode, elects no new leader when the leader stops.
 Chapter~\ref{ch:bft} turns to the Byzantine family. Its protocols stay
 safe when fewer than one third of the replicas behave arbitrarily, that
 is with \(n \geq 3f + 1\) replicas (Equation~\eqref{eq:bftquorum}).
