@@ -176,6 +176,7 @@
   %                                    the node that starts it; the same
   %                                    number as in the text
   %   \pic at (x,y) {sqstop};          the node stops here
+  %   \sqvotes{x,x'}{x,x'}{y}{y'}      an all-to-all step (Chapter 4)
   sqhead/.style={dgbox, minimum width=11mm, minimum height=6mm, inner sep=2pt},
   sqlead/.style={sqhead, draw=dgCFT, line width=0.9pt, fill=dgCFT!8},
   sqline/.style={draw=dgGrey!60, line width=0.6pt},
@@ -183,6 +184,9 @@
   sqmsgkey/.style={dgarrowkey, shorten >=0.6pt},
   % refused, lost or not needed: dashed, so that it also shows without colour
   sqmsgbad/.style={dgarrowbad, shorten >=0.6pt},
+  % one of many votes in an all-to-all step: thin, drawn by \sqvotes
+  sqvote/.style={dgarrow, draw=dgInk!60, line width=0.35pt, shorten >=0.6pt,
+                 >={Stealth[length=1.7mm,width=1.2mm]}},
   % the text of a message stands above its arrow
   sqtext/.style={dgtag, midway, above, fill=none, inner sep=1.6pt},
   sqwork/.style={dgbox, minimum width=0pt, minimum height=0pt, inner sep=2.5pt,
@@ -197,6 +201,11 @@
 \newcommand{\sqlife}[4][sqhead]{%
   \draw[sqline] (#2,0) -- (#2,#3);
   \node[#1] at (#2,0) {#4};}
+% \sqvotes{senders}{receivers}{y}{y'}: every sender to every other receiver, as
+% a bundle of thin arrows. The bundle gets one label, a dgtag in its middle.
+\newcommand{\sqvotes}[4]{%
+  \foreach \s in {#1}{\foreach \r in {#2}{%
+    \ifdim\s pt=\r pt\else\draw[sqvote] (\s,#3) -- (\r,#4);\fi}}}
 
 \newenvironment{dgflow}[1][]
   {\begin{tikzpicture}[dgflowbase,#1]}

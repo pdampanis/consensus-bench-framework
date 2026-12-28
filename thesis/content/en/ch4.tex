@@ -9,12 +9,28 @@
 %  link). Shortened on 27 Dec 2026: what Chapters 2 and 5 already say
 %  (the CometBFT deployment, the fault witness, the simulator) is only a
 %  pointer here.
+%  Revised on 28 Dec 2026 in the form of Chapter 3: numbered steps beside
+%  a sequence diagram for every protocol, one place for the version of
+%  CometBFT and what is special about it, short cells in tab:cftbft, and
+%  the published throughput in one table (tab:bftscale).
+%  CometBFT facts read at tag v0.38.17 on 28 Dec 2026 for this revision:
+%   consensus/state.go: own messages are written with WriteSync before
+%     they are handled; enterCommit() sets CommitTime, and the next height
+%     starts at CommitTime + timeout_commit; +2/3 nil prevotes lead to
+%     precommit nil at once, +2/3 nil precommits to timeout_precommit.
+%   state/execution.go:617: the proposer priority moves by one per height,
+%     whatever the number of rounds.
+%   consensus/reactor.go gossipVotesRoutine(): per peer, sends missing
+%     votes, sleeps PeerGossipSleepDuration (100 ms) when none is missing.
+%   The reason for v0.38.17: none is recorded. The driver was first tested
+%     with it (commit 36b7c72, 15 Jul 2026) and no run used another one.
 %  The author must read it in full.
 %  Predictions are qualitative, as in Chapter 3. Their exact form is
 %  registered in docs/PREDICTIONS.md before the pilot (PLAN.md), so
 %  this chapter states no threshold. docs/PREDICTIONS.md quotes the
-%  blocks bft.tm.pred.01, bft.hs.pred.01 and bft.summary.02: keep these
-%  ids, and keep the statements in step with that file.
+%  blocks bft.tm.pred.01 and bft.hs.pred.01 and names bft.summary.02, which
+%  held a summary of the predictions until 28 Dec 2026 and now only names
+%  them: keep these ids, and keep the statements in step with that file.
 %  Decisions taken here:
 %   - PBFT is read from the OSDI '99 copy at css.csail.mit.edu (it is
 %     not in corpus/), again on 18 Dec 2026 for the invariants of the
@@ -57,8 +73,9 @@
 %     al. Sec. 4.4 (p. 366) guarantee the fast path of a three-replica
 %     system only without redundant PreAccepts. H-BFT-3: the place in
 %     the rotation is described, not tested (PREDICTIONS.md on w/ch5).
-%   - No figure: every figure label needs a Greek twin. The tables give
-%     the message patterns in words.
+%   - Four drawings (28 Dec 2026): fig-pbft, fig-tendermint,
+%     fig-cometwrite, fig-hotstuff. The numbers in a drawing are the
+%     numbers of the steps in the text beside it: keep them together.
 %   - The experiment set and the RQ labels are those of Chapter 1.
 %  US spelling. Citations are IEEE, as in the rest of the thesis.
 %
@@ -71,39 +88,37 @@
 \label{ch:bft}
 
 %%blk bft.intro.01
-Chapter~\ref{ch:cft} assumed that a faulty replica only stops. This
-chapter drops that assumption. A \emph{Byzantine} replica can deviate
-from the protocol in any way (Section~\ref{sec:faults}). In the
-running example, a faulty replica \(C\) can tell \(A\) that the client
-wrote \texttt{PUT(x=5)} and tell \(B\) that it wrote \texttt{PUT(x=7)}
-(Figure~\ref{fig:equivocation}). To tolerate \(f\) such faults, a protocol needs
-\(n \geq 3f + 1\) replicas (Section~\ref{sec:quorums}), and at
-\(n = 3f + 1\) every quorum has
-\(2f + 1\) of them (Equation~\eqref{eq:bftquorum}). Two quorums then
-share at least \(f + 1\) replicas, and so at least one correct replica.
-This replica never votes for two different values at the same position in
-the same view or round.
+Chapter~\ref{ch:cft} assumed that a faulty node only stops. This chapter drops
+that assumption: a \emph{Byzantine} node can deviate from the protocol in any
+way (Section~\ref{sec:faults}). In the running example, a faulty \(C\) can tell
+\(A\) that the client wrote \texttt{PUT(x=5)}, and tell \(B\) that it wrote
+\texttt{PUT(x=7)} (Figure~\ref{fig:equivocation}). With majorities, \(\{A, C\}\) is then a quorum for one value and \(\{B, C\}\)
+for the other, and the only node in both is the liar.
+
+A fourth node \(D\) and quorums of three repair this. Any two quorums now share
+two nodes. At least one of them is correct, and it never votes for two different
+values at the same position in the same view or round. In general, a protocol that tolerates \(f\) such faults needs \(n \geq 3f +
+1\) nodes (Section~\ref{sec:quorums}). At \(n = 3f + 1\), every quorum has \(2f +
+1\) nodes (Equation~\eqref{eq:bftquorum}), and two quorums share at least \(f +
+1\).
 
 %%blk bft.intro.02
-The larger quorum is only one part of the cost. A faulty replica must
-not be able to forge the vote of a correct one. The replicas therefore
-sign their votes or authenticate them with message authentication codes
-(MACs). A faulty leader can also stay silent, or propose different
-values to different replicas. Every protocol of this chapter therefore
-needs a rule that replaces the leader without losing a value that may
-already have committed. The cost of this rule is what separates the
-protocols (Table~\ref{tab:viewchange}).
+The larger quorum is only one part of the cost. A faulty node must not be able to
+forge the vote of a correct one, so the nodes sign their votes or authenticate
+them with message authentication codes (MACs). A faulty leader can also stay
+silent, or propose different values to different nodes. Every protocol of this
+chapter therefore needs a rule that replaces the leader without losing a value that
+may already have committed. The price of this rule separates the protocols
+(Table~\ref{tab:viewchange}): messages in PBFT (Section~\ref{sec:pbft}), waiting time in
+Tendermint (Section~\ref{sec:tendermint}) and an extra phase in HotStuff
+(Section~\ref{sec:hotstuff}).
 
 %%blk bft.intro.04
-This thesis measures one Byzantine system, CometBFT v0.38.17, which
-implements Tendermint (Section~\ref{sec:tendermint}). The other protocols
-come from the literature: PBFT (Section~\ref{sec:pbft}), HotStuff and its
-two-phase successors (Section~\ref{sec:hotstuff}), and the published
-results for large clusters (Section~\ref{sec:bftscale}). The
-experiments stop validators, but they inject no Byzantine behavior
-(Section~\ref{sec:scope}). The measurements therefore show how one
-Byzantine-fault-tolerant system behaves in normal operation and after a
-crash, not under an attack.
+This thesis measures one Byzantine system, CometBFT v0.38.17, which implements Tendermint.  The rest comes from the literature. The experiments stop validators but inject no Byzantine behavior
+(Section~\ref{sec:scope}), so they show such a system in normal operation and after a
+crash, not under an attack. The diagrams are read as
+in Chapter~\ref{ch:cft}, and thin arrows show a step in which many nodes send at
+the same time.
 
 % ---------------------------------------------------------------------
 %%blk bft.pbft.head
@@ -112,127 +127,124 @@ crash, not under an attack.
 
 %%blk bft.pbft.intro
 Practical Byzantine Fault Tolerance (PBFT) is the reference design of the
-family. The next two sections compare Tendermint and HotStuff with its
-three phases and its view change.
+family. Tendermint and HotStuff are described by what they change in it.
 
 %%blk bft.pbft.hist.head
 \subsection{History and primary source}
 
 %%blk bft.pbft.hist.01
-Castro and Liskov presented PBFT at OSDI in 1999~\cite{castro1999pbft}.
-Most earlier Byzantine replication was either too slow to use in practice
-or relied on synchrony (Section~\ref{sec:synchrony}). Rampart and
-SecureRing, the two systems closest to PBFT, needed synchrony for
-correctness. An attacker could then break safety by delaying correct
-replicas until the others excluded them as
-faulty~\cite{castro1999pbft}. PBFT relies on synchrony only for liveness,
-where the FLP result makes some such assumption necessary. PBFT was also
-fast enough to use: in the Andrew benchmark, a file system on top of it was
-only 3\% slower than a standard one~\cite{castro1999pbft}.
+Castro and Liskov presented PBFT at OSDI in 1999~\cite{castro1999pbft}. Most
+earlier Byzantine replication was either too slow to use in practice or relied on
+synchrony (Section~\ref{sec:synchrony}). Rampart and SecureRing, the two systems
+closest to PBFT, needed synchrony for correctness. An attacker could then break
+safety by delaying correct replicas until the others excluded them as
+faulty~\cite{castro1999pbft}. PBFT relies on synchrony only for liveness, where
+the FLP result makes some such assumption necessary. It was also fast enough to use: in the Andrew
+benchmark, a file system on top of it was only 3\% slower than a standard
+one~\cite{castro1999pbft}.
 
 %%blk bft.pbft.alg.head
 \subsection{The algorithm}
 
 %%blk bft.pbft.alg.01
-PBFT replicates a deterministic state machine on \(n = 3f + 1\)
-replicas, which move through a sequence of numbered \emph{views}. In
-view \(v\), replica \(v \bmod n\) is the \emph{primary}, which orders
-the requests, and the other replicas are
-\emph{backups}~\cite{castro1999pbft}. The primary could lie, so a
-backup accepts an order only after enough other replicas have confirmed
-the same order. With \(n = 4\), \(f = 1\) and replica \(A\) as the
-primary of view~0, a write \texttt{PUT(x=5)} passes through three
-phases:
-\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
-  \item \textbf{Pre-prepare.} The primary assigns the request a
-  sequence number, for example~1, and sends all backups a PRE-PREPARE
-  message. The message holds the view, the sequence number and
-  the digest of the request, and the request travels with it.
-  \item \textbf{Prepare.} A backup that accepts the pre-prepare
-  sends a PREPARE message to every other replica. A replica has
-  \emph{prepared} the request when its log holds the request, the
-  pre-prepare and \(2f\) matching prepares from different backups, that
-  is, two of them at \(n = 4\).
-  \item \textbf{Commit.} A replica that has prepared multicasts a COMMIT
-  message. It has \emph{committed locally} when it has also accepted
-  \(2f + 1\) matching commits from different replicas, possibly
-  including its own, that is, three of them at \(n = 4\).
+PBFT replicates a deterministic state machine on \(n = 3f + 1\) replicas, which
+move through a sequence of numbered \emph{views}. In view \(v\), replica \(v \bmod
+n\) is the \emph{primary}, which orders the requests, and the others are
+\emph{backups}~\cite{castro1999pbft}. The primary could lie, so the replicas confirm its order with each other.  Figure~\ref{fig:pbft}(a)
+shows one write at \(n = 4\) and \(f = 1\). \(A\) is the primary of view~0, and
+\(D\) is faulty and stays silent~\cite{castro1999pbft}:
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
+  \item \textbf{Request.} The client sends \texttt{PUT(x=5)} to the primary \(A\).
+  \item \textbf{Pre-prepare.} \(A\) gives the request a sequence number, for
+  example~1. It sends the backups the view, the number and the digest of the
+  request, together with the request.
+  \item \textbf{Prepare.} A backup that accepts this sends a PREPARE message to
+  every other replica. A replica has \emph{prepared} the request when it holds the
+  request, the pre-prepare and \(2f\) matching prepares from different backups,
+  possibly including its own, here two.
+  \item \textbf{Commit.} A replica that has prepared sends a COMMIT message to every
+  other replica. It has \emph{committed locally} with \(2f + 1\) matching commits
+  from different replicas, possibly including its own, here three.
+  \item \textbf{Reply.} A replica executes the request after it has committed it
+  locally and has executed every request with a lower number. The client waits for
+  \(f + 1\) replies with the same result from different replicas, here two. At
+  least one of them comes from a correct replica.
 \end{enumerate}
-A replica executes a request after it has committed it locally and has
-executed every request with a lower number. It then replies to the
-client, which waits for \(f + 1\) replies with the same result from
-different replicas~\cite{castro1999pbft}. At most \(f\) replicas are
-faulty, so at least one of these replies comes from a correct replica.
+
+%%blk bft.pbft.alg.fig
+\dgfigure{fig:pbft}%
+{PBFT: one write, and a primary that stops.}%
+{PBFT with four replicas. The thick border marks the primary. (a)~One write, with
+\(D\) faulty and silent; the messages to \(D\) are not drawn, and the notes give what
+a replica or the client waits for. (b)~The view change after the primary \(A\) has
+stopped; the request to \(A\) is not drawn. A thick bar is a running timer, not to scale.}%
+{\input{figures/src/fig-pbft}}
 
 %%blk bft.pbft.alg.02
-Each voting phase answers a different threat. Suppose that the primary
-\(A\) is faulty and sends sequence number~1 with \texttt{PUT(x=5)} to
-\(B\) but with \texttt{PUT(x=7)} to \(C\) and \(D\). Each backup multicasts a
-prepare for the request that it received. \(C\) and \(D\) then each hold
-the pre-prepare and two matching prepares for \texttt{x=7}, so both
-prepare it. \(B\) holds only one prepare for \texttt{x=5}, its own, and
-it never prepares.
+\textbf{The prepare phase keeps the order inside one view.} Suppose that the
+primary \(A\) is faulty and sends sequence number~1 with \texttt{PUT(x=5)} to \(B\)
+but with \texttt{PUT(x=7)} to \(C\) and \(D\). \(C\) and \(D\) then each hold two
+matching prepares for \texttt{x=7}, so both prepare it. \(B\) holds only one prepare
+for \texttt{x=5}, its own, and never prepares. In general, a prepared replica holds the word of \(2f + 1\) replicas. Two such sets
+share at least one correct replica, which vouches for only one request per view and
+sequence number~\cite{castro1999pbft}.
 
 %%blk bft.pbft.alg.inv
-The same holds for every \(f\). A replica that has prepared a request
-holds the pre-prepare and \(2f\) prepares, that is, the word of
-\(2f + 1\) replicas. Two such sets share at least one correct replica,
-which vouches for only one request per view and sequence number. The
-first two phases thus order the requests inside one view, even when the
-primary is faulty~\cite{castro1999pbft}. The commit phase is needed to
-keep this order across views. A replica that has only prepared a request
-does not know whether any other replica has prepared it. A request that
-has committed locally at one correct replica, however, has prepared at
-\(f + 1\) or more correct replicas. The next primary starts from the
-reports of \(2f + 1\) replicas, and at least one of these \(f + 1\) is
-among them. The next primary therefore learns of the request and
-carries it into the next view~\cite{castro1999pbft}.
+\textbf{The commit phase keeps the order across views.} A replica that has only
+prepared a request does not know whether any other replica has prepared it. A
+request that has committed locally at one correct replica, however, has prepared at
+\(f + 1\) or more correct replicas. The next primary starts from the reports of
+\(2f + 1\) replicas, and at least one of these \(f + 1\) is among them. It therefore
+learns of the request and carries it into the next view~\cite{castro1999pbft}.
 
 %%blk bft.pbft.alg.03
-The primary can also stop. A backup therefore runs a timer while
-it waits to execute a request that it has received. If the timer
-expires, the backup begins a \emph{view change}, which leads to view
-\(v + 1\). It stops accepting normal messages and multicasts a VIEW-CHANGE
-message~\cite{castro1999pbft}. This message carries a proof for every
-request that the backup has prepared since its last stable
-\emph{checkpoint}, a snapshot of the state that \(2f + 1\) replicas have
-confirmed. The primary of view \(v + 1\) waits for \(2f\) valid
-view-change messages from other replicas. It then multicasts a NEW-VIEW
-message that contains them, with a new pre-prepare for every sequence
-number from the latest stable checkpoint to the highest prepared
-request~\cite{castro1999pbft}.
+\textbf{The view change} replaces a primary under which a request does not execute in
+time. In Figure~\ref{fig:pbft}(b), the primary has stopped~\cite{castro1999pbft}:
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
+  \item \(A\) stops, and the client gets no reply.
+  \item The client sends its request to all replicas. A backup runs a timer while it
+  waits to execute a request that it has received.
+  \item When the timer expires, the backup stops accepting normal messages and sends
+  a VIEW-CHANGE message for view \(v + 1\) to all. The message carries a proof for
+  every request that the backup has prepared since its last stable
+  \emph{checkpoint}, a snapshot of the state that \(2f + 1\) replicas have confirmed.
+  \item The primary of view \(v + 1\), here \(B\), waits for \(2f\) valid view-change
+  messages from other replicas. It sends all a NEW-VIEW message that contains them,
+  with a new pre-prepare for every sequence number from the latest stable checkpoint
+  to the highest prepared request.
+  \item The new view goes on as in Figure~\ref{fig:pbft}(a), with \(B\) as the primary.
+\end{enumerate}
 
 %%blk bft.pbft.alg.04
-A view change costs PBFT more than a normal decision. Each VIEW-CHANGE
-message carries quorum proofs of size \(O(n)\), and the NEW-VIEW
-message carries \(O(n)\) of these messages to each of the \(n\)
-replicas. Yin et al.\ count \(O(n^3)\) authenticators (signatures or MACs
-that the replicas receive) for one view change, against \(O(n^2)\) for each
-decision under a stable primary~\cite{yin2019hotstuff}.
-Table~\ref{tab:viewchange} gives \(O(n^2)\) for the view change, the
-bound after an improvement by a factor of \(O(n)\).
+A view change costs more than a normal decision. Each VIEW-CHANGE message carries
+quorum proofs of size \(O(n)\), and the NEW-VIEW message carries \(O(n)\) of these
+messages to each of the \(n\) replicas. Yin et al.\ count \(O(n^3)\) authenticators
+(signatures or MACs that the replicas receive) for one view change, against
+\(O(n^2)\) for each decision under a stable primary~\cite{yin2019hotstuff}.
+Table~\ref{tab:viewchange} gives \(O(n^2)\) for the view change, the bound after an
+improvement by a factor of \(O(n)\).
 
 %%blk bft.pbft.alg.05
-PBFT keeps the normal case cheap in several ways, and three of them matter
-here. First, the replicas authenticate their normal messages with MACs, and
-they use public-key
-signatures only when there are faults~\cite{castro1999pbft}. Second, a
-replica can execute a request \emph{tentatively} once the request has
-prepared and all earlier requests have committed. A view change can still
-undo this execution, so the client waits for \(2f + 1\) matching replies
-instead of \(f + 1\). From the request of the client to its replies, one
-operation then takes four message delays instead of
-five~\cite{castro1999pbft}. Third, a read-only request needs only one
-round trip. The client sends it to every replica and needs
-\(2f + 1\) replies with the same result~\cite{castro1999pbft}.
+Three ways in which PBFT keeps the normal case cheap matter here~\cite{castro1999pbft}:
+\begin{itemize}
+  \item The replicas authenticate normal messages with MACs, and use public-key
+  signatures only when there are faults.
+  \item A replica can execute a request \emph{tentatively} once it has prepared and
+  all earlier requests have committed. A view change can still undo this execution,
+  so the client waits for \(2f + 1\) matching replies instead of \(f + 1\). An
+  operation then takes four message delays instead of the five of
+  Figure~\ref{fig:pbft}(a).
+  \item A read-only request needs only one round trip. The client sends it to every
+  replica and needs \(2f + 1\) replies with the same result.
+\end{itemize}
 
 %%blk bft.pbft.absence.head
 \subsection{Reason for absence}
 
 %%blk bft.pbft.absence.01
-The repository contains no implementation of PBFT, and the harness has no
-driver for one. All measurements of PBFT in this chapter therefore come from
-the literature (Section~\ref{sec:bftscale}).
+The repository contains no implementation of PBFT and no driver for one. All
+measurements of PBFT in this chapter therefore come from the literature
+(Section~\ref{sec:bftscale}).
 
 %%blk bft.pbft.pred.01
 No prediction is registered for PBFT, because this thesis does not
@@ -244,183 +256,199 @@ measure it.
 \label{sec:tendermint}
 
 %%blk bft.tm.intro
-Tendermint keeps the two voting phases of PBFT, but it has no separate
-view change: every round has its own proposer.
+Tendermint keeps the two voting phases of PBFT, but it has no separate view change:
+every round has its own proposer.
 
 %%blk bft.tm.hist.head
 \subsection{History and primary sources}
 
 %%blk bft.tm.hist.01
-Tendermint started in 2014 with a whitepaper by
-Kwon~\cite{kwon2014tendermint}\grey, and Buchman described the protocol
-in his master's thesis of 2016~\cite{buchman2016masc}. This chapter
-follows the later paper by Buchman, Kwon and
-Milosevic~\cite{buchman2018gossip}\prep. The README of CometBFT points to
-the same paper for the proofs of safety and
-liveness~\cite{cometbft0381spec}\grey.
+Tendermint started in 2014 with a whitepaper by Kwon~\cite{kwon2014tendermint}\grey,
+and Buchman described the protocol in a master's thesis of
+2016~\cite{buchman2016masc}. This chapter follows the later paper by Buchman, Kwon
+and Milosevic~\cite{buchman2018gossip}\prep. The README of CometBFT points to the
+same paper for the proofs of safety and liveness~\cite{cometbft0381spec}\grey.
 
 %%blk bft.tm.hist.02
-Tendermint was built for blockchains, and the blockchains of the Cosmos
-network use it~\cite[p.~23]{cason2021tendermint}.
-CometBFT ``is a fork of Tendermint Core and implements the
-Tendermint consensus algorithm''~\cite{cometbft0381spec}\grey.
+Tendermint was built for blockchains, and those of the Cosmos network use
+it~\cite[p.~23]{cason2021tendermint}. CometBFT ``is a fork of Tendermint Core and implements the Tendermint consensus
+algorithm''~\cite{cometbft0381spec}\grey. The fork dates from December 2022, and the
+first release of CometBFT from February 2023~\cite{cometbft0381changelog}\grey.
 
 %%blk bft.tm.alg.head
 \subsection{The algorithm}
 
 %%blk bft.tm.alg.01
-Tendermint decides one block of transactions per \emph{height}. A height
-runs one or more \emph{rounds}, and each round has one proposer and
-three steps: propose, prevote and
-precommit~\cite{buchman2018gossip}\prep, \cite{cason2021tendermint}. The
-algorithm assumes \(n > 3f\) and counts votes by voting power. With
-equal power and \(n = 3f + 1\), \(2f + 1\) votes are more than two
-thirds of the total~\cite{buchman2018gossip}\prep, so the quorums of
-PBFT reappear. With four validators \(A\), \(B\), \(C\) and \(D\), any
-three of them form a quorum, and a round runs as follows:
-\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
-  \item \textbf{Propose.} The proposer broadcasts a PROPOSAL with a
-  block. If it has seen \(2f + 1\) prevotes for a block in an earlier
-  round of this height, it proposes that block again (the \emph{valid
-  value} of the paper). Otherwise it proposes a new block.
-  \item \textbf{Prevote.} A validator prevotes for the block if the
-  content of the block is correct and the validator is not locked on a
-  different block. Otherwise it prevotes nil. A proposal can also release
-  a lock. It carries the round \(vr\) in which its block received \(2f + 1\)
-  prevotes. A validator that locked in round \(vr\) or earlier prevotes
-  for the block if it has itself received these prevotes.
-  \item \textbf{Precommit.} When a validator sees \(2f + 1\) prevotes
-  for the block, it \emph{locks} on the block and precommits for it.
-  When it sees \(2f + 1\) prevotes for nil, it precommits nil.
+Tendermint decides one block of transactions per \emph{height}. A height runs one or
+more \emph{rounds}, and each round has one proposer and three steps: propose, prevote
+and precommit~\cite{buchman2018gossip}\prep, \cite{cason2021tendermint}. The
+algorithm assumes \(n > 3f\) and counts votes by voting power. With equal power and
+\(n = 3f + 1\), \(2f + 1\) votes are more than two thirds of the
+total~\cite{buchman2018gossip}\prep, so the quorums of PBFT reappear.
+Figure~\ref{fig:tendermint}(a) shows one height with four validators, of which any
+three form a quorum~\cite{buchman2018gossip}\prep:
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
+  \item \textbf{Propose.} The proposer \(A\) broadcasts a PROPOSAL with a block.
+  \item \textbf{Prevote.} A validator prevotes for the block if its content is
+  correct and the validator is not locked on a different block. Otherwise it
+  prevotes nil, that is, for no block.
+  \item \textbf{Precommit.} A validator that sees \(2f + 1\) prevotes for the block
+  \emph{locks} on it and precommits for it. If it sees \(2f + 1\) prevotes for nil,
+  it precommits nil.
+  \item \textbf{Decide.} A validator decides the block when it holds the proposal and
+  \(2f + 1\) precommits for it. It then moves to the next height and clears its locks.
 \end{enumerate}
-A validator decides a block when it holds the proposal and \(2f + 1\)
-precommits for it. It then moves to the next height and clears its
-locks~\cite{buchman2018gossip}\prep. Without the lock, a new proposer
-could win the votes for a second block at a height where one validator has
-already decided the first (Section~\ref{sec:faults}).
+
+%%blk bft.tm.alg.fig
+\dgfigure{fig:tendermint}%
+{Tendermint: one height, and a proposer that has stopped.}%
+{Tendermint with four validators. The thick border marks the proposer. (a)~A height that
+decides in its first round. (b)~A round without a proposal, and the start of the next. A
+thick bar is a running timeout, not to scale: in CometBFT v0.38.17, the two of the first
+round last 3~s and 1~s.}%
+{\input{figures/src/fig-tendermint}}
+
+%%blk bft.tm.alg.lock
+\textbf{The lock} protects a decided block. Without it, a new proposer could win the
+votes for a second block at a height where one validator has already decided the first
+(Section~\ref{sec:faults}). A later proposal can release the lock. A proposer that has
+seen \(2f + 1\) prevotes for a block in an earlier round \(vr\) of the height proposes it
+again (the \emph{valid value} of the paper), and the proposal carries \(vr\). A validator that locked in round \(vr\) or earlier then prevotes for the block,
+if it has itself received these prevotes~\cite{buchman2018gossip}\prep.
 
 %%blk bft.tm.alg.02
-Timeouts keep a round from waiting forever for a silent proposer or for
-votes that never arrive. A validator waits for the proposal until
-\(\mathit{timeoutPropose}\) expires, and then it prevotes nil. When it
-has seen \(2f + 1\) prevotes of any kind, it starts
-\(\mathit{timeoutPrevote}\), and if this expires, it precommits nil.
-When it has seen \(2f + 1\) precommits
-of any kind, it starts \(\mathit{timeoutPrecommit}\). If this last
-timeout expires without a decision, the validator starts the next round,
-which has the next proposer. Each timeout grows linearly with the round
-number and resets at every new height~\cite{buchman2018gossip}\prep.
-
-Suppose that the proposer is silent. The other validators all wait for
-\(\mathit{timeoutPropose}\) and prevote nil. These \(2f + 1\) nil
-prevotes make them precommit nil at once, without a wait for
-\(\mathit{timeoutPrevote}\), and then they wait for
-\(\mathit{timeoutPrecommit}\). A silent proposer therefore costs one
-\(\mathit{timeoutPropose}\) and one \(\mathit{timeoutPrecommit}\). In
-Experiment~E5, this cost is a part of the pauses of CometBFT after the
-kill of a validator (Section~\ref{sec:rese5}). Their length depends on the timeouts that
-CometBFT sets (Section~\ref{sec:cometbft}).
+\textbf{Timeouts} keep a round from waiting forever. In Figure~\ref{fig:tendermint}(b),
+the proposer \(D\) has stopped~\cite{buchman2018gossip}\prep:
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
+  \item The others wait for the proposal until \(\mathit{timeoutPropose}\) expires.
+  \item They prevote nil.
+  \item These \(2f + 1\) nil prevotes make them precommit nil at once.
+  \item A validator that has seen \(2f + 1\) precommits of any kind starts
+  \(\mathit{timeoutPrecommit}\).
+  \item If this timeout expires without a decision, the next round starts, with the
+  next proposer, here \(A\).
+\end{enumerate}
+A silent proposer therefore costs one \(\mathit{timeoutPropose}\) and one
+\(\mathit{timeoutPrecommit}\). This cost is a part of the pauses of CometBFT in Experiment~E5
+(Section~\ref{sec:rese5}). A third timeout, \(\mathit{timeoutPrevote}\), plays no part
+here: a validator starts it at \(2f + 1\) prevotes of any kind, and precommits nil if it
+expires. Each
+timeout grows linearly with the round number and resets at every new
+height~\cite{buchman2018gossip}\prep.
 
 %%blk bft.tm.alg.03
-In PBFT the primary changes only when the replicas suspect it. In
-Tendermint, every validator has its turn as the first proposer of a height,
-and a failed round is followed by a new one with a different
-proposer~\cite{cason2021tendermint}. This design moves
-the cost of a leader change from messages to waiting. In PBFT and
-HotStuff, a new leader first collects the state of the previous round
-from other processes. In Tendermint this recovery is a local computation
-and needs no message, because during a round each validator already stores
-the latest value that could have been
-decided~\cite{buchman2022revisiting}.
+In PBFT the primary changes only when the replicas suspect it. In Tendermint, every
+validator has its turn as the first proposer of a height, and a failed round is
+followed by a new one with a different proposer~\cite{cason2021tendermint}. In PBFT and HotStuff, a new
+leader first collects the state of the previous round from other processes. In Tendermint
+this recovery is local and needs no message, because during a round each validator already
+stores the latest value that could have been decided~\cite{buchman2022revisiting}.
 
 %%blk bft.tm.alg.resp
-The price is the timeout. A validator moves to the next round when its
-timeout expires, unless enough messages of a later round reach it
-first~\cite{buchman2018gossip}\prep. The timeout gives it a window to
-receive the messages that are still in
-transit~\cite{buchman2022revisiting}. Malkhi and Nayak
-therefore list Tendermint as not \emph{responsive}: a new view always
-includes a wait for the maximum message delay, even when the leader rotates
-as planned~\cite{malkhi2023hotstuff2}\prep.
+The price is the timeout. A validator moves to the next round when its timeout expires,
+unless enough messages of a later round reach it first~\cite{buchman2018gossip}\prep.
+The timeout gives it a window to receive the messages that are still in
+transit~\cite{buchman2022revisiting}. Malkhi and Nayak therefore list Tendermint as not
+\emph{responsive}: a new view always includes a wait for the maximum message delay,
+even when the leader rotates as planned~\cite{malkhi2023hotstuff2}\prep.
 
 %%blk bft.tm.alg.05
-Three further properties matter for the measurements. First, with a
-correct proposer and timely communication, Tendermint needs three
-communication steps for a decision, as PBFT
-does~\cite{buchman2018gossip}\prep. Second, its messages travel over a gossip layer between peers, not over direct
-links between all pairs~\cite{buchman2022revisiting}. Third, the choice
-of the proposer is deterministic. CometBFT uses a weighted round-robin,
-so a validator with more voting power proposes more often, in the same
-proportion~\cite{cometbft0381spec}\grey. With equal power, each of four
-validators is therefore the first proposer of one height in every four.
+With a correct proposer and timely communication, Tendermint decides in three
+communication steps, as PBFT does~\cite{buchman2018gossip}\prep. Its messages travel over
+a gossip layer between peers, not over direct links between all
+pairs~\cite{buchman2022revisiting}. In the small clusters of this thesis, every validator
+is a peer of every other one.
 
 %%blk bft.tm.impl.head
 \subsection{Implementation: CometBFT v0.38.17}
 \label{sec:cometbft}
 
 %%blk bft.tm.impl.01
-CometBFT separates consensus from the application, which connects
-through ABCI and executes the ordered
-transactions~\cite{cason2021tendermint}. This thesis runs the built-in
-\texttt{kvstore} application. For this name, CometBFT v0.38.17 starts a
-version that keeps its state in memory and persists
-nothing~\cite{cometbft0381kvstore}\grey. Experiments E1 and E5 use four
-validators, and E3 also uses seven (Table~\ref{tab:rqmap}). Every
-validator has a voting power of~1, so all of them propose equally often.
+CometBFT separates consensus from the application, which connects through ABCI and
+executes the ordered transactions~\cite{cason2021tendermint}. This thesis runs the
+built-in \texttt{kvstore} application. Figure~\ref{fig:cometwrite} shows one
+write~\cite{cometbft0381store}\grey, \cite{cometbft0381reactor}\grey:
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
+  \item The client sends the write to one validator, here \(B\), with the RPC call
+  \texttt{broadcast\_tx\_commit}.
+  \item \(B\) keeps the write in its mempool, the list of waiting transactions, and passes it on.
+  \item When the wait of the last height ends, the proposer \(A\) puts the waiting
+  writes in a block and proposes it.
+  \item The validators prevote and precommit, as in Figure~\ref{fig:tendermint}(a). Each one
+  flushes its consensus write-ahead log with \texttt{fsync} before it sends a message that
+  it has signed.
+  \item With \(2f + 1\) precommits, each validator saves the block with a synchronous
+  write, and then the application executes it.
+  \item \(B\) answers the client. The harness counts the write as complete only when
+  this reply shows it in a committed block (Chapter~\ref{ch:method}).
+  \item Each validator waits \texttt{timeout\_commit} before the next height, where
+  \(B\) proposes.
+\end{enumerate}
 
-%%blk bft.tm.impl.02
-Table~\ref{tab:tiers} gives CometBFT its own durability class. The block
-store saves each committed block with a synchronous
-write~\cite{cometbft0381store}\grey, and a validator flushes its
-consensus write-ahead log with \texttt{fsync} before it sends a message
-that it has signed~\cite{cometbft0381store}\grey. Because
-\texttt{kvstore} persists nothing, a write to CometBFT waits for durable
-consensus, but not for durable application state.
+%%blk bft.tm.impl.fig
+\dgfigure{fig:cometwrite}%
+{CometBFT: one write and the wait before the next height.}%
+{CometBFT v0.38.17: one write that enters through \(B\) while \(A\) is the proposer. A
+thick bar is the wait \texttt{timeout\_commit}, not to scale. It starts with the
+precommits, so it also runs while the block is saved and executed. This write arrives during the
+wait; one that arrives after the proposal waits for the next block.}%
+{\input{figures/src/fig-cometwrite}}
 
-%%blk bft.tm.impl.lock
-The locking rules of v0.38.17 are not exactly those of the paper. A locked
-validator that receives a different block prevotes for its locked block,
-where the paper prevotes nil. It also releases its lock earlier: when more
-than two thirds of the voting power prevotes nil, or when it prevotes for
-another block in a later round, without waiting for a proposal that carries
-this round~\cite{cometbft0381store}\grey.
+%%blk bft.tm.impl.version
+\textbf{The version and what is special about it.} This thesis measures CometBFT
+because it implements Tendermint. The harness was first tested with v0.38.17, a release
+of February 2025, and all later runs kept it. It was not the newest one. Before the
+campaign, the 0.38 series had reached v0.38.27, with the same default timeouts, and a
+newer series v0.40.1~\cite{cometbft0381changelog}\grey. As for etcd, the image is
+pinned by its digest, so every run uses the same program.
 
 %%blk bft.tm.impl.03
-The deployment keeps the consensus defaults of
-v0.38.17~\cite{cometbft0381config}\grey:
+The deployment keeps the consensus defaults and changes three other settings, none of
+them on the consensus path (Section~\ref{sec:settings}). Six properties of this version
+matter for the experiments, and a seventh is a difference from the paper:
 \begin{itemize}
-  \item \texttt{timeout\_propose} is 3~s, plus 0.5~s for each further
-  round.
-  \item \texttt{timeout\_prevote} and \texttt{timeout\_precommit} are
-  1~s each, plus 0.5~s for each further round.
-  \item \texttt{timeout\_commit} is 1~s. The next height starts only after
-  this wait, so that late precommits for the last block can still arrive.
-  \item \texttt{create\_empty\_blocks} is true. The proposer therefore
-  proposes a block even when no transaction waits.
+  \item \textbf{A wait of 1~s after every block.} The next height starts only after
+  \texttt{timeout\_commit}, so that late precommits for the last block can still
+  arrive~\cite{cometbft0381config}\grey. The latency of a write
+  therefore includes the wait for the next block, and with it a part or all of this
+  second, depending on when it arrives. The block latencies of Cason et al.\ also include
+  it~\cite[p.~29]{cason2021tendermint}.
+  \item \textbf{A stopped proposer costs 4~s.} \texttt{timeout\_propose} is 3~s, and
+  \texttt{timeout\_prevote} and \texttt{timeout\_precommit} are 1~s each. Each further
+  round adds 0.5~s to each of the three~\cite{cometbft0381config}\grey. The first round
+  of Figure~\ref{fig:tendermint}(b) thus loses \(3 + 1\)~s.
+  \item \textbf{A fixed rotation.} The proposer comes from a deterministic round-robin,
+  weighted by voting power~\cite{cometbft0381spec}\grey. Here every validator has a
+  voting power of~1, so each of four is the first proposer of one height in every four.
+  \item \textbf{Empty blocks.} The proposer proposes a block even when no transaction
+  waits (\texttt{create\_empty\_blocks} is true)~\cite{cometbft0381config}\grey.
+  \item \textbf{Blocks and votes wait for a loop.} For each peer, one loop sends the proposal
+  and the block, and another sends the votes. A loop that finds nothing to send sleeps for
+  100~ms~\cite{cometbft0381reactor}\grey, so a new message can wait up to this long in each
+  of the three steps. This follows from the code; no run measured it.
+  \item \textbf{Durable blocks, but state in memory.} Blocks and log are flushed (steps 4 and
+  5)~\cite{cometbft0381store}\grey, but the application that the name
+  \texttt{kvstore} starts keeps its state in memory and persists nothing~\cite{cometbft0381kvstore}\grey. Table~\ref{tab:tiers} therefore gives CometBFT its own
+  durability class.
+  \item \textbf{Other locking rules than in the paper.} A locked validator that receives
+  a different block prevotes for its locked block, where the paper prevotes nil. It also
+  releases its lock earlier: when more than two thirds of the voting power prevotes nil,
+  or when it prevotes for another block in a later round, without waiting for a proposal
+  that carries this round~\cite{cometbft0381store}\grey.
 \end{itemize}
-The deployment changes three other settings, and none of them is on the
-consensus path (Section~\ref{sec:testbed}).
-
-%%blk bft.tm.impl.04
-The harness submits each write with the RPC call
-\texttt{broadcast\_tx\_commit}, to the validators in turn. It counts the
-write as complete only when the reply shows it in a committed block
-(Chapter~\ref{ch:method}). The latency of a write therefore
-includes the wait for the next block, and with it a part or all of
-\texttt{timeout\_commit}, depending on when the write arrives. The block
-latencies that Cason et al.\ report also include this delay of
-1~s~\cite[p.~29]{cason2021tendermint}.
 
 %%blk bft.tm.impl.fault
-In Experiment~E5 the fault injector kills one of the four validators, and
-the client keeps its round-robin order after the kill. When the stopped
-validator refuses a write, the client skips this validator for one second,
-so only a small share of the writes fails there. A write also fails when it
-waits longer than its bound of 5~s, for example while the cluster waits for
-the stopped proposer. Section~\ref{sec:rese5} reports both kinds.
+Experiments E1 and E5 use four validators, and E3 also uses seven
+(Table~\ref{tab:rqmap}). The harness sends the writes to the validators in turn. In E5 it
+kills one of the four and keeps this order. When the stopped validator refuses a write,
+the client skips it for one second, so only a small share of the writes fails there. A
+write also fails when it waits longer than its bound of 5~s, for example while the cluster
+waits for the stopped proposer.
+Section~\ref{sec:rese5} reports both kinds.
 
 %%blk bft.tm.pred.head
 \subsection{Predictions}
+\label{sec:bftpred}
 
 %%blk bft.tm.pred.01
 These three predictions, like those of Chapter~\ref{ch:cft}, are
@@ -480,150 +508,137 @@ Chapter~\ref{ch:results} tests them.
 \label{sec:hotstuff}
 
 %%blk bft.hs.intro
-HotStuff removes the wait that comes with a change of proposer in
-Tendermint, and its change of leader stays as cheap as a normal phase.
+HotStuff removes the wait that comes with a change of proposer in Tendermint, and its
+change of leader stays as cheap as a normal phase.
 
 %%blk bft.hs.hist.head
 \subsection{History and primary sources}
 
 %%blk bft.hs.hist.01
-Yin et al.\ presented HotStuff at PODC in 2019~\cite{yin2019hotstuff}.
-The paper starts from the cost of the view change in PBFT
-(Section~\ref{sec:pbft}), which repeated failures multiply. If \(O(n)\)
-view changes occur before one decision, PBFT transmits \(O(n^4)\)
-authenticators~\cite{yin2019hotstuff}.
+Yin et al.\ presented HotStuff at PODC in 2019~\cite{yin2019hotstuff}. The paper starts
+from the cost of the view change in PBFT (Section~\ref{sec:pbft}), which repeated
+failures multiply. If \(O(n)\) view changes occur before one decision, PBFT transmits
+\(O(n^4)\) authenticators~\cite{yin2019hotstuff}.
 
 %%blk bft.hs.hist.02
-HotStuff has two properties at once, and both hold after the GST and with
-a correct leader. The first is \emph{optimistic responsiveness}: the
-leader waits only for the first \(n - f\) replies, and never for the
-maximum delay. The second is \emph{linearity}: the
-leader sends \(O(n)\) authenticators for one decision, also when it has
-just replaced another leader. A series of faulty leaders still raises the
-cost to \(O(n^2)\)~\cite[p.~348]{yin2019hotstuff}, which agrees with the
-lower bound for messages in Table~\ref{tab:bounds}. To the knowledge of its
-authors, no earlier BFT protocol for partial synchrony had both
-properties~\cite{yin2019hotstuff}.
+HotStuff has two properties at once, and both hold after the GST and with a correct
+leader. The first is \emph{optimistic responsiveness}: the leader waits only for the
+first \(n - f\) replies, never for the maximum delay. The second is
+\emph{linearity}: the leader sends \(O(n)\) authenticators for one decision, also when
+it has just replaced another leader. A series of faulty leaders still raises the cost to
+\(O(n^2)\)~\cite[p.~348]{yin2019hotstuff}, which agrees with the lower bound for messages
+in Table~\ref{tab:bounds}. To the knowledge of its authors, no earlier BFT protocol for
+partial synchrony had both properties~\cite{yin2019hotstuff}.
 
 %%blk bft.hs.alg.head
 \subsection{The algorithm}
 
 %%blk bft.hs.alg.01
-HotStuff runs in views, and each view has one leader. All messages pass
-through the leader: the leader sends a proposal, and each replica sends
-its vote back to the leader alone. The leader combines \(n - f\) signed
-votes into a \emph{quorum certificate} (QC), for example three votes
-when \(n = 4\). With threshold signatures, a QC counts as a single
-authenticator~\cite{yin2019hotstuff}. Basic HotStuff has three voting
-phases, prepare, pre-commit and commit, and then a decide message:
-\begin{enumerate}[label=(\arabic*),leftmargin=2.2em]
-  \item \textbf{Prepare.} The new leader waits for the new-view messages of
-  \(n - f\) replicas. Each message carries the highest prepare QC of its
-  sender. The leader picks the highest of them, \emph{highQC}, extends
-  the block of highQC with a new proposal, and sends the proposal with
-  highQC. A replica votes if the proposal is safe.
-  \item \textbf{Pre-commit.} The leader combines the prepare votes into
-  a prepare QC and sends it. The replicas vote again.
-  \item \textbf{Commit.} The leader sends the pre-commit QC. Each
-  replica \emph{locks} on it and votes.
-  \item \textbf{Decide.} The leader sends the commit QC, and each
-  replica executes the command.
+HotStuff runs in views, and each view has one leader. All messages pass through this
+leader. It combines \(n - f\) signed votes into a \emph{quorum certificate} (QC), for
+example three votes when \(n = 4\). With threshold signatures, a QC counts as a single
+authenticator~\cite{yin2019hotstuff}. Figure~\ref{fig:hotstuff}(a) shows one view of
+Basic HotStuff, which votes three times~\cite{yin2019hotstuff}:
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
+  \item \textbf{New view.} Each replica sends the leader its highest prepare QC in a
+  new-view message. The leader waits for \(n - f\) of them.
+  \item \textbf{Prepare.} The leader picks the highest of these QCs, \emph{highQC}, extends the
+  block of this QC with a new proposal, and sends the proposal with \emph{highQC}. A replica votes if the proposal is safe.
+  \item \textbf{Pre-commit.} The leader combines the votes into a prepare QC and sends
+  it. The replicas vote again.
+  \item \textbf{Commit.} The leader sends the pre-commit QC. Each replica \emph{locks} on
+  it and votes.
+  \item \textbf{Decide.} The leader sends the commit QC, and each replica executes the
+  command.
 \end{enumerate}
+A failed leader needs no other steps. A replica that waits too long sends its new-view
+message to the next leader, which starts at step~1~\cite{yin2019hotstuff}.
+
+%%blk bft.hs.alg.fig
+\dgfigure{fig:hotstuff}%
+{HotStuff: one view, and the chained form.}%
+{HotStuff with four replicas. (a)~One view of Basic HotStuff. The leader \(A\) also counts
+its own messages; those of \(D\) are not needed and not drawn. (b)~The chained form. An arrow is
+the QC that a block carries for the block before it. Above is the rule of HotStuff, below that of
+a two-phase variant such as the code in the repository.}%
+{\input{figures/src/fig-hotstuff}}
 
 %%blk bft.hs.alg.02
-The safety rule of a replica accepts a proposal whose branch extends the
-block of its locked QC. The liveness rule also accepts a proposal whose
-QC comes from a later view than the locked QC~\cite{yin2019hotstuff}. One
-danger remains: a replica can hold a lock that the new leader has not
-heard of, and it then rejects the proposal of this leader.
+\textbf{Why three phases.} A replica accepts a proposal whose branch extends the block of
+its locked QC (the safety rule). It also accepts a proposal whose QC comes from a later
+view than the locked QC (the liveness rule)~\cite{yin2019hotstuff}. One danger remains: a replica can hold a
+lock that the new leader has not heard of, and then reject its proposal.
 
-The third phase removes the danger. A replica locks a block only after
-\(n - f\) replicas have voted in the pre-commit phase. A correct
-replica votes there only when it holds the prepare QC of the block. Any
-\(n - f\) new-view messages therefore bring this QC, or a higher one, to
-the new leader~\cite[p.~3]{malkhi2023hotstuff2}\prep. The leader extends
-the highest QC that it receives and needs no further proof, and the change
-of leader costs as little as any other phase~\cite{yin2019hotstuff}. Tendermint
-has no such phase and waits for a timeout instead
-(Section~\ref{sec:tendermint}).
+The pre-commit phase removes the danger. A replica locks a block only after \(n - f\)
+replicas have voted in this phase, and a correct replica votes there only when it holds the
+prepare QC of the block. Any \(n - f\) new-view messages therefore bring this QC, or a
+higher one, to the new leader~\cite[p.~3]{malkhi2023hotstuff2}\prep. The leader extends the highest
+QC and needs no further proof, so its change costs as little as any other
+phase~\cite{yin2019hotstuff}. Tendermint has no such phase and waits for
+a timeout instead (Section~\ref{sec:tendermint}).
 
 %%blk bft.hs.alg.03
-The voting phases of Basic HotStuff are all alike, because each of them
-only collects votes. Chained HotStuff therefore starts a new view, with
-a new proposal, after every prepare phase~\cite{yin2019hotstuff}. The QC
-of one block then also serves as a vote phase for its ancestors, and a
-block commits when three further blocks in a row, each with a QC for the
-block before it, follow it (a \emph{Three-Chain}). This pipeline raises
-the throughput, but a command proposed in view \(v\) commits only at the
-end of view \(v + 3\)~\cite{yin2019hotstuff}. A separate module, the
-\emph{Pacemaker}, handles liveness and decides when a replica enters the
-next view~\cite{yin2019hotstuff}.
+\textbf{Chaining.} All voting phases only collect votes. Chained HotStuff therefore starts a new view, with a new proposal, after every prepare
+phase~\cite{yin2019hotstuff}. The QC of one block then also serves as a vote phase for its
+ancestors. A block commits when three further blocks in a row, each with a QC for the block
+before it, follow it (a \emph{Three-Chain}, Figure~\ref{fig:hotstuff}(b)). This pipeline
+raises the throughput, but a command proposed in view \(v\) commits only at the end of view
+\(v + 3\)~\cite{yin2019hotstuff}. A separate module, the \emph{Pacemaker}, handles liveness
+and decides when a replica enters the next view~\cite{yin2019hotstuff}.
 
 %%blk bft.hs.succ.head
 \subsection{Two-phase successors}
 
 %%blk bft.hs.succ.01
 Two later protocols save the third phase: Fast-HotStuff by Jalalzai et
-al.~\cite{jalalzai2023fasthotstuff}, and HotStuff-2 by Malkhi and Nayak,
-an extended abstract that has not been
-refereed~\cite{malkhi2023hotstuff2}\prep. Jalalzai et al.\ name two
-limits of HotStuff. The extra phase raises the latency in the normal
-case, and a Byzantine leader can \emph{fork} the chain. In pipelined
-HotStuff, a leader proposes a block before its parent has committed. A
-Byzantine leader can therefore extend an older block and overwrite the
-blocks of correct leaders before they
-commit~\cite{jalalzai2023fasthotstuff}.
+al.~\cite{jalalzai2023fasthotstuff}, and HotStuff-2 by Malkhi and Nayak, an extended abstract
+that has not been refereed~\cite{malkhi2023hotstuff2}\prep. Jalalzai et al.\ name two limits
+of HotStuff. The extra phase raises the latency in the normal case, and a Byzantine leader can
+\emph{fork} the chain. In pipelined HotStuff, a leader proposes a block before its parent has
+committed. A Byzantine leader can therefore extend an older block and overwrite the blocks of
+correct leaders before they commit~\cite{jalalzai2023fasthotstuff}.
 
 %%blk bft.hs.succ.02
-Fast-HotStuff commits a block after two rounds when there is no failure.
-Its leader must prove that its block builds on the newest block that a
-majority of replicas has seen, so a Byzantine leader cannot form a
-fork~\cite{jalalzai2023fasthotstuff}. A normal rotation of the leader
-stays linear. After a failed leader, however, the new leader sends the
-QCs of \(n - f\) replicas to every replica. This change of view again
-costs \(O(n^2)\) communication~\cite{jalalzai2023fasthotstuff},
-\cite[p.~1]{malkhi2023hotstuff2}\prep.
+\textbf{Fast-HotStuff} commits a block after two rounds when there is no failure. Its leader
+must prove that its block builds on the newest block that a majority of replicas has seen, so
+a Byzantine leader cannot form a fork~\cite{jalalzai2023fasthotstuff}. A normal rotation of the
+leader stays linear. After a failed leader, however, the new leader sends the QCs of \(n - f\)
+replicas to every replica, which again costs \(O(n^2)\)
+communication~\cite{jalalzai2023fasthotstuff}, \cite[p.~1]{malkhi2023hotstuff2}\prep.
 
 %%blk bft.hs.succ.03
-HotStuff-2 has two phases per view. Like HotStuff, it is linear and
-responsive in the optimistic case and has \(O(n^2)\) communication in the
-worst case. The authors state that it improves the optimistic latency of
-the HotStuff family by 33\%. Their key observation concerns the leader of
-a new view. A leader that holds the lock of the previous view proposes at once,
-because that lock is the highest. A leader without it first waits
-\(O(\Delta)\), where \(\Delta\) is the bound on the message delay after the
-GST, so that the lock of every correct replica can reach it. Such a wait
-comes only after a faulty leader or after a view before the GST. After the
-GST, a series of correct leaders therefore waits at most once, before its
-first block~\cite[p.~3]{malkhi2023hotstuff2}\prep. The extended abstract
-reports no measurement.
+\textbf{HotStuff-2} has two phases per view. Like HotStuff, it is linear and responsive in the
+optimistic case and has \(O(n^2)\) communication in the worst case. The authors state that it
+improves the optimistic latency of the HotStuff family by 33\%. A leader that holds the lock of
+the previous view proposes at once, because that lock is the highest. A leader without it first waits \(O(\Delta)\),
+where \(\Delta\) is the bound on the message delay after the GST, so that the lock of every correct
+replica can reach it. Such a wait comes only after a faulty leader or after a view before the GST, so
+after the GST a series of correct leaders waits at most once, before its first block~\cite[p.~3]{malkhi2023hotstuff2}\prep. The extended abstract reports
+no measurement.
 
 %%blk bft.hs.impl.head
 \subsection{Implementation in the repository and reason for absence}
 
 %%blk bft.hs.impl.01
-The repository contains a HotStuff implementation in Rust by Sonnino,
-pinned at commit dc01ac8~\cite{hotstuffdc01ac8}\grey. It differs from the
-protocol of the PODC paper in three ways. First, it is the 2-chain variant
-that the README attributes to Diem: a node commits a block when the
-direct child of the block, from the next round, has a QC. Second, a QC is
-a list of individual Ed25519 signatures, not a threshold signature.
-Third, on a timeout every node broadcasts a timeout message to all nodes,
-so a change of leader costs a quadratic number of
-messages~\cite{hotstuffdc01ac8}\grey. The README links this variant to
-the Jolteon protocol of Gelashvili
-et~al.~\cite{gelashvili2021jolteon}\prep, which Malkhi and Nayak list with
-Fast-HotStuff among the two-phase variants with a quadratic change of
-view~\cite{malkhi2023hotstuff2}\prep.
+The repository contains a HotStuff implementation in Rust by Sonnino, pinned at commit
+dc01ac8~\cite{hotstuffdc01ac8}\grey. It differs from the protocol of the PODC paper in three
+ways~\cite{hotstuffdc01ac8}\grey:
+\begin{itemize}
+  \item It is the 2-chain variant that the README attributes to Diem. A node commits a block when
+  the direct child of the block, from the next round, has a QC (Figure~\ref{fig:hotstuff}(b)).
+  \item A QC is a list of individual Ed25519 signatures, not a threshold signature.
+  \item On a timeout every node sends a message to all, so a change of leader costs a quadratic number of
+  messages.
+\end{itemize}
+The README links this variant to the Jolteon protocol of Gelashvili
+et~al.~\cite{gelashvili2021jolteon}\prep, which Malkhi and Nayak list with Fast-HotStuff among the
+two-phase variants with a quadratic change of view~\cite{malkhi2023hotstuff2}\prep.
 
 %%blk bft.hs.impl.03
-This thesis does not measure HotStuff, for two reasons. First, the
-benchmark of this implementation runs its own client, which sends
-transactions at a fixed rate. The harness can parse the logs of this
-client and of the nodes, but it cannot drive the system with its own load
-model and key stream (Chapter~\ref{ch:method}). Second, the code
-implements a 2-chain variant, so a number from it would describe neither
-the HotStuff of the paper nor its successors exactly.
+This thesis does not measure HotStuff, for two reasons. First, its benchmark runs its own client, which
+sends transactions at a fixed rate. The harness can parse the logs of this client and of the nodes, but it
+cannot drive the system with its own load model and key stream (Chapter~\ref{ch:method}). Second, the code implements a 2-chain variant, so a number from
+it would describe neither the HotStuff of the paper nor its successors exactly.
 
 %%blk bft.hs.pred.01
 No prediction is registered for HotStuff, Fast-HotStuff or HotStuff-2,
@@ -635,55 +650,74 @@ because this thesis measures none of them.
 \label{sec:bftscale}
 
 %%blk bft.scale.01
-In this thesis, CometBFT runs with four and seven validators
-(Table~\ref{tab:rqmap}). Real deployments are larger: in 2022, the Cosmos
-Hub ran Tendermint on 125 nodes~\cite[p.~11]{buchman2022revisiting}. RQ5
-asks how the behavior changes as the quorum grows, and for sizes above
-seven this thesis relies on the literature. Each result below comes with
-its own conditions, because they decide what the number means.
+In this thesis, CometBFT runs with four and seven validators (Table~\ref{tab:rqmap}). Real deployments are
+larger: in 2022, the Cosmos Hub ran
+Tendermint on 125 nodes~\cite[p.~11]{buchman2022revisiting}. For the part of RQ5 above seven nodes, this thesis relies on the
+literature. Table~\ref{tab:bftscale} gives the published throughput with its conditions.
 
-%%blk bft.scale.wan
-Cason et al.\ deployed Tendermint 0.33.8 on 16 to 128 validators, spread
-evenly over 16 AWS regions~\cite[p.~28]{cason2021tendermint}. At every
-size, the same 1536 clients sent transactions of 1~KB in a closed loop.
-From 16 to 128 validators, the throughput fell by 18\% and the mean block
-latency rose from 2.14~s to 2.53~s. The clients submit the same number of
-transactions at every size, so the authors link the lower throughput
-directly to the longer blocks~\cite[p.~29]{cason2021tendermint}. They
-relate the longer blocks to the quadratic message complexity of
-consensus~\cite[p.~30]{cason2021tendermint}. The number of clients was chosen at
-128 validators, where this load saturates the system. The 18\% is therefore
-not a measured fall of the maximum rate. At 128
-validators, 1~s of each block was \texttt{timeout\_commit}, and the
-remaining 1.5~s or so covered the three communication
-steps~\cite[p.~29]{cason2021tendermint}.
+%%blk bft.scale.tab
+\begin{table}[tbp]
+\centering
+\caption[Published throughput at several cluster sizes.]%
+{Published throughput of the Byzantine protocols, and of Paxos, at several cluster sizes: transactions
+per second, one value per size, or the change from the smallest to the largest size. The absolute values are
+approximate. Those of Buchman, and in PaxiBFT those of HotStuff and of Tendermint at 4 and 8 nodes, are
+read from the plots. This thesis measured none of them.}
+\label{tab:bftscale}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Protocol} & \textbf{Network} & \textbf{Nodes} & \textbf{Throughput} \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Cason et al.~\cite[pp.~28--29]{cason2021tendermint}: 1536 closed-loop
+clients, 1~KB per transaction}} \\
+Tendermint 0.33.8 & 16 AWS regions & 16 to 128 & \(-18\)\% \\
+\addlinespace
+\multicolumn{4}{@{}l}{\textit{Buchman~\cite[pp.~65--69]{buchman2016masc}: 250 bytes per transaction,
+loaded in advance; timeouts of 1~ms,}} \\
+\multicolumn{4}{@{}l}{\textit{except that of the proposal}} \\
+Tendermint & one datacenter & 4, 8, 16 & 27\,000, 15\,000, 10\,500 \\
+Tendermint & seven datacenters & 4, 64 & 10\,600, 4\,300 \\
+Tendermint, 32 vCPUs & not stated & 4, 16, 32 & 19\,500, 19\,500, 16\,200 \\
+\addlinespace
+\multicolumn{4}{@{}l}{\textit{Amiri et al.~\cite[pp.~380--381]{amiri2024bedrock}, Bedrock on EC2: closed loop, batches
+of 400, 128-byte payloads}} \\
+PBFT & one datacenter & 4 to 100 & \(-65\)\% \\
+HotStuff & one datacenter & 4 to 100 & \(-45\)\% \\
+Kauri & one datacenter & 4 to 100 & \(-31\)\% \\
+\addlinespace
+\multicolumn{4}{@{}l}{\textit{Alqahtani and Demirbas~\cite[p.~7]{alqahtani2021bottlenecks}, PaxiBFT on
+AWS}} \\
+Paxos & local network & 4, 16 & 4900, 1500 \\
+PBFT & local network & 4, 16 & 1750, 500 \\
+Tendermint & local network & 4, 8, 16 & 800, 330, 150 \\
+HotStuff & local network & 4, 16 & 4600, 2400 \\
+HotStuff & four regions & 4, 16 & 350, 900 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-%%blk bft.scale.crash
-The same study crashed 42 of the 128 validators, the largest number
-that still lets the system progress. About 64\% of the blocks kept a
-latency of about 2.65~s, similar to the fault-free run. A block whose
-first proposer had crashed needed between two and six rounds, and its
-latency rose to between 8.4~s and 39~s. The authors conclude that the
-timeouts dominate the latency of these
-blocks~\cite[p.~30]{cason2021tendermint}. Throughput fell by
-63\%~\cite[p.~31]{cason2021tendermint}, and the authors observed no
-violation of safety or liveness~\cite[p.~23]{cason2021tendermint}. H-BFT-3
-expects the same mechanism at four validators, where every fourth height
-has a stopped first proposer (Section~\ref{sec:cometbft}), and the
-pauses of Experiment~E5 fit it (Section~\ref{sec:rese5}).
+%%blk bft.scale.platform
+\textbf{Inside one datacenter or local network}, throughput falls as the quorum grows. Two
+studies each implemented several protocols on one platform: Amiri et al.\ PBFT, HotStuff, Kauri and others on
+Bedrock~\cite[p.~380]{amiri2024bedrock}, and Alqahtani and Demirbas Paxos, PBFT, Tendermint, HotStuff and
+Streamlet in PaxiBFT, on 4 to 16 nodes in the local network~\cite[p.~7]{alqahtani2021bottlenecks}. The throughput
+falls faster for PBFT and Tendermint, in which every replica sends to every other replica, than for
+HotStuff and Kauri, which route the votes through a leader or a tree. Amiri et al.\ attribute the
+difference between PBFT and HotStuff to their quadratic and linear message
+complexity~\cite[p.~380]{amiri2024bedrock}. HotStuff was ahead of PBFT there
+at every size, in both studies.
+
+The message pattern is not the only cause. In PaxiBFT, Paxos also collects its votes at one leader, and
+it fell almost as steeply as PBFT. The Tendermint of PaxiBFT also waits for the maximum message
+delay~\cite{alqahtani2021bottlenecks}. A higher throughput does not mean a lower latency either. At 64
+replicas in Bedrock, HotStuff had 48\% more throughput than PBFT, but PBFT had 32\% lower latency,
+partly because HotStuff needs an extra communication round~\cite[pp.~380--381]{amiri2024bedrock}.
 
 %%blk bft.scale.buchman
-Buchman also measured Tendermint at several sizes, with transactions of
-250~bytes that were loaded in advance and with every timeout except that of
-the proposal set to 1~ms. The highest throughput measured falls with the
-size~\cite[pp.~65--68]{buchman2016masc}. In one datacenter, it fell from
-about 27\,000 transactions per second with 4 validators to about 15\,000
-with 8 and about 10\,500 with 16. Over seven datacenters, it fell from about
-10\,600 with 4 validators to about 4\,300 with 64. On machines with 32
-vCPUs, however, 4 and 16 validators reached the same rate, about 19\,500,
-with the largest blocks tested, and 32 validators reached about
-16\,200~\cite[p.~69]{buchman2016masc}. All these rates are read from the
-plots.
+In the experiments of Buchman, the highest measured throughput also falls with the size, in one datacenter and over
+seven. On machines with 32 vCPUs, however, 4 and 16 validators reached the same rate with the largest blocks
+tested~\cite[pp.~65--69]{buchman2016masc}.
 % Read on 28 Dec 2026 in corpus/, PDF pp. 76-80 as images. Figure 9.1 (seven
 % datacenters): 10 600 (4), 9 500 (8), 7 600 (16), 5 400 (32), 4 300 (64).
 % Figure 9.2 (one datacenter): 27 400 (4), 15 400 (8), 10 500 (16). Figure
@@ -691,103 +725,72 @@ plots.
 % of 8 validators ends one block size earlier. In Figures 9.2 and 9.3 the
 % rate still grows at the largest block size, so these are no maxima.
 
-%%blk bft.scale.platform
-Amiri et al.\ implemented PBFT, HotStuff, Kauri and other protocols on
-one platform, Bedrock. They ran 4 to 100 replicas in one datacenter of
-Amazon EC2, with closed-loop clients, batches of 400 requests and
-payloads of 128 bytes~\cite[p.~380]{amiri2024bedrock}. From the smallest
-to the largest size, the throughput of PBFT fell by 65\% and that of
-HotStuff by 45\%. The authors attribute the difference to the quadratic
-message complexity of PBFT and the linear one of HotStuff. Kauri, which
-sends its messages along a tree, lost 31\%. At 64 replicas, HotStuff had
-48\% more throughput than PBFT, but PBFT had 32\% lower latency, partly
-because HotStuff needs an extra communication
-round~\cite[pp.~380--381]{amiri2024bedrock}. With replicas in four AWS
-regions, the same study found a very low throughput for HotStuff at every
-size, far below that of PBFT. There, the leader of each view waits for one
-round trip, so a new batch starts only every 190~ms or
-so~\cite[p.~398]{amiri2024bedrock}.
+%%blk bft.scale.wan
+\textbf{Over wide-area links}, the studies do not agree. Over four AWS regions, HotStuff had a very
+low throughput at every size in Bedrock, far below that of PBFT. The leader of each view waits there for
+one round trip, so a new batch starts only every 190~ms or so~\cite[p.~398]{amiri2024bedrock}. In
+PaxiBFT, also over four regions, PBFT was ahead of HotStuff at 4 and 8 nodes and behind it from 12 on,
+and the throughput of HotStuff rose~\cite[p.~7]{alqahtani2021bottlenecks}. The same code gave a
+different picture inside one datacenter or local network, so the result depends on the network as well as
+on the size.
 
-Alqahtani and Demirbas implemented Paxos, PBFT, Tendermint, HotStuff and
-Streamlet in one framework, PaxiBFT, and measured 4 to 20 nodes on
-AWS~\cite{alqahtani2021bottlenecks}. In a local-area network,
-HotStuff was ahead of PBFT at every size, as in Bedrock inside one
-datacenter. From 4 to 16 nodes, HotStuff fell
-from about 4600 to about 2400 transactions per second, PBFT from
-about 1750 to about 500, and Tendermint from about 800 to about 150. PBFT
-and Tendermint use all-to-all communication, and Tendermint adds a wait for
-the maximum message delay. In a wide-area network over four regions, the
-order depended on the size. PBFT was ahead of HotStuff at 4 and 8 nodes
-and behind it from 12 nodes on. HotStuff did not fall there: it rose from
-about 350 transactions per second at 4 nodes to about 900 at
-16~\cite[p.~7]{alqahtani2021bottlenecks}.
+Cason et al.\ spread the validators evenly over the 16 regions. From 16 to 128 validators, the mean block
+latency rose from 2.14~s to 2.53~s. The clients submit the same number of transactions at every size, so
+the authors link the lower throughput directly to the longer
+blocks~\cite[pp.~28--29]{cason2021tendermint}, and these to the quadratic message complexity of
+consensus~\cite[p.~30]{cason2021tendermint}. The number of clients was chosen at 128
+validators, where this load saturates the system. The 18\% is therefore not a measured fall of the maximum rate. At 128
+validators, 1~s of each block was \texttt{timeout\_commit}, and the remaining 1.5~s or so covered the
+three communication steps~\cite[p.~29]{cason2021tendermint}.
+
+%%blk bft.scale.crash
+\textbf{After crashes}, the timeouts dominate the latency of some blocks. Cason et al.\ crashed 42 of the 128 validators, the
+largest number that still lets the system progress. About 64\% of the blocks kept a latency of about
+2.65~s, similar to the fault-free run. A block whose first proposer had crashed needed between two and
+six rounds, and its latency rose to
+between 8.4~s and 39~s, mostly timeouts~\cite[p.~30]{cason2021tendermint}. Throughput
+fell by 63\%~\cite[p.~31]{cason2021tendermint}, and the authors observed no violation of safety or
+liveness~\cite[p.~23]{cason2021tendermint}. H-BFT-3 expects the same mechanism at four validators, where
+every fourth height has a stopped first proposer, and the pauses of Experiment~E5 fit it
+(Section~\ref{sec:rese5}).
 
 %%blk bft.scale.sim
-Berger, Ben Toumia and Reiser ran unmodified BFT implementations on the
-Phantom simulator (Section~\ref{sec:performance}), and they first
-compared it with published measurements. For
-HotStuff with empty payloads and a delay of 10~ms on every link, the
-simulation gave 20k against the measured 19.2k operations per second at
-\(n = 4\), but 19.2k against 15.1k at \(n = 128\)~\cite{berger2022dicg}. For
-400 replicas with 25~Mbit/s each, the difference stayed below 10\%: 4518 against 4584 operations per
-second for Kauri, and 230 against 252.67 for HotStuff with BLS
-(Boneh-Lynn-Shacham) signatures~\cite{berger2023simulation}. In
-their own simulation of 256 replicas over 21 AWS regions, Kauri reached almost 20 times the
-throughput of HotStuff with secp256k1 signatures, 4917 against 246
-operations per second. The
-authors conclude that the simulation approximates real deployments
-reasonably at large scale, because there the network mostly dictates the
-performance~\cite{berger2023simulation}.
+\textbf{Simulations} reach larger sizes. Berger, Ben Toumia and Reiser ran unmodified
+BFT implementations on the Phantom simulator (Section~\ref{sec:performance}) and compared it with
+published measurements. For HotStuff with empty payloads and a delay of 10~ms on every
+link, the simulation gave 20k against the measured 19.2k operations per second at \(n = 4\), but 19.2k
+against 15.1k at \(n = 128\)~\cite{berger2022dicg}. For 400 replicas with 25~Mbit/s each, the difference
+stayed below 10\%: 4518 against 4584 for Kauri, and 230 against 252.67 for HotStuff with BLS
+(Boneh-Lynn-Shacham) signatures~\cite{berger2023simulation}. In a
+simulation of 256 replicas over 21 AWS regions, Kauri reached almost 20 times the throughput of HotStuff
+with secp256k1 signatures, 4917 against 246 operations per second. The authors conclude that the simulation comes reasonably
+close to real deployments at large scale, because there the network limits the
+performance~\cite{berger2023simulation}. Creating or verifying a signature takes no time in these
+simulations~\cite{berger2022dicg,berger2023simulation}.
 
 %%blk bft.scale.rq5
-For RQ5, the two studies that run several protocols on a platform of their
-own agree inside one datacenter or local network. Throughput falls as the
-quorum grows. It falls faster for PBFT and Tendermint, in which every
-replica sends to every other replica, than for HotStuff and Kauri, which
-route the votes through a leader or a tree~\cite{amiri2024bedrock,alqahtani2021bottlenecks}. The
-message pattern is not the only cause. In PaxiBFT, Paxos also collects
-its votes at one leader. From 4 to 16 nodes it still fell from about 4900
-to about 1500 transactions per second, almost as steeply as
-PBFT~\cite[p.~7]{alqahtani2021bottlenecks}. H-BFT-2 expects the
-same direction from four to seven validators in one datacenter.
-Experiment~E3 did not show it: the highest rate of CometBFT rose by one
-step, on thin evidence (Section~\ref{sec:rese3}). H-BFT-2 also expects the
-fall to be small and compares it with the smooth degradation of Cason et
-al. This support is weak, because their 18\% comes from one fixed load over
-16 regions and not from the highest rate at each size. In the local network
-of PaxiBFT, Tendermint lost more than half of its throughput from 4 to 8
-nodes, from about 800 to about 330 transactions per
-second~\cite{alqahtani2021bottlenecks}. The size of a fall may differ
-between implementations: PaxiBFT waits only 2~ms before it commits a block,
-while CometBFT waits 1~s after each commit (\texttt{timeout\_commit}).
-
-Over wide-area links, the studies do not agree. HotStuff had a very low
-throughput at every size in Bedrock~\cite{amiri2024bedrock}, but in
-PaxiBFT its throughput rose from 4 to 16
-nodes~\cite{alqahtani2021bottlenecks}. In both studies, the same code gave a
-different picture inside one datacenter or local network. The result
-therefore depends on the network as well as on the size.
+\textbf{What this means for this thesis.} H-BFT-2 expects the direction of the studies inside one
+datacenter, a fall from four to seven validators. Experiment~E3 did not show it: the highest rate rose by one
+step, on thin evidence (Section~\ref{sec:rese3}). H-BFT-2 also expects the fall to be small,
+like the smooth degradation of Cason et al. This support is weak: their 18\% is a fall under one fixed
+load, not a fall of the highest rate. In the local network
+of PaxiBFT, Tendermint lost more than half of its throughput from 4 to 8 nodes. The size of a fall may
+differ between implementations: PaxiBFT waits only 2~ms before it commits a
+block~\cite{alqahtani2021bottlenecks}, while CometBFT waits 1~s after each commit
+(\texttt{timeout\_commit}).
 
 %%blk bft.scale.limits
-The studies have three limits here. First, their numbers do not
-transfer to this thesis. Cason et al.\ and Amiri et al.\ used
-closed-loop clients, Cason et al.\ measured Tendermint 0.33.8 instead
-of CometBFT v0.38.17, and Bedrock and PaxiBFT run new implementations
-of the protocols. Here CometBFT runs in one datacenter under an
-open-loop load (Chapter~\ref{ch:method}). Second, none of these studies
-measures Tendermint in one datacenter both at the sizes of this thesis and
-at large sizes. Cason et al.\ start at 16 validators, Alqahtani and
-Demirbas stop at 20 nodes, and Amiri et al.\ and Berger et al.\ do not
-evaluate Tendermint. Buchman's series from 2 to 64 validators runs over
-seven datacenters on five continents~\cite[pp.~64--67]{buchman2016masc}, and
-the series in one datacenter stops at 16~\cite[p.~68]{buchman2016masc}. The
-step from \(n = 4\) to \(n = 7\) therefore cannot be placed on a curve of
-Tendermint in one datacenter that reaches large sizes. Third, creating or
-verifying a signature takes no time in the
-simulations~\cite{berger2022dicg}. This thesis therefore takes from the
-literature only the direction and the shape of the scaling. Section~\ref{sec:respapers} sets published numbers beside
-the results, and there only the direction and the order of magnitude can be
-compared.
+\textbf{Two limits} remain. First, the numbers do not transfer. Cason et al.\ and Amiri et al.\ used closed-loop clients,
+  Cason et al.\ measured Tendermint 0.33.8, and Bedrock and PaxiBFT run new implementations of the protocols. Here
+CometBFT v0.38.17 runs in one datacenter under an open-loop load (Chapter~\ref{ch:method}). Second,
+none of these studies measures Tendermint in one datacenter both at the sizes of this thesis and at
+large sizes. Cason et al.\ start at 16 validators, Alqahtani and Demirbas stop at 16 nodes in the local network, and
+Amiri et al.\ and Berger et al.\ do not evaluate Tendermint. Buchman's series from 2 to 64 validators
+spans five continents~\cite[pp.~64--67]{buchman2016masc}, and the one in one datacenter stops
+at~16~\cite[p.~68]{buchman2016masc}. The step from \(n = 4\) to \(n = 7\)
+therefore cannot be placed on a curve of Tendermint in one datacenter that reaches large sizes.
+
+Section~\ref{sec:respapers} therefore compares only the direction and the order of magnitude.
 
 % ---------------------------------------------------------------------
 %%blk bft.summary.head
@@ -795,177 +798,108 @@ compared.
 \label{sec:bftsummary}
 
 %%blk bft.summary.01
-Chapters~\ref{ch:cft} and~\ref{ch:bft} described ten protocols, one at a
-time. Table~\ref{tab:cftbft} puts them side by side and shows the
-common structure that RQ2 asks for. Every cell comes from Chapter~\ref{ch:cft},
-from this chapter or from the source that the cell cites, except the
-counts marked~a, which the note of the table derives.
+Chapters~\ref{ch:cft} and~\ref{ch:bft} described ten protocols, one at a time.
+Table~\ref{tab:cftbft} puts them side by side and shows the structure that RQ2 asks for. A cell without a citation follows from these two chapters, and the note derives the counts
+marked~a.
 
 %%blk bft.summary.tab.cftbft
-\begin{table}[p]
+\begin{table}[tbp]
 \centering
-\caption[The crash-fault and Byzantine protocols of this thesis
-compared.]%
-{The crash-fault and Byzantine protocols of this thesis compared. RTT
-is one round trip between replicas. Nothing in the table is measured.}
+\caption[The crash-fault and Byzantine protocols of this thesis compared.]%
+{The crash-fault and Byzantine protocols of this thesis compared. RTT is one round trip between replicas,
+and a delay is one message. The columns \enquote{Commit} and \enquote{Messages} describe one decision in the
+normal case. Nothing in the table is measured.}
 \label{tab:cftbft}
-\footnotesize
+\small
+\setlength{\tabcolsep}{3pt}
 \begin{tabularx}{\linewidth}{@{}
-    >{\raggedright\arraybackslash\hsize=0.74\hsize}X
-    >{\raggedright\arraybackslash\hsize=1.24\hsize}X
-    >{\raggedright\arraybackslash\hsize=1.40\hsize}X
-    >{\raggedright\arraybackslash\hsize=0.74\hsize}X
-    >{\raggedright\arraybackslash\hsize=0.88\hsize}X@{}}
+    >{\raggedright\arraybackslash}p{2.35cm}
+    >{\raggedright\arraybackslash}p{2.45cm}
+    >{\raggedright\arraybackslash}p{1.95cm}
+    >{\raggedright\arraybackslash}p{1.8cm}
+    >{\raggedright\arraybackslash}p{1.4cm}
+    >{\raggedright\arraybackslash}X
+    >{\raggedright\arraybackslash}p{1.5cm}@{}}
 \toprule
-\textbf{Protocol (system)} & \textbf{Commit rule, normal case} &
-\textbf{Leader, and how it is replaced} & \textbf{Messages per
-decision, normal case} & \textbf{In this thesis} \\
+\textbf{Protocol} & \textbf{Quorum} & \textbf{Commit} & \textbf{Messages} & \textbf{Leader} &
+\textbf{After a failed leader} & \textbf{Role here} \\
 \midrule
-\multicolumn{5}{@{}>{\raggedright\arraybackslash}p{\linewidth}@{}}{\textit{Crash faults at the minimum size
-\(n = 2f + 1\): quorum \(f + 1\), and any two quorums share a
-replica}} \\
+\multicolumn{7}{@{}l}{\textit{Crash faults, \(n = 2f + 1\): any two quorums share a replica}} \\
 \addlinespace[1.6pt]
-Multi-Paxos (Paxi 6823d0b) &
-Phase~2 only: 1 RTT from the leader to a majority &
-Stable leader. Paper: its election only sketched. Paxi: no failure detector,
-so writes stall &
-\(O(n)\)~\cite{alqahtani2021bottlenecks} &
-Measured: E1, E4, E5 (Section~\ref{sec:paxi}) \\
+Multi-Paxos (Paxi) & \(f + 1\) & 1 RTT & \(O(n)\)~\cite{alqahtani2021bottlenecks} & stable &
+Phase~1; none in Paxi & E1, E4, E5 \\
 \addlinespace[1.6pt]
-Raft (etcd v3.4.30) &
-1 RTT to a majority, plus the flush of the write-ahead log &
-Strong leader with an up-to-date log, elected after a random timeout
-(etcd: 1000~ms, heartbeat 100~ms) &
-\(O(n)\)\textsuperscript{a} &
-Measured: E1, E2, E3, E5 (Section~\ref{sec:etcd}) \\
+Raft (etcd) & \(f + 1\) & 1 RTT & \(O(n)\)\textsuperscript{a} & stable & vote, only for an up-to-date log &
+E1, E2, E3, E5 \\
 \addlinespace[1.6pt]
-EPaxos (Paxi 6823d0b) &
-Fast path: 1 RTT with
-\(f + \lfloor (f+1)/2 \rfloor\)\textsuperscript{b} replicas. Slow path: 2 RTT.
-Paxi: PreAccept to all, so no unconditional one-reply fast path at
-\(n = 3\) &
-Leaderless. Paper: Explicit Prepare completes the instances of a failed
-replica. Paxi: not implemented &
-\(O(n)\)\textsuperscript{a} &
-Measured: E1, E4 (Section~\ref{sec:paxiepaxos}) \\
+EPaxos (Paxi) & fast: \(f + \lfloor \frac{f+1}{2} \rfloor\)\textsuperscript{b} \newline slow: \(f + 1\) &
+1 RTT \newline 2 RTT & \(O(n)\)\textsuperscript{a} & none & Explicit Prepare; none in Paxi & E1, E4 \\
 \addlinespace[1.6pt]
-Zab (ZooKeeper) &
-Commit when a majority has stored and acknowledged the proposal &
-Leader election, then the followers are brought up to date &
-\(O(n)\)\textsuperscript{a} &
-Literature only (Section~\ref{sec:zabkraft}) \\
+Zab (ZooKeeper) & \(f + 1\) & 1 RTT & \(O(n)\)\textsuperscript{a} & stable & election, then repair &
+literature \\
 \addlinespace[1.6pt]
-KRaft (Kafka 3.9.1) &
-Raft over the metadata log only &
-Raft election among the controllers. Hot-standby controllers &
-\(O(n)\)\textsuperscript{a} &
-Literature only (Section~\ref{sec:zabkraft}) \\
+KRaft (Kafka) & \(f + 1\) controllers & -- & \(O(n)\)\textsuperscript{a} & stable & vote among the
+controllers & literature \\
 \midrule
-\multicolumn{5}{@{}>{\raggedright\arraybackslash}p{\linewidth}@{}}{\textit{Byzantine faults at the minimum size
-\(n = 3f + 1\): quorum \(2f + 1\), and any two quorums share
-\(f + 1\) replicas}} \\
+\multicolumn{7}{@{}l}{\textit{Byzantine faults, \(n = 3f + 1\): any two quorums share \(f + 1\) replicas}} \\
 \addlinespace[1.6pt]
-PBFT &
-Pre-prepare, then two all-to-all voting phases: 3 message delays &
-Stable primary. View change on a timeout, \(O(n^3)\) authenticators.
-Responsive &
-\(O(n^2)\)~\cite{alqahtani2021bottlenecks} &
-Literature only (Section~\ref{sec:pbft}) \\
+PBFT & \(2f + 1\) & 3 delays & \(O(n^2)\)~\cite{alqahtani2021bottlenecks} & stable & view change,
+\(O(n^3)\)\textsuperscript{c} & literature \\
 \addlinespace[1.6pt]
-Tendermint (CometBFT v0.38.17) &
-Propose, prevote, precommit: 3 steps. CometBFT then waits
-\texttt{timeout\_commit} (1~s) &
-Proposer rotates (weighted round-robin). No view change: a new round
-after the timeouts. Not responsive &
-\(O(n^2)\), over gossip~\cite{alqahtani2021bottlenecks} &
-Measured: E1, E3, E5 (Section~\ref{sec:cometbft}) \\
+Tendermint (CometBFT) & \(2f + 1\) & 3 delays, then a 1~s wait & \(O(n^2)\), over
+gossip~\cite{alqahtani2021bottlenecks} & rotates & next round after the timeouts & E1, E3, E5 \\
 \addlinespace[1.6pt]
-HotStuff &
-3 phases through the leader, 2 delays each. Chained: a Three-Chain &
-Leader per view. The new leader extends the highest QC. Linear,
-responsive &
-\(O(n)\)~\cite{alqahtani2021bottlenecks} &
-Literature only (Section~\ref{sec:hotstuff}) \\
+HotStuff & \(2f + 1\) & 3 phases of 2 delays & \(O(n)\)~\cite{alqahtani2021bottlenecks} & one per view &
+highest QC, \(O(n)\)\textsuperscript{c} & literature \\
 \addlinespace[1.6pt]
-Fast-HotStuff &
-2 rounds. The leader proves that it extends the latest block &
-Linear on a normal rotation, quadratic after a failed leader.
-Responsive &
-\(O(n)\) on the happy path~\cite{jalalzai2023fasthotstuff} &
-Literature only (Section~\ref{sec:hotstuff}) \\
+Fast-HotStuff & \(2f + 1\) & 2 rounds & \(O(n)\)\textsuperscript{c}~\cite{jalalzai2023fasthotstuff} & one
+per view & proof of the newest block, \(O(n^2)\)\textsuperscript{c} & literature \\
 \addlinespace[1.6pt]
-HotStuff-2 &
-2 phases per view &
-Waits \(O(\Delta)\) only without a lock from the previous view.
-Responsive &
-\(O(n)\)~\cite{malkhi2023hotstuff2}\prep &
-Literature only (Section~\ref{sec:hotstuff}) \\
+HotStuff-2 & \(2f + 1\) & 2 phases & \(O(n)\)\textsuperscript{c}~\cite{malkhi2023hotstuff2}\prep & one per
+view & lock, or a wait of \(O(\Delta)\) & literature \\
 \bottomrule
 \end{tabularx}
 
 \vspace{4pt}
 \begin{minipage}{\linewidth}\setstretch{1.0}\footnotesize
-\textbf{Notes.} \textsuperscript{a}~Not counted in the sources of
-Chapter~\ref{ch:cft}. Each decision costs a constant number of messages
-between the leader (in EPaxos, the command leader) and each other
-replica: a request and a reply, plus a commit message in EPaxos and
-Zab. In KRaft, each voter fetches from the leader. The count is
-therefore linear in~\(n\). The sources of the last two rows count
-authenticators (Fast-HotStuff) and words (HotStuff-2), not messages.
-\textsuperscript{b}~Paxi uses
-\(\lfloor 3n/4 \rfloor\), the same size for every odd~\(n\). The group
-rows follow Equations~\eqref{eq:cftquorum} and~\eqref{eq:bftquorum}.
-\enquote{Responsive} follows Table~\ref{tab:viewchange}, and for
-Fast-HotStuff its paper~\cite{jalalzai2023fasthotstuff}. The
-\(O(n^3)\) of PBFT is from Yin et al.~\cite{yin2019hotstuff}.
-Table~\ref{tab:viewchange} prints \(O(n^2)\), the bound after an
-improvement. Table~\ref{tab:cft} adds the durability classes, and Sections~\ref{sec:paxi}
-and~\ref{sec:paxiepaxos} the details of Paxi.
+\textbf{Notes.} \textsuperscript{a}~Not counted in the sources of Chapter~\ref{ch:cft}. Each decision costs a
+constant number of messages between the leader (in EPaxos, the command leader) and each other replica: a
+request and a reply, plus a commit message in EPaxos and Zab. In KRaft, each voter fetches from the leader, so no round trip is given. \textsuperscript{b}~Paxi uses \(\lfloor 3n/4 \rfloor\), the same size
+for every odd~\(n\). \textsuperscript{c}~Not a count of messages: PBFT, HotStuff and Fast-HotStuff count
+authenticators, HotStuff-2 counts words. The \(O(n^3)\) of PBFT is from Yin et al.~\cite{yin2019hotstuff}, and
+Table~\ref{tab:viewchange} prints \(O(n^2)\), the bound after an improvement. PBFT and the three protocols of
+the HotStuff family are responsive, and Tendermint is not (Table~\ref{tab:viewchange}; for Fast-HotStuff, its
+paper~\cite{jalalzai2023fasthotstuff}). Table~\ref{tab:cft} adds the
+durability, and Sections~\ref{sec:paxi} and~\ref{sec:paxiepaxos} the details of Paxi.
 \end{minipage}
 \end{table}
 
 %%blk bft.summary.rq2
-Read by column, the table shows one scheme behind the ten protocols.
-First, every protocol commits a value only when a quorum has accepted
-it. Every two quorums share a replica that carries the value forward:
-any replica under crash faults, and at least one correct replica under
-Byzantine faults. Second, every
-protocol needs a rule that takes over from a failed leader, or in
-EPaxos from a failed command leader, without losing a value that may
-already have committed. In Paxos, Phase~1 learns the
-highest-numbered accepted proposal. Raft elects only a leader with an
-up-to-date log. PBFT carries prepared requests into the new view,
-Tendermint keeps its locks across rounds, and HotStuff continues from
-the highest QC.
+Read by column, the table shows one scheme behind the ten protocols. First, every protocol commits a value
+only when a quorum has accepted it. Every two quorums share a replica that carries the value forward: any
+replica under crash faults, and at least one correct replica under Byzantine faults. Second, every protocol
+needs a rule that takes over from a failed leader, or in EPaxos from a failed command leader, without losing a
+value that may already have committed. In Paxos, Phase~1 learns the highest-numbered accepted proposal. Raft
+elects only a leader with an up-to-date log. PBFT carries prepared requests into the new view, Tendermint
+keeps its locks across rounds, and HotStuff continues from the highest QC.
 
 %%blk bft.summary.rq2price
-Third, most of the differences between the protocols lie in the price
-of these two rules. At the minimum size, the Byzantine model raises
-the quorum from \(f + 1\) to \(2f + 1\), and it adds phases. The
-pattern of messages decides whether one decision costs \(O(n)\) or
-\(O(n^2)\) messages. A change of leader is paid in messages (PBFT), in a
-timeout (Tendermint) or in an extra phase (HotStuff).
+Third, most of the differences between the protocols lie in the price of these two rules. At the minimum size,
+the Byzantine model raises the quorum from \(f + 1\) to \(2f + 1\), and it adds phases. The pattern of messages
+decides whether one decision costs \(O(n)\) or \(O(n^2)\) messages. A change of leader is paid in messages
+(PBFT), in a timeout (Tendermint) or in an extra phase (HotStuff).
 
 %%blk bft.summary.rq2b
-The measured systems cover a stable leader (etcd, Paxi Multi-Paxos), a
-leaderless protocol (EPaxos) and a proposer that rotates every height and
-is passed over by timeout when it fails (CometBFT). No measured system
-belongs to the HotStuff family, so its rows rest on the literature alone.
+The measured systems cover a stable leader (etcd, Paxi Multi-Paxos), a leaderless protocol (EPaxos) and a
+proposer that rotates every height and is passed over by timeout when it fails (CometBFT). No measured system
+belongs to the HotStuff family.
 
 %%blk bft.summary.02
-This chapter leads to three predictions. They were registered in
-writing before the pilot started. Chapter~\ref{ch:results} tests
-them.
-\begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
-  \item[H-BFT-1 (RQ4).] The block interval, not the exchange of votes,
-  sets the median write latency of CometBFT, so its median is the
-  highest of the four measured systems at every load level of E1
-  (Section~\ref{sec:tendermint}).
-  \item[H-BFT-2 (RQ5).] From \(n = 4\) to \(n = 7\), the maximum
-  sustainable rate of CometBFT falls only a little, and its latency at
-  that rate rises (Section~\ref{sec:tendermint}).
-  \item[H-BFT-3 (RQ4).] CometBFT keeps committing after a validator
-  kill, and the longest gap without a commit stays bounded, of the order
-  of the sum of \texttt{timeout\_commit}, \texttt{timeout\_propose} and
-  \texttt{timeout\_precommit} (Section~\ref{sec:tendermint}).
-\end{description}
+Chapter~\ref{ch:results} tests the three predictions of Section~\ref{sec:bftpred}: H-BFT-1 on the block
+interval, H-BFT-2 on the cluster size, and H-BFT-3 on the failure of a validator.
+
+With the five predictions of Chapter~\ref{ch:cft}, they fix what has to be measured: the latency, the
+highest rate, the CPU use of the nodes and the time without commits after a kill, at several loads, sizes
+and shares of conflicts. But the systems also
+differ in fault model, durability and default timeouts. Chapter~\ref{ch:method} describes how one harness
+measures all of them, and which comparisons are fair.

@@ -25,7 +25,8 @@ Needs XeLaTeX with TikZ and PGFPlots.
 6. A sequence diagram (Chapters 3 and 4) uses the `sq*` styles of
    `../style/diagrams.tex`: `\sqlife{x}{y}{name}` for a lifeline, `sqmsg` and
    `sqtext` for a message, `\pic {dgnum=1}` for the number of a step. The text
-   uses the same numbers.
+   uses the same numbers. `\sqvotes{senders}{receivers}{y}{y'}` draws a step
+   in which every node sends to every other node.
 
 ## 2. The plots of Chapter 6 (`results/fig-*.pdf`)
 

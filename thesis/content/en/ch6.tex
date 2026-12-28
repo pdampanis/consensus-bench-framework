@@ -255,7 +255,7 @@ Three limits belong to the setup and not to the protocols.
 %%blk results.e1.pred
 \textbf{Question.} How do the four systems behave under a steady load? E1
 tests two predictions (Sections~\ref{sec:paxos}
-and~\ref{sec:bftsummary}):
+and~\ref{sec:bftpred}):
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-CFT-1 (a).] At the maximum sustainable rate, the leader of the
   Multi-Paxos of Paxi has the highest CPU use of the three replicas,
@@ -604,7 +604,7 @@ merged: \meas{etcd.p999.nofsync} against \meas{etcd.p999.n3}~ms).
 %%blk results.e3.pred
 \textbf{Question.} How do capacity and latency change with the number of nodes?
 E3 tests two predictions (Sections~\ref{sec:raft}
-and~\ref{sec:bftsummary}):
+and~\ref{sec:bftpred}):
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-CFT-4.] As \(n\) grows from 3 to 7, the maximum sustainable
   rate of etcd falls, and its latency at that rate rises.
@@ -898,7 +898,7 @@ from it (Section~\ref{sec:threats}), or about distant regions.
 
 %%blk results.e5.pred
 \textbf{Question.} What happens to the writes when a node dies? E5 tests three
-predictions (Sections~\ref{sec:paxos}, \ref{sec:raft} and~\ref{sec:bftsummary}):
+predictions (Sections~\ref{sec:paxos}, \ref{sec:raft} and~\ref{sec:bftpred}):
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[H-CFT-1 (b).] After a kill of its leader, the Multi-Paxos of
   Paxi stops committing and does not resume for the rest of the run.
