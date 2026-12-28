@@ -385,7 +385,7 @@ review = Typed numbers of the campaign without a key in data/measurements.tex.
 # ================================================================ 5.1.4 The workload
 
 [block method.workload.01]
-hash   = 6bc4f3382424
+hash   = 688c7b968096
 gist   = Writes only, 1,024-byte values, 1,000 reused keys, and a seeded key sequence that is the same for two systems at the same block, run number and conflict ratio.
 serves = RQ3 RQ4
 
@@ -437,13 +437,13 @@ gist   = The harness was built and tested on a laptop first.
 serves = ch5
 
 [block method.testbed.laptop.tab]
-hash   = 34043269c3bd
+hash   = f07ee5df16cf
 gist   = Table: what ran on the laptop (tests with Testcontainers, single runs, the rehearsal in Docker Compose, the dashboards) and what each showed.
 serves = ch5 RQ4
 
 [claim method.testbed.laptop.tab#1]
 says  = About 550 tests passed; those that need a cluster start real nodes in Docker.
-ev    = supports repo | repo:docs/LOCAL_TESTING.md | line 28 | Tests run: 550, Failures: 0, Errors: 0, Skipped: 0
+ev    = supports repo | repo:docs/LOCAL_TESTING.md | line 28 | Tests run: 551, Failures: 0, Errors: 0, Skipped: 0
         supports repo | repo:docs/LOCAL_TESTING.md | line 12 | The tests start real clusters in Docker
 review = The full run after the change of the Paxi client had 551 tests (surefire reports of 26 Dec 2026, 21:15, on the author's computer).
 
@@ -697,7 +697,7 @@ ev    = supports repo | repo:analysis/analyse.py | SEALED_FILES | "metrics/node_
 review = The step test of the pilot also reads harness_inflight.csv, so the sentence is limited to the campaign.
 
 [block method.testbed.config]
-hash   = 9dfe1e6ee9d8
+hash   = 145f0b85cb48
 gist   = Each system keeps its defaults on the consensus path; the few changed settings are off that path and are listed.
 serves = RQ3 RQ4
 
@@ -740,6 +740,13 @@ ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b
         supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/db.go | line 72 | make(map[Key]Value)
         supports repo | repo:harness/src/test/resources/goldens/paxos-size3-start-stop.txt | line 64 | paxi:6823d0b -id 1.1 -algorithm paxos
 review = The text cites no key here; Section 3.2.3 does.
+
+[claim method.testbed.config#7]
+says  = Paxi logs every message at debug level by default.
+cites = paxi6823d0b
+ev    = supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/log/log.go | line 18 | DEBUG severity = iota
+        supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/log/log.go | line 104 | logs at and above this level
+review = The level is an integer that nothing sets before the flag is read, so its default is the first one, DEBUG. Read on 28 Dec 2026.
 
 [block method.testbed.fresh]
 hash   = 5c662c7ea8ec
@@ -862,7 +869,7 @@ ev    = supports repo | repo:scripts/step_test.py | line 53 | r_max = the highes
 review = Recomputed: 3,990/4,000 = 99.75 % qualifies, 4,600/5,000 = 92 % does not; 25, 75 and 100 % of 4,000 are 1,000, 3,000 and 4,000; 5,000 is one step (x 1.25) above 4,000.
 
 [block method.pilot.stages]
-hash   = a8281728a7c4
+hash   = 7476defe3340
 gist   = The predictions are frozen before the four stages of the pilot, the method after them; the pilot used three deployments, and the campaign ran on new machines with the configuration of the third.
 serves = ch5 RQ4
 
@@ -944,8 +951,8 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Step
 review = That a single passing step does not guarantee six passing runs is a deduction, not a measurement.
 
 [block method.pilot.loadgen]
-hash   = 6da8e4ce87f0
-gist   = The first load generator passed its CPU limit in the ladders of etcd, Paxos and EPaxos, so a larger one replaces it; four rules fix which ladders count.
+hash   = 9fce53b5a398
+gist   = The first load generator passed its CPU limit in the ladders of etcd, Paxos and EPaxos, so a larger one replaces it; five rules fix which ladders count, and the value of Paxos is a lower bound.
 serves = RQ4 RQ5 E1 E3 ch5
 
 [claim method.pilot.loadgen#1]
@@ -956,7 +963,7 @@ ev    = supports repo | repo:docs/PILOT_CHANGES.md | C1, table | 9095 (run not v
 review = Paxos, EPaxos and the OutOfMemoryError read in the archives on 26 Dec 2026. The CPU of etcd 22737 was read live in Prometheus and is in no archive file yet: check it in the next snapshot.
 
 [claim method.pilot.loadgen#2]
-says  = The ladders of CometBFT at n = 4 and n = 7 ended because the queue of waiting transactions was full, with the load generator far below its limit.
+says  = The ladders of CometBFT at n = 4 and n = 7 ended because blocks came late and the queue of waiting transactions filled, with the load generator far below its limit.
 ev    = supports repo | repo:docs/PILOT_CHANGES.md | C1, cause | says "mempool is full" (5,000 transactions)
 review = manifest.json of tendermint-n4-step-r931, first_cause_rejected; loadgen_cpu.csv peak 12.9 %. Read on 26 Dec 2026.
 
@@ -1927,7 +1934,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvRe
         supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvResultsWriter.java | line 138 | digest-pinned image the cluster ran
 
 [block method.repro.02]
-hash   = f8ae63ff5237
+hash   = 60c078493169
 gist   = The archive is sealed with checksums and verified before the machines are deleted; two commands rebuild Chapter 6; the repository has code, plan, predictions and diary, the raw archive is outside it.
 serves = ch5 RQ4
 
@@ -1957,13 +1964,13 @@ gist   = No single check proves a number; a table collects the checks, each agai
 serves = ch5 RQ4
 
 [block method.trust.tab]
-hash   = d0dd28eac33e
+hash   = 6ba3a03e659f
 gist   = Table: seven checks of the harness, the runs, the counts, the analysis and the archive, with result and limit.
 serves = RQ4
 
 [claim method.trust.tab#1]
-says  = About 550 tests pass; etcd is inside the band of 15 % at the rates of E1 and Paxos is not.
-ev    = supports repo | repo:docs/LOCAL_TESTING.md | line 28 | Tests run: 550, Failures: 0, Errors: 0, Skipped: 0
+says  = About 550 tests pass on the code of the campaign (551 on 28 Dec 2026); etcd is inside the band of 15 % at the rates of E1 and Paxos is not.
+ev    = supports repo | repo:docs/LOCAL_TESTING.md | line 28 | Tests run: 551, Failures: 0, Errors: 0, Skipped: 0
         supports repo | repo:campaign/campaign-2026-12/DIARY.md | Tests after the campaign, 4 | etcd is inside the limit of 15 %. Paxos is not
 
 [claim method.trust.tab#2]
@@ -1988,7 +1995,7 @@ gist   = The section groups the threats by the kind of conclusion that each coul
 serves = ch5 RQ3 RQ4
 
 [block method.threats.internal]
-hash   = ee5797802806
+hash   = ccb42fee9a68
 gist   = Internal threats: shared hosts, the load generator's own placement group, nodes 5 to 7 without a group, the client, r_max from one ladder, two deployments, the change of the load generator during the pilot, the kill mark and the writes lost later, and selection by the rules.
 serves = RQ4 E1 E3 E5
 
@@ -2129,8 +2136,8 @@ cites = etcd35changelog
 ev    = supports etcd35changelog | web:https://raw.githubusercontent.com/etcd-io/etcd/main/CHANGELOG/CHANGELOG-3.5.md | v3.5.0 | Turned on [--pre-vote by default]
 
 [block method.threats.stat]
-hash   = 48af0c315ea7
-gist   = Statistical threats: six to eight runs, runs that share a block, one deployment, and 36 comparisons in E1 without a correction (chance of a false separation at most about 8 %).
+hash   = 89ee505972d9
+gist   = Statistical threats: six to eight runs, runs that share a block, one deployment, and 36 comparisons in E1 without a correction (chance of a false separation at most about 8 %; every claim also survives a correction of Holm), and a comparison inside blocks for E4.
 serves = RQ4 E1
 
 [claim method.threats.stat#1]

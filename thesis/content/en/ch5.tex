@@ -391,7 +391,7 @@ CometBFT transaction carries 16 more characters that make it unique,
 because CometBFT refuses a transaction that it has already seen. Each
 write goes to one
 of \(K = 1\,000\) keys that are reused throughout the run, the number
-of keys of the Paxi benchmark~\cite{ailijiang2019dissecting}. One key is
+of keys of the Paxi benchmark~\cite[p.~1704]{ailijiang2019dissecting}. One key is
 kept for conflicts, and the other 999 are drawn uniformly at random. The
 draw is pseudo-random: the key of each write is a fixed function of its
 position in the run, of the conflict ratio below and of a key seed. The
@@ -462,8 +462,8 @@ archive & The pictures of Chapter~\ref{ch:results}, without a server \\
 \bottomrule
 \end{tabularx}
 \end{table}
-% Evidence: docs/LOCAL_TESTING.md 1 and 2 (550 tests on 26 Dec 2026; one more
-% test class method came with the 16 HTTP clients, so "about");
+% Evidence: docs/LOCAL_TESTING.md 1 and 2 (551 tests on 28 Dec 2026, on
+% the code of the campaign; 550 on 26 Dec, before the 16 HTTP clients);
 % infra/fakecloud/compose.yml (nine containers, the same scripts);
 % docs/PROJECT_STATE.md, the rehearsals of 17 to 25 Dec 2026;
 % observability/offline and scripts/evidence.py (the replay).
@@ -726,7 +726,7 @@ Each system keeps its defaults on the consensus path:
   \item[Paxi.] Paxos and EPaxos run in Paxi's default mode, without the
   optional mode in which every replica tries to lead
   (Section~\ref{sec:paxi}). The commands and the store stay in memory. The
-  log level is the default as well, so every message also goes to a debug
+  log level is the default as well~\cite{paxi6823d0b}\grey, so every message also goes to a debug
   log on the disk (Section~\ref{sec:commit}).
 \end{description}
 
@@ -885,8 +885,8 @@ stages:
 The predictions were frozen before the pilot started, because its
 \(r_{\max}\) decides part of two of them
 (Section~\ref{sec:claimrule}). The pilot used three deployments. The first
-one ran the canary, the second one the first ladders, and the third one,
-with a larger load generator, all later steps. After the pilot, its machines
+one ran the canary and a part of the calibration, the second one the rest of it and the first
+ladders, and the third one, with a larger load generator, all later steps. After the pilot, its machines
 were deleted, and the method was frozen with its final thresholds. The
 campaign ran on new machines of the same types as the third deployment, with
 the \(r_{\max}\) and the windows of the pilot. The rate
@@ -959,7 +959,7 @@ first step that failed. For Paxos, it passed the limit at the top step, which
 still kept its rate. In that etcd step, the harness also ran out
 of memory. These steps therefore do not show the limit of the system. The
 ladders of CometBFT, with four and with seven validators, ended for a reason
-of their own: the queue of waiting transactions was full, while the load
+of their own: blocks came late and the queue of waiting transactions filled, while the load
 generator was far below its limit.
 
 The load generator was therefore replaced by the larger
@@ -967,7 +967,7 @@ machine of Table~\ref{tab:testbed} for the rest of the pilot and for the
 campaign. The consensus nodes, the load model, the limits of the checks and
 the registered predictions did not change.
 
-Four rules, set before the ladders ran again, keep the results from
+Five rules, set before the ladders ran again, keep the results from
 steering this change:
 \begin{itemize}[topsep=3pt,itemsep=0pt]
   \item One criterion decides for all four systems: a ladder is repeated if
@@ -985,7 +985,13 @@ steering this change:
   must stay below 70\% and must not climb by more than a quarter, and the
   busiest core must stay below 90\%. The 99th percentile of the delay between
   the planned and the real send must stay below 1~ms. etcd and Paxos kept
-  these limits at once, and EPaxos only after the changes described next.
+  these limits at once, and EPaxos only after the changes described next. Even then EPaxos
+  itself did not keep the rate of 7\,276 writes/s in this test. In the ladder it did, and the
+  ladder counts.
+  \item If a new ladder also ends with the load generator above 70\%, its \(r_{\max}\) is a
+  lower bound. This happened to Paxos: in its first failed step the leader stalled while the
+  load generator was at 33\%, and only then the load generator passed 70\%. The step at
+  \(r_{\max}\) stayed far below, so the ladder was not repeated once more.
 \end{itemize}
 Every run of the campaign uses the larger machine, so all comparisons of
 latency are made with one load generator. The check on its CPU passed in all
@@ -1971,7 +1977,10 @@ predictions and a diary of what happened during the campaign. The archive of
 the raw results, about 600~MB, is kept outside it. Appendix~\ref{app:record}
 lists its folders and files. The method was frozen in the
 commit \texttt{1455a01}, before the first run of the campaign. After the campaign, this chapter was
-completed and corrected. No load level, check, threshold or statistic changed. One
+completed and corrected. No load level, check, threshold or test changed. One printed value
+did: the registration names the percentile of all runs of a cell merged, and
+Chapter~\ref{ch:results} prints the median of the runs, the value that the tests use. No
+outcome depends on this choice. One
 sentence of the claim rule became stricter: a claim about Paxi must now also say
 that its debug log was on.
 
@@ -2003,7 +2012,7 @@ node kill.}
 \midrule
 Does the harness work as described? & About 550 automated tests, with the
 simulated stall of Section~\ref{sec:openloop}; reference files for the start
-commands & All passed in the last full run, on 26 December 2026 & Tests check
+commands & All passed on 28 December 2026, on the code that ran the campaign & Tests check
 the program, not a server under load \\
 \addlinespace
 Does it measure like the native tools? & Harness and tool, one after the other,
@@ -2075,7 +2084,7 @@ Chapter~\ref{ch:decision} discusses the threats together with the results.
   this noise and spread it over all systems, but a residual drift of
   the cloud remains. The network of these machines is not of fixed
   performance: above a base rate it draws on a credit, and above its
-  limits packets wait or are dropped~\cite{aws2026network}\grey. The counters of the
+  limits packets can be dropped~\cite{aws2026network}\grey. The counters of the
   provider for this were copied after blocks 1 to 6 and after the last run, so
   they show blocks and not single runs. The copies themselves used the network
   of the load generator during seven valid runs (Section~\ref{sec:runorder}). The provider does not spread the two placement
@@ -2161,7 +2170,10 @@ Chapter~\ref{ch:decision} discusses the threats together with the results.
   of \(r_{\max}\), and no run was added (Section~\ref{sec:rese1}). At 100\% of \(r_{\max}\), a
   run is most likely to drop out
   when the system fell behind, so the latency of such a cell describes
-  the runs that kept up. Chapter~\ref{ch:results} gives the number of
+  the runs that kept up. The window check is also not equally strict. At \(r_{\max}\), a full
+  stop of 0.05 to 0.07~s fills the window of etcd, 0.1~s that of Paxos, about 4~s that of
+  CometBFT and 6~s that of EPaxos. Two runs of etcd were excluded for this reason, and with
+  them the outcome of E3 is the same. Chapter~\ref{ch:results} gives the number of
   valid runs of every cell, and the analysis lists every excluded or
   missing run with its reason.
 \end{itemize}
@@ -2294,7 +2306,10 @@ Chapter~\ref{ch:decision} discusses the threats together with the results.
   share a block. If the blocks differ, the true coverage can be below the
   stated one. If a block affects two systems differently, the
   \(p\)-value can be too small. A claim in E4 also needs intervals that do
-  not overlap, but these intervals rest on the same assumption.
+  not overlap, but these intervals rest on the same assumption. A comparison inside each block
+  does not need it. In the campaign, EPaxos is slower than Paxos in all eight blocks, in the
+  median and the 99th percentile and at both conflict ratios. In the repeat without the log
+  the same holds, except for the median at 50\% conflicts, with seven of eight blocks.
   \item \emph{One deployment.} All runs of the campaign use one
   deployment, and the runs of a cell repeat on the same nodes. The
   intervals therefore describe the variation between runs on these
@@ -2315,7 +2330,9 @@ Chapter~\ref{ch:decision} discusses the threats together with the results.
   load levels, and the p50 and the p99. If no system differed, the
   probability that at least one of them separates would be at most
   \(36 \times 2/924\), about 8\%. If every cell at 100\% of \(r_{\max}\)
-  lost its two slowest runs, the bound would be about 14\%. Both bounds cover E1 only. In E4, the
+  lost its two slowest runs, the bound would be about 14\%. With the correction of Holm over all
+  36 comparisons, every claim of E1 stays significant, with a \(p\)-value below 0.01. Both
+  bounds cover E1 only. In E4, the
   correction holds for each conflict ratio separately.
 \end{itemize}
 

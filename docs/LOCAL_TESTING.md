@@ -22,15 +22,15 @@ The full gate:
 cd harness && mvn clean verify
 ```
 
-You must see (count of 26 Dec 2026):
+You must see (count of 28 Dec 2026):
 
 ```
-Tests run: 550, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 551, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
 - **Compare the number, not only `BUILD SUCCESS`.** Once a build was green with only 90 tests (F76). The
-  full run took 6 min 39 s on 26 Dec. A run under 4 minutes did not run everything.
+  full run took 6 min 57 s on 28 Dec. A run under 4 minutes did not run everything.
 - The count falls only when a decision names the removed test.
 - The jar is `harness/target/consensus-bench-0.1.0-SNAPSHOT.jar` (77 MB).
 

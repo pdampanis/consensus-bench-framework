@@ -341,3 +341,14 @@ etcd is inside the limit of 15 %. Paxos is not: 0.11 to 0.27 ms more. The harnes
 The sleep states of the load machine explain a part (0.04 to 0.10 ms with them off). The rest is not explained.
 
 **End.** All data was copied and compared file by file with the servers, and reviewed. The servers were deleted on 28 Dec at 06:54 UTC; a check of the account found nothing left.
+
+## After the reviews of 28 Dec
+Two independent reviews computed the values again and opened every source. All 12 outcomes stayed. Facts that they added:
+- **CometBFT, step 931 with four validators (pilot).** The full queue was not the first event. A proposal missed the propose timeout at
+  second 22, its block came 7.2 s after the one before, and `mempool is full` came first at second 38. One late block in one run decides H-BFT-2.
+- **CometBFT, equal rate.** At 745 writes/s the one run of the pilot with seven validators has a median of 1,149 ms, below all nine runs with
+  four (1,244 to 1,323 ms). The rise of the median in E3 comes with the higher rate.
+- **E2.** With the flush, the disk of the leader writes 113 MB/s, its limit. The share of 79 % holds at this load only.
+- **E5, CometBFT.** By the logs of the validators the longest pause is 6.07 to 6.24 s in all 30 trials.
+- **Paxos.** By rule 6 of `docs/PILOT_CHANGES.md` C3, its highest rate is a lower bound. Chapter 6 says so now.
+- **Tests.** The full suite ran again on the code of the campaign, 28 Dec, 10:04 UTC: 551 tests, no failure.

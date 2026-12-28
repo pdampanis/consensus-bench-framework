@@ -135,7 +135,8 @@ all three members.
 \includegraphics[width=0.9\linewidth]{figures/evidence/run-etcd.png}
 \caption[etcd: committed writes in one run.]%
 {Run \path{etcd-n3-r75-b1}, 04:34 to 04:37. Each of the three members
-commits the offered rate after the warm-up ramp.}
+commits the offered rate. The load was at its full rate from the first second; the slope at
+the start is the 30~s average of the panel.}
 \label{fig:recetcd}
 \end{figure}
 
@@ -360,7 +361,8 @@ the diary records the end: the memory of node~2 filled up (event~2).
 \includegraphics[width=0.9\linewidth]{figures/evidence/kill-paxos.png}
 \caption[Paxos: CPU of the nodes around a leader kill.]%
 {Trial \path{paxos-n3-lk-r12-b1}, 04:45 to 04:49: CPU of each node. Node~1,
-the leader, is killed; nodes~2 and~3 become busy and stay busy.}
+the leader, is killed; nodes~2 and~3 become busy and stay busy. Before the kill, node~2 is as
+busy as the leader, because all writes enter through it at this low rate.}
 \label{fig:recpaxoskill}
 \end{figure}
 

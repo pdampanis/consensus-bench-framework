@@ -413,6 +413,8 @@
 \declaremeasurement{e1.tendermint.r75.ratio}{0.863}   % p50 / block interval
 \declaremeasurement{e1.tendermint.r100.blockintvl}{1\,350}   % final/cells.csv, block_interval_median_ms
 \declaremeasurement{e1.tendermint.r100.ratio}{0.962}   % p50 / block interval
+\declaremeasurement{e1.tendermint.growth.p50}{37}   % from r25 to r100, %
+\declaremeasurement{e1.tendermint.growth.blockintvl}{7}   % from r25 to r100, %
 \declaremeasurement{paxos.cpu.leader.n3.rmax.ci}{80.0--81.2}   % final/cells.csv, cpu_leader_ci_*
 \declaremeasurement{paxos.cpu.follower.n3.rmax.ci}{24.0--26.9}   % final/cells.csv, cpu_follower_max_ci_*
 \declaremeasurement{e1.delta.r25.p50.epaxos.etcd}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
@@ -458,6 +460,8 @@
 \declaremeasurement{e2.flushshare.floor}{58.7}   % the share if Paxos took no time
 \declaremeasurement{etcd.disk.n3.min}{113}   % metrics/node_disk_write.csv, busiest disk, 16 runs at r75 and r100, lowest run, MB/s
 \declaremeasurement{etcd.disk.n3.max}{113}   % highest run
+\declaremeasurement{etcd.disk.nofsync}{53.4}   % E2a, 8 runs, busiest disk, median, MB/s
+\declaremeasurement{e2.gap.r25}{0.476}   % e1.etcd.r25.p50 - e1.paxos.r75.p50, near-equal rates
 \declaremeasurement{paxos.disk.leader.min}{99.3}   % node 1, 8 runs at r100, lowest run, MB/s
 \declaremeasurement{paxos.disk.leader.max}{100}   % highest run
 % ---------------------------------------------------------------------
@@ -548,6 +552,8 @@
 \declaremeasurement{tendermint.failover.slow}{4}   % final/runs.csv, failover_ms > 5 s
 \declaremeasurement{tendermint.failover.fastmax}{1\,190}   % final/runs.csv, failover_ms
 \declaremeasurement{etcd.killdelay}{0.0165}   % from the lost connection in the other servers' logs to the mark, s
+\declaremeasurement{tendermint.pause}{6.14}   % longest time between two blocks after the kill, validators' logs, s
+\declaremeasurement{tendermint.pause.range}{6.07--6.24}   % the 30 trials, s
 \declaremeasurement{tendermint.killdelay}{0.0195}   % from the lost connection in the other servers' logs to the mark, s
 \declaremeasurement{tendermint.failover.agree}{24}   % trials: client and server logs within 0.03 s
 \declaremeasurement{tendermint.failover.replylag}{0.699--0.749}   % first reply after the first block, trials > 5 s, s
@@ -555,7 +561,6 @@
 \declaremeasurement{tendermint.failover.lost}{22.3}   % share of the writes after the mark that did not commit, %
 \declaremeasurement{tendermint.failover.refused}{0.268}   % of these, refused by the stopped validator, % of all writes after the mark
 \declaremeasurement{tendermint.gap.spacing}{11.0}   % zero_gaps_s, start to start of the gaps of 5 s or more, s
-\declaremeasurement{tendermint.gap.longest}{7}   % zero_gap_longest_s
 \declaremeasurement{etcd.votes.none.trials}{21}   % logs/*.gz, rejected MsgVote after the kill
 \declaremeasurement{etcd.votes.none.time}{0.927--1.72}   % their failover_ms, s
 \declaremeasurement{etcd.votes.none.count}{0}   % refused votes per trial
@@ -587,11 +592,15 @@
 \declaremeasurement{nolog.step.paxos.r27756.p50}{0.599}   % ladder-nolog/runs.csv
 \declaremeasurement{nolog.step.paxos.r27756.p99}{10.7}   % ladder-nolog/runs.csv
 \declaremeasurement{nolog.rmax.paxos}{27\,756}   % highest step that held
+\declaremeasurement{nolog.rmax.paxos.loadcpu}{64}   % mean CPU use of the load generator at this step, %
 \declaremeasurement{nolog.load.paxos}{20}   % the rate of E4 in % of it
 \declaremeasurement{nolog.rmax.epaxos}{11\,369}   % highest step that held
 \declaremeasurement{nolog.load.epaxos}{48}   % the rate of E4 in % of it
 \declaremeasurement{nolog.cpu.leader}{49.1}   % logtest-steps/runs.csv, step 9095
 \declaremeasurement{nolog.cpu.follower}{24.7}   % the busier follower
+\declaremeasurement{nolog.p99.factor}{1.90}   % e4-nolog/cells.csv, EPaxos / Paxos, the smaller of the two conflict ratios, cut to one decimal
+\declaremeasurement{nolog.e4.cpu.leader}{30.9}   % e4-nolog/runs.csv, 40 runs of Paxos
+\declaremeasurement{nolog.e4.cpu.follower}{15.1}   % the busier follower
 % ---------------------------------------------------------------------
 %  RQ4 — E4 side test on the garbage collection of Paxi, three runs with the log
 % ---------------------------------------------------------------------
@@ -635,4 +644,13 @@
 \declaremeasurement{g3.etcd.r28422.ratio}{1.02}   % g3/2026-12-28T001804Z/g3.tsv
 \declaremeasurement{g3.etcd.r28422.diff}{0.0640}   % harness - native
 \declaremeasurement{e2.flushshare.client}{69.0}   % the share if the client reads E1 too high and E2a not
+% ---------------------------------------------------------------------
+%  RQ5 — E3, the ladder of CometBFT in the pilot
+% ---------------------------------------------------------------------
+\declaremeasurement{tendermint.step.n4.late}{22}   % logs of step 931: first proposal that three validators missed, s after the start
+\declaremeasurement{tendermint.step.n4.lateblock}{7.15}   % time from the block before to this block, s
+\declaremeasurement{tendermint.step.n4.lag}{16}   % from the missed proposal to the full queue, s
+\declaremeasurement{tendermint.step.n4.full}{38}   % first 'mempool is full', s after the start
+\declaremeasurement{tendermint.r745.n4.range}{1\,240--1\,320}   % p50 at 745 writes/s, eight runs of E1 and the step of the pilot
+\declaremeasurement{tendermint.r745.n7}{1\,150}   % p50 at 745 writes/s, the step of the pilot, one run
 % <<< CHAPTER-6

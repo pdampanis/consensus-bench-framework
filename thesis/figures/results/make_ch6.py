@@ -13,6 +13,7 @@ import csv
 import glob
 import gzip
 import json
+import math
 import os
 import re
 import shutil
@@ -140,6 +141,9 @@ def values():
             f"{fin}, block_interval_median_ms")
         add(f"e1.tendermint.r{p}.ratio", float(c["p50_all_median_us"]) / 1000
             / float(c["block_interval_median_ms"]), "p50 / block interval")
+    lo, hi = e1["tendermint", 25], e1["tendermint", 100]
+    for k, col in (("p50", "p50_all_median_us"), ("blockintvl", "block_interval_median_ms")):
+        add(f"e1.tendermint.growth.{k}", str(round(100 * float(hi[col]) / float(lo[col]) - 100)), "from r25 to r100, %")
     c = e1["paxos", 100]
     for w, col in (("leader", "cpu_leader"), ("follower", "cpu_follower_max")):
         add(f"paxos.cpu.{w}.n3.rmax.ci", interval(float(c[col + "_ci_lo"]), float(c[col + "_ci_hi"])),
@@ -177,6 +181,9 @@ def values():
     add("etcd.disk.n3.min", min(max(x.values()) for x in d75 + d100),
         "metrics/node_disk_write.csv, busiest disk, 16 runs at r75 and r100, lowest run, MB/s")
     add("etcd.disk.n3.max", max(max(x.values()) for x in d75 + d100), "highest run")
+    add("etcd.disk.nofsync", st.median(max(disk(d).values()) for d in glob.glob(str(CAMP / "etcd/baseline/size3/no-fsync-round_robin/etcd-n3-r75-nofsync-b*"))),
+        "E2a, 8 runs, busiest disk, median, MB/s")
+    add("e2.gap.r25", ms(e1["etcd", 25]["p50_all_median_us"]) - pax, "e1.etcd.r25.p50 - e1.paxos.r75.p50, near-equal rates")
     add("paxos.disk.leader.min", min(disk(d)[1] for d in glob.glob(str(CAMP / "paxos/baseline/size3/paxos-n3-r100-b*"))),
         "node 1, 8 runs at r100, lowest run, MB/s")
     add("paxos.disk.leader.max", max(disk(d)[1] for d in glob.glob(str(CAMP / "paxos/baseline/size3/paxos-n3-r100-b*"))),
@@ -235,13 +242,13 @@ def values():
     # kill_to_mark_ms counts from the Docker event, which has whole seconds. The logs of
     # the other servers have milliseconds: when they lost the connection, and the first block.
     for s, size in (("etcd", 3), ("tendermint", 4)):
-        delay, lag = [], []
+        delay, lag, pause = [], [], []
         for r in ev[s]:
             d = CAMP / s / "leader_kill" / f"size{size}" / r["run_id"]
             sec, dead = next(ln.split()[:2] for f in (d / "events").glob("*.txt")
                              for ln in f.read_text().splitlines() if ln.split()[2:3] == ["kill"])
             mark = int(sec) + float(r["kill_to_mark_ms"]) / 1000
-            lost, blocks = [], []
+            lost, blocks, first = [], [], {}
             for f in (d / "logs").glob("*.log.gz"):
                 if f.name.startswith(dead + "."):
                     continue
@@ -251,11 +258,19 @@ def values():
                     t = re.search(r"(\d{4}-\d\d-\d\d)[| ](\d\d:\d\d:\d\d\.\d+)", ln)
                     if hit is not None and t:
                         hit.append(datetime.fromisoformat(f"{t[1]}T{t[2][:12].ljust(12, '0')}+00:00").timestamp())
+                        if hit is blocks:
+                            h = re.search(r"height=\D*(\d+)", ln)[1]
+                            first[h] = min(first.get(h, 9e99), hit[-1])
             kill = min(t for t in lost if t >= int(sec))
             delay.append(mark - kill)
             if blocks:
+                times = sorted(first.values())      # the first commit of each block at any validator left
+                pause.append(max(b - a for a, b in zip(times, times[1:]) if b > kill))
                 lag.append((mark + float(r["failover_ms"]) / 1000 - min(t for t in blocks if t > kill), float(r["failover_ms"])))
         assert len(delay) == 30, (s, len(delay))
+        if s == "tendermint":
+            add("tendermint.pause", st.median(pause), "longest time between two blocks after the kill, validators' logs, s")
+            add("tendermint.pause.range", interval(min(pause), max(pause)), "the 30 trials, s")
         add(f"{s}.killdelay", st.median(delay), "from the lost connection in the other servers' logs to the mark, s")
         if lag:
             add(f"{s}.failover.agree", str(sum(abs(x) <= 0.03 for x, _ in lag)), "trials: client and server logs within 0.03 s")
@@ -272,7 +287,6 @@ def values():
              if int(re.search(r":(?:>=)?(\d+)", g)[1]) >= 5] for r in ev["tendermint"]]
     add("tendermint.gap.spacing", st.median(b - a for g in gaps for a, b in zip(g, g[1:])),
         "zero_gaps_s, start to start of the gaps of 5 s or more, s")
-    add("tendermint.gap.longest", str(max(int(float(r["zero_gap_longest_s"])) for r in ev["tendermint"])), "zero_gap_longest_s")
     votes = {}
     for r in ev["etcd"]:
         n, short = 0, False
@@ -304,10 +318,23 @@ def values():
     for s in ("paxos", "epaxos"):
         top = max(int(float(r["rate_ops_s"])) for r, _ in steps if r["system"] == s)
         add(f"nolog.rmax.{s}", f"{top:,}".replace(",", "\\,"), "highest step that held")
+        if s == "paxos":
+            d = next(r["dir"] for r, _ in steps if r["system"] == s and int(float(r["rate_ops_s"])) == top)
+            add("nolog.rmax.paxos.loadcpu", str(round(100 * st.mean(
+                v for t, v in series(d, "loadgen_cpu")[10, ""] if start(d) + 60 <= t <= start(d) + 180))),
+                "mean CPU use of the load generator at this step, %")
         add(f"nolog.load.{s}", str(round(100 * float(NRUNS[0]["rate_ops_s"]) / top)), "the rate of E4 in % of it")
     r = next(r for r, _ in steps if r["run_id"] == "paxos-n3-step-r9095")
     add("nolog.cpu.leader", float(r["cpu_leader_pct"]), "logtest-steps/runs.csv, step 9095")
     add("nolog.cpu.follower", float(r["cpu_follower_max_pct"]), "the busier follower")
+
+    p99 = {(c["system"], c["conflict"]): float(c["p99_all_median_us"]) for c in NCELLS}
+    add("nolog.p99.factor", math.floor(10 * min(p99["epaxos", k] / p99["paxos", k] for s, k in p99 if s == "paxos")) / 10,
+        "e4-nolog/cells.csv, EPaxos / Paxos, the smaller of the two conflict ratios, cut to one decimal")
+    e4p = [r for r in NRUNS if r["system"] == "paxos"]
+    add("nolog.e4.cpu.leader", st.median(float(r["cpu_leader_pct"]) for r in e4p), f"e4-nolog/runs.csv, {len(e4p)} runs of Paxos")
+    add("nolog.e4.cpu.follower", st.median(float(r["cpu_follower_max_pct"]) for r in e4p), "the busier follower")
+    assert min(float(r["cpu_leader_pct"]) for r in e4p) > max(float(r["cpu_follower_max_pct"]) for r in e4p)
 
     KEYS.append("RQ4 — E4 side test on the garbage collection of Paxi, three runs with the log")
     for name, k in (("failed-attempts/epaxos-n3-r100-b1-1", "r7276first"),
@@ -334,6 +361,40 @@ def values():
                 diff[k] = float(r["harness"]) - float(r["native"])
     et, px = base - diff["g3.etcd.r21316"], pax - diff["g3.paxos.r6821"]
     add("e2.flushshare.client", 100 * (et - nof) / (et - px), "the share if the client reads E1 too high and E2a not")
+
+
+def cometbft_ladder():
+    """The step at 931 writes/s that failed with four validators, and the median at one equal rate."""
+    KEYS.append("RQ5 — E3, the ladder of CometBFT in the pilot")
+    root = ARC / "pilot-step/2026-12-26T171419Z/results/tendermint/baseline/size4"
+    d = root / "tendermint-n4-step-r931"
+    late, full, blocks = [], [], {}
+    t0 = datetime.fromisoformat(json.load(open(d / "manifest.json"))["started_at"][:26] + "+00:00").timestamp()
+    for f in (d / "logs").glob("*.log.gz"):
+        for ln in gzip.open(f, "rt", errors="replace"):
+            t = re.match(r"\w\[(\S+?)\|(\S+?)\]", ln)
+            if not t:
+                continue
+            at = datetime.fromisoformat(f"{t[1]}T{t[2]}+00:00").timestamp() - t0
+            if "mempool is full" in ln:
+                full.append(at)
+            elif "Timed out" in ln and "RoundStepPropose" in ln and at > 0:
+                late.append((at, int(re.search(r"height=(\d+)", ln)[1])))
+            elif "committed state" in ln:
+                h = int(re.search(r"height=(\d+)", ln)[1])
+                blocks[h] = min(blocks.get(h, 9e9), at)
+    h = Counter(h for _, h in late).most_common()
+    first = min(k for k, n in h if n >= 3)          # the first block that three validators did not get in time
+    add("tendermint.step.n4.late", str(round(min(t for t, k in late if k == first))), "logs of step 931: first proposal that three validators missed, s after the start")
+    add("tendermint.step.n4.lateblock", blocks[first] - blocks[first - 1], "time from the block before to this block, s")
+    add("tendermint.step.n4.lag", str(round(min(full) - min(t for t, k in late if k == first))), "from the missed proposal to the full queue, s")
+    add("tendermint.step.n4.full", str(round(min(full))), "first 'mempool is full', s after the start")
+    four = [ms(r["p50_all"]) for r in RUNS if r["system"] == "tendermint" and r["exp"] == "E1" and float(r["rate_ops_s"]) == 745]
+    four.append(ms(json.load(open(root / "tendermint-n4-step-r745/manifest.json"))["p50_all"]))
+    assert len(four) == 9
+    add("tendermint.r745.n4.range", interval(min(four), max(four)), "p50 at 745 writes/s, eight runs of E1 and the step of the pilot")
+    seven = glob.glob(str(ARC / "pilot-step-e3-cmt7/*/results/tendermint/baseline/size7/tendermint-n7-step-r745/manifest.json"))
+    add("tendermint.r745.n7", ms(json.load(open(*seven))["p50_all"]), "p50 at 745 writes/s, the step of the pilot, one run")
 
 
 def collections_of_node2(d):
@@ -495,6 +556,7 @@ def register():
 
 if __name__ == "__main__":
     values()
+    cometbft_ladder()
     register()
     panels()
     figures()
