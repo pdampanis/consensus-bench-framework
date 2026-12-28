@@ -1,0 +1,32 @@
+% Words: figures/labels-en.tex (Greek: labels-el.tex), keys dischoices.*.
+% See it, in thesis/: make figure FIG=fig-dischoices
+%
+% fig-dischoices — the three worked choices of Chapter 7: which systems are
+% left after each step. Structure figure: dgflow. The numbers 1 to 4 are the
+% steps of the text (step 5, what would change the choice, is not drawn).
+% Every box repeats a statement of decision.framework.ex.a, .b or .c.
+\begin{dgflow}[x={\dgwidth/13.7}]
+  % the steps, on the left
+  \foreach \y/\n/\k in {-1.6/1/\fl{dischoices.step.req}, -4.5/2/\fl{dischoices.step.remove},
+      -6.75/3/\fl{dischoices.step.measure}, -8.2/4/\fl{dischoices.step.choice}}{
+    \pic at (0.2,\y) {dgnum=\n};
+    \node[dgtag, anchor=west, align=left] at (0.45,\y) {\k};}
+  % one column for each example: x, name, then the words from top to bottom
+  \foreach \x/\e/\t/\q/\f/\r/\l/\m/\c in {
+      4.0/a/\fl{dischoices.title.a}/\fl{dischoices.req.a}/\fl{dischoices.fault.a}/
+      \fl{dischoices.by.power}/\fl{dischoices.left.a}/\fl{dischoices.meas.a}/\fl{dischoices.choice.a},
+      8.05/b/\fl{dischoices.title.b}/\fl{dischoices.req.b}/\fl{dischoices.fault.b}/
+      \fl{dischoices.by.power}/\fl{dischoices.left.b}/\fl{dischoices.meas.b}/\fl{dischoices.choice.b},
+      11.95/c/\fl{dischoices.title.c}/\fl{dischoices.req.c}/\fl{dischoices.fault.c}/
+      \fl{dischoices.by.recover}/\fl{dischoices.left.c}/\fl{dischoices.meas.c}/\fl{dischoices.choice.c}}{
+    \node[sqtitle, anchor=base] at (\x,-0.4) {\t};
+    \node[sqwork] (req\e) at (\x,-1.6) {\q};
+    \node[sqwork] (fault\e) at (\x,-3.7) {\f};
+    \node[sqwork] (left\e) at (\x,-5.3) {\l};
+    \node[sqwork] (meas\e) at (\x,-6.75) {\m};
+    \node[dgboxkey] (choice\e) at (\x,-8.2) {\c};
+    \draw[dgarrow] (req\e) -- (fault\e) node[dgtag, midway] {\fl{dischoices.by.fault}};
+    \draw[dgarrow] (fault\e) -- (left\e) node[dgtag, midway] {\r};
+    \draw[dgarrow] (left\e) -- (meas\e);
+    \draw[dgarrowkey] (meas\e) -- (choice\e);}
+\end{dgflow}

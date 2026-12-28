@@ -16,9 +16,9 @@
 
 Consensus protocols let a group of machines agree on one order of
 commands when some machines crash or behave arbitrarily and the network
-delays messages. Since 1978 the field has moved from impossibility
-results and the crash-fault-tolerant protocols Paxos and Raft to the
-leaderless EPaxos and to Byzantine-fault-tolerant protocols such as
+delays messages. Since 1978 the field has produced impossibility
+results, the crash-fault-tolerant protocols Paxos and Raft, the
+leaderless EPaxos, and Byzantine-fault-tolerant protocols such as
 PBFT, Tendermint and HotStuff. Published results are hard to compare,
 because they depend on the hardware, the load model, storage durability
 and the deployment.
@@ -27,11 +27,11 @@ This thesis studies the evolution of these protocols from their primary
 sources. It then compares four implementations with one instrument, a
 Java harness with an open-loop load model: etcd v3.4.30 (Raft), Paxos
 and EPaxos in the Paxi framework, and CometBFT v0.38.17 (Tendermint).
-Kafka and HotStuff are covered from the literature. The experiments run
+Kafka, PBFT and HotStuff are covered from the literature. The experiments run
 on cloud machines, with three to seven nodes. They measure latency and
 throughput, the cost of disk synchronization, scaling, the effect of
-conflicts on EPaxos, and recovery after a node is killed. The main
-experiments run each configuration eight times, in a randomized order.
+conflicts on EPaxos, and recovery after a node is killed. Three of the
+five experiments run each configuration eight times, in a randomized order.
 The analysis reports medians with confidence intervals and effect sizes,
 against predictions registered before the measurements.
 

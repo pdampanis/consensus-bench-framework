@@ -349,8 +349,7 @@ The thesis answers five research questions:
   throughput and fault tolerance?
   \item[RQ5 --- Scaling.] How does the behavior change as the quorum
   grows? The experiments cover small cluster sizes only, and the
-  literature covers the large sizes, where the asymptotic behavior
-  appears.
+  literature covers the larger sizes.
 \end{description}
 
 %%blk intro.aims.01
@@ -394,8 +393,8 @@ E1--E5, and RQ5 also by the literature.}
 \textbf{Metrics and statistics} & \textbf{Literature anchor} \\
 \midrule
 \textbf{RQ1} Evolution\newline Analytic &
-Paxos \(\to\) Multi-Paxos \(\to\) Raft; Paxos \(\to\) EPaxos; Zab \(\to\)
-KRaft; PBFT \(\to\) Tendermint \(\to\) HotStuff \(\to\) HotStuff-2 &
+Paxos \(\to\) Multi-Paxos \(\to\) Raft; Multi-Paxos \(\to\) EPaxos; Zab \(\to\)
+KRaft; crash faults \(\to\) Byzantine faults; PBFT \(\to\) Tendermint \(\to\) HotStuff \(\to\) HotStuff-2 &
 The trade-off behind each step, from the primary source &
 Lamport~\cite{lamport1998parttime}; Ongaro and
 Ousterhout~\cite{ongaro2014raft}; Moraru, Andersen and
@@ -613,7 +612,9 @@ contributions:
   only the driver, which sends a write over the client protocol of a system,
   differs between the systems. The code that generates the load and records
   the latency is the same for all. A unit test with a simulated one-second
-  stall checks the intended-time accounting.
+  stall checks the intended-time accounting. The calibration against the native
+  tools did not stay inside its band, and only a part of the difference is
+  explained (Section~\ref{sec:calibration}).
 
 %%blk intro.contrib.comparison
   \item \textbf{A controlled comparison of four implementations

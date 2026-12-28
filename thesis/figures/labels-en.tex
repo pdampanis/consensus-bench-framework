@@ -44,6 +44,31 @@
 \deflabel{cometwrite.pass}{pass on}
 \deflabel{cometwrite.proposer}{proposer}
 \deflabel{cometwrite.save}{save, execute}
+\deflabel{dischoices.by.fault}{fault model}
+\deflabel{dischoices.by.power}{durability}
+\deflabel{dischoices.by.recover}{recovery}
+\deflabel{dischoices.choice.a}{etcd,\\3 or 5 members}
+\deflabel{dischoices.choice.b}{CometBFT,\\4 or 7 validators}
+\deflabel{dischoices.choice.c}{etcd}
+\deflabel{dischoices.fault.a}{etcd, ZooKeeper, KRaft,\\Multi-Paxos, EPaxos}
+\deflabel{dischoices.fault.b}{PBFT, CometBFT,\\HotStuff}
+\deflabel{dischoices.fault.c}{etcd, ZooKeeper, KRaft,\\Multi-Paxos, EPaxos}
+\deflabel{dischoices.left.a}{etcd, ZooKeeper}
+\deflabel{dischoices.left.b}{CometBFT first,\\then PBFT, HotStuff}
+\deflabel{dischoices.left.c}{etcd, ZooKeeper}
+\deflabel{dischoices.meas.a}{etcd: limits met\\ZooKeeper: not run}
+\deflabel{dischoices.meas.b}{CometBFT: limits met,\\in one datacenter}
+\deflabel{dischoices.meas.c}{etcd: limit met\\ZooKeeper: not run}
+\deflabel{dischoices.req.a}{replicas only crash\\survive a power cut\\p99 within 100~ms\\stop of at most 10~s}
+\deflabel{dischoices.req.b}{replicas may lie\\survive a power cut\\median within 5~s\\stop of at most 10~s}
+\deflabel{dischoices.req.c}{replicas only crash\\survive one crash\\p99 within 50~ms}
+\deflabel{dischoices.step.choice}{Choice}
+\deflabel{dischoices.step.measure}{Measured}
+\deflabel{dischoices.step.remove}{Left}
+\deflabel{dischoices.step.req}{Required}
+\deflabel{dischoices.title.a}{A: configuration store}
+\deflabel{dischoices.title.b}{B: shared ledger}
+\deflabel{dischoices.title.c}{C: session store}
 \deflabel{equivocation.byzantine.note}{$C$ continues to work\\\textbf{equivocation}}
 \deflabel{equivocation.byzantine.title}{Byzantine}
 \deflabel{equivocation.crash.note}{$C$ stops\\no contradictory message}
