@@ -32,9 +32,10 @@ deploy/*.lock
 # harness/results/
 
 # Personal documents never go in the repo (purged 2026-12-13).
-# the source papers: their publishers hold the rights, corpus/README.md has the links
-corpus/*.pdf
 corpus/*-signed*
+
+# The source papers: their publishers hold the rights. corpus/README.md has the links.
+corpus/*.pdf
 
 # Python bytecode
 __pycache__/
