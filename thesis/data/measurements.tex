@@ -63,45 +63,45 @@
 %  backlog grows by at most 1 % of them (the rate check), so these show that
 %  r_max held; they are not a capacity estimate (the pilot keys
 %  below are).
-\pendingmeasurement{etcd.tput.n3}         % etcd (Raft), 3 nodes
-\pendingmeasurement{paxos.tput.n3}        % Paxos in Paxi, 3 nodes
+\declaremeasurement{etcd.tput.n3}{28\,400}         % etcd (Raft), 3 nodes
+\declaremeasurement{paxos.tput.n3}{9\,100}        % Paxos in Paxi, 3 nodes
 \pendingmeasurement{epaxos.tput.n3}       % EPaxos in Paxi, 3 nodes
-\pendingmeasurement{tendermint.tput.n4}   % CometBFT, 4 nodes  (3f+1, f=1)
+\declaremeasurement{tendermint.tput.n4}{745}   % CometBFT, 4 nodes  (3f+1, f=1)
 
 % -- Latency at 75 % of r_max, ms. Median AND tail: the tail is the point
-\pendingmeasurement{etcd.p50.n3}
-\pendingmeasurement{etcd.p99.n3}
-\pendingmeasurement{etcd.p999.n3}
-\pendingmeasurement{paxos.p50.n3}
-\pendingmeasurement{paxos.p99.n3}
-\pendingmeasurement{paxos.p999.n3}
-\pendingmeasurement{epaxos.p50.n3}
-\pendingmeasurement{epaxos.p99.n3}
-\pendingmeasurement{epaxos.p999.n3}
-\pendingmeasurement{tendermint.p50.n4}
-\pendingmeasurement{tendermint.p99.n4}
-\pendingmeasurement{tendermint.p999.n4}
+\declaremeasurement{etcd.p50.n3}{2.07}
+\declaremeasurement{etcd.p99.n3}{29.3}
+\declaremeasurement{etcd.p999.n3}{37.1}
+\declaremeasurement{paxos.p50.n3}{0.537}
+\declaremeasurement{paxos.p99.n3}{22.4}
+\declaremeasurement{paxos.p999.n3}{92.6}
+\declaremeasurement{epaxos.p50.n3}{0.718}
+\declaremeasurement{epaxos.p99.n3}{615}
+\declaremeasurement{epaxos.p999.n3}{1\,220}
+\declaremeasurement{tendermint.p50.n4}{1\,130}
+\declaremeasurement{tendermint.p99.n4}{1\,720}
+\declaremeasurement{tendermint.p999.n4}{1\,800}
 
 % -- Timed-out share beside those percentiles: % of the operations in the
 %  pooled latency histograms (committed + timed out) that timed out. A
 %  percentile that lands on them is printed as a lower bound (>= X).
-\pendingmeasurement{etcd.timedout.n3}
-\pendingmeasurement{paxos.timedout.n3}
-\pendingmeasurement{epaxos.timedout.n3}
-\pendingmeasurement{tendermint.timedout.n4}
+\declaremeasurement{etcd.timedout.n3}{0}
+\declaremeasurement{paxos.timedout.n3}{0}
+\declaremeasurement{epaxos.timedout.n3}{0}
+\declaremeasurement{tendermint.timedout.n4}{0}
 
 % -- CometBFT block interval at 75 % of r_max, ms (H-BFT-1 mechanism) ----
 %  Median over the runs of each run's mean block interval, from the chain
 %  height that every validator exports. The block_interval histogram is
 %  exported too (since 71fd245), but this key does not use it. The cells at 25 % and 100 % are in cells.csv.
-\pendingmeasurement{tendermint.blockintvl.n4}
+\declaremeasurement{tendermint.blockintvl.n4}{1\,310}
 
 % -- CPU-normalized throughput in the r_max cell, a supporting metric ---
 %  operations/s per aggregate CPU % of the consensus nodes.
-\pendingmeasurement{etcd.tpcpu.n3.rmax}
-\pendingmeasurement{paxos.tpcpu.n3.rmax}
+\declaremeasurement{etcd.tpcpu.n3.rmax}{122}
+\declaremeasurement{paxos.tpcpu.n3.rmax}{70.7}
 \pendingmeasurement{epaxos.tpcpu.n3.rmax}
-\pendingmeasurement{tendermint.tpcpu.n4.rmax}
+\declaremeasurement{tendermint.tpcpu.n4.rmax}{5.31}
 
 % -- CPU of the Paxos leader at r_max (H-CFT-1a), % of one node ----------
 %  The leader is node 1 (the probe write makes it the leader; D33). Median
@@ -110,9 +110,9 @@
 %  the leader is busier). Per-node CPU of every run is in runs.csv; for
 %  etcd the leader is exported, but the analysis does not read it, so only
 %  the busiest node is reported.
-\pendingmeasurement{paxos.cpu.leader.n3.rmax}
-\pendingmeasurement{paxos.cpu.follower.n3.rmax}
-\pendingmeasurement{e1.delta.cpu.paxos.leader}
+\declaremeasurement{paxos.cpu.leader.n3.rmax}{80.6}
+\declaremeasurement{paxos.cpu.follower.n3.rmax}{25.4}
+\declaremeasurement{e1.delta.cpu.paxos.leader}{1.00}
 
 % -- Cliff's delta between each pair of systems at the same load level --
 %  e1.delta.<m>.<a>.<b>: delta of system a against system b over the
@@ -123,18 +123,18 @@
 %  100 % of r_max, and etcd n = 5 against CometBFT n = 7 (f = 2, E3), go
 %  into the comparisons table that analyse.py generates, not into keys.
 %  The two names are in alphabetical order.
-\pendingmeasurement{e1.delta.p50.epaxos.etcd}
-\pendingmeasurement{e1.delta.p99.epaxos.etcd}
-\pendingmeasurement{e1.delta.p50.epaxos.paxos}
-\pendingmeasurement{e1.delta.p99.epaxos.paxos}
-\pendingmeasurement{e1.delta.p50.epaxos.tendermint}
-\pendingmeasurement{e1.delta.p99.epaxos.tendermint}
-\pendingmeasurement{e1.delta.p50.etcd.paxos}
-\pendingmeasurement{e1.delta.p99.etcd.paxos}
-\pendingmeasurement{e1.delta.p50.etcd.tendermint}
-\pendingmeasurement{e1.delta.p99.etcd.tendermint}
-\pendingmeasurement{e1.delta.p50.paxos.tendermint}
-\pendingmeasurement{e1.delta.p99.paxos.tendermint}
+\declaremeasurement{e1.delta.p50.epaxos.etcd}{\ensuremath{-}1.00}
+\declaremeasurement{e1.delta.p99.epaxos.etcd}{1.00}
+\declaremeasurement{e1.delta.p50.epaxos.paxos}{1.00}
+\declaremeasurement{e1.delta.p99.epaxos.paxos}{0.969}
+\declaremeasurement{e1.delta.p50.epaxos.tendermint}{\ensuremath{-}1.00}
+\declaremeasurement{e1.delta.p99.epaxos.tendermint}{\ensuremath{-}1.00}
+\declaremeasurement{e1.delta.p50.etcd.paxos}{1.00}
+\declaremeasurement{e1.delta.p99.etcd.paxos}{0.656}
+\declaremeasurement{e1.delta.p50.etcd.tendermint}{\ensuremath{-}1.00}
+\declaremeasurement{e1.delta.p99.etcd.tendermint}{\ensuremath{-}1.00}
+\declaremeasurement{e1.delta.p50.paxos.tendermint}{\ensuremath{-}1.00}
+\declaremeasurement{e1.delta.p99.paxos.tendermint}{\ensuremath{-}1.00}
 
 % ---------------------------------------------------------------------
 %  RQ4 — empirical behavior, E4 command conflicts
@@ -143,30 +143,30 @@
 %  of its own, labeled E4, with no pooling with E1 (PLAN.md E4, changed
 %  13 Dec after review B3). The E1 keys above use the E1 runs only.
 % ---------------------------------------------------------------------
-\pendingmeasurement{paxos.p50.c0}
-\pendingmeasurement{paxos.p99.c0}
-\pendingmeasurement{paxos.p50.c50}
-\pendingmeasurement{paxos.p99.c50}
-\pendingmeasurement{epaxos.p50.c0}
-\pendingmeasurement{epaxos.p99.c0}
-\pendingmeasurement{epaxos.p50.c50}
-\pendingmeasurement{epaxos.p99.c50}
+\declaremeasurement{paxos.p50.c0}{0.538}
+\declaremeasurement{paxos.p99.c0}{2.42}
+\declaremeasurement{paxos.p50.c50}{0.544}
+\declaremeasurement{paxos.p99.c50}{2.49}
+\declaremeasurement{epaxos.p50.c0}{0.720}
+\declaremeasurement{epaxos.p99.c0}{545}
+\declaremeasurement{epaxos.p50.c50}{0.793}
+\declaremeasurement{epaxos.p99.c50}{657}
 %  Timed-out share of each E4 cell, % of the post-warmup operations.
-\pendingmeasurement{paxos.timedout.c0}
-\pendingmeasurement{paxos.timedout.c50}
-\pendingmeasurement{epaxos.timedout.c0}
-\pendingmeasurement{epaxos.timedout.c50}
+\declaremeasurement{paxos.timedout.c0}{0}
+\declaremeasurement{paxos.timedout.c50}{0}
+\declaremeasurement{epaxos.timedout.c0}{0}
+\declaremeasurement{epaxos.timedout.c50}{0}
 %  EPaxos against Paxos at each conflict rate, for latency percentile
 %  p50 and p99: Cliff's delta, and the Mann-Whitney U p-value after the
 %  Holm correction.
-\pendingmeasurement{e4.delta.p50.c0}
-\pendingmeasurement{e4.delta.p99.c0}
-\pendingmeasurement{e4.delta.p50.c50}
-\pendingmeasurement{e4.delta.p99.c50}
-\pendingmeasurement{e4.pholm.p50.c0}
-\pendingmeasurement{e4.pholm.p99.c0}
-\pendingmeasurement{e4.pholm.p50.c50}
-\pendingmeasurement{e4.pholm.p99.c50}
+\declaremeasurement{e4.delta.p50.c0}{1.00}
+\declaremeasurement{e4.delta.p99.c0}{1.00}
+\declaremeasurement{e4.delta.p50.c50}{1.00}
+\declaremeasurement{e4.delta.p99.c50}{1.00}
+\declaremeasurement{e4.pholm.p50.c0}{\ensuremath{<}0.001}
+\declaremeasurement{e4.pholm.p99.c0}{\ensuremath{<}0.001}
+\declaremeasurement{e4.pholm.p50.c50}{\ensuremath{<}0.001}
+\declaremeasurement{e4.pholm.p99.c50}{\ensuremath{<}0.001}
 
 % ---------------------------------------------------------------------
 %  RQ4 — empirical behavior, E5 node kill
@@ -177,17 +177,17 @@
 %  commit. Paxi has no failure detector, so for Paxos the gap records
 %  the stall, not a recovery.
 % ---------------------------------------------------------------------
-\pendingmeasurement{etcd.failover.p50}
-\pendingmeasurement{etcd.failover.p50.lo}
-\pendingmeasurement{etcd.failover.p50.hi}
-\pendingmeasurement{etcd.failover.p95}
-\pendingmeasurement{etcd.failover.gap}
-\pendingmeasurement{tendermint.failover.p50}
-\pendingmeasurement{tendermint.failover.p50.lo}
-\pendingmeasurement{tendermint.failover.p50.hi}
-\pendingmeasurement{tendermint.failover.p95}
-\pendingmeasurement{tendermint.failover.gap}
-\pendingmeasurement{paxos.failover.gap}
+\declaremeasurement{etcd.failover.p50}{1\,320}
+\declaremeasurement{etcd.failover.p50.lo}{1\,190}
+\declaremeasurement{etcd.failover.p50.hi}{1\,720}
+\declaremeasurement{etcd.failover.p95}{5\,500}
+\declaremeasurement{etcd.failover.gap}{\ensuremath{<}2\,s}
+\declaremeasurement{tendermint.failover.p50}{484}
+\declaremeasurement{tendermint.failover.p50.lo}{213}
+\declaremeasurement{tendermint.failover.p50.hi}{863}
+\declaremeasurement{tendermint.failover.p95}{6\,450}
+\declaremeasurement{tendermint.failover.gap}{6\,s}
+\declaremeasurement{paxos.failover.gap}{\ensuremath{\geq}119\,s (3 of 3 censored)}
 
 % ---------------------------------------------------------------------
 %  RQ5 — scaling, experimental half only, E3
@@ -196,51 +196,51 @@
 %  of its own size. Pairs at equal tolerated faults: f = 1 (3 vs 4),
 %  f = 2 (5 vs 7).
 % ---------------------------------------------------------------------
-\pendingmeasurement{etcd.tput.n5}         % etcd (Raft), 5 nodes
-\pendingmeasurement{etcd.tput.n7}         % etcd (Raft), 7 nodes
-\pendingmeasurement{tendermint.tput.n7}   % CometBFT, 7 nodes  (3f+1, f=2)
-\pendingmeasurement{etcd.p50.n3.rmax}
-\pendingmeasurement{etcd.p99.n3.rmax}
-\pendingmeasurement{etcd.p50.n5.rmax}
-\pendingmeasurement{etcd.p99.n5.rmax}
-\pendingmeasurement{etcd.p50.n7.rmax}
-\pendingmeasurement{etcd.p99.n7.rmax}
-\pendingmeasurement{tendermint.p50.n4.rmax}
-\pendingmeasurement{tendermint.p99.n4.rmax}
-\pendingmeasurement{tendermint.p50.n7.rmax}
-\pendingmeasurement{tendermint.p99.n7.rmax}
+\declaremeasurement{etcd.tput.n5}{28\,400}         % etcd (Raft), 5 nodes
+\declaremeasurement{etcd.tput.n7}{28\,400}         % etcd (Raft), 7 nodes
+\declaremeasurement{tendermint.tput.n7}{927}   % CometBFT, 7 nodes  (3f+1, f=2)
+\declaremeasurement{etcd.p50.n3.rmax}{4.00}
+\declaremeasurement{etcd.p99.n3.rmax}{50.9}
+\declaremeasurement{etcd.p50.n5.rmax}{3.69}
+\declaremeasurement{etcd.p99.n5.rmax}{39.6}
+\declaremeasurement{etcd.p50.n7.rmax}{3.77}
+\declaremeasurement{etcd.p99.n7.rmax}{37.5}
+\declaremeasurement{tendermint.p50.n4.rmax}{1\,300}
+\declaremeasurement{tendermint.p99.n4.rmax}{1\,840}
+\declaremeasurement{tendermint.p50.n7.rmax}{1\,370}
+\declaremeasurement{tendermint.p99.n7.rmax}{2\,000}
 %  Timed-out share of each r_max cell, % of the post-warmup operations.
-\pendingmeasurement{etcd.timedout.n3.rmax}
-\pendingmeasurement{etcd.timedout.n5.rmax}
-\pendingmeasurement{etcd.timedout.n7.rmax}
-\pendingmeasurement{tendermint.timedout.n4.rmax}
-\pendingmeasurement{tendermint.timedout.n7.rmax}
+\declaremeasurement{etcd.timedout.n3.rmax}{0}
+\declaremeasurement{etcd.timedout.n5.rmax}{0}
+\declaremeasurement{etcd.timedout.n7.rmax}{0}
+\declaremeasurement{tendermint.timedout.n4.rmax}{0}
+\declaremeasurement{tendermint.timedout.n7.rmax}{0}
 %  r_max of each larger size as a ratio of the smallest size of the same
 %  system, from the pilot: pilot.ratio.<system>.n<small>n<large>. A
 %  capacity difference is claimed only when the two r_max are at least
 %  one pilot step apart (capacity_pairs.csv of analyse.py).
-\pendingmeasurement{pilot.ratio.etcd.n3n5}
-\pendingmeasurement{pilot.ratio.etcd.n3n7}
-\pendingmeasurement{pilot.ratio.tendermint.n4n7}
+\declaremeasurement{pilot.ratio.etcd.n3n5}{1.00}
+\declaremeasurement{pilot.ratio.etcd.n3n7}{1.00}
+\declaremeasurement{pilot.ratio.tendermint.n4n7}{1.25}
 %  The verdict of the same pairs, in words (one-step rule): "lower by at
 %  least one pilot step", "higher by at least one pilot step" or "within
 %  one pilot step" (the larger size against the smaller).
-\pendingmeasurement{pilot.verdict.etcd.n3n5}
-\pendingmeasurement{pilot.verdict.etcd.n3n7}
-\pendingmeasurement{pilot.verdict.tendermint.n4n7}
+\declaremeasurement{pilot.verdict.etcd.n3n5}{within one pilot step}
+\declaremeasurement{pilot.verdict.etcd.n3n7}{within one pilot step}
+\declaremeasurement{pilot.verdict.tendermint.n4n7}{higher by at least one pilot step}
 %  The same fall as a percentage of the smaller size's r_max, from the
 %  pilot (not from the throughput of the r_max cells).
-\pendingmeasurement{scaling.etcd.dropn3n7pct}       % % r_max lost, 3 -> 7
-\pendingmeasurement{scaling.tendermint.dropn4n7pct} % % r_max lost, 4 -> 7
+\declaremeasurement{scaling.etcd.dropn3n7pct}{0}       % % r_max lost, 3 -> 7
+\declaremeasurement{scaling.tendermint.dropn4n7pct}{\ensuremath{-}25.0} % % r_max lost, 4 -> 7
 %  Cliff's delta of each larger size against the smallest size of the
 %  same system, over the per-run values of latency percentile p50 or p99
 %  at r_max: e3.delta.<m>.<system>.n<small>n<large>.
-\pendingmeasurement{e3.delta.p50.etcd.n3n5}
-\pendingmeasurement{e3.delta.p99.etcd.n3n5}
-\pendingmeasurement{e3.delta.p50.etcd.n3n7}
-\pendingmeasurement{e3.delta.p99.etcd.n3n7}
-\pendingmeasurement{e3.delta.p50.tendermint.n4n7}
-\pendingmeasurement{e3.delta.p99.tendermint.n4n7}
+\declaremeasurement{e3.delta.p50.etcd.n3n5}{\ensuremath{-}0.250}
+\declaremeasurement{e3.delta.p99.etcd.n3n5}{\ensuremath{-}0.429}
+\declaremeasurement{e3.delta.p50.etcd.n3n7}{\ensuremath{-}0.0714}
+\declaremeasurement{e3.delta.p99.etcd.n3n7}{\ensuremath{-}0.714}
+\declaremeasurement{e3.delta.p50.tendermint.n4n7}{1.00}
+\declaremeasurement{e3.delta.p99.tendermint.n4n7}{0.812}
 
 % ---------------------------------------------------------------------
 %  RQ4, RQ5 — the pilot: r_max and window per system and size
@@ -249,20 +249,20 @@
 %  analyse.py --rates). Each is measured once, with the resolution of one
 %  ladder step (x 1.25). Exact integers: the campaign runs at these rates.
 % ---------------------------------------------------------------------
-\pendingmeasurement{pilot.rmax.etcd.n3}
-\pendingmeasurement{pilot.rmax.etcd.n5}
-\pendingmeasurement{pilot.rmax.etcd.n7}
-\pendingmeasurement{pilot.rmax.paxos.n3}
-\pendingmeasurement{pilot.rmax.epaxos.n3}
-\pendingmeasurement{pilot.rmax.tendermint.n4}
-\pendingmeasurement{pilot.rmax.tendermint.n7}
-\pendingmeasurement{pilot.window.etcd.n3}
-\pendingmeasurement{pilot.window.etcd.n5}
-\pendingmeasurement{pilot.window.etcd.n7}
-\pendingmeasurement{pilot.window.paxos.n3}
-\pendingmeasurement{pilot.window.epaxos.n3}
-\pendingmeasurement{pilot.window.tendermint.n4}
-\pendingmeasurement{pilot.window.tendermint.n7}
+\declaremeasurement{pilot.rmax.etcd.n3}{28\,422}
+\declaremeasurement{pilot.rmax.etcd.n5}{28\,422}
+\declaremeasurement{pilot.rmax.etcd.n7}{28\,422}
+\declaremeasurement{pilot.rmax.paxos.n3}{9\,095}
+\declaremeasurement{pilot.rmax.epaxos.n3}{7\,276}
+\declaremeasurement{pilot.rmax.tendermint.n4}{745}
+\declaremeasurement{pilot.rmax.tendermint.n7}{931}
+\declaremeasurement{pilot.window.etcd.n3}{2\,103}
+\declaremeasurement{pilot.window.etcd.n5}{1\,983}
+\declaremeasurement{pilot.window.etcd.n7}{1\,442}
+\declaremeasurement{pilot.window.paxos.n3}{865}
+\declaremeasurement{pilot.window.epaxos.n3}{44\,168}
+\declaremeasurement{pilot.window.tendermint.n4}{2\,768}
+\declaremeasurement{pilot.window.tendermint.n7}{3\,629}
 
 % ---------------------------------------------------------------------
 %  RQ3, RQ4 — the testbed: fsync and round-trip time, ms
@@ -273,36 +273,331 @@
 %  node-to-node ping average. Filled only when every run carries the
 %  record's hardware fingerprint.
 % ---------------------------------------------------------------------
-\pendingmeasurement{env.fsync.p50}
-\pendingmeasurement{env.fsync.p99}
-\pendingmeasurement{env.rtt}
+\declaremeasurement{env.fsync.p50}{0.115}
+\declaremeasurement{env.fsync.p99}{0.140}
+\declaremeasurement{env.rtt}{0.381}
 
 % ---------------------------------------------------------------------
 %  RQ3 — comparability, E2 durability and client routing
 %  etcd v3.4.30, n = 3, 75 % of r_max. The baseline is the E1 etcd cell
 %  (fsync on, client round-robin): etcd.p50.n3 and its neighbours.
 % ---------------------------------------------------------------------
-\pendingmeasurement{etcd.p50.nofsync}     % --unsafe-no-fsync
-\pendingmeasurement{etcd.p99.nofsync}
-\pendingmeasurement{etcd.p999.nofsync}
-\pendingmeasurement{etcd.p50.pinned}      % every write sent to the leader
-\pendingmeasurement{etcd.p99.pinned}
-\pendingmeasurement{etcd.p999.pinned}
+\declaremeasurement{etcd.p50.nofsync}{0.866}     % --unsafe-no-fsync
+\declaremeasurement{etcd.p99.nofsync}{9.74}
+\declaremeasurement{etcd.p999.nofsync}{60.9}
+\declaremeasurement{etcd.p50.pinned}{1.59}      % every write sent to the leader
+\declaremeasurement{etcd.p99.pinned}{22.7}
+\declaremeasurement{etcd.p999.pinned}{31.9}
 %  Timed-out share of each variant cell, % of the post-warmup operations.
-\pendingmeasurement{etcd.timedout.nofsync}
-\pendingmeasurement{etcd.timedout.pinned}
+\declaremeasurement{etcd.timedout.nofsync}{0}
+\declaremeasurement{etcd.timedout.pinned}{0}
 %  Cliff's delta of each variant against the baseline, for latency
 %  percentile p50 and p99.
-\pendingmeasurement{e2.delta.p50.nofsync}
-\pendingmeasurement{e2.delta.p99.nofsync}
-\pendingmeasurement{e2.delta.p50.pinned}
-\pendingmeasurement{e2.delta.p99.pinned}
+\declaremeasurement{e2.delta.p50.nofsync}{\ensuremath{-}1.00}
+\declaremeasurement{e2.delta.p99.nofsync}{\ensuremath{-}1.00}
+\declaremeasurement{e2.delta.p50.pinned}{\ensuremath{-}1.00}
+\declaremeasurement{e2.delta.p99.pinned}{\ensuremath{-}0.438}
 %  H-CFT-2b: the share of the etcd-Paxos gap (E1, 75 %) that the flush
 %  explains, in %: (etcd - etcd no-fsync) / (etcd - Paxos) on the medians
 %  of the per-run p50. .lo and .hi bound it over the order-statistic CIs
 %  of the three medians (joint coverage >= 90.6 % at six runs, 97.7 % at eight).
 %  And Cliff's delta of etcd no-fsync against Paxos ("but not all").
-\pendingmeasurement{e2.flushshare.p50}
-\pendingmeasurement{e2.flushshare.p50.lo}
-\pendingmeasurement{e2.flushshare.p50.hi}
-\pendingmeasurement{e2.delta.p50.nofsync.paxos}
+\declaremeasurement{e2.flushshare.p50}{79.3}
+\declaremeasurement{e2.flushshare.p50.lo}{65.9}
+\declaremeasurement{e2.flushshare.p50.hi}{85.6}
+\declaremeasurement{e2.delta.p50.nofsync.paxos}{1.00}
+
+% >>> CHAPTER-6 (written by figures/results/make_ch6.py; analyse.py has no rule for these keys)
+%  The files are in the archive under analysis/, sidetests/ and g3/. Latency in ms.
+% ---------------------------------------------------------------------
+%  RQ4 and RQ5 — E1 to E5, the runs of the campaign
+% ---------------------------------------------------------------------
+\declaremeasurement{runs.e1.planned}{96}   % plan.tsv
+\declaremeasurement{runs.e1.valid}{90}   % final/runs.csv
+\declaremeasurement{runs.e2.planned}{16}   % plan.tsv
+\declaremeasurement{runs.e2.valid}{16}   % final/runs.csv
+\declaremeasurement{runs.e3.planned}{24}   % plan.tsv
+\declaremeasurement{runs.e3.valid}{22}   % final/runs.csv
+\declaremeasurement{runs.e4.planned}{80}   % plan.tsv
+\declaremeasurement{runs.e4.valid}{80}   % final/runs.csv
+\declaremeasurement{runs.e5.planned}{63}   % plan.tsv
+\declaremeasurement{runs.e5.valid}{63}   % final/runs.csv
+\declaremeasurement{runs.all.planned}{279}   % plan.tsv
+\declaremeasurement{runs.all.valid}{271}   % final/runs.csv
+\declaremeasurement{runs.all.excluded}{8}   % final/excluded.csv
+\declaremeasurement{epaxos.rmax.attempts}{15}   % runs and failed-attempts/ of epaxos-n3-r100-b1 to b8
+\declaremeasurement{epaxos.rmax.held}{2}   % final/cells.csv
+% ---------------------------------------------------------------------
+%  RQ4 — E1 steady state, the median of the per-run values with its interval
+% ---------------------------------------------------------------------
+\declaremeasurement{e1.etcd.r25.rate}{7\,106}   % final/cells.csv, rate
+\declaremeasurement{e1.etcd.r25.p50}{1.01}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.etcd.r25.p50.ci}{0.978--1.12}   % its order-statistic interval
+\declaremeasurement{e1.etcd.r25.p99}{3.73}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.etcd.r25.p99.ci}{3.60--4.96}   % its order-statistic interval
+\declaremeasurement{e1.etcd.r75.rate}{21\,316}   % final/cells.csv, rate
+\declaremeasurement{e1.etcd.r75.p50}{2.06}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.etcd.r75.p50.ci}{1.99--2.17}   % its order-statistic interval
+\declaremeasurement{e1.etcd.r75.p99}{28.9}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.etcd.r75.p99.ci}{16.4--32.2}   % its order-statistic interval
+\declaremeasurement{e1.etcd.r100.rate}{28\,422}   % final/cells.csv, rate
+\declaremeasurement{e1.etcd.r100.p50}{5.14}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.etcd.r100.p50.ci}{3.09--5.63}   % its order-statistic interval
+\declaremeasurement{e1.etcd.r100.p99}{51.5}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.etcd.r100.p99.ci}{34.6--53.9}   % its order-statistic interval
+\declaremeasurement{e1.paxos.r25.rate}{2\,274}   % final/cells.csv, rate
+\declaremeasurement{e1.paxos.r25.p50}{0.527}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.paxos.r25.p50.ci}{0.425--0.610}   % its order-statistic interval
+\declaremeasurement{e1.paxos.r25.p99}{1.04}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.paxos.r25.p99.ci}{0.970--1.12}   % its order-statistic interval
+\declaremeasurement{e1.paxos.r75.rate}{6\,821}   % final/cells.csv, rate
+\declaremeasurement{e1.paxos.r75.p50}{0.535}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.paxos.r75.p50.ci}{0.515--0.565}   % its order-statistic interval
+\declaremeasurement{e1.paxos.r75.p99}{8.96}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.paxos.r75.p99.ci}{4.71--49.1}   % its order-statistic interval
+\declaremeasurement{e1.paxos.r100.rate}{9\,095}   % final/cells.csv, rate
+\declaremeasurement{e1.paxos.r100.p50}{0.579}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.paxos.r100.p50.ci}{0.560--0.632}   % its order-statistic interval
+\declaremeasurement{e1.paxos.r100.p99}{34.3}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.paxos.r100.p99.ci}{24.2--54.5}   % its order-statistic interval
+\declaremeasurement{e1.epaxos.r25.rate}{1\,819}   % final/cells.csv, rate
+\declaremeasurement{e1.epaxos.r25.p50}{0.529}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.epaxos.r25.p50.ci}{0.499--0.568}   % its order-statistic interval
+\declaremeasurement{e1.epaxos.r25.p99}{1.63}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.epaxos.r25.p99.ci}{1.49--1.70}   % its order-statistic interval
+\declaremeasurement{e1.epaxos.r75.rate}{5\,457}   % final/cells.csv, rate
+\declaremeasurement{e1.epaxos.r75.p50}{0.713}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.epaxos.r75.p50.ci}{0.677--0.760}   % its order-statistic interval
+\declaremeasurement{e1.epaxos.r75.p99}{618}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.epaxos.r75.p99.ci}{35.2--1\,050}   % its order-statistic interval
+\declaremeasurement{e1.epaxos.r100.rate}{7\,276}   % final/cells.csv, rate
+\declaremeasurement{e1.epaxos.r100.p50}{0.981}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.epaxos.r100.p50.ci}{0.966--0.995}   % its order-statistic interval
+\declaremeasurement{e1.epaxos.r100.p99}{2\,810}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.epaxos.r100.p99.ci}{2\,710--2\,920}   % its order-statistic interval
+\declaremeasurement{e1.tendermint.r25.rate}{186}   % final/cells.csv, rate
+\declaremeasurement{e1.tendermint.r25.p50}{949}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.tendermint.r25.p50.ci}{930--961}   % its order-statistic interval
+\declaremeasurement{e1.tendermint.r25.p99}{1\,610}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.tendermint.r25.p99.ci}{1\,600--1\,640}   % its order-statistic interval
+\declaremeasurement{e1.tendermint.r75.rate}{559}   % final/cells.csv, rate
+\declaremeasurement{e1.tendermint.r75.p50}{1\,130}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.tendermint.r75.p50.ci}{1\,120--1\,140}   % its order-statistic interval
+\declaremeasurement{e1.tendermint.r75.p99}{1\,720}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.tendermint.r75.p99.ci}{1\,710--1\,730}   % its order-statistic interval
+\declaremeasurement{e1.tendermint.r100.rate}{745}   % final/cells.csv, rate
+\declaremeasurement{e1.tendermint.r100.p50}{1\,300}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e1.tendermint.r100.p50.ci}{1\,240--1\,320}   % its order-statistic interval
+\declaremeasurement{e1.tendermint.r100.p99}{1\,840}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e1.tendermint.r100.p99.ci}{1\,780--1\,870}   % its order-statistic interval
+\declaremeasurement{e1.tendermint.r25.blockintvl}{1\,260}   % final/cells.csv, block_interval_median_ms
+\declaremeasurement{e1.tendermint.r25.ratio}{0.751}   % p50 / block interval
+\declaremeasurement{e1.tendermint.r75.blockintvl}{1\,310}   % final/cells.csv, block_interval_median_ms
+\declaremeasurement{e1.tendermint.r75.ratio}{0.863}   % p50 / block interval
+\declaremeasurement{e1.tendermint.r100.blockintvl}{1\,350}   % final/cells.csv, block_interval_median_ms
+\declaremeasurement{e1.tendermint.r100.ratio}{0.962}   % p50 / block interval
+\declaremeasurement{paxos.cpu.leader.n3.rmax.ci}{80.0--81.2}   % final/cells.csv, cpu_leader_ci_*
+\declaremeasurement{paxos.cpu.follower.n3.rmax.ci}{24.0--26.9}   % final/cells.csv, cpu_follower_max_ci_*
+\declaremeasurement{e1.delta.r25.p50.epaxos.etcd}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r25.p99.epaxos.etcd}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r25.p50.epaxos.paxos}{0.0469}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r25.p99.epaxos.paxos}{1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r25.p50.epaxos.tendermint}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r25.p99.epaxos.tendermint}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p50.epaxos.etcd}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p99.epaxos.etcd}{1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p50.epaxos.paxos}{1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p99.epaxos.paxos}{1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p50.epaxos.tendermint}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p99.epaxos.tendermint}{1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p50.etcd.paxos}{1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p99.etcd.paxos}{0.469}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p50.etcd.tendermint}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p99.etcd.tendermint}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r25.p50.etcd.paxos}{1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r25.p99.etcd.paxos}{1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r25.p50.etcd.tendermint}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r25.p99.etcd.tendermint}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r25.p50.paxos.tendermint}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r25.p99.paxos.tendermint}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p50.paxos.tendermint}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.delta.r100.p99.paxos.tendermint}{\ensuremath{-}1.00}   % final/comparisons.csv, cliffs_delta
+\declaremeasurement{e1.pairs.p50.apart}{14}   % pairs of intervals apart, both cells >= 6 runs
+\declaremeasurement{e1.pairs.p99.apart}{12}   % the same for the p99
+% ---------------------------------------------------------------------
+%  RQ3 — comparability, E2 per-run medians
+% ---------------------------------------------------------------------
+\declaremeasurement{e2.nofsync.p50}{0.853}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e2.nofsync.p50.ci}{0.796--1.02}   % its order-statistic interval
+\declaremeasurement{e2.nofsync.p99}{9.75}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e2.nofsync.p99.ci}{6.76--12.1}   % its order-statistic interval
+\declaremeasurement{e2.pinned.p50}{1.58}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e2.pinned.p50.ci}{1.57--1.63}   % its order-statistic interval
+\declaremeasurement{e2.pinned.p99}{22.7}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e2.pinned.p99.ci}{19.4--24.2}   % its order-statistic interval
+\declaremeasurement{e2.gap.ms}{1.53}   % e1.etcd.r75.p50 - e1.paxos.r75.p50
+\declaremeasurement{e2.flush.ms}{1.21}   % e1.etcd.r75.p50 - e2.nofsync.p50
+\declaremeasurement{e2.hop.ms}{0.483}   % e1.etcd.r75.p50 - e2.pinned.p50
+\declaremeasurement{e2.flushshare.floor}{58.7}   % the share if Paxos took no time
+\declaremeasurement{etcd.disk.n3.min}{113}   % metrics/node_disk_write.csv, busiest disk, 16 runs at r75 and r100, lowest run, MB/s
+\declaremeasurement{etcd.disk.n3.max}{113}   % highest run
+\declaremeasurement{paxos.disk.leader.min}{99.3}   % node 1, 8 runs at r100, lowest run, MB/s
+\declaremeasurement{paxos.disk.leader.max}{100}   % highest run
+% ---------------------------------------------------------------------
+%  RQ5 — scaling, E3 per-run medians at r_max
+% ---------------------------------------------------------------------
+\declaremeasurement{e3.etcd.n5.p50}{3.75}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e3.etcd.n5.p50.ci}{3.31--3.96}   % its order-statistic interval
+\declaremeasurement{e3.etcd.n5.p99}{38.1}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e3.etcd.n5.p99.ci}{36.7--50.0}   % its order-statistic interval
+\declaremeasurement{e3.etcd.n7.p50}{3.48}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e3.etcd.n7.p50.ci}{3.45--6.38}   % its order-statistic interval
+\declaremeasurement{e3.etcd.n7.p99}{26.6}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e3.etcd.n7.p99.ci}{24.4--58.6}   % its order-statistic interval
+\declaremeasurement{e3.tendermint.n7.p50}{1\,360}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e3.tendermint.n7.p50.ci}{1\,340--1\,390}   % its order-statistic interval
+\declaremeasurement{e3.tendermint.n7.p99}{1\,990}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e3.tendermint.n7.p99.ci}{1\,850--2\,240}   % its order-statistic interval
+% ---------------------------------------------------------------------
+%  RQ4 — E4 conflicts, the campaign (Paxi with its debug log)
+% ---------------------------------------------------------------------
+\declaremeasurement{e4.paxos.c0.p50}{0.536}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e4.paxos.c0.p50.ci}{0.532--0.545}   % its order-statistic interval
+\declaremeasurement{e4.paxos.c0.p99}{2.18}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e4.paxos.c0.p99.ci}{1.97--2.39}   % its order-statistic interval
+\declaremeasurement{e4.paxos.c0.tpcpu}{59.9}   % final/cells.csv, tpcpu_median
+\declaremeasurement{e4.paxos.c50.p50}{0.539}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e4.paxos.c50.p50.ci}{0.532--0.558}   % its order-statistic interval
+\declaremeasurement{e4.paxos.c50.p99}{2.51}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e4.paxos.c50.p99.ci}{2.21--2.71}   % its order-statistic interval
+\declaremeasurement{e4.paxos.c50.tpcpu}{59.0}   % final/cells.csv, tpcpu_median
+\declaremeasurement{e4.epaxos.c0.p50}{0.729}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e4.epaxos.c0.p50.ci}{0.689--0.744}   % its order-statistic interval
+\declaremeasurement{e4.epaxos.c0.p99}{499}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e4.epaxos.c0.p99.ci}{409--679}   % its order-statistic interval
+\declaremeasurement{e4.epaxos.c0.tpcpu}{36.2}   % final/cells.csv, tpcpu_median
+\declaremeasurement{e4.epaxos.c50.p50}{0.793}   % final/cells.csv, p50_all_median_us
+\declaremeasurement{e4.epaxos.c50.p50.ci}{0.765--0.811}   % its order-statistic interval
+\declaremeasurement{e4.epaxos.c50.p99}{731}   % final/cells.csv, p99_all_median_us
+\declaremeasurement{e4.epaxos.c50.p99.ci}{490--815}   % its order-statistic interval
+\declaremeasurement{e4.epaxos.c50.tpcpu}{34.3}   % final/cells.csv, tpcpu_median
+% ---------------------------------------------------------------------
+%  RQ4 — E4 repeated without the debug log of Paxi; decided after the data was seen
+% ---------------------------------------------------------------------
+\declaremeasurement{nolog.paxos.c0.p50}{0.495}   % e4-nolog/cells.csv, p50_all_median_us
+\declaremeasurement{nolog.paxos.c0.p50.ci}{0.476--0.529}   % its order-statistic interval
+\declaremeasurement{nolog.paxos.c0.p99}{0.887}   % e4-nolog/cells.csv, p99_all_median_us
+\declaremeasurement{nolog.paxos.c0.p99.ci}{0.860--0.912}   % its order-statistic interval
+\declaremeasurement{nolog.paxos.c0.tpcpu}{89.9}   % e4-nolog/cells.csv, tpcpu_median
+\declaremeasurement{nolog.paxos.c50.p50}{0.509}   % e4-nolog/cells.csv, p50_all_median_us
+\declaremeasurement{nolog.paxos.c50.p50.ci}{0.483--0.538}   % its order-statistic interval
+\declaremeasurement{nolog.paxos.c50.p99}{0.893}   % e4-nolog/cells.csv, p99_all_median_us
+\declaremeasurement{nolog.paxos.c50.p99.ci}{0.861--0.935}   % its order-statistic interval
+\declaremeasurement{nolog.paxos.c50.tpcpu}{91.0}   % e4-nolog/cells.csv, tpcpu_median
+\declaremeasurement{nolog.epaxos.c0.p50}{0.578}   % e4-nolog/cells.csv, p50_all_median_us
+\declaremeasurement{nolog.epaxos.c0.p50.ci}{0.558--0.590}   % its order-statistic interval
+\declaremeasurement{nolog.epaxos.c0.p99}{1.74}   % e4-nolog/cells.csv, p99_all_median_us
+\declaremeasurement{nolog.epaxos.c0.p99.ci}{1.69--1.86}   % its order-statistic interval
+\declaremeasurement{nolog.epaxos.c0.tpcpu}{61.8}   % e4-nolog/cells.csv, tpcpu_median
+\declaremeasurement{nolog.epaxos.c50.p50}{0.569}   % e4-nolog/cells.csv, p50_all_median_us
+\declaremeasurement{nolog.epaxos.c50.p50.ci}{0.561--0.577}   % its order-statistic interval
+\declaremeasurement{nolog.epaxos.c50.p99}{2.29}   % e4-nolog/cells.csv, p99_all_median_us
+\declaremeasurement{nolog.epaxos.c50.p99.ci}{2.19--2.40}   % its order-statistic interval
+\declaremeasurement{nolog.epaxos.c50.tpcpu}{58.1}   % e4-nolog/cells.csv, tpcpu_median
+\declaremeasurement{nolog.delta.p50.c0}{0.620}   % e4-nolog/comparisons.csv, epaxos against paxos
+\declaremeasurement{nolog.pholm.p50.c0}{\ensuremath{<}0.001}   % holm_p
+\declaremeasurement{nolog.delta.p99.c0}{1.00}   % e4-nolog/comparisons.csv, epaxos against paxos
+\declaremeasurement{nolog.pholm.p99.c0}{\ensuremath{<}0.001}   % holm_p
+\declaremeasurement{nolog.delta.p50.c50}{0.785}   % e4-nolog/comparisons.csv, epaxos against paxos
+\declaremeasurement{nolog.pholm.p50.c50}{\ensuremath{<}0.001}   % holm_p
+\declaremeasurement{nolog.delta.p99.c50}{1.00}   % e4-nolog/comparisons.csv, epaxos against paxos
+\declaremeasurement{nolog.pholm.p99.c50}{\ensuremath{<}0.001}   % holm_p
+\declaremeasurement{nolog.runs}{80}   % e4-nolog/runs.csv
+% ---------------------------------------------------------------------
+%  RQ4 — E5 node kill
+% ---------------------------------------------------------------------
+\declaremeasurement{etcd.failover.min}{927}   % final/runs.csv, failover_ms
+\declaremeasurement{etcd.failover.max}{9\,480}   % final/runs.csv, failover_ms
+\declaremeasurement{tendermint.failover.max}{6\,500}   % final/runs.csv, failover_ms
+\declaremeasurement{tendermint.failover.slow}{4}   % final/runs.csv, failover_ms > 5 s
+\declaremeasurement{tendermint.failover.fastmax}{1\,190}   % final/runs.csv, failover_ms
+\declaremeasurement{etcd.killdelay}{0.0770--1.03}   % kill_to_mark_ms, s
+\declaremeasurement{tendermint.killdelay}{0.0290--1.04}   % kill_to_mark_ms, s
+\declaremeasurement{paxos.killdelay}{0.956--3.52}   % kill_to_mark_ms, s
+\declaremeasurement{etcd.failover.lost}{1.11}   % share of the writes after the mark that did not commit, %
+\declaremeasurement{tendermint.failover.lost}{22.3}   % share of the writes after the mark that did not commit, %
+\declaremeasurement{tendermint.gap.spacing}{11.0}   % zero_gaps_s, start to start of the gaps of 5 s or more, s
+\declaremeasurement{tendermint.gap.longest}{7}   % zero_gap_longest_s
+\declaremeasurement{etcd.votes.none.trials}{21}   % logs/*.gz, rejected MsgVote after the kill
+\declaremeasurement{etcd.votes.none.time}{0.927--1.72}   % their failover_ms, s
+\declaremeasurement{etcd.votes.none.count}{0}   % refused votes per trial
+\declaremeasurement{etcd.votes.split.trials}{4}   % logs/*.gz, rejected MsgVote after the kill
+\declaremeasurement{etcd.votes.split.time}{1.95--2.08}   % their failover_ms, s
+\declaremeasurement{etcd.votes.split.count}{1}   % refused votes per trial
+\declaremeasurement{etcd.votes.short.trials}{5}   % logs/*.gz, rejected MsgVote after the kill
+\declaremeasurement{etcd.votes.short.time}{2.29--9.48}   % their failover_ms, s
+\declaremeasurement{etcd.votes.short.count}{1--6}   % refused votes per trial
+% ---------------------------------------------------------------------
+%  RQ4 — E1 and E4 side tests on Paxi without its debug log, one run per step
+% ---------------------------------------------------------------------
+\declaremeasurement{nolog.step.epaxos.r7276.p50}{0.533}   % sidetests/logtest-steps/runs.csv
+\declaremeasurement{nolog.step.epaxos.r7276.p99}{2.21}   % sidetests/logtest-steps/runs.csv
+\declaremeasurement{nolog.step.epaxos.r9095.p50}{0.578}   % sidetests/logtest-steps/runs.csv
+\declaremeasurement{nolog.step.epaxos.r9095.p99}{818}   % sidetests/logtest-steps/runs.csv
+\declaremeasurement{nolog.step.paxos.r11369.p50}{0.462}   % sidetests/logtest-steps/runs.csv
+\declaremeasurement{nolog.step.paxos.r11369.p99}{0.892}   % sidetests/logtest-steps/runs.csv
+\declaremeasurement{nolog.step.paxos.r14211.p50}{0.493}   % sidetests/logtest-steps/runs.csv
+\declaremeasurement{nolog.step.paxos.r14211.p99}{1.23}   % sidetests/logtest-steps/runs.csv
+\declaremeasurement{nolog.step.paxos.r9095.p50}{0.441}   % sidetests/logtest-steps/runs.csv
+\declaremeasurement{nolog.step.paxos.r9095.p99}{0.775}   % sidetests/logtest-steps/runs.csv
+\declaremeasurement{nolog.step.epaxos.r11369.p50}{0.621}   % ladder-nolog/runs.csv
+\declaremeasurement{nolog.step.epaxos.r11369.p99}{1\,150}   % ladder-nolog/runs.csv
+\declaremeasurement{nolog.step.paxos.r17764.p50}{0.474}   % ladder-nolog/runs.csv
+\declaremeasurement{nolog.step.paxos.r17764.p99}{1.80}   % ladder-nolog/runs.csv
+\declaremeasurement{nolog.step.paxos.r22205.p50}{0.492}   % ladder-nolog/runs.csv
+\declaremeasurement{nolog.step.paxos.r22205.p99}{2.95}   % ladder-nolog/runs.csv
+\declaremeasurement{nolog.step.paxos.r27756.p50}{0.599}   % ladder-nolog/runs.csv
+\declaremeasurement{nolog.step.paxos.r27756.p99}{10.7}   % ladder-nolog/runs.csv
+\declaremeasurement{nolog.rmax.paxos}{27\,756}   % highest step that held
+\declaremeasurement{nolog.rmax.epaxos}{11\,369}   % highest step that held
+\declaremeasurement{nolog.cpu.leader}{49.1}   % logtest-steps/runs.csv, step 9095
+\declaremeasurement{nolog.cpu.follower}{24.7}   % the busier follower
+% ---------------------------------------------------------------------
+%  RQ4 — E4 side test on the garbage collection of Paxi, two runs with the log
+% ---------------------------------------------------------------------
+\declaremeasurement{gc.r7276.slow}{31}   % seconds 60 on with < 95 % of the offered writes, before the stop
+\declaremeasurement{gc.r7276.inside}{31}   % of these, inside a collection of node 2 longer than 0.5 s
+\declaremeasurement{gc.r7276.share}{37.8}   % share of the time that such collections cover, %
+\declaremeasurement{gc.r7276.longest}{5.50}   % the longest collection of node 2, s
+\declaremeasurement{gc.r5457.slow}{5}   % seconds 60 on with < 95 % of the offered writes, before the stop
+\declaremeasurement{gc.r5457.inside}{5}   % of these, inside a collection of node 2 longer than 0.5 s
+\declaremeasurement{gc.r5457.share}{27.1}   % share of the time that such collections cover, %
+\declaremeasurement{gc.r5457.longest}{4.58}   % the longest collection of node 2, s
+% ---------------------------------------------------------------------
+%  RQ3 — comparability: the harness against the native tools (G3), at the rates of E1
+% ---------------------------------------------------------------------
+\declaremeasurement{g3.paxos.r2274.harness}{0.639}   % g3/2026-12-27T234210Z/g3.tsv
+\declaremeasurement{g3.paxos.r2274.native}{0.370}   % g3/2026-12-27T234210Z/g3.tsv
+\declaremeasurement{g3.paxos.r2274.ratio}{1.73}   % g3/2026-12-27T234210Z/g3.tsv
+\declaremeasurement{g3.paxos.r2274.diff}{0.269}   % harness - native
+\declaremeasurement{g3.paxos.r6821.harness}{0.488}   % g3/2026-12-27T234914Z/g3.tsv
+\declaremeasurement{g3.paxos.r6821.native}{0.376}   % g3/2026-12-27T234914Z/g3.tsv
+\declaremeasurement{g3.paxos.r6821.ratio}{1.30}   % g3/2026-12-27T234914Z/g3.tsv
+\declaremeasurement{g3.paxos.r6821.diff}{0.112}   % harness - native
+\declaremeasurement{g3.paxos.r9095.harness}{0.495}   % g3/2026-12-27T235635Z/g3.tsv
+\declaremeasurement{g3.paxos.r9095.native}{0.376}   % g3/2026-12-27T235635Z/g3.tsv
+\declaremeasurement{g3.paxos.r9095.ratio}{1.32}   % g3/2026-12-27T235635Z/g3.tsv
+\declaremeasurement{g3.paxos.r9095.diff}{0.119}   % harness - native
+\declaremeasurement{g3.etcd.r7105.harness}{0.963}   % g3/2026-12-28T000412Z/g3.tsv
+\declaremeasurement{g3.etcd.r7105.native}{0.918}   % g3/2026-12-28T000412Z/g3.tsv
+\declaremeasurement{g3.etcd.r7105.ratio}{1.05}   % g3/2026-12-28T000412Z/g3.tsv
+\declaremeasurement{g3.etcd.r7105.diff}{0.0450}   % harness - native
+\declaremeasurement{g3.etcd.r21316.harness}{2.12}   % g3/2026-12-28T001106Z/g3.tsv
+\declaremeasurement{g3.etcd.r21316.native}{1.86}   % g3/2026-12-28T001106Z/g3.tsv
+\declaremeasurement{g3.etcd.r21316.ratio}{1.14}   % g3/2026-12-28T001106Z/g3.tsv
+\declaremeasurement{g3.etcd.r21316.diff}{0.258}   % harness - native
+\declaremeasurement{g3.etcd.r28422.harness}{3.18}   % g3/2026-12-28T001804Z/g3.tsv
+\declaremeasurement{g3.etcd.r28422.native}{3.12}   % g3/2026-12-28T001804Z/g3.tsv
+\declaremeasurement{g3.etcd.r28422.ratio}{1.02}   % g3/2026-12-28T001804Z/g3.tsv
+\declaremeasurement{g3.etcd.r28422.diff}{0.0640}   % harness - native
+% <<< CHAPTER-6
