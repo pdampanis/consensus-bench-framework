@@ -1966,7 +1966,8 @@ after the campaign, and draws the figures.
 
 The repository of this thesis holds the code, the plan, the registered
 predictions and a diary of what happened during the campaign. The archive of
-the raw results, about 600~MB, is kept outside it. The method was frozen in the
+the raw results, about 600~MB, is kept outside it. Appendix~\ref{app:record}
+lists its folders and files. The method was frozen in the
 commit \texttt{1455a01}, before the first run of the campaign. After the campaign, this chapter was
 completed and corrected, but no rule in it changed.
 
@@ -2016,6 +2017,11 @@ Did the system commit what the harness counted? & The commit counter of the
 system itself, read by Prometheus, for every steady run & Less than 0.1\% apart for
 etcd, at most 2\% for CometBFT, which counts whole blocks & Paxi has no such
 counter: the reply to the client is the only count \\
+\addlinespace
+Are the failover times right? & The first block after the kill in the logs of
+the validators, in every trial of CometBFT & Within 0.03~s of the client in
+\meas{tendermint.failover.agree} of 30 trials & For etcd the logs give the election in
+whole seconds only \\
 \addlinespace
 Is the analysis correct? & Separate code computes percentiles, counts, rates
 and failover times again from the raw files & No difference in

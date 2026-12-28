@@ -29,8 +29,8 @@ three dots mark text that was cut.
 %%blk record.data.01
 The repository of this thesis holds the plan of the campaign and its diary,
 in \path{campaign/campaign-2026-12/}. The raw results are not in the
-repository (Section~\ref{sec:repro}). The author gives the archive on
-request. Its root holds \path{results/}, \path{failed-attempts/} (the eight
+repository (Section~\ref{sec:repro}). The root
+of the archive holds \path{results/}, \path{failed-attempts/} (the eight
 first attempts that did not complete), \path{prometheus-snapshot/} and
 \path{provenance/}. A file \path{SHA256SUMS} in \path{results/} and in
 \path{failed-attempts/} lets a reader check a copy. Each run has its own
@@ -57,11 +57,11 @@ Directory & Planned \\
 \path{etcd/leader_kill/size3/} & 30 \\
 \addlinespace
 \path{paxos/baseline/size3/} & 44 \\
-\path{paxos/baseline/size3/c50/} (50\,\% conflicts) & 20 \\
+\path{paxos/baseline/size3/c50/} (50\% conflicts) & 20 \\
 \path{paxos/leader_kill/size3/} & 3 \\
 \addlinespace
 \path{epaxos/baseline/size3/} & 44 \\
-\path{epaxos/baseline/size3/c50/} (50\,\% conflicts) & 20 \\
+\path{epaxos/baseline/size3/c50/} (50\% conflicts) & 20 \\
 \addlinespace
 \path{tendermint/baseline/size4/}, \path{size7/} (CometBFT) & 24 + 8 \\
 \path{tendermint/leader_kill/size4/} & 30 \\
@@ -103,7 +103,7 @@ a kill \\
 
 %%blk record.runs.rule
 A fixed rule picks the runs, so that nobody chose a good one: in each system,
-the first valid run, in the order of the plan, of the cell of E1 at 75\,\% of
+the first valid run, in the order of the plan, of the cell of E1 at 75\% of
 the highest rate. All four are in the first block. Each picture is one panel
 of the dashboards, taken from the monitoring server during the campaign. A
 panel averages over 30~s, so a change looks slower than it was.
@@ -317,7 +317,8 @@ I[...|05:31:24.742] finalizing commit of block  ... height=100 ... num_txs=2108
 In this log, round~1 occurs at heights 96, 100, 104 and so on up to 144: at
 every fourth height, about every 11~s. With four validators that take turns,
 this is the turn of the dead one. In \path{manifest.json} of the trial:
-the field \texttt{failover\_ms} is 5846. Figure~\ref{fig:reccmtkill} shows that the
+the field \texttt{failover\_ms} is 5846, because the client got its first reply
+0.7~s after the block of the log (Section~\ref{sec:rese5}). Figure~\ref{fig:reccmtkill} shows that the
 mean time between two blocks rises from about 1.3~s to about 3~s.
 
 %%blk record.kill.cmt.fig
@@ -350,7 +351,7 @@ lines. Among them:
 
 The second entry is one line in the log. No write committed after the kill
 (Section~\ref{sec:rese5}). The CPU of the
-two survivors goes to almost 100\,\% (Figure~\ref{fig:recpaxoskill}), and
+two survivors goes to almost 100\% (Figure~\ref{fig:recpaxoskill}), and
 the diary records the end: the memory of node~2 filled up (event~2).
 
 %%blk record.kill.paxos.fig
@@ -369,22 +370,10 @@ the leader, is killed; nodes~2 and~3 become busy and stay busy.}
 
 %%blk record.cloud.01
 Section~\ref{sec:machines} describes the machines.
-Figure~\ref{fig:recaws} is a table that was drawn from the answer of the AWS
-interface during the first block; it is not a picture of the AWS console.
-Figure~\ref{fig:reccpu} is the graph of AWS's own monitoring service,
-CloudWatch, for the same block. The servers were deleted after the campaign.
-
-%%blk record.cloud.fig.list
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=\linewidth]{figures/evidence/aws-instances.png}
-\caption[The list of servers, read from AWS.]%
-{The first 8 of 36 rows of the list, read on 27~December at 07:02. There were
-four deployments of nine servers. The last one, started at 04:02, ran the
-campaign. The other rows, for nodes 2 to~7 and the monitoring server, are cut
-off, as is the column of launch times.}
-\label{fig:recaws}
-\end{figure}
+Figure~\ref{fig:reccpu} is a graph of AWS's own monitoring service,
+CloudWatch. It shows the nine servers of the campaign during the first block,
+independently of the Prometheus server of this thesis. The servers were deleted
+after the campaign.
 
 %%blk record.cloud.fig.cpu
 \begin{figure}[p]

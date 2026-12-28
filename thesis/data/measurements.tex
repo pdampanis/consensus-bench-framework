@@ -545,9 +545,10 @@
 \declaremeasurement{tendermint.failover.max}{6\,500}   % final/runs.csv, failover_ms
 \declaremeasurement{tendermint.failover.slow}{4}   % final/runs.csv, failover_ms > 5 s
 \declaremeasurement{tendermint.failover.fastmax}{1\,190}   % final/runs.csv, failover_ms
-\declaremeasurement{etcd.killdelay}{0.0770--1.03}   % kill_to_mark_ms, s
-\declaremeasurement{tendermint.killdelay}{0.0290--1.04}   % kill_to_mark_ms, s
-\declaremeasurement{paxos.killdelay}{0.956--3.52}   % kill_to_mark_ms, s
+\declaremeasurement{etcd.killdelay}{0.0165}   % from the lost connection in the other servers' logs to the mark, s
+\declaremeasurement{tendermint.killdelay}{0.0195}   % from the lost connection in the other servers' logs to the mark, s
+\declaremeasurement{tendermint.failover.agree}{24}   % trials: client and server logs within 0.03 s
+\declaremeasurement{tendermint.failover.replylag}{0.699--0.749}   % first reply after the first block, trials > 5 s, s
 \declaremeasurement{etcd.failover.lost}{1.11}   % share of the writes after the mark that did not commit, %
 \declaremeasurement{tendermint.failover.lost}{22.3}   % share of the writes after the mark that did not commit, %
 \declaremeasurement{tendermint.failover.refused}{0.268}   % of these, refused by the stopped validator, % of all writes after the mark

@@ -6,7 +6,7 @@
 # Check it: python3 tools/truth-check.py ch6
 
 [block results.lead]
-hash   = 94d38963abc8
+hash   = b515b072e51c
 gist   = All 279 planned runs ran and 271 are valid; the chapter gives the outcomes first, then the runs, the five experiments, the later tests, published numbers and open questions.
 serves = ch6 RQ4 RQ5
 
@@ -255,7 +255,7 @@ gist   = 30 leader kills of etcd, 30 validator kills of CometBFT, 3 leader kills
 serves = E5
 
 [block results.e5.measured]
-hash   = 685240ab2b36
+hash   = 1e568edafc8e
 gist   = Definitions of failover time and longest gap, with their resolution.
 serves = E5
 
@@ -265,7 +265,7 @@ gist   = All trials of etcd and CometBFT recovered, none of Paxos.
 serves = E5 RQ4
 
 [block results.e5.tab]
-hash   = 1a4fc299774a
+hash   = cea818a9a91d
 gist   = Table 6.9: failover time, longest gap, lost writes and the delay of the kill command.
 serves = E5
 
@@ -297,7 +297,7 @@ gist   = Table 6.10: refused votes against the failover time in 30 trials.
 serves = E5
 
 [block results.e5.cmt]
-hash   = f38725112479
+hash   = 201966d72106
 gist   = The pause of CometBFT returns at each turn of the dead validator, so 22% of the later writes miss their bound.
 serves = E5 RQ4
 

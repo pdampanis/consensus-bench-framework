@@ -30,6 +30,8 @@ Chapters~\ref{ch:cft} and~\ref{ch:bft} against it. All
 after the campaign, and Section~\ref{sec:resafter} keeps them apart from
 it. Section~\ref{sec:respapers} sets published numbers beside these
 results, and Section~\ref{sec:resopen} lists what stays unexplained.
+Appendix~\ref{app:record} shows pictures and log lines of one run and one kill of
+the systems.
 
 %%blk results.guide
 Each experiment is told in the same five steps: the question, what ran,
@@ -826,7 +828,9 @@ are valid.
 
 %%blk results.e5.measured
 \textbf{What was measured.} The \emph{failover time} runs from the return of the kill
-command to the first commit (\texttt{manifest.json}). The \emph{longest gap} counts
+command to the first commit (\texttt{manifest.json}). By the logs of the other servers,
+this command returned about \meas{etcd.killdelay}~s after the leader of etcd was gone and
+\meas{tendermint.killdelay}~s after the validator was gone (medians). The \emph{longest gap} counts
 whole seconds without a commit (\texttt{throughput.csv}), so the real pause can be
 almost 2~s longer. The dashboard confirms the change of leader (panel
 \enquote{Leader changes seen}, Figure~\ref{fig:rese5graf}).
@@ -842,27 +846,25 @@ did.
 \caption[E5: failover time, longest gap and lost writes.]%
 {E5: the failover time in ms (median with its interval, and 95th percentile), the
 median of the longest gap, and the share of the writes after the kill that did not
-commit within their bound of 5~s. The last column gives the time that the kill
-command took to return, in s, which is not part of the failover time. A gap of 0
+commit within their bound of 5~s. A gap of 0
 whole seconds is printed as \enquote{\(<\)~2~s}, and \(\geq\) marks a lower bound.}
 \label{tab:rese5}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrlrrrl@{}}
+\begin{tabular}{@{}lrlrrr@{}}
 \toprule
 \textbf{System} & \textbf{Recovered} & \textbf{p50} & \textbf{p95} &
-\textbf{Longest gap} & \textbf{Lost} & \textbf{Command} \\
+\textbf{Longest gap} & \textbf{Lost} \\
 \midrule
 etcd, \(n = 3\) & 30 of 30 & \meas{etcd.failover.p50}
 [\meas{etcd.failover.p50.lo}--\meas{etcd.failover.p50.hi}] &
 \meas{etcd.failover.p95} & \meas{etcd.failover.gap} &
-\meas{etcd.failover.lost}\% & \meas{etcd.killdelay} \\
+\meas{etcd.failover.lost}\% \\
 CometBFT, \(n = 4\) & 30 of 30 & \meas{tendermint.failover.p50}
 [\meas{tendermint.failover.p50.lo}--\meas{tendermint.failover.p50.hi}] &
 \meas{tendermint.failover.p95} & \meas{tendermint.failover.gap} &
-\meas{tendermint.failover.lost}\% & \meas{tendermint.killdelay} \\
-Paxos, \(n = 3\) & 0 of 3 & -- & -- & \(\geq\)~119~s & 100\% &
-\meas{paxos.killdelay} \\
+\meas{tendermint.failover.lost}\% \\
+Paxos, \(n = 3\) & 0 of 3 & -- & -- & \(\geq\)~119~s & 100\% \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -920,7 +922,12 @@ to \meas{tendermint.gap.longest}~s returned about every
 alive, but \meas{tendermint.failover.lost}\% of the writes after the kill waited longer
 than their bound of 5~s. In etcd it was \meas{etcd.failover.lost}\%. These writes were
 not lost at the stopped validator: it refused only \meas{tendermint.failover.refused}\%
-of the writes, because the client then skips it for one second.
+of the writes, because the client then skips it for one second. The logs of the
+validators confirm the failover times: in \meas{tendermint.failover.agree} of the 30
+trials the first block after the kill and the first commit at the client lie within
+0.03~s. In the trials above 5~s, the client got its first reply
+\meas{tendermint.failover.replylag}~s after that block. In the other two, a reply for
+an earlier block came first.
 
 %%blk results.e5.graf
 \dgfigure{fig:rese5graf}%

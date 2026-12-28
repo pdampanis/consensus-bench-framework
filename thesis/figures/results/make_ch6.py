@@ -229,9 +229,35 @@ def values():
     add("tendermint.failover.max", max(float(r["failover_ms"]) for r in ev["tendermint"]), src)
     add("tendermint.failover.slow", str(sum(float(r["failover_ms"]) > 5000 for r in ev["tendermint"])), src + " > 5 s")
     add("tendermint.failover.fastmax", max(x for x in (float(r["failover_ms"]) for r in ev["tendermint"]) if x < 5000), src)
-    for s in ("etcd", "tendermint", "paxos"):
-        k2m = [float(r["kill_to_mark_ms"]) for r in ev[s]]
-        add(f"{s}.killdelay", interval(min(k2m) / 1000, max(k2m) / 1000), "kill_to_mark_ms, s")
+    # kill_to_mark_ms counts from the Docker event, which has whole seconds. The logs of
+    # the other servers have milliseconds: when they lost the connection, and the first block.
+    for s, size in (("etcd", 3), ("tendermint", 4)):
+        delay, lag = [], []
+        for r in ev[s]:
+            d = CAMP / s / "leader_kill" / f"size{size}" / r["run_id"]
+            sec, dead = next(ln.split()[:2] for f in (d / "events").glob("*.txt")
+                             for ln in f.read_text().splitlines() if ln.split()[2:3] == ["kill"])
+            mark = int(sec) + float(r["kill_to_mark_ms"]) / 1000
+            lost, blocks = [], []
+            for f in (d / "logs").glob("*.log.gz"):
+                if f.name.startswith(dead + "."):
+                    continue
+                for ln in gzip.open(f, "rt", errors="replace"):
+                    hit = lost if ("err=EOF" in ln or "lost the TCP streaming" in ln) else \
+                        blocks if "committed state" in ln else None
+                    t = re.search(r"(\d{4}-\d\d-\d\d)[| ](\d\d:\d\d:\d\d\.\d+)", ln)
+                    if hit is not None and t:
+                        hit.append(datetime.fromisoformat(f"{t[1]}T{t[2][:12].ljust(12, '0')}+00:00").timestamp())
+            kill = min(t for t in lost if t >= int(sec))
+            delay.append(mark - kill)
+            if blocks:
+                lag.append((mark + float(r["failover_ms"]) / 1000 - min(t for t in blocks if t > kill), float(r["failover_ms"])))
+        assert len(delay) == 30, (s, len(delay))
+        add(f"{s}.killdelay", st.median(delay), "from the lost connection in the other servers' logs to the mark, s")
+        if lag:
+            add(f"{s}.failover.agree", str(sum(abs(x) <= 0.03 for x, _ in lag)), "trials: client and server logs within 0.03 s")
+            slow = [x for x, f in lag if f > 5000]
+            add(f"{s}.failover.replylag", interval(min(slow), max(slow)), "first reply after the first block, trials > 5 s, s")
     for s in ("etcd", "tendermint"):
         lost = [100 * x / (x + float(r["post_mark_committed"])) for r in ev[s]
                 for x in [float(r["post_mark_rejected"]) + float(r["post_mark_indeterminate"])]]

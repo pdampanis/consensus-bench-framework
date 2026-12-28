@@ -1927,7 +1927,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvRe
         supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvResultsWriter.java | line 138 | digest-pinned image the cluster ran
 
 [block method.repro.02]
-hash   = f105e6c5bf4e
+hash   = 9ef6aae78e19
 gist   = The archive is sealed with checksums and verified before the machines are deleted; two commands rebuild Chapter 6; the repository has code, plan, predictions and diary, the raw archive is outside it.
 serves = ch5 RQ4
 
@@ -1957,7 +1957,7 @@ gist   = No single check proves a number; a table collects the checks, each agai
 serves = ch5 RQ4
 
 [block method.trust.tab]
-hash   = c4eabdad8e3d
+hash   = d0dd28eac33e
 gist   = Table: seven checks of the harness, the runs, the counts, the analysis and the archive, with result and limit.
 serves = RQ4
 
