@@ -19,8 +19,31 @@ What keeps the numbers honest:
 
 The client uses the three nodes in turn. A write that reaches a follower goes on to the leader.
 
-> **Results: after the campaign.** Status on 27 Dec 2026: the pilot is finished, and the campaign
-> of 279 runs is running on AWS.
+## What we found
+
+On 27 December 2026, 279 runs measured the four systems on AWS, and 271 of them are valid.
+
+| System (nodes) | Highest rate held, writes/s | Median latency ¹ | 99th percentile ¹ | After one node was killed |
+|---|---|---|---|---|
+| etcd (3) | 28,422 | 2.06 ms | 28.9 ms | commits again after 1.32 s (median of 30 trials, longest 9.48 s) |
+| Paxos in Paxi (3) | at least 9,095 | 0.535 ms | 8.96 ms | never commits again (3 trials) |
+| EPaxos in Paxi (3) | 7,276 ² | 0.713 ms | 618 ms | not tested, it has no leader |
+| CometBFT (4) | 745 | 1,130 ms | 1,720 ms | keeps going, but pauses for about 6 s every 11 s (30 trials) |
+
+¹ At 75 % of the highest rate of that system, so the loads differ. ² Only 2 of 15 attempts of the campaign held this rate.
+
+- **Default settings weigh a lot.** At this load, the wait for the disk makes 79 % of the gap between etcd and Paxos.
+  Without Paxi's debug log, the 99th percentile of EPaxos falls from 499 to 1.74 ms (test E4).
+- **EPaxos was slower than Paxos at the same rate**, also when no two writes touched the same key.
+- **The order in normal operation did not predict what a failure does.**
+- **The predictions:** of 12 parts, 8 are supported and 2 refuted. 1 shows no clear difference, and 1 cannot be tested.
+
+<img src="docs/assets/results/e1-latency.svg" width="760" alt="Two plots of the latency of every valid run at 25, 75 and 100 percent load, on a logarithmic axis. Paxos and EPaxos have medians between 0.5 and 1 ms, etcd between 1 and 6 ms, CometBFT near 1000 ms. The 99th percentile of EPaxos rises from under 2 ms to over 2000 ms.">
+
+**Do not read this as a ranking of protocols.** etcd and CometBFT write to disk before they reply. Paxi is a research program
+that keeps its data in memory. All runs used one datacenter, 3 to 7 nodes and writes of 1 KiB, without reads.
+
+**[The campaign report](campaign/campaign-2026-12/REPORT.md)** has each test with its commands, dashboards, result and meaning.
 
 ## The machines
 
@@ -143,7 +166,7 @@ Servers cost money from step 6. What the pilot changed, and why:
 | Folder | What is in it |
 |---|---|
 | [harness/](harness/README.md) | the Java program and its tests |
-| [campaign/](campaign/README.md) | which runs to make, and at which speeds |
+| [campaign/](campaign/README.md) | which runs to make, at which speeds, and the [report](campaign/campaign-2026-12/REPORT.md) |
 | [scripts/](scripts/README.md) | start the servers, run, collect, stop |
 | [infra/](infra/README.md) | the servers as Terraform, and the container images |
 | [deploy/](deploy/README.md) | the generated list of server addresses (not in git) |

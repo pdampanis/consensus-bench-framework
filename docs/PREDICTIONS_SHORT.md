@@ -2,7 +2,7 @@
 
 A summary of [PREDICTIONS.md](PREDICTIONS.md). **If they differ, that frozen file counts.** It was frozen on
 26 Dec 2026, 00:14 UK time ([commit `6d27db6`](https://github.com/pdampanis/consensus-bench-framework/commit/6d27db6411bc4f3b85aff3b33b1af43363fe88ef)).
-The pilot began the same day at 13:58, the campaign on 27 Dec at 04:12. Results: after the campaign.
+The pilot began the same day at 13:58, the campaign on 27 Dec at 04:12. The outcomes are in the [campaign report](../campaign/campaign-2026-12/REPORT.md).
 
 - **r_max:** the highest write rate that a system held in the pilot, in steps of about 1.25 times. Each load is a share of it.
 - **Clearly:** the 95 % intervals of the two medians do not overlap. With 6 to 8 runs per side, every run of one

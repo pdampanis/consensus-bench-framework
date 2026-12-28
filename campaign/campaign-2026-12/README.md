@@ -18,3 +18,5 @@ scripts/aws/run_plan.sh campaign/campaign-2026-12/campaign.tsv campaign campaign
 ```
 
 All steps, with the copy and the end of the servers: `docs/REPLICATE.md`.
+
+What ran and what it showed: [REPORT.md](REPORT.md). Every event, block by block: [DIARY.md](DIARY.md).

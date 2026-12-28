@@ -36,3 +36,4 @@ Run from the repository root. Choose any whole number for `<N>`; it sets the run
 | `pilot-baselines.yaml` | two runs per system at 75 % of r_max, one Paxos leader kill |
 | `matrix.yaml` | the campaign: 279 runs in 8 blocks |
 | [pilot-2026-12/](pilot-2026-12/README.md) | the plans and speeds of the pilot, in the order they ran |
+| [campaign-2026-12/](campaign-2026-12/README.md) | the campaign: its plan, its diary and its [report](campaign-2026-12/REPORT.md) |
