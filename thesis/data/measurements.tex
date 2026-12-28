@@ -528,6 +528,8 @@
 \declaremeasurement{nolog.epaxos.c50.p99}{2.29}   % e4-nolog/cells.csv, p99_all_median_us
 \declaremeasurement{nolog.epaxos.c50.p99.ci}{2.19--2.40}   % its order-statistic interval
 \declaremeasurement{nolog.epaxos.c50.tpcpu}{58.1}   % e4-nolog/cells.csv, tpcpu_median
+\declaremeasurement{e4.tpcpu.ratio}{1.65}   % writes per CPU at 0 %, Paxos over EPaxos
+\declaremeasurement{nolog.tpcpu.ratio}{1.45}   % writes per CPU at 0 %, Paxos over EPaxos
 \declaremeasurement{nolog.delta.p50.c0}{0.620}   % e4-nolog/comparisons.csv, epaxos against paxos
 \declaremeasurement{nolog.pholm.p50.c0}{\ensuremath{<}0.001}   % holm_p
 \declaremeasurement{nolog.delta.p99.c0}{1.00}   % e4-nolog/comparisons.csv, epaxos against paxos
@@ -585,12 +587,18 @@
 \declaremeasurement{nolog.step.paxos.r27756.p50}{0.599}   % ladder-nolog/runs.csv
 \declaremeasurement{nolog.step.paxos.r27756.p99}{10.7}   % ladder-nolog/runs.csv
 \declaremeasurement{nolog.rmax.paxos}{27\,756}   % highest step that held
+\declaremeasurement{nolog.load.paxos}{20}   % the rate of E4 in % of it
 \declaremeasurement{nolog.rmax.epaxos}{11\,369}   % highest step that held
+\declaremeasurement{nolog.load.epaxos}{48}   % the rate of E4 in % of it
 \declaremeasurement{nolog.cpu.leader}{49.1}   % logtest-steps/runs.csv, step 9095
 \declaremeasurement{nolog.cpu.follower}{24.7}   % the busier follower
 % ---------------------------------------------------------------------
-%  RQ4 — E4 side test on the garbage collection of Paxi, two runs with the log
+%  RQ4 — E4 side test on the garbage collection of Paxi, three runs with the log
 % ---------------------------------------------------------------------
+\declaremeasurement{gc.r7276first.slow}{34}   % seconds 60 on with < 95 % of the offered writes, before the stop
+\declaremeasurement{gc.r7276first.inside}{32}   % of these, inside a collection of node 2 longer than 0.5 s
+\declaremeasurement{gc.r7276first.share}{36.8}   % share of the time that such collections cover, %
+\declaremeasurement{gc.r7276first.longest}{4.93}   % the longest collection of node 2, s
 \declaremeasurement{gc.r7276.slow}{31}   % seconds 60 on with < 95 % of the offered writes, before the stop
 \declaremeasurement{gc.r7276.inside}{31}   % of these, inside a collection of node 2 longer than 0.5 s
 \declaremeasurement{gc.r7276.share}{37.8}   % share of the time that such collections cover, %
@@ -626,4 +634,5 @@
 \declaremeasurement{g3.etcd.r28422.native}{3.12}   % g3/2026-12-28T001804Z/g3.tsv
 \declaremeasurement{g3.etcd.r28422.ratio}{1.02}   % g3/2026-12-28T001804Z/g3.tsv
 \declaremeasurement{g3.etcd.r28422.diff}{0.0640}   % harness - native
+\declaremeasurement{e2.flushshare.client}{69.0}   % the share if the client reads E1 too high and E2a not
 % <<< CHAPTER-6

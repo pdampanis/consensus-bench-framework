@@ -385,7 +385,7 @@ review = Typed numbers of the campaign without a key in data/measurements.tex.
 # ================================================================ 5.1.4 The workload
 
 [block method.workload.01]
-hash   = e370d88d574e
+hash   = 6bc4f3382424
 gist   = Writes only, 1,024-byte values, 1,000 reused keys, and a seeded key sequence that is the same for two systems at the same block, run number and conflict ratio.
 serves = RQ3 RQ4
 
@@ -416,7 +416,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Plan
         supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/Plan.java | line 58 | block and the rep only, never the system or the cell
 
 [block method.workload.02]
-hash   = e602668a1530
+hash   = 44a98a3e091e
 gist   = The conflict ratio c sends a share c of the writes to one conflict key; E4 compares c = 0 with c = 50 %.
 serves = RQ4 E4
 
@@ -697,7 +697,7 @@ ev    = supports repo | repo:analysis/analyse.py | SEALED_FILES | "metrics/node_
 review = The step test of the pilot also reads harness_inflight.csv, so the sentence is limited to the campaign.
 
 [block method.testbed.config]
-hash   = 55700edbfa82
+hash   = 9dfe1e6ee9d8
 gist   = Each system keeps its defaults on the consensus path; the few changed settings are off that path and are listed.
 serves = RQ3 RQ4
 
@@ -758,7 +758,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/Remo
         supports repo | repo:harness/src/main/java/gr/thesis/bench/topology/RemoteSshProvider.java | line 549 | latest_block_height >= 1
 
 [block method.testbed.provenance]
-hash   = cd8126033505
+hash   = cf9a47042b09
 gist   = A record per deployment and a hardware fingerprint per run tie each run to its hardware; clock skew cannot change a latency.
 serves = RQ4 ch5
 
@@ -789,7 +789,7 @@ ev    = supports repo | repo:observability/export_queries.txt | line 32 | chrony
 review = Read in the source of chrony 4.5 (sys_timex.c, initialise_timex), not measured on a VM.
 
 [block method.studies]
-hash   = 3bdae951122b
+hash   = a9b4f0ab054a
 gist   = Six published studies are set beside this setup; the 1,000 keys and the throughput per unit of CPU come from two of them, the rules for measuring from other papers.
 serves = ch5 RQ3
 
@@ -799,7 +799,7 @@ ev    = supports repo | repo:docs/OBSERVABILITY_AND_EXPECTATIONS.md | line 114 |
         supports repo | repo:docs/PREDICTIONS.md | line 417 | as in Matte, Charapko and Aghayev
 
 [block method.studies.tab]
-hash   = 740bd30b43f5
+hash   = 66c6a10f2505
 gist   = Table: machines and load of six studies, what is the same here and what differs.
 serves = ch5 RQ3
 
@@ -838,7 +838,7 @@ ev    = supports ongaro2014raft | corpus:atc14-paper-ongaro.pdf | PDF p. 14 | Ea
 # ================================================================ 5.3 The pilot and the load levels
 
 [block method.pilot.01]
-hash   = 9bb30809163f
+hash   = 27fb3ac011fc
 gist   = Loads are percentages of each system's own r_max, which one ladder of steps with factor 1.25 gives before the campaign.
 serves = RQ3 RQ4 E1
 
@@ -881,7 +881,7 @@ says  = The rate check of the 100 % cells shows whether each system sustains r_m
 ev    = supports repo | repo:analysis/analyse.py | line 1508 | they show that r_max held
 
 [block method.pilot.03]
-hash   = 6d5aeccac778
+hash   = c991886c8dca
 gist   = The canary (seven runs at fixed low rates) tests the chain, and the calibration compares the harness with two native tools within 15 %.
 serves = RQ3 ch5
 
@@ -1032,7 +1032,7 @@ says  = At 11,369 writes/s the log of the Paxos leader fills the data rate of it
 ev    = supports repo | repo:campaign/campaign-2026-12/DIARY.md | event 5 | the rate fell after 69 to 71
 
 [block method.pilot.native]
-hash   = 1073f8b098b4
+hash   = 9fbce23a02dd
 gist   = The medians of the harness are above the 15 % band of the native tools for Paxos; the cause is the client of the harness; reported, not changed.
 serves = RQ3 ch5
 
@@ -1053,7 +1053,7 @@ ev    = supports repo | repo:docs/PILOT_CHANGES.md | C4, D64 | nothing changes f
         supports repo | repo:campaign/campaign-2026-12/DIARY.md | Tests after the campaign, 4 | etcd is inside the limit of 15 %. Paxos is not
 
 [block method.pilot.02]
-hash   = 2825b3131017
+hash   = e8a53a814b34
 gist   = The ladder fixes the window as twice r_max times the largest qualifying p99; node-kill runs hold at least rate times 6 s; one file carries both values to the plan.
 serves = RQ4 E5 ch5
 
@@ -1107,7 +1107,7 @@ ev    = supports repo | repo:docs/PILOT_CHANGES.md | C8 | All nine are complete 
 # ================================================================ 5.4 The experiments
 
 [block method.exp.01]
-hash   = bdfdaed5a5a8
+hash   = 85007c923c0b
 gist   = Defines cell and run, the number of runs per cell (279 in total), and why E4 runs are never pooled with E1.
 serves = RQ4 E1 E2 E3 E4 E5
 
@@ -1298,7 +1298,7 @@ ev    = supports moraru2013epaxos | corpus:Moraru et al. - 2013 - There is more 
         supports paxi6823d0b | web:https://github.com/ailidani/paxi/blob/6823d0b/epaxos/replica.go | line 220 | if !i.changed && committed {
 
 [block method.exp.length]
-hash   = 4aeacccad89b
+hash   = 26c650d2edd9
 gist   = The run length follows from the tail: at least 15,000 writes, so p99.9 has 15 writes above it; node-kill runs are 60 + 60 + 120 s.
 serves = RQ4 E1 E5
 
@@ -1418,7 +1418,7 @@ ev    = supports repo | repo:campaign/campaign-2026-12/DIARY.md | Tests after th
         supports repo | repo:docs/PROJECT_STATE.md | D64 | After the last run: G3 at the campaign's rates
 
 [block method.exp.after.tab]
-hash   = b07de28c91af
+hash   = 5bf1819d9856
 gist   = Table: the question, the design and the way to read each of the four tests after the campaign.
 serves = RQ4
 
@@ -1653,7 +1653,7 @@ ev    = supports repo | repo:analysis/analyse.py | line 668 | Coverage = 1 - 2 P
 review = Recomputed: 1 - 2/64 = 96.875 %, 1 - 2/128 = 98.44 %, 1 - 2/256 = 99.22 % (j = 2 at R = 8 gives 92.97 %); R = 20 gives j = 6 with 95.86 %, and j = 7 gives 88.5 %.
 
 [block method.stats.pool]
-hash   = 99d29be91781
+hash   = b30e05591a24
 gist   = Percentiles are never averaged: the histograms of a cell are merged before a percentile is read.
 serves = RQ4 E1
 
@@ -1927,7 +1927,7 @@ ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvRe
         supports repo | repo:harness/src/main/java/gr/thesis/bench/results/CsvResultsWriter.java | line 138 | digest-pinned image the cluster ran
 
 [block method.repro.02]
-hash   = 9ef6aae78e19
+hash   = f8ae63ff5237
 gist   = The archive is sealed with checksums and verified before the machines are deleted; two commands rebuild Chapter 6; the repository has code, plan, predictions and diary, the raw archive is outside it.
 serves = ch5 RQ4
 
@@ -2053,7 +2053,7 @@ says  = EPaxos at 100 % of r_max has 2 valid runs of 8, and no run was added.
 ev    = supports repo | repo:campaign/campaign-2026-12/DIARY.md | The end | except EPaxos at 7276 writes/s with 2 of 8
 
 [block method.threats.construct]
-hash   = ff2c2c89b170
+hash   = 4a114c9707db
 gist   = Construct threats: client view, different acknowledgments, routing, relative load, storage of each system, the disk as a limit, one shape of write, and Paxi's EPaxos.
 serves = RQ3 RQ4 E2 E4 E5
 

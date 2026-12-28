@@ -1417,7 +1417,7 @@ cites = etcd34changelog
 ev    = supports etcd34changelog | web:https://raw.githubusercontent.com/etcd-io/etcd/main/CHANGELOG/CHANGELOG-3.4.md | v3.4.16 | to still write-out data avoiding corruption (most of the time)
 
 [block background.sim.01]
-hash   = 162959af01d8
+hash   = ec13b6ea960e
 gist   = Consensus is evaluated by simulation or by deployment; two examples of simulation.
 serves = ch2.job RQ3
 

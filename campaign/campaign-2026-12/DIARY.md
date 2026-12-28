@@ -322,8 +322,8 @@ because their memory was full. So the full memory is not the cause of the stop. 
 
 **3. Why EPaxos pauses.** Two campaign rows, with the log and with one line for each garbage collection of the Go runtime. Each second with less than
 95 % of the offered writes lies inside a collection of node 2 that lasted longer than 0.5 s: 31 of 31 seconds at 7276 writes/s (before the run
-stopped for good), 5 of 5 at 5457.
-These collections cover 38 % and 27 % of the time from second 60 on. With nodes 1 and 3 there is no such match. The heap grew to 4.5 GB and one collection took up to 5.5 s.
+stopped for good), 5 of 5 at 5457. The first attempt at 7276, which also stopped for good, has 32 of 34.
+These collections cover 38 % and 27 % of the time from second 60 on (first attempt: 37 %). With nodes 1 and 3 there is no such match. The heap grew to 4.5 GB and one collection took up to 5.5 s.
 This is a coincidence in time, not a test with the collector switched off. Why node 2 is the slow one is not known.
 
 **4. The harness against the systems' own tools, at the campaign's rates.**

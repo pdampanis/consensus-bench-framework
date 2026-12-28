@@ -507,7 +507,7 @@ spreads the writes over all members in turn (round-robin), so about
 \((n-1)/n\) of the writes take this hop, which is two of three at
 \(n = 3\). The etcd documentation gives no figure for it. Its benchmark,
 with etcd 3.2.0 on three cloud machines, compares ``leader only'' with
-``all members'' only at 1,000 clients, and there ``all members'' had the
+``all members'' only at 1\,000 clients, and there ``all members'' had the
 lower average latency, 20~ms against
 22~ms~\cite{etcd34performance}\grey. Experiment E2 measures the hop
 directly.
@@ -544,7 +544,7 @@ The first-order model of Equation~\eqref{eq:lmin} names the terms that
 the etcd experiments separate. E2a removes the flush,
 \(d \cdot t_{\mathrm{fsync}}\), and E2b removes the forwarding hop, a
 part of \(\mathit{RTT}_{\mathrm{client}}\). The etcd benchmark found
-leader-only routing slower than routing to all members at 1,000 clients
+leader-only routing slower than routing to all members at 1\,000 clients
 (Section~\ref{sec:etcd}). The prediction for E2b is for an open-loop
 load at 75\% of the maximum sustainable rate, where the forwarding hop
 is expected to dominate. The election timeout sets the scale of a
@@ -754,7 +754,7 @@ Experiment~E5 does not test EPaxos.
 %%blk cft.epaxos.pred.lead
 One published result points the other way for the first part of the
 prediction. Ailijiang et al.\ measured five protocols of Paxi in a local
-network, with keys drawn uniformly from 1,000 objects, much as at 0\%
+network, with keys drawn uniformly from 1\,000 objects, much as at 0\%
 conflict in this thesis. EPaxos performed worst. The authors attribute
 this to the cost of finding and resolving conflicts, which means larger
 messages, more processing and an additional

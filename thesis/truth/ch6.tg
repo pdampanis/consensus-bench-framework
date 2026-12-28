@@ -16,12 +16,12 @@ gist   = Reading rules: five steps per experiment, median with 95% interval, cla
 serves = ch6
 
 [block results.verdicts.01]
-hash   = 6d938af6aff2
+hash   = b40b311bd5c8
 gist   = Of 12 parts of the predictions, eight are supported, two refuted (EPaxos at 0% conflict, CometBFT capacity), one shows no clear difference and one is not testable.
 serves = ch6 RQ4 RQ5
 
 [block results.verdicts.tab]
-hash   = ef9bcf275030
+hash   = 8e75f3ee29bc
 gist   = Table 6.1: every prediction with its key number, its experiment and its outcome.
 serves = ch6 RQ4 RQ5 E1 E2 E3 E4 E5
 
@@ -145,7 +145,7 @@ gist   = Figure 6.4: the flush panel sits at its smallest histogram step of 1 ms
 serves = E2
 
 [block results.e2.read]
-hash   = 1cdcf647ff88
+hash   = 25ef8ae5fb77
 gist   = All parts supported; part (b) holds even if Paxos took no time; the p99.9 without the flush is higher and stays open.
 serves = E2 RQ4
 
@@ -190,7 +190,7 @@ gist   = Figure 6.6: the CPU of seven etcd nodes in one run.
 serves = E3
 
 [block results.e3.read]
-hash   = 7823f4ac5801
+hash   = a6c4d69df929
 gist   = H-CFT-4 no clear difference, because storage ends every ladder; H-BFT-2 refuted by one step of one ladder.
 serves = E3 RQ4
 
@@ -200,7 +200,7 @@ gist   = Question of E4 and the registered text of H-CFT-5.
 serves = RQ4 E4
 
 [block results.e4.ran]
-hash   = e70990541d09
+hash   = c9da42518ce7
 gist   = 20 runs per cell; the same 80 rows ran again without the debug log, decided after the data was seen and never pooled.
 serves = E4 RQ5
 
@@ -210,7 +210,7 @@ gist   = Mann-Whitney with Holm on p50 and p99; only node panels exist for Paxi.
 serves = E4
 
 [block results.e4.01]
-hash   = 429392009894
+hash   = 0b4a69ad9032
 gist   = EPaxos is slower than Paxos in all eight comparisons; the size of its tail belongs to the log.
 serves = E4 RQ4
 
@@ -255,7 +255,7 @@ gist   = 30 leader kills of etcd, 30 validator kills of CometBFT, 3 leader kills
 serves = E5
 
 [block results.e5.measured]
-hash   = 1e568edafc8e
+hash   = 09aa89beb4f8
 gist   = Definitions of failover time and longest gap, with their resolution.
 serves = E5
 
@@ -265,7 +265,7 @@ gist   = All trials of etcd and CometBFT recovered, none of Paxos.
 serves = E5 RQ4
 
 [block results.e5.tab]
-hash   = cea818a9a91d
+hash   = 1e8dc01e208d
 gist   = Table 6.9: failover time, longest gap, lost writes and the delay of the kill command.
 serves = E5
 
@@ -297,7 +297,7 @@ gist   = Table 6.10: refused votes against the failover time in 30 trials.
 serves = E5
 
 [block results.e5.cmt]
-hash   = 201966d72106
+hash   = a29216832a7d
 gist   = The pause of CometBFT returns at each turn of the dead validator, so 22% of the later writes miss their bound.
 serves = E5 RQ4
 
@@ -312,7 +312,7 @@ gist   = All three predictions supported; etcd pauses once, CometBFT again and a
 serves = E5 RQ4
 
 [block results.after.01]
-hash   = 8fe574ec1060
+hash   = 75c0b544231d
 gist   = Four tests after the campaign, three decided after its data was seen and one planned before it; they change no verdict.
 serves = ch6 RQ5
 
@@ -331,7 +331,7 @@ gist   = Table 6.11: the ladders of Paxi without the log.
 serves = ch6 RQ5
 
 [block results.after.gc]
-hash   = df1e169c4efd
+hash   = b1339b4c19e2
 gist   = The pauses of EPaxos lie inside long memory collections of node 2; a coincidence in time from two runs.
 serves = ch6 RQ5
 
@@ -346,13 +346,13 @@ gist   = Table 6.12: harness against native tools at the rates of E1.
 serves = ch6 RQ5
 
 [block results.papers.01]
-hash   = 7b47609e401d
+hash   = 4b4f1bff272d
 gist   = Only direction and order of magnitude compare; published results on EPaxos disagree with each other.
 serves = ch6 RQ4
 
 [block results.papers.tab]
-hash   = fca4bac859fe
-gist   = Table 6.13: twelve published results beside this thesis, with agreement and reason.
+hash   = 486606b4973a
+gist   = Table 6.13: thirteen published results beside this thesis, with agreement and reason.
 serves = ch6 RQ4 E1 E2 E3 E4 E5
 
 [claim results.papers.tab#1]
@@ -398,6 +398,13 @@ cites = cason2021tendermint
 ev    = supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | block latencies include an artificial delay of 1s
         supports cason2021tendermint | corpus:Cason et al. - 2021 - The design, architecture and performance of the Tendermint Blockchain Network.pdf | PDF p. 7 (printed p. 29) | throughput drops, respectively, by 3%, 11%, and 18%
 
+[claim results.papers.tab#11]
+says  = In one datacenter, Buchman measured about 27,000 transactions/s with 4 validators and 15,000 with 8, at the largest blocks.
+cites = buchman2016masc
+ev    = supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 79 (printed p. 68) | Single datacenter
+        supports buchman2016masc | corpus:Buchman_Ethan_201606_Msater+thesis.pdf | PDF p. 76 (printed p. 65) | parameters are set to 1 millisecond
+review = The two values are read from the plot of Figure 9.2; the paper prints no table.
+
 [claim results.papers.tab#9]
 says  = Blocks of crashed proposers are dominated by timeouts.
 cites = cason2021tendermint
@@ -410,7 +417,7 @@ ev    = supports alqahtani2021bottlenecks | corpus:2103.04234v4.pdf | PDF p. 8 |
 review = The paper does not say whether Figure 9 is one datacenter or several; the row names no deployment.
 
 [block results.open.01]
-hash   = ef41f6c33d73
+hash   = 6882f75d92bd
 gist   = Eight effects whose cause is not known.
 serves = ch6 RQ5
 

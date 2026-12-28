@@ -386,11 +386,11 @@ this log.
 The harness issues only writes. A write completes only on commit, so
 every measured latency contains the whole commit path, and the read
 paths of Section~\ref{sec:correctness} are not a variable of the
-experiments. Every write carries a value of 1,024 bytes. A
+experiments. Every write carries a value of 1\,024 bytes. A
 CometBFT transaction carries 16 more characters that make it unique,
 because CometBFT refuses a transaction that it has already seen. Each
 write goes to one
-of \(K = 1{,}000\) keys that are reused throughout the run, the number
+of \(K = 1\,000\) keys that are reused throughout the run, the number
 of keys of the Paxi benchmark~\cite{ailijiang2019dissecting}. One key is
 kept for conflicts, and the other 999 are drawn uniformly at random. The
 draw is pseudo-random: the key of each write is a fixed function of its
@@ -412,7 +412,7 @@ probability \(c\), a write goes to one designated \emph{conflict key}.
 Otherwise, it goes to one of the 999 other keys, drawn uniformly. The
 uniform draw never picks the conflict key, so the expected share of
 writes that hit it is exactly \(c\). At \(c = 50\%\), for example, about 500 of
-every 1,000 writes go to the conflict key and the other 500 spread over
+every 1\,000 writes go to the conflict key and the other 500 spread over
 999 keys. Two concurrent writes therefore collide with a probability of about
 one quarter. At \(c = 0\), two writes share a key with a probability of
 \(1/999\). Every experiment except E4 runs at \(c = 0\), and E4 compares
@@ -703,9 +703,9 @@ chain height of CometBFT, which gives the block interval.
 Each system keeps its defaults on the consensus path:
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[etcd.] The heartbeat interval stays at 100~ms and the election
-  timeout at 1,000~ms~\cite{etcd34tuning}\grey. Two settings off the
+  timeout at 1\,000~ms~\cite{etcd34tuning}\grey. Two settings off the
   commit path change. The storage quota is set to 8~GiB, and automatic
-  compaction, which runs every five minutes, keeps the last 1,000 revisions.
+  compaction, which runs every five minutes, keeps the last 1\,000 revisions.
   A run of three or four minutes ends before the first compaction. At a high
   rate, it can therefore still fill the quota, and etcd then refuses writes
   (Section~\ref{sec:pilot}). The E2a
@@ -715,7 +715,7 @@ Each system keeps its defaults on the consensus path:
   Section~\ref{sec:cometbft}~\cite{cometbft0381config}\grey. Three
   settings change, and none is on the consensus path. First, the number
   of RPC clients that may subscribe to events rises from 100 to
-  2,000~\cite{cometbft0381config}\grey,
+  2\,000~\cite{cometbft0381config}\grey,
   because each \texttt{broadcast\_tx\_commit} in flight holds one
   subscription. Second, the address book accepts private addresses.
   Third, the Prometheus metrics are switched on. The containers run as
@@ -745,7 +745,7 @@ Two records tie each run to the type of its hardware. When the machines
 are created,
 a script records the server type, the CPU model, the number of vCPUs,
 the memory and the kernel of every node. It also measures the latency
-of \texttt{fsync} (1,000 writes of 4~KiB, each followed by
+of \texttt{fsync} (1\,000 writes of 4~KiB, each followed by
 \texttt{fsync}) and the round-trip times to the other nodes. From the first five of these it
 computes a hardware fingerprint, which every run writes into its
 manifest, and a run whose fingerprint differs from the record is not
@@ -767,7 +767,7 @@ values on the testbed.
 %%blk method.studies
 Published measurements of the same protocols shaped parts of this setup.
 Table~\ref{tab:otherstudies} lists six of them. Besides Paxi itself, two
-parts of the code come directly from such a study: the 1,000 keys of the Paxi
+parts of the code come directly from such a study: the 1\,000 keys of the Paxi
 benchmark, and the throughput per unit of CPU of Matte et al. The other matches make it easier to set the results
 beside published ones (Section~\ref{sec:respapers}). The rules for measuring
 come from other papers, which are cited where the rule is used: the intended
@@ -794,7 +794,7 @@ ran on machines of AWS.}
 \textbf{Different here} \\
 \midrule
 Ailijiang et al., Paxi~\cite[pp.~1703--1704]{ailijiang2019dissecting} &
-9 nodes with 2 vCPUs and 8~GB in one zone; 1,000 keys; half reads; more and
+9 nodes with 2 vCPUs and 8~GB in one zone; 1\,000 keys; half reads; more and
 more clients until the system is full &
 Paxi, the number of keys, the size of the nodes, one zone &
 3 nodes; only writes; open loop; etcd as a product with its log on disk, which
@@ -812,7 +812,8 @@ CometBFT as it is released, not a new implementation in one framework;
 values of 1~KiB \\
 \addlinespace
 Moraru et al., EPaxos~\cite[pp.~369--371]{moraru2013epaxos} &
-3 and 5 replicas; one client machine that sends batches in an open loop; 16~B
+3 and 5 replicas; one client machine that sends batches in an open loop, and a
+closed loop for the latency; 16~B
 and 1~KB; one replica fails &
 Separate client machine, open loop, values of about 1~KB, reply after
 execution, failure of the leader &
@@ -826,7 +827,7 @@ timeouts &
 4 and 7 validators in one datacenter; open loop \\
 \addlinespace
 Ongaro and Ousterhout, Raft~\cite[p.~317]{ongaro2014raft} &
-5 servers; the leader crashes 1,000 times for each choice of timeout &
+5 servers; the leader crashes 1\,000 times for each choice of timeout &
 Many trials of one fault, shown as a distribution &
 30 trials; an unchanged product with its default timeout \\
 \bottomrule
@@ -847,7 +848,7 @@ Many trials of one fault, shown as a distribution &
 %%blk method.pilot.01
 The systems differ in capacity by a wide margin, so one absolute rate
 would overload some of them and leave others idle. A comparison at
-2,000 writes per second, for example, could find one system at a
+2\,000 writes per second, for example, could find one system at a
 quarter of its capacity and another far beyond it. The experiments
 therefore set the load of each system as a percentage of its own
 \emph{maximum sustainable rate} \(r_{\max}\), which a pilot measures
@@ -861,10 +862,10 @@ was at least 95\% of the offered rate. The step must also pass the rate
 check that every steady run of the campaign must pass
 (Section~\ref{sec:validity}). \(r_{\max}\) is the highest qualifying
 step. Suppose that
-a system achieves 3,990 writes per second when 4,000 are offered and
-4,600 when 5,000 are offered. The first step qualifies and the second
-does not, so \(r_{\max} = 4{,}000\), and E1 runs this system at 1,000,
-3,000 and 4,000 writes per second. One ladder gives \(r_{\max}\)
+a system achieves 3\,990 writes per second when 4\,000 are offered and
+4\,600 when 5\,000 are offered. The first step qualifies and the second
+does not, so \(r_{\max} = 4\,000\), and E1 runs this system at 1\,000,
+3\,000 and 4\,000 writes per second. One ladder gives \(r_{\max}\)
 once for each system and size, so \(r_{\max}\) is an estimate with the
 resolution of one step. If the rate, and not a short disturbance, made
 the next steps fail, the true limit is at most 25\% above
@@ -911,7 +912,7 @@ the \(r_{\max}\) of each system. At each rate, both sides measure the achieved
 throughput and the median
 latency. Both tools are closed-loop clients with a rate limit, so the
 medians are compared only when each side achieved at least 95\% of the
-rate. The values have 1,024 bytes for etcd and 10 bytes for Paxos,
+rate. The values have 1\,024 bytes for etcd and 10 bytes for Paxos,
 because the client of Paxi writes only values of that size. The
 results of the harness must lie within 15\% of those of the native tool,
 or the difference must be explained before the campaign.
@@ -1069,8 +1070,9 @@ and a late change could bring a new error. Its effect depends on the comparison:
   the gaps after a node kill and the medians of CometBFT.
   \item Two cells with the same client and the same rate carry nearly the same
   difference, so most of it cancels in their comparison.
-  \item The medians of Paxos and EPaxos are read slightly too high beside those
-  of etcd.
+  \item The size of the error differs between the systems and the loads
+  (Table~\ref{tab:resg3}), so a small difference between the medians of two
+  systems is not safe.
 \end{itemize}
 After the last run of the campaign, the calibration ran again on the same
 machines, at the rates of the campaign. Section~\ref{sec:resafter} gives the
@@ -1083,7 +1085,7 @@ The ladder also fixes the window of in-flight writes for each system
 and size, \(\lceil 2 \cdot r_{\max} \cdot L_{99} \rceil\). Here
 \(L_{99}\) is the largest 99th-percentile latency over every run of
 every qualifying step up to \(r_{\max}\), so a slow step
-widens the window. A later run can never narrow it. At 4,000
+widens the window. A later run can never narrow it. At 4\,000
 writes per second and \(L_{99} = 20\)~ms, for example, about 80 writes
 are in flight, and the window holds 160. A run with a node kill needs
 more room, because the writes held by the dead node stay in the window
@@ -1130,7 +1132,7 @@ Table~\ref{tab:experiments} specifies the five experiments. A
 \emph{cell} is one configuration: one system, one cluster size, one
 load level, one conflict ratio and one variant. A \emph{run} is one
 measurement of a cell on a fresh cluster. Each cell of E1, E2 and E3 has
-eight runs and needs six valid ones, each cell of E4 has 20 runs, and E5
+eight runs and needs six valid ones, so it can lose two. Each cell of E4 has 20 runs, and E5
 has a fixed number of trials per system, 279 runs in total. The experiment is part of the identity of
 a cell. The runs of E4 are therefore never pooled with those of E1, even
 when the rate of a system in E4 equals its rate in E1.
@@ -1275,8 +1277,8 @@ reply is enough, so the reply to a pale arrow is not drawn.}%
 %%blk method.exp.length
 The length of a run follows from the tail that it must resolve. A
 steady run discards a warmup of 60~s and then measures for
-\(\max(120~\mathrm{s},\ 15{,}000 / r)\), where \(r\) is its rate in
-writes per second. Every steady run therefore measures at least 15,000
+\(\max(120~\mathrm{s},\ 15\,000 / r)\), where \(r\) is its rate in
+writes per second. Every steady run therefore measures at least 15\,000
 writes, and its 99.9th percentile has at least 15 writes above it. These
 writes
 are not independent, because one stall can delay many of them together.
@@ -1394,7 +1396,7 @@ Which rates does Paxi hold without the log? & The ladders of Paxos and
 EPaxos, with one run per step & The highest step that holds is named with its
 single run. It replaces no \(r_{\max}\) \\
 \addlinespace
-Why does EPaxos pause? & Two runs of EPaxos with the log and with one line
+Why does EPaxos pause? & Three runs of EPaxos with the log and with one line
 for each collection of unused memory & The slow seconds are compared with the
 times of the collections. A match in time does not prove a cause \\
 \addlinespace
@@ -1634,7 +1636,7 @@ merges the histograms of a cell into one before it reads a percentile.
 The \(q\)-th percentile is the \(\lceil qN/100 \rceil\)-th smallest of
 the \(N\) pooled values. For the E1 cells at 75\%, a percentile plot also
 shows the pooled distribution from the median up to the 99.99th
-percentile. If each of eight runs measures only 15,000 writes, about
+percentile. If each of eight runs measures only 15\,000 writes, about
 twelve pooled writes lie above the 99.99th percentile, so the end of the
 curve then shows single events. The share of timed-out writes stands
 beside every pooled
@@ -1969,7 +1971,9 @@ predictions and a diary of what happened during the campaign. The archive of
 the raw results, about 600~MB, is kept outside it. Appendix~\ref{app:record}
 lists its folders and files. The method was frozen in the
 commit \texttt{1455a01}, before the first run of the campaign. After the campaign, this chapter was
-completed and corrected, but no rule in it changed.
+completed and corrected. No load level, check, threshold or statistic changed. One
+sentence of the claim rule became stricter: a claim about Paxi must now also say
+that its debug log was on.
 
 %%blk method.trust.head
 \subsection{Why the numbers can be trusted}
@@ -2208,7 +2212,7 @@ Chapter~\ref{ch:decision} discusses the threats together with the results.
   Paxos leader as well, although its data stays in memory. At these levels,
   the results therefore hold for these disks.
   \item \emph{One shape of write.} Every write carries 1~KiB to one of
-  1,000 keys, and conflicts come from one hot key. Reads, other value
+  1\,000 keys, and conflicts come from one hot key. Reads, other value
   sizes and other patterns of conflict are not measured.
   \item \emph{Paxi's EPaxos.} Paxi's EPaxos differs from the published
   protocol in three ways. First, it executes the committed commands of

@@ -212,6 +212,9 @@ def values():
             c = cell(NCELLS, system=s, conflict=x)
             add_cell(f"nolog.{s}.c{k}", c, "e4-nolog/cells.csv")
             add(f"nolog.{s}.c{k}.tpcpu", float(c["tpcpu_median"]), "e4-nolog/cells.csv, tpcpu_median")
+    for k, cs, kw in (("e4", CELLS, {"exp": "E4"}), ("nolog", NCELLS, {})):
+        a, b = (float(cell(cs, system=s, conflict="0.0", **kw)["tpcpu_median"]) for s in ("paxos", "epaxos"))
+        add(f"{k}.tpcpu.ratio", a / b, "writes per CPU at 0 %, Paxos over EPaxos")
     for r in NCOMP:
         if r["factor"] == "system":
             k, m = int(100 * float(r["conflict"])), r["metric"][:3]
@@ -301,13 +304,16 @@ def values():
     for s in ("paxos", "epaxos"):
         top = max(int(float(r["rate_ops_s"])) for r, _ in steps if r["system"] == s)
         add(f"nolog.rmax.{s}", f"{top:,}".replace(",", "\\,"), "highest step that held")
+        add(f"nolog.load.{s}", str(round(100 * float(NRUNS[0]["rate_ops_s"]) / top)), "the rate of E4 in % of it")
     r = next(r for r, _ in steps if r["run_id"] == "paxos-n3-step-r9095")
     add("nolog.cpu.leader", float(r["cpu_leader_pct"]), "logtest-steps/runs.csv, step 9095")
     add("nolog.cpu.follower", float(r["cpu_follower_max_pct"]), "the busier follower")
 
-    KEYS.append("RQ4 — E4 side test on the garbage collection of Paxi, two runs with the log")
-    for name, k in (("epaxos-n3-r100-b1", "r7276"), ("epaxos-n3-r75-b1-1", "r5457")):
-        d = ARC / "sidetests/logtest-gc/2026-12-28T063112Z/results/epaxos/baseline/size3" / name
+    KEYS.append("RQ4 — E4 side test on the garbage collection of Paxi, three runs with the log")
+    for name, k in (("failed-attempts/epaxos-n3-r100-b1-1", "r7276first"),
+                    ("results/epaxos/baseline/size3/epaxos-n3-r100-b1", "r7276"),
+                    ("results/epaxos/baseline/size3/epaxos-n3-r75-b1-1", "r5457")):
+        d = ARC / "sidetests/logtest-gc/2026-12-28T063112Z" / name
         slow, inside, share, longest = collections_of_node2(d)
         add(f"gc.{k}.slow", str(slow), "seconds 60 on with < 95 % of the offered writes, before the stop")
         add(f"gc.{k}.inside", str(inside), "of these, inside a collection of node 2 longer than 0.5 s")
@@ -315,6 +321,7 @@ def values():
         add(f"gc.{k}.longest", longest, "the longest collection of node 2, s")
 
     KEYS.append("RQ3 — comparability: the harness against the native tools (G3), at the rates of E1")
+    diff = {}
     for f in sorted(glob.glob(str(ARC / "g3/2026-12-2[78]T*/g3.tsv"))):
         if Path(f).parent.name < "2026-12-27T23":
             continue
@@ -324,6 +331,9 @@ def values():
                 for c in ("harness", "native", "ratio"):
                     add(f"{k}.{c}", float(r[c]), "/".join(f.split("/")[-3:]))
                 add(f"{k}.diff", float(r["harness"]) - float(r["native"]), "harness - native")
+                diff[k] = float(r["harness"]) - float(r["native"])
+    et, px = base - diff["g3.etcd.r21316"], pax - diff["g3.paxos.r6821"]
+    add("e2.flushshare.client", 100 * (et - nof) / (et - px), "the share if the client reads E1 too high and E2a not")
 
 
 def collections_of_node2(d):

@@ -27,7 +27,7 @@ gist   = The limits come from two sources: the threats known in advance and any 
 serves = ch8 RQ3
 
 [block conclusions.limits.design]
-hash   = 92c87559e67b
+hash   = 897f28ad8732
 gist   = Six limits of the design bound the results: small clusters in one place, one kind of fault, one implementation per protocol, four systems, one workload, few runs.
 serves = ch8 RQ3 RQ4 RQ5
 

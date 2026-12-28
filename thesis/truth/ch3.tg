@@ -621,7 +621,7 @@ ev    = supports repo | repo:harness/src/test/resources/goldens/etcd-size3-start
 review = Evidence by absence: the pinned start commands set neither --heartbeat-interval nor --election-timeout.
 
 [block cft.raft.impl.04]
-hash   = 8f550c0333f4
+hash   = 0c9889c70a65
 gist   = Round-robin routing sends about two of three writes through a follower first; etcd's documentation does not isolate this hop, so E2 measures it.
 serves = RQ3 E1 E2
 
@@ -682,7 +682,7 @@ says  = In E5 the harness kills the member that is the leader at the moment of t
 ev    = supports repo | repo:harness/src/main/java/gr/thesis/bench/campaign/RemoteRunner.java | faultTargetIndex | every other system must still name its DETECTED leader
 
 [block cft.raft.pred.lead]
-hash   = baed7c9f495c
+hash   = b522d205d12f
 gist   = The latency model names what E2 removes (the flush, the forwarding hop), and one published result points against the routing prediction.
 serves = ch3.job RQ3 E2
 
@@ -954,7 +954,7 @@ says  = E5 does not test EPaxos.
 ev    = supports repo | repo:scripts/gen_plan.py | lines 131-133 | epaxos has no leader to kill
 
 [block cft.epaxos.pred.lead]
-hash   = 2715b885be5a
+hash   = 062333257365
 gist   = One published Paxi result, with a similar key set-up but larger clusters, contradicts the 0 % part of H-CFT-5; the prediction follows from the protocol, and E4 tests whether the processing cost outweighs it.
 serves = RQ4 E4
 

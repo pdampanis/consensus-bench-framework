@@ -435,7 +435,7 @@ serves = RQ1 RQ2 RQ3 RQ4 RQ5
 # ================================================================ §1.4
 
 [block intro.scope.01]
-hash   = 25a2feafcf67
+hash   = d58b91bcdc8f
 gist   = Four systems in depth, Kafka, PBFT and HotStuff from the literature: eight runs per base cell, 20 per E4 cell, 30/30/3 kills, at least 15,000 operations per run.
 serves = ch1.plan E1 E4 E5
 
