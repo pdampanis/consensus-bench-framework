@@ -936,6 +936,124 @@ stops for longer than \meas{tendermint.gap.longest} whole seconds, but its pause
 back until the end of every trial.
 
 % ---------------------------------------------------------------------
+%%blk results.after.head
+\section{Tests after the campaign}
+\label{sec:resafter}
+
+%%blk results.after.01
+The campaign left three questions about its own setup: what the debug log of Paxi
+does, why EPaxos pauses, and how much the harness itself adds. Four tests on the same
+machines looked for answers, from 27 December 2026, 22:43, to 28 December, 06:27 UTC.
+The first is the repeat of E4 in Table~\ref{tab:rese4}, which followed a first try with
+nine of its rows. All four were decided after
+the data of the campaign was seen, and the rules for reading them were written before
+their runs. They change no verdict. E1, E5 and the ladders with repeated steps were
+not run again without the log.
+
+%%blk results.after.ladder
+\textbf{The highest rates without the log.} Table~\ref{tab:resladder} repeats the
+ladders without the log, with one run per step. Paxos now holds
+\meas{nolog.rmax.paxos} writes/s instead of \meas{pilot.rmax.paxos.n3}, and EPaxos
+\meas{nolog.rmax.epaxos} instead of \meas{pilot.rmax.epaxos.n3}. The
+\(r_{\max}\) of Paxos in Table~\ref{tab:respilot} is therefore the limit of Paxi with
+its default log on these disks. EPaxos holds its two highest steps only with a 99th
+percentile near one second. In the four steps that failed, the writes stopped first.
+About 40 to 60~s later, the memory of the servers was full and the kernel ended
+them. The full memory is therefore not the cause of the stop, and the cause is not
+known.
+
+%%blk results.after.laddertab
+\begin{table}[tbp]
+\centering
+\caption[The ladders of Paxi without its debug log.]%
+{The ladders of Paxi without its debug log: one run per step, latency in ms. These
+runs are not part of the campaign. A difference of one step can arise by chance. A
+failed step has no latency. \enquote{Not run} marks a step above or below the ladder
+of that system.}
+\label{tab:resladder}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}rllll@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{Paxos}} & \multicolumn{2}{c}{\textbf{EPaxos}} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+\textbf{Writes/s} & \textbf{p50} & \textbf{p99} & \textbf{p50} & \textbf{p99} \\
+\midrule
+7\,276 & not run & & \meas{nolog.step.epaxos.r7276.p50} &
+\meas{nolog.step.epaxos.r7276.p99} \\
+9\,095 & \meas{nolog.step.paxos.r9095.p50} & \meas{nolog.step.paxos.r9095.p99} &
+\meas{nolog.step.epaxos.r9095.p50} & \meas{nolog.step.epaxos.r9095.p99} \\
+11\,369 & \meas{nolog.step.paxos.r11369.p50} & \meas{nolog.step.paxos.r11369.p99} &
+\meas{nolog.step.epaxos.r11369.p50} & \meas{nolog.step.epaxos.r11369.p99} \\
+14\,211 & \meas{nolog.step.paxos.r14211.p50} & \meas{nolog.step.paxos.r14211.p99} &
+failed & \\
+17\,764 & \meas{nolog.step.paxos.r17764.p50} & \meas{nolog.step.paxos.r17764.p99} &
+failed & \\
+22\,205 & \meas{nolog.step.paxos.r22205.p50} & \meas{nolog.step.paxos.r22205.p99} &
+not run & \\
+27\,756 & \meas{nolog.step.paxos.r27756.p50} & \meas{nolog.step.paxos.r27756.p99} &
+not run & \\
+34\,695 & failed & & not run & \\
+43\,369 & failed & & not run & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%%blk results.after.gc
+\textbf{The pauses of EPaxos.} Paxi is written in Go, whose runtime stops to collect
+unused memory. Two runs of EPaxos, with the log on, recorded every such collection.
+At \meas{pilot.rmax.epaxos.n3} writes/s, \meas{gc.r7276.slow} seconds before the stop
+of the run had less than 95\% of the offered writes, and all
+\meas{gc.r7276.inside} lie inside a collection of node~2 that lasted longer than
+0.5~s. At \meas{e1.epaxos.r75.rate} it was \meas{gc.r5457.inside} of
+\meas{gc.r5457.slow}. Such collections cover \meas{gc.r7276.share} and
+\meas{gc.r5457.share}\% of the time, so chance alone does not explain the match. The
+longest took \meas{gc.r7276.longest}~s. This is still a coincidence in time from two
+runs, and not a test with the collector switched off. Why node~2 collects for longer
+than the other two is not known.
+
+%%blk results.after.g3
+\textbf{The harness against the native tools.} At the rates of E1, the harness and the
+benchmark tool of each system ran one after the other (Table~\ref{tab:resg3}). etcd
+stays within the band of 15\% that was set before the pilot. Paxos does not: the
+harness reads \meas{g3.paxos.r6821.diff} to \meas{g3.paxos.r2274.diff}~ms more than
+the tool. The harness counts from the planned time of a write, which explains about
+0.06~ms. The sleep states of the processor of the load generator explain a further
+part. The rest is not explained. No verdict depends on it. The gaps that decide
+E1 and E5 are much larger, Paxos and EPaxos share the same client in E4, and
+Section~\ref{sec:rese2} shows that the value of Paxos cannot decide H-CFT-2~(b).
+
+%%blk results.after.g3tab
+\begin{table}[tbp]
+\centering
+\caption[The harness against the native benchmark tools.]%
+{The harness against the native benchmark tools at the rates of E1, one round per
+rate: median latency in ms. The writes have 1\,024 bytes for etcd and 10 bytes for
+Paxos, the only size that the tool of Paxi writes.}
+\label{tab:resg3}
+\footnotesize
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+\textbf{System} & \textbf{Writes/s} & \textbf{Harness} & \textbf{Tool} &
+\textbf{Ratio} & \textbf{Within 15\%} \\
+\midrule
+etcd & 7\,105 & \meas{g3.etcd.r7105.harness} & \meas{g3.etcd.r7105.native} &
+\meas{g3.etcd.r7105.ratio} & yes \\
+etcd & 21\,316 & \meas{g3.etcd.r21316.harness} & \meas{g3.etcd.r21316.native} &
+\meas{g3.etcd.r21316.ratio} & yes \\
+etcd & 28\,422 & \meas{g3.etcd.r28422.harness} & \meas{g3.etcd.r28422.native} &
+\meas{g3.etcd.r28422.ratio} & yes \\
+Paxos & 2\,274 & \meas{g3.paxos.r2274.harness} & \meas{g3.paxos.r2274.native} &
+\meas{g3.paxos.r2274.ratio} & no \\
+Paxos & 6\,821 & \meas{g3.paxos.r6821.harness} & \meas{g3.paxos.r6821.native} &
+\meas{g3.paxos.r6821.ratio} & no \\
+Paxos & 9\,095 & \meas{g3.paxos.r9095.harness} & \meas{g3.paxos.r9095.native} &
+\meas{g3.paxos.r9095.ratio} & no \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------
 %%blk results.papers.head
 \section{Published numbers beside these results}
 \label{sec:respapers}
@@ -1033,3 +1151,56 @@ Direction only: their wait before a commit is 2~ms, here it is 1~s \\
 \end{tabularx}
 \end{table}
 
+% ---------------------------------------------------------------------
+%%blk results.open.head
+\section{What stays open}
+\label{sec:resopen}
+
+%%blk results.open.01
+The data shows the following effects but not their cause. No statement of this thesis
+rests on a guess about them.
+\begin{enumerate}[topsep=3pt,itemsep=0pt]
+  \item EPaxos at \meas{pilot.rmax.epaxos.n3} writes/s stops for good in 13 of
+  \meas{epaxos.rmax.attempts} attempts (E1). A long collection of memory lies near the
+  pauses, but the final stop is not explained.
+  \item Paxos and EPaxos without the debug log also stop at their first failed step, before
+  their memory is full.
+  \item The median of etcd at \meas{pilot.rmax.etcd.n3} writes/s has two levels, which go
+  with the place of the leader (E3).
+  \item In two runs of etcd, a pause of less than 0.1~s filled the window of open requests.
+  The time of the flushes shows nothing at these moments.
+  \item etcd without the flush has the lower median but the higher 99.9th percentile (E2).
+  \item The first eight runs of Paxos in E4 have a 99th percentile of
+  \meas{e4.paxos.first8.p99}~ms, and the other 32 of \meas{e4.paxos.other32.p99}~ms.
+  \item CometBFT held a higher rate with seven validators than with four (E3).
+  \item The harness reads the median of Paxos higher than the tool of Paxi, and only a part of
+  the difference is explained.
+\end{enumerate}
+
+%%blk results.open.02
+Two rules follow for the next chapters. A statement about the protocols Paxos and EPaxos uses
+the runs without the log, and a statement about Paxi as it is delivered may use the campaign.
+A comparison of etcd with Paxi compares a product that writes to disk with a prototype that
+keeps its data in memory, so it is about the two systems and not about their protocols
+(Section~\ref{sec:comparability}).
+
+% ---------------------------------------------------------------------
+%  Caveats that Chapters 7 and 8 need (a list, not text):
+%   - Paxi ran with its default debug log in the pilot and the campaign.
+%     Its data is in memory, its disk use is not zero. The r_max of Paxos
+%     is the limit of that log on these disks.
+%   - A statement about the protocols Paxos and EPaxos: nolog.* keys only.
+%     The size of the EPaxos tail in the campaign belongs to the log.
+%   - E1, E5 and the ladders with repeated steps have no runs without it.
+%   - H-BFT-1 is not testable; EPaxos at its r_max supports no claim.
+%   - The r_max of etcd is a storage limit (8 GiB in a 180 s run), equal at
+%     all sizes. It is no capacity of etcd and shows no effect of size.
+%   - The rise of CometBFT from n = 4 to 7 is one step in one ladder.
+%   - etcd at r_max: the level goes with the place of the leader. Quote the
+%     interval, not only the median.
+%   - 22 % of the writes of CometBFT after a kill exceed their 5 s bound:
+%     "keeps committing" is not "keeps serving in time".
+%   - The harness reads the median of Paxos 0.11 to 0.27 ms high.
+%   - Table keys e1.* are medians of runs; the keys without "e1." (such as
+%     paxos.p99.n3) are percentiles of all runs merged. Do not mix them.
+%   - One datacenter, three to seven nodes, writes of 1 KiB, no reads.
