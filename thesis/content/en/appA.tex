@@ -5,6 +5,11 @@
 %  The pictures in figures/evidence/ are crops; nothing is drawn on them.
 % =====================================================================
 
+% Straight quotes stay straight in the log lines.
+\makeatletter
+\def\verbatim@font{\normalfont\ttfamily\addfontfeatures{Ligatures=TeXOff}}
+\makeatother
+
 %%blk record.head
 \chapter{The record of the campaign}
 \label{app:record}
@@ -109,7 +114,8 @@ panel averages over 30~s, so a change looks slower than it was.
 %%blk record.etcd.01
 Run \path{etcd-n3-r75-b1}, \meas{e1.etcd.r75.rate} writes/s offered. In
 \path{logs/thesis-etcd1.log.gz}, node~1 wins the election when the cluster
-starts. Later it only reports how far it has cut its log:
+starts. Later lines report, among other things, how far it
+has cut its log:
 
 {\scriptsize
 \begin{verbatim}
@@ -382,9 +388,11 @@ off, as is the column of launch times.}
 
 %%blk record.cloud.fig.cpu
 \begin{figure}[p]
-\centering
-\includegraphics[angle=90,width=\linewidth,height=0.9\textheight,keepaspectratio]%
+\begin{minipage}[c]{0.75\linewidth}
+\includegraphics[angle=90,width=\linewidth,height=0.99\textheight,keepaspectratio]%
 {figures/evidence/aws-cpu.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.22\linewidth}
 \caption[CPU of the nine servers in the first block, from CloudWatch.]%
 {CPU of the nine servers in the first block, 27~December, 04:12 to 06:42, from
 CloudWatch: 5-minute averages, in percent; a point marks the start of its
@@ -393,4 +401,5 @@ grey nodes 1 and~6, orange nodes 2 and~7, brown node~3 and the monitoring
 server. The high point of node~3 at 04:50 falls after the Paxos leader kill of
 Figure~\ref{fig:recpaxoskill}. The title of the graph is cut off.}
 \label{fig:reccpu}
+\end{minipage}
 \end{figure}
