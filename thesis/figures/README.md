@@ -34,6 +34,8 @@ At the root of the repository:
 It reads `ARCHIVES/campaign`, `ARCHIVES/analysis` and other folders of the
 archive, and takes about 30 seconds. It writes the five plots, the five
 dashboard panels and the Chapter 6 values of `../data/measurements.tex`.
+`scripts/rebuild_ch6.sh ARCHIVES` also makes the tables of `ARCHIVES/analysis`
+again first, from the raw runs, and takes about a minute.
 To change a plot, edit `figures()` in that script. `git status` then shows
 what changed.
 
