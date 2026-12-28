@@ -263,13 +263,70 @@ the kill to the first commit is measured at the client
 (Section~\ref{sec:experiments}).
 
 %%blk record.kill.etcd.head
-\subsection{etcd: a new leader in one election}
+\subsection{etcd: one experiment in full}
+\label{sec:reckillfull}
 
 %%blk record.kill.etcd.01
-Trial \path{etcd-n3-lk-r50-b1-1}. The leader is node~2. The file
-\path{events/10.0.0.12.txt} records the kill at second 1798345289, which is
-04:21:29. Node~3 (\path{logs/thesis-etcd3.log.gz}) loses the connection,
-starts an election and wins it with no refused vote:
+Every run of the campaign went through the same steps, and the runs of E5 also had a
+kill. This section shows the steps for one trial, from the command to the verdict. The trial is
+\path{etcd-n3-lk-r50-b1-1}: three nodes, 14\,211~writes/s for 240~s, which is 50\% of
+the highest rate, and a kill of the leader at second~120. Listing~\ref{lst:trial}
+shows its row in the plan and its result files.
+
+\textbf{1. The plan starts.} One command on the author's laptop checks all
+servers against the plan and then starts the plan on the load generator:
+
+{\scriptsize
+\begin{verbatim}
+scripts/aws/run_plan.sh campaign/campaign-2026-12/campaign.tsv campaign
+\end{verbatim}}
+
+From then on, the harness on the load generator works alone and sends its commands to
+the nodes over SSH. It begins this trial at 04:19:22.
+
+%%blk record.kill.etcd.start
+\textbf{2. The nodes start.} The harness starts one container on each of the three
+nodes. This is the command for node~1, with line breaks added and the digest cut:
+
+{\scriptsize
+\begin{verbatim}
+docker run -d --name thesis-etcd1 --network host quay.io/coreos/etcd@sha256:5a65b4c6...
+  etcd --name etcd1
+  --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls http://10.0.0.11:2379
+  --listen-metrics-urls http://0.0.0.0:2381
+  --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls http://10.0.0.11:2380
+  --initial-cluster etcd1=http://10.0.0.11:2380,etcd2=http://10.0.0.12:2380,
+                    etcd3=http://10.0.0.13:2380
+  --initial-cluster-state new --initial-cluster-token thesis-bench
+  --quota-backend-bytes 8589934592
+  --auto-compaction-mode revision --auto-compaction-retention 1000
+\end{verbatim}}
+
+The log of the campaign does not repeat this text. It comes from the reference file
+\path{etcd-size3-start-stop.txt}, which the tests of the harness compare with the code.
+
+\textbf{3. The load runs.} The writes start at 04:19:29 and go to the three members in
+turn. The first 60~s are the warm-up.
+
+%%blk record.kill.etcd.kill
+\textbf{4. The leader dies.} The harness asks etcd which member leads. It is
+node~2, so the harness sends \texttt{docker kill thesis-etcd2} to this node. Its log
+counts the nodes from~0:
+
+{\scriptsize
+\begin{verbatim}
+04:21:29.885 ... phase: fault inject ... LEADER_KILL on node index 1 (thesis-etcd2)
+04:21:29.982 ... phase: fault marked at t=120133 ms
+\end{verbatim}}
+
+The mark is set when the command has returned, and the recovery time counts from it.
+On node~2, Docker records the kill in the same second
+(\path{events/10.0.0.12.txt}).
+
+%%blk record.kill.etcd.elect
+\textbf{5. The others elect a new leader.} Node~3 (\path{logs/thesis-etcd3.log.gz})
+loses the connection, waits for its election timeout, and wins with its own vote and
+that of node~1. This is the case of Figure~\ref{fig:raftelection}(a):
 
 {\scriptsize
 \begin{verbatim}
@@ -282,11 +339,59 @@ raft2026/12/27 04:21:31 INFO: b121c39a868b294a has received 2 MsgVoteResp votes 
 raft2026/12/27 04:21:31 INFO: b121c39a868b294a became leader at term 3
 \end{verbatim}}
 
-Two entries are wrapped here to fit the page. The
-Raft lines carry whole seconds only. In \path{manifest.json} of the trial:
-the field \texttt{failover\_ms} is 1320. In Figure~\ref{fig:recetcdkill} the line of
-the killed node falls, and the two others stay near the offered rate. Their
-small dip is the 30~s average over a short pause, not 30~s of slow service.
+Two entries are wrapped here to fit the page. The Raft lines carry whole seconds
+only. The connection broke 0.03~s before the mark, so the recovery time of this
+trial is too short by about this much.
+
+%%blk record.kill.etcd.writes
+\textbf{6. The writes stop and come back.} The first commit after the mark comes
+1320~ms after it (\texttt{failover\_ms} in \path{manifest.json}).
+Table~\ref{tab:recetcdkill} shows what happened to the writes that were planned for
+each second. In total, 19\,640 writes have an unknown result. The connection of 170 of
+them broke with the kill, and 19\,470 got no answer within 5~s. etcd may have stored
+some of them, so they count as not committed, but not as lost
+(Section~\ref{sec:outcomes}).
+
+%%blk record.kill.etcd.tab
+\begin{table}[htbp]
+\centering
+\small
+\caption[etcd: the writes around a leader kill.]%
+{Trial \path{etcd-n3-lk-r50-b1-1}: the writes planned for each second around the kill,
+which is marked at second 120.13. All other seconds after the warm-up are like the
+first row. From \path{outcomes.csv}.}
+\label{tab:recetcdkill}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+\textbf{Second} & \textbf{Planned} & \textbf{Committed} & \textbf{Unknown} \\
+\midrule
+119 & 14\,211 & 14\,211 & 0 \\
+120 & 14\,211 & 989 & 13\,222 \\
+121 & 14\,211 & 7\,793 & 6\,418 \\
+122 & 14\,211 & 14\,211 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%%blk record.kill.etcd.verdict
+\textbf{7. The run is checked.} The load ends at 04:23:29. The harness saves the
+metrics from Prometheus and makes the checks of Section~\ref{sec:validity}:
+
+{\scriptsize
+\begin{verbatim}
+04:23:50.654 ... validity ...: VALID (12 pass, 0 fail, 0 skip)
+04:23:50.654 ... remote-run complete: 2538340 committed after warmup, 19640 errors
+\end{verbatim}}
+
+One of the checks compares the kill with a second witness: the counter of leader
+changes of etcd itself rises from 1 to~2 (Listing~\ref{lst:trial}). Then the harness
+removes the containers and their data, and the next run of the plan starts.
+
+\textbf{8. The result.} The trial is one of 30. It is by chance their median, and the
+verdict of Section~\ref{sec:rese5} rests on all of them. Figure~\ref{fig:recetcdkill}
+shows the same minutes in Grafana. The line of the killed node falls, and the two
+others stay near the offered rate. Their small dip is the 30~s average over a short
+pause, not 30~s of slow service.
 
 %%blk record.kill.etcd.fig
 \begin{figure}[htbp]
