@@ -5,7 +5,7 @@ the machines agree. **How do real consensus systems behave under load, and what 
 leader dies?**
 
 This Java 21 framework measures it on real servers. It starts a cluster, sends writes at a fixed
-rate, kills the leader in the failure tests, and records what a client sees. One load generator
+rate, kills a node in the failure tests, and records what a client sees. One load generator
 drives four systems in the same way: **etcd** (Raft), **Paxos**, **EPaxos** and **CometBFT**
 (Byzantine). It is the measuring part of a master's thesis.
 
@@ -23,18 +23,22 @@ The client uses the three nodes in turn. A write that reaches a follower goes on
 
 On 27 December 2026, 279 runs measured the four systems on AWS, and 271 of them are valid.
 
-| System (nodes) | Highest rate held, writes/s | Median latency ¹ | 99th percentile ¹ | After one node was killed |
+| System (nodes) | Highest rate held, writes/s ¹ | Median latency ² | 99th percentile ² | After one node was killed |
 |---|---|---|---|---|
 | etcd (3) | 28,422 | 2.06 ms | 28.9 ms | commits again after 1.32 s (median of 30 trials, longest 9.48 s) |
 | Paxos in Paxi (3) | at least 9,095 | 0.535 ms | 8.96 ms | never commits again (3 trials) |
-| EPaxos in Paxi (3) | 7,276 ² | 0.713 ms | 618 ms | not tested, it has no leader |
+| EPaxos in Paxi (3) | 7,276 ³ | 0.713 ms | 618 ms | not tested, it has no leader |
 | CometBFT (4) | 745 | 1,130 ms | 1,720 ms | keeps going, but pauses for about 6 s every 11 s (30 trials) |
 
-¹ At 75 % of the highest rate of that system, so the loads differ. ² Only 2 of 15 attempts of the campaign held this rate.
+¹ Found in the pilot. For etcd and Paxos it is a limit of this set-up: etcd filled its storage limit of 8 GiB, and Paxi's
+debug log filled the disk. Without that log, Paxos held at least 27,756 writes/s, with one run per step.<br>
+² At 75 % of the highest rate of that system, so the loads differ.<br>
+³ Only 2 of 15 attempts of the campaign held this rate.
 
-- **Default settings weigh a lot.** At this load, the wait for the disk makes 79 % of the gap between etcd and Paxos.
-  Without Paxi's debug log, the 99th percentile of EPaxos falls from 499 to 1.74 ms (test E4).
-- **EPaxos was slower than Paxos at the same rate**, also when no two writes touched the same key.
+- **Default settings weigh a lot.** The wait for the disk makes about 79 % of the gap between the medians of etcd and Paxos,
+  each at 75 % of its own highest rate. In a repeat after the campaign without Paxi's debug log, the 99th percentile of EPaxos
+  fell from 499 to 1.74 ms at 5,457 writes/s. At 9,095 writes/s it was high again (818 ms, one run).
+- **At the same rate, 5,457 writes/s, EPaxos was slower than Paxos**, also without a shared hot key.
 - **The order in normal operation did not predict what a failure does.**
 - **The predictions:** of 12 parts, 8 are supported and 2 refuted. 1 shows no clear difference, and 1 cannot be tested.
 
@@ -76,7 +80,7 @@ node because it must also survive a node that lies. It needs more than two third
 Each test, step by step, as an animated picture: [E1](docs/assets/experiments/e1-load.svg), [E2](docs/assets/experiments/e2-disk-routing.svg), [E3](docs/assets/experiments/e3-cluster-size.svg), [E4](docs/assets/experiments/e4-one-key.svg), E5 with [etcd](docs/assets/experiments/e5-etcd.svg), [CometBFT](docs/assets/experiments/e5-cometbft.svg) and [Paxos](docs/assets/experiments/e5-paxos.svg).
 
 The runs are shuffled across the systems, so a slow hour in the cloud does not hit one system only.
-The exact list: [campaign/matrix.yaml](campaign/matrix.yaml).
+The exact list, in its order: [campaign.tsv](campaign/campaign-2026-12/campaign.tsv), made from [matrix.yaml](campaign/matrix.yaml).
 
 ## The numbers that matter
 

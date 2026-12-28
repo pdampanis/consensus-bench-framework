@@ -196,7 +196,8 @@ blocks 1 to 6 give two different causes of a refused vote:
 
 The median of the 23 trials is 1.30 s.
 
-**All 30 kills (blocks 1 to 8).** The median is 1.33 s, the shortest 0.93 s, the longest 9.48 s. The refused votes explain every slow trial:
+**All 30 kills (blocks 1 to 8).** The median is 1.33 s, the shortest 0.93 s, the longest 9.48 s. (The thesis says 1.32 s: it takes the 15th of the
+30 values, and this diary the mean of the 15th and the 16th.) The refused votes explain every slow trial:
 
 | Refused votes | Trials | Time to the first commit | Cause |
 |---|---|---|---|
