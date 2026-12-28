@@ -95,3 +95,6 @@ The servers are deleted.
 - The CloudWatch graph (`aws-cpu.png`). `capture.py` asked CloudWatch for the
   image and takes only servers that exist. The numbers are saved in
   `ARCHIVES/campaign-extra/cloudwatch/`.
+- The picture of the EC2 console (`aws-servers.png`). It was taken on
+  26 December 2026, 13:47 UTC, during the second deployment of the pilot. The
+  columns with identifiers and addresses are cut out.
