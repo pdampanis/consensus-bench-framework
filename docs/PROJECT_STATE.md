@@ -9,6 +9,19 @@ wins (see §8).
 
 ## 0. State on 2026-12-25 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
 
+**Update 2026-12-28 (evening): the measurements are finished and the English
+thesis is complete.** The campaign ran on AWS on 27 Dec (279 runs, 271 valid),
+the last tests ended on 28 Dec, and all AWS resources were deleted on 28 Dec,
+06:54:09 UTC. The results are in Chapter 6, the deviations in
+`docs/PILOT_CHANGES.md`, and the way to repeat everything in
+`docs/REPLICATE.md`. Chapters 1 to 8 and Appendices A and B were reviewed one
+by one and then read once from start to end (`42e3a34`, 176 pages). Still open:
+the comments of the supervisor and the author, the examination committee and
+date, the Greek chapters (after 15 Jan 2027, D26), three sources not yet
+read in the original (Little 1961, Mann and Whitney 1947, Holm 1979; marked
+U in the text), and how a reader gets the raw data. The paragraphs below are
+older and stay as history.
+
 **Update 2026-12-25: all cloud runs move from Hetzner to AWS (D54, §4).** The
 account limits are no longer an open step: the AWS quota is 32 vCPUs and the
 shape needs 18 (24 since 26 Dec, D60). The AWS Terraform and scripts are on `main` (D54, D55). Still
