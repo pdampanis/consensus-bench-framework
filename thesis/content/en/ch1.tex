@@ -52,14 +52,13 @@ thesis.
 \label{sec:context}
 
 %%blk intro.context.01
-Computers crash, corrupt data and slow down, and the networks that connect
-them can be even harder to predict than the computers
-themselves~\cite{buchman2016masc}. Many services must nevertheless keep
-working when one of their machines fails: a cluster metadata store, a
-distributed lock manager, a replicated relational database or a decentralized
-financial ledger. Each of them has to turn a collection of unreliable machines
-into one reliable service. The standard pattern for this is state machine
-replication (SMR). Lamport introduced the replicated state machine for
+Many services must keep working when one of their machines fails: a cluster
+metadata store, a distributed lock manager, a replicated relational database
+or a decentralized financial ledger. Such a service runs on several machines
+and has to act as one, although any of them can crash, slow down or corrupt
+data and the network between them can be even less
+predictable~\cite{buchman2016masc}. The standard pattern for this is state
+machine replication (SMR). Lamport introduced the replicated state machine for
 processes that do not fail~\cite{lamport1978time}, and Schneider described it
 as a general method for fault-tolerant
 services~\cite{schneider1990implementing}.
@@ -76,11 +75,13 @@ same key.
 In SMR, every replica starts in the same state and executes the same
 deterministic commands in the same order. All correct (non-faulty) replicas
 then go through identical
-states~\cite{ongaro2014raft,howard2015raftrefloated}. A replica that lags can
-still return an old value, so consistent reads need an additional rule
-(Section~\ref{sec:correctness}). Every protocol in this thesis is a way of
-fixing that one order, and Chapter~\ref{ch:results} measures what fixing it
-costs.
+states~\cite{ongaro2014raft,howard2015raftrefloated}. Each replica keeps the
+commands in a \emph{log}, and a command is \emph{committed} when its position
+in the log is final. A replica that lags can still return an old value, so
+consistent reads need an additional rule (Section~\ref{sec:correctness}).
+Every protocol in this thesis is a way of fixing that one order, and
+Chapter~\ref{ch:results} measures how four implementations of such protocols
+perform.
 
 %%blk intro.context.02
 Keeping the replicas in step is therefore a problem of agreement. Agreeing on
@@ -132,16 +133,16 @@ service~\cite{burrows2006chubby,chandra2007paxoslive} and Spanner
 database~\cite{corbett2012spanner}.
 
 %%blk intro.context.raft
-Lamport only sketched how to extend Paxos to a log of many commands
-(Multi-Paxos), and many details are missing~\cite{ongaro2014raft}. Because of
-this under-specification, Paxos has been interpreted and implemented in
-different ways~\cite{howard2015raftrefloated}, and it is considered hard to
-implement correctly~\cite{howard2020paxosraft}. Raft~\cite{ongaro2014raft}
+Lamport's papers are mostly about the agreement on one value, and they give
+the extension to a log of many commands (Multi-Paxos) only in
+outline~\cite{ongaro2014raft}. The groups that implemented it filled the gaps
+in different ways~\cite{howard2015raftrefloated}, and Paxos is considered hard
+to implement correctly~\cite{howard2020paxosraft}. Raft~\cite{ongaro2014raft}
 addressed this gap: it was designed explicitly to be easy to understand. It
 divides consensus into the election of a leader, the replication of the log
 through this strong leader, the rules for safety, and changes of the
-membership by \emph{joint consensus}. It is implemented in widely used systems
-such as etcd.
+membership by \emph{joint consensus}. It is implemented in systems such as
+etcd.
 
 Under Kafka Improvement Proposal 500 (KIP-500), Apache Kafka replaced the
 coordination service ZooKeeper~\cite{junqueira2011zab}, on which it depended,
@@ -150,18 +151,17 @@ Raft~\cite{kafka2019kip500}\grey. Kafka~4.0 removed ZooKeeper
 completely~\cite{kafka2025release40}\grey.
 
 %%blk intro.context.epaxos
-In parallel, Egalitarian Paxos (EPaxos)~\cite{moraru2013epaxos}
-introduced leaderless consensus, so that wide-area deployments need not
-route every client write through a single leader. Any replica can lead
+In parallel, Egalitarian Paxos (EPaxos)~\cite{moraru2013epaxos} was designed
+without a single leader (\emph{leaderless}), so that wide-area deployments
+need not route every client write through one replica. Any replica can lead
 the commands of its own clients, and it commits a command that does not
-interfere with others in one wide-area round trip. Two commands
-interfere when their order matters, as for \texttt{PUT(x=5)} and
-\texttt{PUT(x=7)} on the same key. EPaxos then records a dependency
-between them in a command dependency graph, so every replica executes
-the two in the same order. A write to a different key has no dependency
-on either of them. Chapter~\ref{ch:cft} describes the
-crash-fault family in detail, and Experiment~E4 compares EPaxos with
-Paxos when 0\% and 50\% of the writes go to one shared key.
+interfere with others in one wide-area round trip. Two commands interfere when
+their order matters, as for \texttt{PUT(x=5)} and \texttt{PUT(x=7)} on the
+same key. EPaxos then records a dependency between them in a command
+dependency graph, so every replica executes the two in the same order. A write
+to a different key has no dependency on either of them. Chapter~\ref{ch:cft}
+describes the crash-fault family in detail, and Experiment~E4 compares EPaxos
+with Paxos when 0\% and 50\% of the writes go to one shared key.
 
 %%blk intro.context.04
 Under \emph{Byzantine-fault tolerance} (BFT), up to \(f\) replicas may behave
@@ -241,9 +241,8 @@ protocol, make published measurements difficult to compare:
 
   Client routing is a second asymmetry, because a write sent to a follower
   must be forwarded to the leader. This thesis measures both effects for etcd
-  in Experiment~E2 instead of quoting numbers for them, and
-  Section~\ref{sec:durability} defines the durability classes that the
-  comparison uses.
+  in Experiment~E2, and Section~\ref{sec:durability} defines the durability
+  classes that the comparison uses.
 
 %%blk intro.confounds.hidden
   \item \textbf{Hidden execution, conflict and cloud resource costs.} Commit
@@ -257,8 +256,8 @@ protocol, make published measurements difficult to compare:
   Matte, Charapko and Aghayev~\cite{matte2021wasteful} found that leaderless
   protocols avoid saturating the central processing unit (CPU) of a single
   leader but use CPU on every replica. On dedicated virtual machines, EPaxos
-  was nearly 20\% faster than Multi-Paxos. When five instances of each
-  protocol shared a fixed set of machines, however, those of Multi-Paxos
+  reached nearly 20\% more throughput than Multi-Paxos. When five instances of
+  each protocol shared a fixed set of machines, however, those of Multi-Paxos
   together completed almost twice as many operations per second as those of
   EPaxos.
 
@@ -294,8 +293,9 @@ protocol, make published measurements difficult to compare:
   closed-loop load generator waits for each response before it sends the next
   request, whereas an open-loop one sends on a schedule that does not depend
   on the responses. Schroeder, Wierman and
-  Harchol-Balter~\cite{schroeder2006openclosed} show that closed and open
-  system models can give very different response times for the same system.
+  Harchol-Balter~\cite{schroeder2006openclosed} show that the two kinds of
+  load generator can give very different response times, even at the same load
+  and with the same service demands.
 
   Suppose that a client intends to send one write every 10~ms and that the
   system stalls for one second, for example during a garbage-collection pause,
@@ -314,16 +314,17 @@ protocol, make published measurements difficult to compare:
   performance variability across repeated runs and across nominally identical
   servers of a research testbed. Duplyakin et al.~\cite{duplyakin2023ordering}
   collected nearly 2.3 million measurements of CPU and memory benchmarks on
-  bare-metal testbed servers. For the benchmarks they selected, the order in
-  which trials ran could bias performance by 50\% or more and could change the
-  conclusion in 72\% of the configurations. This thesis therefore divides its
-  runs into blocks and runs every system in each block, in a randomized order.
+  bare-metal testbed servers. For the benchmarks they selected, the order of
+  the trials could change the conclusion in 72\% of the configurations, and it
+  could shift the measured performance by 50\% or more. This thesis therefore
+  divides its runs into blocks and runs every system in each block, in a
+  randomized order.
 
-  Finally, latency distributions need not be normal, so this thesis does not
-  assume normality and uses nonparametric confidence intervals
-  (CIs)~\cite{hoefler2015benchmarking}. It never averages the percentiles of
-  different runs. It reports their median, and for a percentile over all runs
-  of a configuration it merges the per-run histograms.
+  Finally, latency distributions need not be normal, so this thesis uses
+  nonparametric confidence intervals (CIs)~\cite{hoefler2015benchmarking}. It
+  never averages the percentiles of different runs. It reports their median,
+  and for a percentile over all runs of a configuration it merges the per-run
+  histograms.
 \end{enumerate}
 
 %%blk intro.rq.head
@@ -386,8 +387,8 @@ E1--E5, and RQ5 also by the literature.}
 \begin{tabularx}{\linewidth}{@{}
     >{\raggedright\arraybackslash}p{2.3cm}
     >{\raggedright\arraybackslash\hsize=1.15\hsize}X
-    >{\raggedright\arraybackslash\hsize=0.95\hsize}X
-    >{\raggedright\arraybackslash\hsize=0.90\hsize}X@{}}
+    >{\raggedright\arraybackslash\hsize=1.00\hsize}X
+    >{\raggedright\arraybackslash\hsize=0.85\hsize}X@{}}
 \toprule
 \textbf{RQ and experiments} & \textbf{Systems and variables} &
 \textbf{Metrics and statistics} & \textbf{Literature anchor} \\
@@ -400,14 +401,14 @@ Lamport~\cite{lamport1998parttime}; Ongaro and
 Ousterhout~\cite{ongaro2014raft}; Moraru, Andersen and
 Kaminsky~\cite{moraru2013epaxos}; Castro and
 Liskov~\cite{castro1999pbft}; Yin et al.~\cite{yin2019hotstuff} \\
-\addlinespace
+\addlinespace[2pt]
 \textbf{RQ2} Common structure\newline Analytic &
 Quorum intersection, leader or view change, commit rule, across both
 fault models &
 One reading scheme for all protocols &
 Schneider~\cite{schneider1990implementing}; Howard and
 Mortier~\cite{howard2020paxosraft} \\
-\addlinespace
+\addlinespace[2pt]
 \textbf{RQ3} Comparability\newline E2 (with E1) &
 etcd v3.4.30, \(n = 3\), at 75\% of its maximum sustainable rate: WAL
 fsync (default) vs \texttt{-{}-unsafe-no-fsync}; client round-robin
@@ -417,21 +418,22 @@ p50 and p99 latency, median of the runs with order-statistic 95\% CI; p99.9
 from merged histograms; Cliff's~\(\delta\) &
 Ailijiang, Charapko and Demirbas~\cite{ailijiang2019dissecting};
 etcd~\cite{etcd34performance}\grey \\
-\addlinespace
+\addlinespace[2pt]
 \textbf{RQ4} Empirical behavior\newline E1, E4, E5 &
 E1: etcd, Paxos, EPaxos (\(n = 3\)) and CometBFT v0.38.17 (\(n = 4\)) at
 25, 75 and 100\% of each system's maximum sustainable rate. E4: Paxos vs
 EPaxos at one shared rate, 75\% of the smaller of their two maximum
-sustainable rates, command conflict 0\% and 50\%, 20 runs per cell;
+sustainable rates, command conflict 0\% and 50\%, 20 runs per configuration;
 Paxi's EPaxos executes without the dependency graph
 (Section~\ref{sec:scope}).
 E5: kill
 (SIGKILL) of the etcd leader (30 trials) and one CometBFT validator
 (30 trials; the proposer rotates) at 50\% load, and of the Paxos leader
 (3 trials; no failure detector) at 12.5\%. &
-Throughput; p50, p99, p99.9 latency; median with CI and
+Throughput; p50 and p99 latency, median of the runs with CI, and
 Cliff's~\(\delta\), in E1 for every pair of systems at the same load
-level; CPU-normalized throughput (operations per second per aggregate
+level; in E1 at 75\% also the merged distribution up to the 99.99th
+percentile; CPU-normalized throughput (operations per second per aggregate
 CPU~\%) as a supporting metric. E4: Mann--Whitney U with Holm
 correction. E5: time from the kill to the first commit (empirical
 distribution, median, p95) and the longest gap with no commit. &
@@ -440,7 +442,7 @@ Ousterhout~\cite{tollman2021epaxosrevisited}; Matte, Charapko and
 Aghayev~\cite{matte2021wasteful}; Ongaro and
 Ousterhout~\cite{ongaro2014raft}; Cason et
 al.~\cite{cason2021tendermint} \\
-\addlinespace
+\addlinespace[2pt]
 \textbf{RQ5} Scaling\newline E3 and the literature &
 etcd \(n = 3, 5, 7\); CometBFT \(n = 4, 7\), each at its own maximum
 sustainable rate. Pairs at equal tolerated faults: \(f = 1\) (3 vs 4),
@@ -477,15 +479,17 @@ published deployments and simulation studies, for large \(n\).}%
 \label{sec:scope}
 
 %%blk intro.scope.01
-The thesis measures four systems (etcd, Paxos, EPaxos and CometBFT) and covers
-Kafka, PBFT and the HotStuff family from the literature. Each configuration of
-E1, E2 and E3 ran eight times, once in each of eight blocks with a randomized
-order across systems, and each configuration of E4 ran 20 times. E5, the kill
-of one node, had 30 trials for etcd, 30 for CometBFT and 3 for Paxos, and it
-did not test EPaxos. Every steady-state run measures at least 15\,000 writes,
-so that the 99.9th percentile rests on at least 15 samples per run.
-Table~\ref{tab:tiers} groups the systems by how durable a write is when it is
-acknowledged.
+The thesis measures four systems: etcd, Paxos and EPaxos as the framework Paxi
+implements them, and CometBFT. Paxos here is the Multi-Paxos of Paxi. Kafka,
+PBFT and the HotStuff family are covered from the literature. Each
+configuration of E1, E2 and E3 ran eight times, once in each of eight blocks
+with a randomized order across systems, and each configuration of E4 ran 20
+times. E5, the kill of one node, had 30 trials for etcd, 30 for CometBFT and 3
+for Paxos, and it did not test EPaxos. Not every run counts:
+Section~\ref{sec:respilot} gives the valid ones. Every steady-state run
+measured at least 15\,000 writes, so that the 99.9th percentile rests on at
+least 15 samples per run. Table~\ref{tab:tiers} groups the systems by how
+durable a write is when it is acknowledged.
 
 %%blk intro.scope.tab.tiers
 \begin{table}[tbp]
@@ -541,12 +545,14 @@ Four boundaries apply throughout the evaluation chapters:
 
 %%blk intro.scope.durable
 \begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
-  \item \textbf{Durable and in-memory systems are not ranked as peers.} Every
-  comparison between them names the durability class of each system. For etcd
-  and Paxos at 75\% load, the runs of etcd without the forced write (the
-  no-fsync ablation of E2), measured on the same virtual machines, show how
-  much of the difference comes from the wait for the disk. The ablation
-  removes this wait, but etcd still writes its log.
+  \item \textbf{Durable and in-memory systems are not ranked as peers.} A
+  comparison of two systems of different durability classes
+  (Table~\ref{tab:tiers}) is about the two whole systems, and not about their
+  protocols. For etcd and Paxos, each at 75\% of its own maximum sustainable
+  rate, the runs of etcd without the forced write (the no-fsync ablation of
+  E2), measured on the same virtual machines, show how much of the difference
+  comes from the wait for the disk. The ablation removes this wait, but etcd
+  still writes its log.
 
 %%blk intro.scope.planes
   \item \textbf{Control plane and data plane are kept apart.}
@@ -586,7 +592,7 @@ Four boundaries apply throughout the evaluation chapters:
 \label{sec:contrib}
 
 %%blk intro.contrib.01
-This thesis does not propose a new consensus algorithm. It aims at four
+This thesis does not propose a new consensus algorithm. It makes four
 contributions:
 
 %%blk intro.contrib.account
@@ -601,28 +607,26 @@ contributions:
 
 %%blk intro.contrib.harness
   \item \textbf{A benchmark harness (Chapter~\ref{ch:method}).} A Java 21
-  harness drives every measured system with the same open-loop load model
-  and key stream. It charges latency from the intended send time, so
-  that a stall shows up in the tail instead of being hidden. The system
-  drivers, cluster provisioning, fault injection and the Secure Shell
-  (SSH) transport sit behind separate interfaces, while workload
-  generation and latency recording (HdrHistogram) are classes that all
-  drivers share. A unit test with a simulated one-second stall checks
-  the intended-time accounting.
+  harness drives every measured system with the same open-loop load model and
+  key stream. It charges latency from the intended send time, so that a stall
+  shows up in the tail instead of being hidden. On the side of the client,
+  only the driver, which sends a write over the client protocol of a system,
+  differs between the systems. The code that generates the load and records
+  the latency is the same for all. A unit test with a simulated one-second
+  stall checks the intended-time accounting.
 
 %%blk intro.contrib.comparison
   \item \textbf{A controlled comparison of four implementations
-  (Chapters~\ref{ch:method}--\ref{ch:decision}).} The main comparison has
-  eight runs per configuration, and the conflict experiment (E4) has 20. The
-  runs are ordered in randomized blocks across
-  systems~\cite{duplyakin2023ordering}, every run starts on a fresh cluster,
-  and a hardware fingerprint of every node is recorded. The comparison reports
-  medians with order-statistic confidence
+  (Chapters~\ref{ch:method}--\ref{ch:decision}).} The runs are ordered in
+  randomized blocks across systems~\cite{duplyakin2023ordering}, every run
+  starts on a fresh cluster, and a hardware fingerprint of every node is
+  recorded. The comparison reports medians with order-statistic confidence
   intervals~\cite{hoefler2015benchmarking} and Cliff's
   delta~\cite{romano2006ordinal}\grey, a measure of the size of a difference,
   and its predictions were registered before the pilot.
-  Chapter~\ref{ch:decision} discusses the results together and turns them into
-  a decision framework that maps requirements to protocol families.
+  Chapter~\ref{ch:decision} discusses the results together and combines them
+  with the literature in a decision framework that maps requirements to
+  protocol families.
 
 %%blk intro.contrib.artifact
   \item \textbf{A reproducible artifact (Section~\ref{sec:repro}).} The
@@ -631,7 +635,8 @@ contributions:
   commit. The artifact also includes the configuration of Prometheus and
   Grafana, with which the recorded metrics can be shown again offline. Its
   analysis scripts rebuild the plots and the measured values of
-  Chapter~\ref{ch:results} from the archived raw runs.
+  Chapter~\ref{ch:results} from the archive of the raw runs, which is kept
+  outside the repository.
 \end{enumerate}
 
 %%blk intro.structure.head
@@ -655,13 +660,14 @@ state the predictions that the experiments test.
 
 Chapter~\ref{ch:method} describes the methodology and its validity: the
 harness, the testbed, the experiments E1--E5, the run order, the statistics
-and the threats to validity. Chapter~\ref{ch:results} presents the
-measurements and reads them against the predictions registered before the
-pilot. Chapter~\ref{ch:decision} discusses the results together: it first
-gives the synthesis across the experiments and the caveats that the
-measurements revealed, and then a decision framework that maps requirements to
-protocol families. Chapter~\ref{ch:conclusions} gives the conclusions, the
-limitations and future work.
+and the threats to validity. It also states, for each kind of comparison, what
+a measured difference may be attributed to (Section~\ref{sec:comparability}).
+Chapter~\ref{ch:results} presents the measurements and reads them against the
+predictions registered before the pilot. Chapter~\ref{ch:decision} discusses
+the results together: it first gives the synthesis across the experiments and
+the caveats that the measurements revealed, and then a decision framework that
+maps requirements to protocol families. Chapter~\ref{ch:conclusions} gives the
+conclusions, the limitations and future work.
 
 %%blk intro.structure.why
 The two paths by fault model keep together the protocols that share a fault
@@ -669,13 +675,5 @@ model and therefore the same bound on the number of nodes
 (Section~\ref{sec:quorums}), so each protocol is read against its own family.
 The timeline of Section~\ref{sec:timeline} keeps the chronological view. The
 results have one chapter of their own, instead of a measurements section for
-each protocol, because most experiments compare several systems at the same
-relative load levels. A section for each protocol would split every such
-comparison across chapters.
-
-%%blk intro.structure.summary
-A measured difference between two consensus systems can come from the
-protocol, but also from storage, execution, fault model or measurement method.
-The thesis therefore asks five questions, measures four implementations under
-one load model, and states for each kind of comparison what a difference may
-be attributed to (Section~\ref{sec:comparability}).
+each protocol, because most experiments compare several systems. A section for
+each protocol would split every such comparison across chapters.
