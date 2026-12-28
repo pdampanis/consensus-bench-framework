@@ -41,7 +41,7 @@ to UK time in winter.
 | UK | Greece | Event |
 |---|---|---|
 | 00:14 | 02:14 | Predictions frozen (`6d27db6`) |
-| 00:43 | 02:43 | First deployment fails: AWS has no room for the rack rule (D58) |
+| 00:43 – 00:54 | 02:43 – 02:54 | The first three attempts to deploy fail: AWS has no room for the rack rule (D58) |
 | 00:58 | 02:58 | Deployment 1: 9 servers up, after the change of the rack rule |
 | 01:06 – 01:44 | 03:06 – 03:44 | Canary: 7 of 7 runs complete |
 | 02:07 – 02:17 | 04:07 – 04:17 | G3 round 1: etcd 1.222 (outside 15 %), Paxos 1.124 |

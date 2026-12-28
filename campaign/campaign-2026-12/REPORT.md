@@ -17,7 +17,7 @@ On 27 December 2026, 279 runs measured four systems on AWS, and 271 of them are 
 The rows cannot be ranked as protocols. etcd and CometBFT write to disk before they reply. Paxi is a research
 program that keeps its data in memory. Each system also runs at 75 % of its own highest rate, so the loads differ.
 The highest rates come from the pilot. For etcd and Paxos they are limits of this set-up: etcd filled its storage limit of
-8 GiB, and Paxi's debug log filled the disk. Without that log, Paxos held at least 27,756 writes/s, with one run per step.
+8 GiB, and Paxi's debug log used the full write speed of the disk. Without that log, Paxos held at least 27,756 writes/s, with one run per step.
 
 1. **In each program, one default setting makes a large part of a measured value.** etcd waits for the disk, Paxi
    writes a debug log of every message, and CometBFT waits 1 s before each new block. We switched off the first two in
@@ -50,7 +50,7 @@ creates the servers and starts the plan. No write passes through it.
 |---|---|---|---|
 | 27 Dec, 04:02 | `scripts/aws/deploy.sh '+36 hours'` | laptop | Terraform creates the nine servers. The nodes delete themselves at the deadline, the other two 24 hours later |
 | then | `scripts/aws/setup.sh` | laptop, over SSH | installs the program, the images, Prometheus and Grafana, then checks everything |
-| 04:12:17 | `scripts/aws/run_plan.sh campaign/campaign-2026-12/campaign.tsv campaign campaign/pilot-2026-12/rates-e1.json` | laptop, over SSH | 66 of 66 checks pass, then it starts the plan on the load generator |
+| 04:10:56 | `scripts/aws/run_plan.sh campaign/campaign-2026-12/campaign.tsv campaign campaign/pilot-2026-12/rates-e1.json` | laptop, over SSH | 66 of 66 checks pass, then it starts the plan on the load generator at 04:12:16 |
 | 04:12 to 22:36 | `java -jar consensus-bench.jar campaign-run --plan campaign.tsv --inventory deploy/inventory.env --out campaign` | load generator | makes the 279 runs, one after the other |
 | in each run | `docker run ...`, and in E5 `docker kill <container>` | nodes, sent by the load generator over SSH | starts a new cluster for each run, and kills one node in E5 |
 | all day | `REMOTE_RESULTS=campaign COLLECT_DEST=<archives>/campaign scripts/campaign_watchdog.sh deploy/inventory.env` | laptop, over SSH | raises an alarm when the plan stops, and copies finished blocks |

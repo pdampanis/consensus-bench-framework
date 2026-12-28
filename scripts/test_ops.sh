@@ -668,4 +668,27 @@ check "deploy: without AWS_PROFILE nothing starts" refuses 'AWS_PROFILE' env -u 
 check "run_plan: a plan without a name for its results is refused" refuses 'Usage' "$S/aws/run_plan.sh" "$T/plan.tsv"
 check "capture.py runs directly (executable, shebang)" "$S/aws/capture.py" --selftest
 
+# --- ship_images.sh: one image, two stores -----------------------------------
+# On a fresh Docker 29 (containerd image store) `docker image inspect` shows
+# the manifest digest (ffff...), on an upgraded one the config digest. The
+# image in the `docker save` stream is the same, so shipping must pass.
+SI=$T/ship; mkdir -p "$SI/bin" "$SI/img"
+printf '[{"Config":"blobs/sha256/abc123"}]' > "$SI/img/manifest.json"
+cat > "$SI/bin/docker" <<STUB
+#!/usr/bin/env bash
+case "\$1" in
+  image) echo "sha256:ffff" ;;
+  save)  tar -C "$SI/img" -c manifest.json ;;
+  load)  cat >/dev/null ;;
+esac
+STUB
+cat > "$SI/bin/ssh" <<'STUB'
+#!/usr/bin/env bash
+while [[ $1 != root@* ]]; do shift; done; shift
+exec bash -c "$*" # like ssh: all words after the host are one command
+STUB
+chmod +x "$SI/bin/"*
+check "ship_images: passes when inspect shows a manifest digest (fresh Docker 29)" \
+  env PATH="$SI/bin:$PATH" "$S/ship_images.sh" "$T/awspf.env"
+
 [ "$fails" -eq 0 ] && echo "all ops cases pass" || { echo "$fails case(s) failed"; exit 1; }

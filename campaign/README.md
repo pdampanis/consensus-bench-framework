@@ -17,7 +17,8 @@ Run from the repository root. Choose any whole number for `<N>`; it sets the run
    You see `56 runs in 4 ladders`. After the runs, write the rates file:
    `python3 scripts/step_test.py rates <archive>/results --matrix campaign/pilot-baselines.yaml --out rates-e1.json`
    The campaign also needs ladders for `etcd:5`, `etcd:7` and `tendermint:7`. Then give `rates`
-   both results folders and no `--matrix`.
+   both results folders and no `--matrix`. The default ladder of etcd ends at 18190 writes/s, below our
+   r_max of 28422. `pilot-2026-12/step-plan-r2.tsv` goes higher (`docs/REPLICATE.md`, step 12).
 3. Pilot baselines:
    `python3 scripts/gen_plan.py --matrix campaign/pilot-baselines.yaml --rates campaign/pilot-2026-12/rates-e1.json --seed <N> --out pilot-baselines.tsv --inventory deploy/inventory.env`
    You see `9 runs in 2 blocks`.

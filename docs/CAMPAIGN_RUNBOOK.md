@@ -10,8 +10,9 @@ by M6.2 before the campaign; treat them as budget-grade until then.
 Created 2026-07-08. **Since D54 (25 Dec 2026) every cloud run is on AWS:** the
 Terraform is `infra/aws/` with `infra/cloud-init.yaml` (tests: LOCAL_TESTING
 §3). `infra/main.tf` (Hetzner) stays in the repo and is not used. The canary and
-the pilot ran on AWS on 26 and 27 Dec 2026 (`docs/PILOT_CHANGES.md`); the
-campaign has not.
+the pilot ran on AWS on 26 and 27 Dec 2026 (`docs/PILOT_CHANGES.md`), the
+campaign on 27 Dec (`campaign/campaign-2026-12/`). To repeat them, follow
+[REPLICATE.md](REPLICATE.md); this page has the background.
 
 ---
 
@@ -584,7 +585,9 @@ scripts/gen_plan.py --matrix campaign/matrix.yaml --rates rates.json --seed <log
 scripts/preflight.sh deploy/inventory.env plan.tsv
 scripts/disk_guard.sh deploy/inventory.env \
   && launch plan.tsv results rates.json
-# in a second terminal, while the plan runs (it collects after each block):
+# in a second terminal, while the plan runs. COLLECT_DEST copies after each block, WHILE the next
+# run is measured: seven runs of our campaign overlapped a copy (DIARY.md, event 6). Leave it out,
+# as we did for blocks 7 and 8, and collect once at the end:
 REMOTE_RESULTS=results COLLECT_DEST=~/thesis-archives/campaign \
     scripts/campaign_watchdog.sh deploy/inventory.env
 # when the plan is done, the final collect:
