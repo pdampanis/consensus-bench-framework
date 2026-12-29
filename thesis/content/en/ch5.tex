@@ -1918,12 +1918,16 @@ leader, the copies during runs, one run that started before a node had recovered
     Paxos leader as well. At these levels, the results therefore hold for these disks.
   \item \emph{One shape of write.} Every write carries 1~KiB to one of 1\,000 keys, and conflicts come from
     one hot key. Reads, other value sizes and other patterns of conflict are not measured.
-  \item \emph{Paxi's EPaxos} differs from the published protocol in three points
+  \item \emph{Paxi's EPaxos} lacks three parts of the published protocol
     (Section~\ref{sec:paxiepaxos}). E4 therefore measures this implementation and not the published
-    protocol.
-% 18 Dec: no claim is made about the order in which replicas apply
-% conflicting commands of different command leaders (decided; Chapters
-% 1-3 do not assert it either).
+    protocol. The replicas of Paxi's EPaxos can execute conflicting writes in different orders. Paxi
+    replies after the execution, so the latencies of EPaxos in E4 contain this step, but not the wait
+    for the dependencies that comes before it in the published protocol. That protocol replies to a
+    write already at the commit~\cite[\S4.1]{moraru2013epaxos}.
+% 29 Dec 2026 (author; replaces the decision of 18 Dec to make no claim
+% about this order): Chapter 3, block cft.epaxos.impl.02, says that replicas
+% can execute conflicting writes of different command leaders in different
+% orders. epaxos/replica.go:356-384, confirmed with a Go test on 6823d0b.
 % Fast path (review T6 B1, corrected 18 Dec): Paxi 6823d0b broadcasts
 % PreAccept (epaxos/replica.go:134) and commits on the fast path only if
 % !i.changed && committed (replica.go:218-220); FastQuorum is n*3/4
@@ -1950,8 +1954,8 @@ leader, the copies during runs, one run that started before a node had recovered
   \item \emph{One datacenter.} All machines sit in one location, on one machine type, in a local network. The
   behavior of larger clusters and of wide-area links comes from the literature.
   \item \emph{One implementation per protocol.} Each result is about etcd v3.4.30, Paxos and EPaxos in Paxi,
-  or CometBFT v0.38.17, and it is about a protocol only through that implementation. Section~\ref{sec:etcd} gives the
-  reason for this version of etcd. Newer versions turn pre-vote on by
+  or CometBFT v0.38.17, and it is about a protocol only through that implementation. Section~\ref{sec:etcd} says how
+  this version of etcd was selected. Newer versions turn pre-vote on by
   default~\cite{etcd35changelog}\grey, so their failover times may differ.
   \item \emph{Four systems.} Kafka, in its ZooKeeper and KRaft modes, and HotStuff are covered from the
   literature, so no measurement of this thesis speaks for them.

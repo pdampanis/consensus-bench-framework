@@ -272,7 +272,8 @@ campaign showed.
   \item \emph{One implementation per protocol.} The measurements describe etcd v3.4.30, CometBFT v0.38.17
   and the two prototypes of Paxi, not the protocols in general. This weighs most for the EPaxos of Paxi. At
   \(n = 3\), it lacks the mode of the paper that commits every write after one reply. It also has no
-  recovery and executes without the dependency graph (Section~\ref{sec:paxiepaxos}).
+  recovery, and it executes without the dependency graph, so its replicas can end with different values
+  after conflicting writes (Section~\ref{sec:paxiepaxos}).
   What Chapter~\ref{ch:decision} says about Zab, KRaft, PBFT and HotStuff comes from the literature only.
 
 %%blk conclusions.limits.size

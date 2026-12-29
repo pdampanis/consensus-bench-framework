@@ -46,8 +46,11 @@
 %     that is not committed; never reads seq or dep. The graph field
 %     (l. 23, 39) is never used; execute2() is never called;
 %     epaxos/msg.go has no Prepare message (no recovery phase).
-%   Wording of the execution point: the author's decision of 14 Dec
-%   (no claim about the order across command leaders).
+%   Execution order (author, 29 Dec 2026; replaces the decision of 14 Dec
+%   to make no claim): conflicting writes of two command leaders can
+%   execute in different orders on different replicas. Confirmed with a Go
+%   test on this commit: three replicas, the same committed instances, seq
+%   and deps everywhere, final values x=7, x=5, x=5.
 %   Fast path (review T6 B1, 18 Dec): epaxos/replica.go:134 broadcasts
 %   PreAccept to every replica; Paxi's Thrifty setting is read only in
 %   paxos/paxos.go:126, so EPaxos has no fast-quorum-only mode. Moraru
@@ -121,7 +124,7 @@
 
 %%blk cft.intro.01
 A crash-fault-tolerant protocol assumes that a node can stop at any moment, but
-that it never sends a wrong message. A stopped node may restart later with what
+that it follows the protocol as long as it runs. A stopped node may restart later with what
 it saved to disk (Section~\ref{sec:durability}). Under this assumption, \(n =
 2f + 1\) nodes tolerate \(f\) crashes, and any \(f + 1\) of them form a quorum
 (Equation~\eqref{eq:cftquorum}). In the running example with the three nodes
@@ -145,13 +148,14 @@ and the numbers are those of the steps in the text.
 The predictions are qualitative. Each one names a direction and the mechanism
 behind it, but no number, because they were written before any measurement on
 the testbed. The exact test of each one, with its thresholds, was registered in
-writing before the pilot started. The wording is that of the registration, also
+writing before the pilot started. The wording is that of the registration, even
 where the measurements do not support it (Table~\ref{tab:resverdicts}).
 
 %%blk cft.intro.03
 Two parts of the chapter come from the literature only: Zab, ZooKeeper and KRaft
 (Section~\ref{sec:zabkraft}), and wide-area behavior, because all experiments run
-in one datacenter (Chapter~\ref{ch:method}).
+in one availability zone of Amazon Web Services (AWS), which this thesis treats as one
+datacenter (Chapter~\ref{ch:method}).
 
 % ---------------------------------------------------------------------
 %%blk cft.paxos.head
@@ -183,7 +187,7 @@ The core of Paxos is the Synod protocol, which chooses a single value. In the
 running example, \(A\) may propose \texttt{PUT(x=5)} for the first slot of the
 log while \(C\) proposes \texttt{PUT(x=7)} for it, and every node must learn
 the same winner. Proposers propose values, acceptors vote on them, and learners
-find out which value was chosen. In the implementation of Lamport, each process
+find out which value was chosen. In Lamport's implementation, each process
 plays all three roles~\cite[\S2.5]{lamport2001simple}.
 
 %%blk cft.paxos.alg.phases
@@ -220,7 +224,7 @@ not its own \texttt{x=7}. \texttt{PUT(x=7)} has to go to a later slot.
 \dgfigure{fig:paxosphases}%
 {Paxos: two proposals for one slot.}%
 {Paxos: two proposals for one slot of the log. Each proposer also counts its
-own vote, so with the vote of \(B\) it has a majority of three. The check mark is
+own vote, so with \(B\)'s vote it has a majority of three. The check mark is
 where the proposer learns the result. Step~6 carries the
 chosen value from the first proposal to the second.}%
 {\input{figures/src/fig-paxosphases}}
@@ -280,13 +284,14 @@ Redstone built a fault-tolerant database on Paxos at Google, and they report
 of a real-world system''~\cite{chandra2007paxoslive}.
 
 %%blk cft.paxos.gaps.02
-Four parts matter in this chapter. The papers describe the second one, and they
+Four parts of an implementation matter in this chapter. The papers describe the second one, and they
 only sketch the other three~\cite[\S\S2.4, 3.3]{lamport1998parttime}:
 \begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
   \item \textbf{Leader election and failure detection.} In the method that
   \emph{The Part-Time Parliament} sketches, each node announces itself at
-  regular intervals and the node with the highest name leads. The paper says
-  that the method really used is not known~\cite[\S2.4]{lamport1998parttime}.
+  regular intervals and the node with the highest name
+  leads~\cite[\S2.4]{lamport1998parttime}. The paper leaves the final method
+  open~\cite[\S3.3.1]{lamport1998parttime}.
   \item \textbf{Gaps in the log.} A leader can propose several slots before the
   earlier ones are chosen~\cite[\S3]{lamport2001simple}.
   \item \textbf{Log compaction.} A growing log needs snapshots, and a slow
@@ -306,7 +311,7 @@ layer, the client and an in-memory key-value store, so they do not differ in the
 parts.
 
 %%blk cft.paxos.impl.version
-\textbf{The version and what is special about it.} Paxi has no numbered
+\textbf{The version and its properties.} Paxi has no numbered
 releases, so a commit fixes the version: 6823d0b, the newest one of the
 repository, without changes~\cite{paxi6823d0b}\grey. Three of its properties
 shape the experiments~\cite{paxi6823d0b}\grey:
@@ -335,7 +340,7 @@ Paxi~\cite{paxi6823d0b}\grey:
   \item A replica accepts and answers. With its own vote, \(A\) now has a
   majority.
   \item \(A\) marks the slot as committed and tells the others. It
-  executes the command in slot order, and only then it replies to the client.
+  executes the command in slot order, and only then replies to the client.
 \end{enumerate}
 
 %%blk cft.paxos.impl.stop
@@ -354,8 +359,8 @@ stops~\cite{paxi6823d0b}\grey:
 {Multi-Paxos in Paxi: one write, and a leader that stops.}%
 {Multi-Paxos in Paxi with three replicas. The box with the
 thick border is the leader.
-(a)~One write commits after one round trip to a majority. The answer of
-\(C\) is not needed and not drawn. (b)~No replica takes the place of a stopped
+(a)~One write commits after one round trip to a majority. \(C\)'s
+answer is not needed and not drawn. (b)~No replica takes the place of a stopped
 leader.}%
 {\input{figures/src/fig-paxiwrite}}
 
@@ -364,8 +369,8 @@ The harness makes node~1 the leader with one probe write. In E1 and E4 the clien
 (Figure~\ref{fig:paxiwrite}(a)). In E5 it enters through node~2, and
 the harness kills node~1 (Figure~\ref{fig:paxiwrite}(b)). Paxi runs in E5 at a
 lower share of its maximum sustainable rate than etcd and CometBFT, because of
-its memory use (Section~\ref{sec:pilotsystems}). The three trials only recorded that
-the writes stall (Section~\ref{sec:rese5}), which is a property of the
+its memory use (Section~\ref{sec:pilotsystems}). Three trials check whether the
+writes stall without recovery (Section~\ref{sec:rese5}). Such a stall would be a property of the
 prototype, not of the Paxos protocol (Section~\ref{sec:threats}).
 
 %%blk cft.paxos.pred.head
@@ -376,8 +381,8 @@ Two facts shape the prediction. Paxi has no failure detector, and its leader doe
 most of the work (Figure~\ref{fig:paxiwrite}). Matte, Charapko and Aghayev measured
 this load on five virtual machines: the leader of Multi-Paxos used all of its CPU
 and each follower about a quarter~\cite{matte2021wasteful}. Ailijiang et al.\ found
-that the single leader limits the throughput of this Multi-Paxos
-(Section~\ref{sec:etcd}).
+that the single leader limits the throughput of this
+Multi-Paxos~\cite[p.~1704]{ailijiang2019dissecting}.
 
 %%blk cft.paxos.pred.01
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
@@ -429,11 +434,11 @@ its election timeout starts an election. In Figure~\ref{fig:raftelection}(a), \(
 is the leader in term~1~\cite[pp.~309--310]{ongaro2014raft}:
 \begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
   \item \(A\) stops, and \(B\) and \(C\) no longer hear from a leader.
-  \item The election timeout of \(B\) expires first. \(B\) becomes a
+  \item \(B\)'s election timeout expires first. \(B\) becomes a
   candidate: it starts term~2, votes for itself and asks the others for their
   votes.
   \item \(C\) has not voted in term~2, and its own log is not more up-to-date
-  than that of \(B\), so it grants the vote.
+  than \(B\)'s, so it grants the vote.
   \item \(B\) has the votes of the majority \(\{B, C\}\) and becomes the
   leader.
 \end{enumerate}
@@ -448,17 +453,17 @@ up-to-date than its own. The log whose last entry has the later term is more
 up-to-date, and between equal terms the longer log. A new leader therefore
 holds every committed entry~\cite[p.~312]{ongaro2014raft}. In
 Figure~\ref{fig:raftelection}(b), \(C\) has the shorter log but asks first
-(step~2), and \(B\) refuses (step~3). The timer of \(B\) then ends before that of
-\(C\), so \(B\) asks in term~3, gets the vote and leads (steps 4 to 6). If the
-timer of \(C\) ends first, \(B\) refuses once more. The drawing shows the timers of
-etcd, which restarts that of \(B\) after step~2 (Section~\ref{sec:etcd}).
+(step~2), and \(B\) refuses (step~3). \(B\)'s timer then ends before
+\(C\)'s, so \(B\) asks in term~3, gets the vote and leads (steps 4 to 6). If
+\(C\)'s timer ends first, \(B\) refuses once more. The drawing shows the timers of
+etcd, which restarts \(B\)'s timer after step~2 (Section~\ref{sec:etcd}).
 
 %%blk cft.raft.alg.fig
 \dgfigure{fig:raftelection}%
 {Raft: the election after the leader has stopped.}%
 {Raft: the election after the leader \(A\) has stopped. A thick bar is a
 running election timer, not to scale. (a)~\(C\) gives its vote. (b)~\(B\)
-refuses, because the log of \(C\) is shorter, and a second timeout follows (times
+refuses, because \(C\)'s log is shorter, and a second timeout follows (times
 of etcd v3.4.30). The first entry of a new leader is empty. In (a), only the timers up to the
 vote are drawn.}%
 {\input{figures/src/fig-raftelection}}
@@ -466,7 +471,7 @@ vote are drawn.}%
 %%blk cft.raft.cmp.02
 How fast an election ends depends on the timeouts. With an election timeout of
 12--24~ms, Ongaro and Ousterhout elect a leader in 35~ms on average. Shorter
-timeouts break the timing requirement of Raft: one round of requests to all
+timeouts break Raft's timing requirement: one round of requests to all
 nodes, with their replies, must take much less time than the election timeout.
 They recommend a conservative timeout such as
 150--300~ms~\cite[p.~317]{ongaro2014raft}.
@@ -490,7 +495,11 @@ a restart does not lose them.
 
 %%blk cft.raft.alg.03
 An entry of an earlier term can be stored on a majority, and a later
-leader can still overwrite it~\cite{ongaro2014raft}. A leader therefore commits
+leader can still overwrite it~\cite{ongaro2014raft}. The reason is the voting rule:
+a node without this entry can still win an election if its own last entry has a later
+term. Once an entry of the
+leader's own term is on a majority, no node without that entry can
+win~\cite[\S5.4.2, Fig.~8]{ongaro2014raft}. A leader therefore commits
 by counting replicas only for entries of its own term. When such an entry
 commits, all earlier entries commit with it, by the Log Matching
 Property~\cite{ongaro2014raft}.
@@ -503,7 +512,7 @@ a no-op entry at the start of each
 term~\cite[\S\S7--8]{ongaro2014raftextended}.
 
 %%blk cft.raft.cmp.03
-Howard and Mortier describe a simplified Paxos in the terms of Raft. They find
+Howard and Mortier describe a simplified Paxos in Raft's terms. They find
 the two very similar, with a difference only in the leader
 election~\cite[pp.~1, 5]{howard2020paxosraft}:
 \begin{enumerate}[label=(\roman*),leftmargin=2.2em]
@@ -518,7 +527,7 @@ election~\cite[pp.~1, 5]{howard2020paxosraft}:
 
 %%blk cft.raft.cmp.04
 They find no significant difference in understandability, and credit much of
-the clarity of Raft to the presentation of its paper~\cite[pp.~1,
+Raft's clarity to the presentation of its paper~\cite[pp.~1,
 5]{howard2020paxosraft}.
 
 %%blk cft.raft.impl.head
@@ -552,16 +561,16 @@ data~\cite{etcd3430source}\grey.
 {etcd: one write that enters through a follower.}%
 {etcd v3.4.30: one write that enters through the follower \(B\). Every node
 flushes the entry to its own disk, the leader while the entry is on its way.
-The acknowledgment of \(C\) is not needed and not drawn.}%
+\(C\)'s acknowledgment is not needed and not drawn.}%
 {\input{figures/src/fig-raftwrite}}
 
 %%blk cft.raft.impl.version
-\textbf{The version and what is special about it.} This thesis measures etcd
-because it implements Raft. There was no specific reason for the version: the
+\textbf{The version and its properties.} This thesis measures etcd
+because it implements Raft. The version was not chosen for a property of its own: the
 harness was first tested with v3.4.30, and all later runs kept it. Ubuntu~24.04, the
-system of the servers, packages the same version~\cite{ubuntu2404etcd}\grey. The
-harness pins the image of the etcd
-project by its digest, a hash of the content. No later release can then change
+system of the servers, packages the same version~\cite{ubuntu2404etcd}\grey, but the
+servers ran the image of the etcd project. The harness pins this image
+by its digest, a hash of the content. No later release can then change
 a run in the middle of the campaign, and a reader can repeat the runs with the
 same program. Support for the 3.4 series ended in June 2026, before the
 campaign, with v3.4.45~\cite{etcd34changelog}\grey.
@@ -589,11 +598,11 @@ Five properties of this version matter for the experiments:
   for a time~\cite{etcd34tuning}\grey.
   \item \textbf{Pre-vote is off.} In Figure~\ref{fig:raftelection}(b), \(C\)
   raises its term before it asks. \(B\) refuses but still moves to term~2, and
-  etcd then restarts the timer of \(B\) with a new random
-  value~\cite{etcd3430raft}\grey. This needs a request with a higher term, and a
-  \(B\) that has heard no leader for the election timeout of 1000~ms. Before that,
+  etcd then restarts \(B\)'s timer with a new random
+  value~\cite{etcd3430raft}\grey. A refused request restarts the timer only if it has a
+  higher term and \(B\) has heard from no leader for the full election timeout of 1000~ms. Before that,
   \(B\) ignores the request. By the rules of the paper, only a request from
-  the leader or a granted vote restarts it~\cite[p.~308]{ongaro2014raft}. With
+  the leader or a granted vote restarts a follower's timer~\cite[p.~308]{ongaro2014raft}. With
   pre-vote, a node first asks whether it would win, without a new term. It is
   on by default only since version 3.5~\cite{etcd35changelog}\grey, so the
   failover results of this thesis hold for v3.4.30.
@@ -610,14 +619,14 @@ clients, where ``all members'' had the lower average latency, 20~ms against
 
 %%blk cft.raft.cmp.05
 If Raft and Paxos differ only in leader election, a large gap in steady-state
-latency between etcd and the Multi-Paxos of Paxi points to factors outside the
+latency between etcd and Paxi's Multi-Paxos points to factors outside the
 consensus rounds. Four such factors are disk persistence, the client protocol
 (gRPC for etcd, plain HTTP requests for Paxi), batching and client routing,
 because every Multi-Paxos write goes directly to the leader.
 
 %%blk cft.paxos.impl.etcd
-Ailijiang et al.\ removed the first factor. They compared the Multi-Paxos of
-Paxi with the Raft library of etcd, in the sample program of the etcd project
+Ailijiang et al.\ removed the first factor. They compared Paxi's Multi-Paxos
+with etcd's Raft library, in the sample program of the etcd project
 and not in the etcd server, with 9 replicas in one availability zone and no
 persistent logging. The single leader limited both to a similar maximum
 throughput, and below saturation Paxi had the lower latency. As likely causes,
@@ -749,7 +758,7 @@ On the \textbf{slow path}, a reply changes them, and a second round trip follows
 {EPaxos in Paxi with three replicas. \(A\) leads the command
 \texttt{PUT(x=5)}. (a)~No other command touches \(x\). (b)~\(B\) already knows
 \texttt{PUT(x=7)}, which \(C\) leads, and adds it to the dependencies. \(A\)
-needs one reply in each round, so those of \(C\) are not drawn.}%
+needs one reply in each round, so \(C\)'s replies are not drawn.}%
 {\input{figures/src/fig-epaxospaths}}
 
 %%blk cft.epaxos.alg.03
@@ -758,7 +767,7 @@ optimized one, which this chapter follows, needs \(f + \lfloor (f+1)/2
 \rfloor\)
 (Equation~\eqref{eq:flexquorum})~\cite[\S\S4.3--4.4]{moraru2013epaxos}. At \(n
 = 3\) both give two replicas, the command leader and one peer. If the command
-leader sends PreAccept only to this fast quorum, the replies must only agree with
+leader sends PreAccept only to this fast quorum, the replies only have to agree with
 each other~\cite[Fig.~2]{moraru2013epaxos}, and a single reply always does. The
 protocol then always commits on the fast path at \(n = 3\), even when commands
 interfere~\cite[\S\S4.4, 7.2]{moraru2013epaxos}. In the running example, \(A\) would
@@ -818,27 +827,32 @@ The version is the commit of Section~\ref{sec:paxi}. Its EPaxos has a fast
 quorum of \(\lfloor 3n/4 \rfloor\) replicas, the command leader included, which
 is the size in the paper for every odd \(n\) (Equation~\eqref{eq:flexquorum}).
 At \(n = 3\), the only size at which this thesis runs EPaxos, that is two
-replicas. Three points differ from the paper~\cite{paxi6823d0b}\grey.
+replicas. Three parts of the published protocol are missing~\cite{paxi6823d0b}\grey.
 
 %%blk cft.epaxos.impl.fast
-\textbf{PreAccept to every replica.} Paxi has no mode for the fast quorum only,
+\textbf{No mode for the fast quorum only.} Paxi sends PreAccept to every replica,
 so it follows the second rule of the paper. It takes the fast path only when no
 reply changes the \(\mathit{seq}\) or the \(\mathit{deps}\) of the command
 leader, and when every dependency has already committed, together with all
 earlier instances of its command leader. Otherwise it takes the slow
 path~\cite{paxi6823d0b}\grey. The paper gives the condition on committed
 dependencies as one of two options~\cite[\S4.4]{moraru2013epaxos}, and the
-implementation of its authors applies it~\cite{epaxos791b115}\grey. In the
-running example, the reply of \(B\) adds \(C.1\), so Paxi takes the slow path
+authors' own implementation applies it~\cite{epaxos791b115}\grey. In the
+running example, \(B\)'s reply adds \(C.1\), so Paxi takes the slow path
 (Figure~\ref{fig:epaxospaths}(b)), even at \(n = 3\). One reply is thus enough only
-when it passes both conditions, so Paxi has no unconditional one-reply fast path.
+when it passes both conditions.
 
 %%blk cft.epaxos.impl.02
 \textbf{No dependency graph.} Paxi executes the committed commands in each
 command leader's slot order. A command waits only for the earlier instances of
-its own command leader. The dependencies are recorded but never waited for. The
-long chains that Tollman et al.\ observed therefore cannot delay a command
-here. Like the Multi-Paxos of Paxi, this EPaxos replies to the client only
+its own command leader. The dependencies are recorded but never waited for. As a
+result, two replicas can execute conflicting writes of different command leaders in
+different orders~\cite{paxi6823d0b}\grey, and end with \texttt{x=5} on one and
+\texttt{x=7} on the other. The published protocol excludes this. It guarantees
+\emph{execution consistency}: every replica executes two interfering commands in the
+same order~\cite[\S4.2]{moraru2013epaxos}. Because Paxi does not wait for the
+dependencies, the long chains that Tollman et al.\ observed cannot delay a command
+here. Like Paxi's Multi-Paxos, this EPaxos replies to the client only
 after execution~\cite{paxi6823d0b}\grey. The results for EPaxos in this thesis
 thus describe this implementation, not the full protocol
 (Section~\ref{sec:scope}).
@@ -862,8 +876,8 @@ attribute this to the cost of finding and resolving conflicts: larger messages,
 more processing and an additional
 phase~\cite[pp.~1704--1705]{ailijiang2019dissecting}. Their clusters in one datacenter have 9 nodes~\cite[p.~1704]{ailijiang2019dissecting}, where the fast quorum of EPaxos
 is 6 replicas and a majority is 5, while at \(n = 3\) both are 2. Half of their
-operations were reads, but the reads are no reason to expect another result
-here: in Paxi a read gets its dependencies like a
+operations were reads. That alone is no reason to expect a different result
+here, because in Paxi a read gets its dependencies like a
 write~\cite{paxi6823d0b}\grey. The processing cost could still outweigh the
 gain from the missing leader (Experiment~E4, Section~\ref{sec:rese4}).
 
@@ -924,7 +938,7 @@ major release with ZooKeeper mode~\cite{kafka2024release39}\grey, and Kafka 4.0
 Zab orders every change by one number. The leader stamps every proposal
 with a transaction identifier, the zxid. Its high 32 bits hold the
 epoch, which changes with each new leader, and its low 32 bits hold a
-counter. A write has the pattern of Figure~\ref{fig:raftwrite}: the leader proposes,
+counter. A write follows the same leader-and-quorum pattern as in Raft: the leader proposes,
 the nodes store, and the leader commits. A node acknowledges a proposal only after it has written it to
 persistent storage, and the leader commits it when a majority has acknowledged.
 After an election, the new leader sends each follower the proposals that it
@@ -952,8 +966,8 @@ problems of this design~\cite{kafka2019kip500}\grey:
   broker that misses some of them can be left with outdated metadata. The
   controller itself often lags behind ZooKeeper, because it learns late of
   changes that others write there.
-  \item A new controller first loads all metadata from ZooKeeper, and this takes
-  long.
+  \item A new controller first loads all metadata from ZooKeeper, which slows the
+  failover.
 \end{enumerate}
 
 %%blk cft.zk.alg.04
@@ -981,12 +995,13 @@ not drawn. (b)~The controllers are the quorum. The arrows are fetch requests.}%
 
 %%blk cft.zk.absence.01
 The harness has a driver for Apache Kafka 3.9.1 in both modes, but the
-evaluation does not use it, because the data path of Kafka is not the consensus
-path. KRaft runs Raft only over the cluster metadata. The records of a producer
-go to the leader of a partition, and the followers fetch them like a consumer.
+evaluation does not use it, because Kafka's data path is not the consensus
+path. KRaft runs Raft only over the cluster metadata. A producer writes to
+the leader of a partition, one part of a stream of records, and the followers fetch the
+records like a consumer.
 With \texttt{acks=all}, the leader acknowledges a write when all current
-in-sync replicas have received it~\cite{kafka39design}\grey, and by default no
-replica flushes it to disk before the acknowledgment~\cite{kafka39flush}\grey.
+in-sync replicas, those that keep up with it, have received it~\cite{kafka39design}\grey, and by default no
+replica flushes it to disk first~\cite{kafka39flush}\grey.
 
 %%blk cft.zk.absence.02
 The producer path is therefore in the page-cache class, and it measures the
@@ -1043,10 +1058,10 @@ EPaxos (Paxi) & fast: \(f + \lfloor (f+1)/2 \rfloor\) \newline
 slow: \(f + 1\) & 1 \newline 2 & no, memory only & Explicit Prepare & none &
 E1, E4 \\
 \addlinespace
-Zab (ZooKeeper) & majority & 1 & yes, flush & new leader, then repair &
+Zab (ZooKeeper) & \(f + 1\) & 1 & yes, flush & new leader, then repair &
 not run & literature \\
 \addlinespace
-KRaft (Kafka) & majority of the controllers & -- & yes, flush &
+KRaft (Kafka) & \(f + 1\) of the controllers & -- & yes, flush &
 standby controller & not run & literature \\
 \bottomrule
 \end{tabularx}
@@ -1055,15 +1070,16 @@ standby controller & not run & literature \\
 %%blk cft.summary.03
 In the common case, the protocols of this family commit a write after one
 round trip to a quorum: a majority, or in EPaxos the fast quorum, which is larger
-than a majority from \(n = 7\) upward. Durability and failover depend also on the
-implementation. Paxos, Raft and Zab write to stable storage before they reply,
+than a majority from \(n = 7\) upward. Durability, failover and the order of
+execution depend also on the implementation. Paxos, Raft and Zab write to stable storage before they reply,
 while Paxi keeps its data in memory and, by default, does not
-replace a leader that has stopped.
+replace a leader that has stopped. The replicas of its EPaxos can also execute conflicting
+writes in different orders.
 
 %%blk cft.summary.02
-Chapter~\ref{ch:results} tests the five predictions: H-CFT-1 on the single leader
-of Paxi (Section~\ref{sec:paxos}), H-CFT-2 on the disk and the routing of etcd,
-H-CFT-3 on its recovery after a leader kill, H-CFT-4 on its cluster size
+Chapter~\ref{ch:results} tests the five predictions: H-CFT-1 on Paxi's single leader
+(Section~\ref{sec:paxos}), H-CFT-2 on etcd's disk and routing,
+H-CFT-3 on its failover, \mbox{H-CFT-4} on its cluster size
 (Section~\ref{sec:raft}), and H-CFT-5 on EPaxos with and without conflicts
 (Section~\ref{sec:epaxos}).
 

@@ -101,7 +101,8 @@ of the writes adds little to its median. Without the debug log, this key raises 
 from \meas{nolog.epaxos.c0.p99} to \meas{nolog.epaxos.c50.p99}~ms (Table~\ref{tab:rese4}). With the
 log, the 99th percentile shows no clear difference between the two ratios. The writes that took the
 slow path were not counted, so E4 shows what the conflicts cost and not how often they forced a second
-round trip.
+round trip. This is the cost in Paxi's EPaxos, which never waits for a common order of the conflicting
+writes (Section~\ref{sec:paxiepaxos}).
 
 Moraru et al.\ measured the opposite with their own EPaxos. They explain its higher throughput by a
 Multi-Paxos leader that is limited by its CPU~\cite[p.~369]{moraru2013epaxos}. No ladder of this thesis
@@ -277,8 +278,8 @@ names where this thesis finds the evidence:
 \end{enumerate}
 
 %%blk decision.framework.matrix.order
-The first two questions remove protocols. A crash-fault protocol assumes that a faulty replica never
-sends a wrong message (Chapter~\ref{ch:cft}), so the fault model decides which protocols are
+The first two questions remove protocols. A crash-fault protocol assumes that a faulty replica only
+stops, and follows the protocol until then (Chapter~\ref{ch:cft}), so the fault model decides which protocols are
 candidates at all. The durability then removes every system whose acknowledged writes do not survive what
 the service must survive. A system whose durability this thesis did not confirm is not removed, but it
 comes after those whose durability is confirmed.
@@ -402,10 +403,12 @@ campaign, and in their ladders each step ran once.
 \end{table}
 
 %%blk decision.framework.matrix.readcft
-\textbf{The measured crash-fault protocols} (Table~\ref{tab:dismatrixcft}) differ first in two points
-that no latency shows. Of the three, only etcd waits for the disk before it replies, and only etcd
+\textbf{The measured crash-fault protocols} (Table~\ref{tab:dismatrixcft}) differ first in three points
+that no latency shows. Of the three protocols, only etcd waits for the disk before it replies, and only etcd
 replaces a failed leader. A service that needs one of the two cannot use the prototypes
-in Paxi, however fast they are.
+in Paxi, however fast they are. In the EPaxos of Paxi, two replicas can also execute conflicting writes
+in different orders and keep different values (Section~\ref{sec:paxiepaxos}). A service whose replicas
+must hold equal values cannot use it.
 
 The conflicts matter for EPaxos alone. In the seven other protocols of the matrix, one leader, primary
 or proposer orders every write, so the conflict rate does not change the commit path. EPaxos orders
@@ -769,9 +772,11 @@ prototypes of Paxi, which do not replace a failed node. Their comparison with ea
   supports etcd, and ZooKeeper stays a candidate, as in Example~A. Both have one leader, so this answer
   does not depend on the second one.
 
-  Between the two prototypes of Paxi, the evidence supports the one with a single leader. The requirement
-  alone does not decide this, because both protocols met it at about twice the load of the service. What
-  decides is that, with three replicas in one datacenter, Paxos has the shorter tail at both conflict
+  Between the two prototypes of Paxi, the evidence supports the one with a single leader. The EPaxos
+  of Paxi can leave different values of a hot key on its replicas (Section~\ref{sec:paxiepaxos}), which
+  already speaks against it for this service. The latency requirement alone does not decide, because both
+  protocols met it at about twice the load of the service. The rest of the comparison points the same
+  way: with three replicas in one datacenter, Paxos has the shorter tail at both conflict
   ratios. Without conflicts, it also uses less CPU and leaves more room when the load grows.
   \item \emph{What would change it.} The second answer holds only for normal operation of the two
   prototypes. Whether a protocol without a leader helps when a replica dies was not tested, and the
