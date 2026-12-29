@@ -420,11 +420,11 @@ wait; one that arrives after the proposal waits for the next block.}%
 
 %%blk bft.tm.impl.version
 \textbf{The version and its properties.} This thesis measures CometBFT
-because it implements Tendermint. The version was not chosen for a property of its own: the
+because it implements Tendermint. As for etcd, the image is
+pinned by its digest, so every run uses the same program. The version was not chosen for a property of its own: the
 harness was first tested with v0.38.17, a release of February 2025, and all later runs kept it. It was not the newest one. Before the
 campaign, the 0.38 series had reached v0.38.27, with the same default timeouts, and a
-newer series v0.40.1~\cite{cometbft0381changelog}\grey. As for etcd, the image is
-pinned by its digest, so every run uses the same program.
+newer series v0.40.1~\cite{cometbft0381changelog}\grey.
 
 %%blk bft.tm.impl.03
 The deployment keeps the consensus defaults and changes three other settings, none of
@@ -549,7 +549,7 @@ failures multiply. If \(O(n)\) view changes occur before one decision, PBFT tran
 HotStuff has two properties at once, and both hold after the GST and with a correct
 leader. The first is \emph{optimistic responsiveness}: the leader waits only for the
 first \(n - f\) replies, never for the maximum delay. The second is
-\emph{linearity}: the leader sends \(O(n)\) authenticators for one decision, also when
+\emph{linearity}: the leader sends \(O(n)\) authenticators for one decision, even when
 it has just replaced another leader. A series of faulty leaders still raises the cost to
 \(O(n^2)\)~\cite[p.~348]{yin2019hotstuff}, which agrees with the lower bound for messages
 in Table~\ref{tab:bounds}. To the knowledge of its authors, no earlier BFT protocol for
@@ -651,13 +651,14 @@ which signs with secp256k1 (Section~\ref{sec:lmin}), and it differs from the pro
 ways~\cite{hotstuffdc01ac8}\grey:
 \begin{itemize}
   \item It is the 2-chain variant that the README attributes to Diem. A node commits a block when
-  the direct child of the block, from the next round, has a QC (Figure~\ref{fig:hotstuff}(b)).
+  the direct child of the block, from the next round, has a QC (\(b_1\) commits when \(b_3\)
+  carries the QC of \(b_2\), Figure~\ref{fig:hotstuff}(b)).
   \item A QC is a list of individual Ed25519 signatures, not a threshold signature.
   \item On a timeout every node sends a message to all, so a leader change costs \(O(n^2)\) messages.
 \end{itemize}
 The README links this variant to the Jolteon protocol of Gelashvili
 et~al.~\cite{gelashvili2021jolteon}, which Malkhi and Nayak list with Fast-HotStuff among the
-two-phase variants with a quadratic change of view~\cite{malkhi2023hotstuff2}\prep.
+two-phase variants with a quadratic view change~\cite{malkhi2023hotstuff2}\prep.
 
 %%blk bft.hs.impl.03
 This thesis does not measure HotStuff, for two reasons. First, its benchmark runs its own client, which
@@ -884,7 +885,7 @@ Fast-HotStuff & \(2f + 1\) & 2 phases, \newline 4 delays\textsuperscript{e} & \(
 per view & proof of the newest QC, \(O(n^2)\)\textsuperscript{c} & literature \\
 \addlinespace[1.6pt]
 HotStuff-2 & \(2f + 1\) & 2 phases, \newline 4 delays\textsuperscript{e} & \(O(n)\)\textsuperscript{c}~\cite{malkhi2023hotstuff2}\prep & one per
-view & lock, or a wait of \(O(\Delta)\) & literature \\
+view & lock, or a wait of \(O(\Delta)\), \(O(n)\)\textsuperscript{c} & literature \\
 \bottomrule
 \end{tabularx}
 
