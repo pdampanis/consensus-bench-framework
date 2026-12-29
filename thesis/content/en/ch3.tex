@@ -652,7 +652,7 @@ Experiment E3 runs etcd with 5 and 7 members, and E5 kills the current leader.
 %%blk cft.raft.pred.lead
 E2a removes the flush, the term \(d \cdot t_{\mathrm{fsync}}\) of
 Equation~\eqref{eq:lmin}, and E2b the forwarding hop, a part of
-\(\mathit{RTT}_{\mathrm{client}}\). The etcd benchmark found leader-only
+\(\mathrm{RTT}_{\mathrm{client}}\). The etcd benchmark found leader-only
 routing slower at 1\,000 clients, but the prediction for E2b is for an
 open-loop load at 75\% of the maximum sustainable rate, where the hop is expected
 to dominate. The election timeout sets the scale of a failover (E5), and the size

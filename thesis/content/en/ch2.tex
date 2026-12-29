@@ -153,7 +153,8 @@ non-determinism, and he also requires that the execution of every transaction
 terminates, because termination preserves liveness~\cite{buchman2016masc}.
 
 Tendermint draws this boundary in software: the Application Blockchain
-Interface (ABCI) separates the ordering of transactions from their
+Interface (ABCI, called TMSP in Buchman's thesis) separates the ordering of
+transactions from their
 deterministic execution in the
 application~\cite{buchman2016masc,cason2021tendermint}.\footnote{Yin et
 al.\ separate agreement from execution further: \(3f{+}1\) replicas are needed
@@ -414,8 +415,9 @@ harsher setting as well~\cite{fischer1985impossibility}.
 \subsection{Three ways around FLP}
 
 %%blk background.escape.01
-Practical systems do not contradict FLP. Each of them gives up full asynchrony,
-or determinism and with it the certainty of a decision. Three mechanisms do this:
+Practical systems do not contradict FLP. Each of them gives up either full
+asynchrony, or determinism and with it the certainty of a decision. Three
+mechanisms do this:
 
 %%blk background.escape.list
 \begin{enumerate}
@@ -664,7 +666,8 @@ leader), the claim holds only when the leader who takes over is correct and the
 network is stable~\cite{yin2019hotstuff}. The lower bound is not violated,
 because it concerns the worst execution, and there the cost of HotStuff is no
 longer linear. The same paper reports \(O(fn)\) \emph{authenticators},
-that is, signatures that the replicas receive, over \(f\) consecutive faulty
+that is, signatures or message authentication codes that the replicas
+receive, over \(f\) consecutive faulty
 leaders, which is \(O(n^{2})\) when \(f\) grows with \(n\).\footnote{HotStuff counts \emph{authenticators}, while the bound of Dolev
 and Reischuk counts \emph{messages}, and the HotStuff paper itself states that
 the two quantities differ. One message that carries \(n\) signatures counts as
@@ -1114,7 +1117,7 @@ message delays and real time.
   stated.
   \item[Message delays.] How many consecutive transmissions a command
   needs before it commits. One phase can take one delay or two, as the note
-  of Table~\ref{tab:viewchange} explains.
+  to Table~\ref{tab:viewchange} explains.
   \item[Real time.] How many milliseconds pass. This depends on the
   implementation, the hardware and the network topology, so it is
   not comparable across papers. This thesis reports its own measurements
@@ -1148,8 +1151,9 @@ change.
 \caption[Phases, message delays and view-change cost of the protocols.]%
 {Phases, message delays and view-change cost of the protocols. Phases and
 delays count up to the last votes that one decision needs, with a correct
-leader and after the GST. The cost is that of the protocol as published. A dash
-means that no value is claimed. Sources: Malkhi and
+leader and after the GST. The cost is that of the protocol as published. The last
+two columns compare only the Byzantine protocols, so the first row has dashes
+there. Sources: Malkhi and
 Nayak~\cite{malkhi2023hotstuff2}\prep\ (Table~1) and Yin et
 al.~\cite{yin2019hotstuff} (Table~1) for the Byzantine protocols, Buchman, Kwon
 and Milosevic~\cite{buchman2018gossip}\prep\ for the delays of PBFT and
@@ -1223,8 +1227,8 @@ commit path of one write and ignores queueing. Some terms overlap in
 real implementations, so the sum is an approximation and not a strict
 lower bound. Equation~\eqref{eq:lmin} gives the model:
 \begin{equation}
-  L_{\min} \approx \mathit{RTT}_{\mathrm{client}}
-  + k \cdot \mathit{RTT}_{\mathrm{peer}}
+  L_{\min} \approx \mathrm{RTT}_{\mathrm{client}}
+  + k \cdot \mathrm{RTT}_{\mathrm{peer}}
   + d \cdot t_{\mathrm{fsync}}
   + t_{\mathrm{batch}}
   + t_{\mathrm{crypto}} .
@@ -1235,7 +1239,7 @@ not a prediction of the measured values.
 
 %%blk background.lmin.terms
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
-  \item[\(\mathit{RTT}_{\mathrm{client}}\)] The round-trip time (RTT)
+  \item[\(\mathrm{RTT}_{\mathrm{client}}\)] The round-trip time (RTT)
   from the client to the replica that receives the request. In
   etcd, a replica that is not the leader forwards the proposal to the
   leader, and a later message from the leader tells it of the
@@ -1244,7 +1248,7 @@ not a prediction of the measured values.
   client routing over \(n\) endpoints, about \((n-1)/n\) of the writes
   take it. Experiment E2 measures its cost on etcd by pinning the client
   to the leader.
-  \item[\(k \cdot \mathit{RTT}_{\mathrm{peer}}\)] The sequential round trips
+  \item[\(k \cdot \mathrm{RTT}_{\mathrm{peer}}\)] The sequential round trips
   between replicas on the commit path, where one message delay counts as half
   a round trip. \(k = 1\) for Raft, Multi-Paxos and EPaxos on its fast path,
   and \(k = 2\) for the EPaxos slow path (PreAccept, then Accept). \(k = 1.5\)
@@ -1283,8 +1287,7 @@ not a prediction of the measured values.
   transaction that misses a block waits for the next one, so the block
   interval, and not only the exchange of votes, sets its latency.
   CometBFT v0.38.17 keeps 1~s as the
-  default~\cite{cometbft0381config}\grey, and the deployment here keeps this
-  default.
+  default~\cite{cometbft0381config}\grey, and this thesis keeps it.
   \item[\(t_{\mathrm{crypto}}\)] The CPU time to sign proposals and votes and
   to verify them. It is zero in the crash-fault systems. Tendermint signs with
   Ed25519, a scheme of the Schnorr family~\cite{buchman2016masc}. The HotStuff
@@ -1295,7 +1298,7 @@ not a prediction of the measured values.
 
 %%blk background.lmin.example
 Two measured systems show how the model is read. A write to etcd with its
-default settings carries \(\mathit{RTT}_{\mathrm{client}}\), one round trip
+default settings carries \(\mathrm{RTT}_{\mathrm{client}}\), one round trip
 between replicas (\(k = 1\)), one flush (\(d = 1\)) and no signature cost
 (\(t_{\mathrm{crypto}} = 0\)). A transaction in CometBFT also has \(d = 1\).
 Its peer term, however, grows to \(k = 1.5\), and \(t_{\mathrm{batch}}\) and
@@ -1303,7 +1306,7 @@ Its peer term, however, grows to \(k = 1.5\), and \(t_{\mathrm{batch}}\) and
 \(d = 0\), which is why Experiment E2 reads etcd without the flush against
 Paxos in Paxi (Table~\ref{tab:rqmap}). Chapter~\ref{ch:cft} uses the model only
 to name such terms: its predictions for Experiment~E2 name the flush and the
-forwarding hop, which is a part of \(\mathit{RTT}_{\mathrm{client}}\), as what
+forwarding hop, which is a part of \(\mathrm{RTT}_{\mathrm{client}}\), as what
 the experiment removes from etcd.
 
 %%blk background.performance.sub.durability
@@ -1366,7 +1369,7 @@ estimates the share of etcd's write latency that the flush causes. It
 does not make etcd an in-memory system, so the remaining gap to Paxi
 also contains costs of the implementation. The second variant of E2 pins
 the client to the leader and measures the cost of the forwarding hop,
-which is part of \(\mathit{RTT}_{\mathrm{client}}\). Chapter~\ref{ch:results} reports
+which is part of \(\mathrm{RTT}_{\mathrm{client}}\). Chapter~\ref{ch:results} reports
 both variants.
 
 %%blk background.performance.sub.sim
@@ -1524,7 +1527,7 @@ the text below groups the work into four eras.
   Section~\ref{sec:confounds} gives the numbers. Maricq et al.\ had already
   documented, in 2018, performance variability across nominally identical
   servers~\cite{maricq2018taming}, and Duplyakin et al.\ showed that a fixed
-  order of the runs can bias benchmark results~\cite{duplyakin2023ordering}. In
+  run order can bias benchmark results~\cite{duplyakin2023ordering}. In
   industry, Apache Kafka 4.0, released in March 2025, is the first major
   release that operates entirely without
   ZooKeeper~\cite{kafka2025release40}\grey. Its metadata quorum is KRaft,
