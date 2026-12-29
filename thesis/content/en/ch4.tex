@@ -221,9 +221,8 @@ A view change costs more than a normal decision. Each VIEW-CHANGE message carrie
 quorum proofs of size \(O(n)\), and the NEW-VIEW message carries \(O(n)\) of these
 messages to each of the \(n\) replicas. Yin et al.\ count \(O(n^3)\) authenticators
 (signatures or MACs that the replicas receive) for one view change, against
-\(O(n^2)\) for each decision under a stable primary~\cite{yin2019hotstuff}.
-Table~\ref{tab:viewchange} gives \(O(n^2)\) for the view change, the bound after an
-improvement by a factor of \(O(n)\).
+\(O(n^2)\) for each decision under a stable primary~\cite{yin2019hotstuff}
+(Table~\ref{tab:viewchange}).
 
 %%blk bft.pbft.alg.05
 Three ways in which PBFT keeps the normal case cheap matter here~\cite{castro1999pbft}:
@@ -291,7 +290,7 @@ three form a quorum~\cite{buchman2018gossip}\prep:
 \begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
   \item \textbf{Propose.} The proposer \(A\) broadcasts a PROPOSAL with a block.
   \item \textbf{Prevote.} A validator prevotes for the block if its content is
-  correct and the validator is not locked on a different block. Otherwise it
+  correct and the validator is not locked on a different block (step~3). Otherwise it
   prevotes nil, that is, for no block.
   \item \textbf{Precommit.} A validator that sees \(2f + 1\) prevotes for the block
   \emph{locks} on it and precommits for it. If it sees \(2f + 1\) prevotes for nil,
@@ -309,10 +308,25 @@ thick bar is a running timeout, not to scale: in CometBFT v0.38.17, the two of t
 round last 3~s and 1~s.}%
 {\input{figures/src/fig-tendermint}}
 
+%%blk bft.tm.alg.lockwhy
+\textbf{The lock} protects a decided block. Buchman shows why it is needed with four
+validators, none of them faulty~\cite[p.~24]{buchman2016masc}. A block \(X\) gets enough
+prevotes, but \(A\) does not see them and precommits nil, while \(B\), \(C\) and \(D\)
+precommit \(X\). Only \(D\) receives these three precommits and decides \(X\), and the
+others go to the next round. If a new proposer could now win the votes for another block
+\(Y\), the cluster could decide \(Y\) at the same height, and asynchrony alone would have
+broken safety.
+
+In Buchman's thesis of 2016, two rules prevent this~\cite[pp.~23--24]{buchman2016masc}. Under
+\emph{Prevote-the-Lock}, a validator prevotes for the block that it is locked on, and proposes
+this block when it is the proposer. Under \emph{Unlock-on-Polka}, it releases the lock only
+after it sees a \emph{polka}, that is, prevotes for one block from more than two thirds of the
+validators, in a later round than the one in which it locked. The first rule protects safety
+and the second liveness.
+
 %%blk bft.tm.alg.lock
-\textbf{The lock} protects a decided block. Without it, a new proposer could win the
-votes for a second block at a height where one validator has already decided the first
-(Section~\ref{sec:faults}). A later proposal can release the lock. A proposer that has
+In the later paper, a locked validator prevotes nil for a different block (step~2), and a
+later proposal can release the lock. A proposer that has
 seen \(2f + 1\) prevotes for a block in an earlier round \(vr\) of the height proposes it
 again (the \emph{valid value} of the paper), and the proposal carries \(vr\). A validator that locked in round \(vr\) or earlier then prevotes for the block,
 if it has itself received these prevotes~\cite{buchman2018gossip}\prep.
@@ -866,8 +880,7 @@ view & lock, or a wait of \(O(\Delta)\) & literature \\
 constant number of messages between the leader (in EPaxos, the command leader) and each other replica: a
 request and a reply, plus a commit message in EPaxos and Zab. In KRaft, each voter fetches from the leader, so no round trip is given. \textsuperscript{b}~Paxi uses \(\lfloor 3n/4 \rfloor\), the same size
 for every odd~\(n\). \textsuperscript{c}~Not a count of messages: PBFT, HotStuff and Fast-HotStuff count
-authenticators, HotStuff-2 counts words. The \(O(n^3)\) of PBFT is from Yin et al.~\cite{yin2019hotstuff}, and
-Table~\ref{tab:viewchange} prints \(O(n^2)\), the bound after an improvement. PBFT and the three protocols of
+authenticators, HotStuff-2 counts words. The \(O(n^3)\) of PBFT is from Yin et al.~\cite{yin2019hotstuff}. PBFT and the three protocols of
 the HotStuff family are responsive, and Tendermint is not (Table~\ref{tab:viewchange}; for Fast-HotStuff, its
 paper~\cite{jalalzai2023fasthotstuff}). Table~\ref{tab:cft} adds the
 durability, and Sections~\ref{sec:paxi} and~\ref{sec:paxiepaxos} the details of Paxi.
