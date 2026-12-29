@@ -135,8 +135,8 @@ serving clients.
 %%blk cft.intro.02
 The chapter starts with Paxos, and every later protocol is described by what it
 changes in an earlier one. Paxos agrees on one value, and Multi-Paxos on a whole log
-(Section~\ref{sec:paxos}). Raft keeps the log and specifies the election of the
-leader and the repair of the logs (Section~\ref{sec:raft}). EPaxos drops the
+(Section~\ref{sec:paxos}). Raft keeps the log and specifies leader election
+and log repair (Section~\ref{sec:raft}). EPaxos drops the
 leader (Section~\ref{sec:epaxos}). KRaft puts Raft inside Apache Kafka, in the
 place of ZooKeeper and its protocol Zab (Section~\ref{sec:zabkraft}). Every
 section has the same four parts: history, algorithm, implementation (or the
@@ -312,8 +312,8 @@ parts.
 
 %%blk cft.paxos.impl.version
 \textbf{The version and its properties.} Paxi has no numbered
-releases, so a commit fixes the version: 6823d0b, the newest one of the
-repository, without changes~\cite{paxi6823d0b}\grey. Three of its properties
+releases, so a commit fixes the version: 6823d0b, the latest commit in the
+repository as of December 2026, unmodified~\cite{paxi6823d0b}\grey. Three of its properties
 shape the experiments~\cite{paxi6823d0b}\grey:
 \begin{itemize}
   \item \textbf{Memory only.} Paxi keeps its log of commands and its
@@ -453,9 +453,9 @@ up-to-date than its own. The log whose last entry has the later term is more
 up-to-date, and between equal terms the longer log. A new leader therefore
 holds every committed entry~\cite[p.~312]{ongaro2014raft}. In
 Figure~\ref{fig:raftelection}(b), \(C\) has the shorter log but asks first
-(step~2), and \(B\) refuses (step~3). \(B\)'s timer then ends before
+(step~2), and \(B\) refuses (step~3). \(B\)'s timer then expires before
 \(C\)'s, so \(B\) asks in term~3, gets the vote and leads (steps 4 to 6). If
-\(C\)'s timer ends first, \(B\) refuses once more. The drawing shows the timers of
+\(C\)'s timer expires first, \(B\) refuses once more. The drawing shows the timers of
 etcd, which restarts \(B\)'s timer after step~2 (Section~\ref{sec:etcd}).
 
 %%blk cft.raft.alg.fig
@@ -566,13 +566,12 @@ flushes the entry to its own disk, the leader while the entry is on its way.
 
 %%blk cft.raft.impl.version
 \textbf{The version and its properties.} This thesis measures etcd
-because it implements Raft. The version was not chosen for a property of its own: the
-harness was first tested with v3.4.30, and all later runs kept it. Ubuntu~24.04, the
-system of the servers, packages the same version~\cite{ubuntu2404etcd}\grey, but the
-servers ran the image of the etcd project. The harness pins this image
+because it implements Raft. The harness pins the v3.4.30 image of the etcd project
 by its digest, a hash of the content. No later release can then change
-a run in the middle of the campaign, and a reader can repeat the runs with the
-same program. Support for the 3.4 series ended in June 2026, before the
+a run, and a reader can repeat the runs with the same program. The version was not chosen for a property of its own: the
+harness was first tested with it, and all later runs kept it. Ubuntu~24.04, the
+system of the servers, packages the same version~\cite{ubuntu2404etcd}\grey, but the
+servers ran the pinned image. Support for the 3.4 series ended in June 2026, before the
 campaign, with v3.4.45~\cite{etcd34changelog}\grey.
 
 %%blk cft.raft.impl.special
@@ -583,7 +582,7 @@ Five properties of this version matter for the experiments:
   the write itself (step~2) and answers the client
   (step~7)~\cite{etcd3430raft}\grey, \cite{etcd3430server}\grey.
   \item \textbf{The leader flushes in parallel.} It sends the entry before its
-  own flush has ended (step~3), so the flushes of the nodes
+  own flush has ended (step~3), so the nodes' flushes
   overlap~\cite{etcd3430server}\grey.
   \item \textbf{One flush serves many writes.} Entries that arrive during a flush
   go to the disk together, with the next one~\cite{etcd3430server}\grey.
@@ -855,7 +854,7 @@ dependencies, the long chains that Tollman et al.\ observed cannot delay a comma
 here. Like Paxi's Multi-Paxos, this EPaxos replies to the client only
 after execution~\cite{paxi6823d0b}\grey. The results for EPaxos in this thesis
 thus describe this implementation, not the full protocol
-(Section~\ref{sec:scope}).
+(Sections~\ref{sec:scope} and~\ref{sec:threats}).
 
 %%blk cft.epaxos.impl.03
 \textbf{No recovery phase.} EPaxos has no leader to kill, and Paxi has no
@@ -952,8 +951,8 @@ from the state that the changes before it have
 left~\cite[p.~248]{junqueira2011zab}.
 
 %%blk cft.zk.alg.02
-The option \texttt{forceSync} makes ZooKeeper sync the transaction log to the
-media before it finishes an update~\cite{zookeeper384admin}\grey, and is on by
+The option \texttt{forceSync} makes ZooKeeper sync the transaction log to
+disk before it finishes an update~\cite{zookeeper384admin}\grey, and is on by
 default~\cite{zookeeper384source}\grey.
 
 %%blk cft.zk.alg.03
@@ -966,7 +965,7 @@ problems of this design~\cite{kafka2019kip500}\grey:
   broker that misses some of them can be left with outdated metadata. The
   controller itself often lags behind ZooKeeper, because it learns late of
   changes that others write there.
-  \item A new controller first loads all metadata from ZooKeeper, which slows the
+  \item A new controller first loads all metadata from ZooKeeper, which slows
   failover.
 \end{enumerate}
 
@@ -1023,7 +1022,6 @@ measures neither. Chapter~\ref{ch:decision} uses the literature on them.
 
 %%blk cft.summary.01
 Table~\ref{tab:cft} compares the five protocols.
-
 %%blk cft.summary.tab.cft
 \begin{table}[tbp]
 \centering
@@ -1066,7 +1064,6 @@ standby controller & not run & literature \\
 \bottomrule
 \end{tabularx}
 \end{table}
-
 %%blk cft.summary.03
 In the common case, the protocols of this family commit a write after one
 round trip to a quorum: a majority, or in EPaxos the fast quorum, which is larger
