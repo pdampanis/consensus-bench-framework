@@ -1,5 +1,8 @@
 # consensus-bench-framework
 
+**To repeat the deployment and the runs, follow [docs/REPLICATE.md](docs/REPLICATE.md)**: every step from `git clone`
+to the results, on your own computer or on AWS.
+
 Databases and blockchains keep the same data on several machines, and a consensus algorithm makes
 the machines agree. **How do real consensus systems behave under load, and what happens when their
 leader dies?**
