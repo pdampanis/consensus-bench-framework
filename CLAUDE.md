@@ -2,21 +2,27 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-A master's thesis in one repo: a Java benchmark harness that drives seven
-consensus systems (etcd, KRaft, Kafka+ZK, CometBFT, Paxos, EPaxos, HotStuff)
-through one open-loop load model, and the bilingual LaTeX thesis in `thesis/`.
+A master's thesis in one repo: a Java benchmark harness that drives consensus
+systems through one open-loop load model, and the bilingual LaTeX thesis in
+`thesis/`. Four systems are measured: etcd, Paxos and EPaxos (both in Paxi) and
+CometBFT. The code and goldens for Kafka (KRaft, ZooKeeper) and HotStuff stay
+in the tree but are unused; the thesis covers those from the literature (D19).
 
-> If this checkout sits under `~/Downloads`, Claude Code also loads
-> `~/Downloads/CLAUDE.md`. That file belongs to a DIFFERENT project (Release
-> Note Generator), so ignore it. Older docs hard-code
-> `~/Downloads/consensus-bench-thesis` as the repo path (e.g. `REPO=` in
-> `docs/LOCAL_TESTING.md`). Use this checkout's root instead.
+The campaign is finished (AWS, 27 Dec 2026: 279 runs, 271 valid) and the servers
+are deleted. The published numbers come from archives outside the repo, so a
+change to `harness/` or `analysis/` must not change what those archives give.
+
+> `~/Downloads/CLAUDE.md` belongs to a DIFFERENT project (Release Note
+> Generator): ignore it. Old parts of `docs/PROJECT_STATE.md` name
+> `~/Downloads/consensus-bench-thesis` as the repo path: use this checkout instead.
 
 ## Read first
-`docs/PROJECT_STATE.md` is the single source of truth for where the
-implementation stands: decisions, open issues (F-numbers, N-n), the queue.
-New session: `docs/NEXT_SESSION.md` first. The full F1–F76 findings ledger
-is in `docs/archive/` (code comments cite those numbers).
+`docs/PROJECT_STATE.md` is the single source of truth for where the project
+stands. Read §0 (newest update first), §4 (decisions, D-numbers) and §5.0
+(open issues); most of the rest is dated history. `docs/README.md` says which
+document answers which question and which ones are history
+(`docs/NEXT_SESSION.md` is). The full F1–F76 findings ledger is in
+`docs/archive/` (code comments cite those numbers).
 
 **Git is the repo; docs describe it.** If a doc disagrees with
 `git log` / `git status`, git wins, and fix the doc.
@@ -34,7 +40,11 @@ PROJECT_STATE > other docs > docs/archive (history only).
 4. **Honest review.** Separate verified from assumed, every time.
 5. **Respect gates G1/G2/G3.** The evidence must exist. G2's human
    read-through of the SSH goldens is the author's and is never skipped.
-6. Update `docs/PROJECT_STATE.md` at session end.
+6. After a change to `harness/`, `analysis/` or `corpus/`, run
+   `scripts/check_alignment.sh` and say which chapters it affects; "no thesis
+   impact" is a finding too. The three couplings: `corpus/` to `thesis/bib`,
+   measured values to `thesis/data`, English to Greek.
+7. Update `docs/PROJECT_STATE.md` at session end.
 
 ## Hard safety rules
 - **Never `terraform apply`** (G2 gate). `validate` and dummy-token `plan`
@@ -45,7 +55,11 @@ PROJECT_STATE > other docs > docs/archive (history only).
   `.goldens.sha256`) are the spec for
   `RemoteSshProvider`: written first, matched verbatim. They are FINAL text
   for the author's G2 read-through, so a change to any golden must be called
-  out explicitly.
+  out explicitly. The pre-commit hook refuses one without
+  `ALLOW_GOLDEN_UPDATE=1` and an updated lock. It also refuses Terraform state,
+  `.env` files and keys. Install it once per clone: `scripts/hooks/install.sh`.
+- `docs/PREDICTIONS.md` is frozen since 26 Dec 2026 (`6d27db6`): never edit a
+  frozen line, only add a dated addendum that the author approved.
 - **Never widen a gate to make a build pass.** If a gate is wrong, argue it
   from measured evidence and change it deliberately (F68 is the example).
 
@@ -55,9 +69,10 @@ PROJECT_STATE > other docs > docs/archive (history only).
   per checkout, and is merged into `main` in dependency order.
 - Targeted tests per task; the full gate (`mvn21 clean verify`) runs once,
   on `main`, when all code changes are in.
-- The history was rewritten on 2026-12-13 to purge a personal PDF. Clones
-  made before that date (e.g. under `~/Downloads`) hold the old history:
-  never push from them.
+- The history was rewritten twice, on 2026-12-13 and 2026-12-26. Clones,
+  worktrees and local branches from before 26 Dec hold the old history: never
+  merge or push them. Test: `git merge-base --is-ancestor 17a6db5 <branch>`
+  fails for an old branch.
 
 ## Harness: build and test
 ```bash
@@ -81,16 +96,18 @@ java -jar target/consensus-bench-0.1.0-SNAPSHOT.jar \
 - When a test fails, read `harness/target/surefire-reports/<Class>.txt` first.
   Every harness container is named `thesis-*`. Per-system test selections and
   debugging: `docs/PER_ALGORITHM_TEST_GUIDE.md`.
-- Other checks: `python3 analysis/analyse.py --selftest` (pooled percentiles
-  need `pip install hdrhistogram`; without it the selftest still passes and
-  prints a NOTE); Terraform
-  validate/plan and promtool commands are in `docs/LOCAL_TESTING.md` §3–4.
+- Other checks: `python3 analysis/analyse.py --selftest` (5 s; pooled
+  percentiles need `pip install -r analysis/requirements.txt`, without them it
+  still passes and prints a NOTE) and `scripts/test_ops.sh` (under 2 min, needs
+  PyYAML). Run both after a change to `analyse.py`, because the scripts import
+  it. Terraform and promtool commands: `docs/LOCAL_TESTING.md` §3–4.
 
 ## Harness architecture (`gr.thesis.bench`)
-Diagram: `docs/PROJECT_STATE.md` §3. Per-system commit paths:
+Diagrams of the load generator, the machines and each commit path:
 `docs/MEASUREMENT_DIAGRAMS.md`.
 - `Main`: hand-rolled, fail-closed CLI. No subcommand = endpoint-run;
-  `local-run`, `remote-run`, `campaign-run`.
+  `local-run`, `remote-run`, `campaign-run`, and `oracle-run` (G3: one native
+  benchmark tool against the same cluster).
 - `core.WorkloadEngine`: open-loop schedule, bounded in-flight window.
   Latency is charged from the *intended* send time (coordinated-omission
   correction). Keys come from a fixed set of K=1000 with a conflict knob (D7).
@@ -121,8 +138,26 @@ differs (HotStuff's upstream client makes its own requests); a stall inflates
 the tail and never hides it; a run that lost quorum or had mostly errors
 reports `failed`, never data.
 
-Around the harness: `infra/` (Terraform `main.tf`, `cloud-init.yaml`, pinned
-Dockerfiles for paxi and hotstuff), `observability/` (Prometheus + Grafana as
+## From a plan to a number in the thesis
+1. `scripts/gen_plan.py` turns a matrix (`campaign/*.yaml`) and the pilot's
+   rates file into `plan.tsv`, one row per run in execution order.
+2. `campaign-run` executes the plan on the load generator
+   (`scripts/aws/run_plan.sh` starts it) and writes the result tree.
+3. `scripts/collect.sh` copies everything into one dated archive on the laptop;
+   `scripts/verify.sh` must print `SAFE TO DESTROY` before servers go.
+4. `analysis/analyse.py` drops runs that fail a gate (with the reason) and,
+   with `--write-meas`, fills `thesis/data/measurements.tex`.
+5. The chapters print those values with `\meas{key}`.
+
+`scripts/rebuild_results.sh <archives>` repeats steps 4 and 5 and the plots; an
+empty `git status` afterwards proves that the thesis prints what the archives
+give. `docs/REPLICATE.md` has every step with its machine and expected output.
+
+Around the harness: `infra/aws/` (the Terraform that was used; `infra/main.tf`
+is the unused Hetzner version), `infra/fakecloud/` (containers that act as the
+servers, to rehearse the deploy scripts without cost), `infra/cloud-init.yaml`,
+pinned Dockerfiles for paxi and hotstuff, `campaign/` (matrices, plans and the
+campaign report), `observability/` (Prometheus + Grafana as
 code, offline replay), `scripts/` (bootstrap, deploy, `collect.sh` +
 `verify.sh`, watchdog, dead-man switch), `corpus/` (list of the source papers; the PDFs stay on your own disk).
 
@@ -132,14 +167,17 @@ cd thesis
 make                # both PDFs (XeLaTeX via latexmk)
 make docx           # both .docx files (needs the PDFs first)
 make check          # every check; reports only, always exits 0
-make check-strict   # a subset (sync, parity, diagrams, measurements, citations); stops at the first failure
+make check-en       # the English edition only; its exit code counts
+make check-strict   # both editions, stops at the first failure; fails while the Greek is behind
+make figure FIG=fig-smr   # one drawing as its own PDF
 make sync           # which Greek blocks are behind the English
 make clean          # deletes the build files AND both PDFs
 docker build -t thesis-tex docker && docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/thesis" thesis-tex make
 ```
 - `tools/`, `truth/`, `skills/`, `docs/SYNC.md`, `docs/REVIEW.md` and `data/quote-allow.tsv` are
   local links, not in the repository (author, 28 Dec 2026). The `check*`, `sync` and `data`
-  targets work only where they exist.
+  targets work only where they exist. `python3 tools/truth-check.py chN` checks
+  a chapter against its list of claims and sources.
 - XeLaTeX only (fontspec; pdflatex fails). Never build with `-outdir`: the
   `\include`d chapters write `.aux` files into subfolders TeX cannot create.
   `make` prints no `file:line`; find errors with `grep -n -A1 '^!' thesis-en.log`.
@@ -154,7 +192,7 @@ docker build -t thesis-tex docker && docker run --rm --user "$(id -u):$(id -g)" 
   `main-el.tex` (`make check` compares the page orders). Details: `thesis/docs/SYNC.md`.
 - No number that was not measured: declare it in `data/measurements.tex` and
   use `\meas{key}` (prints [PENDING] until filled; `make data` lists the ones
-  still missing). An unverified source is
+  still missing). `analyse.py --write-meas` fills the values, not a hand edit. An unverified source is
   marked `\unver` at every use; `cite-check.py` enforces this.
 - PDFs, LaTeX by-products and `docx/build/` are gitignored. Do not commit them.
   Exception: the VS Code preview writes `main-en.pdf` / `main-el.pdf`, which are
