@@ -220,9 +220,9 @@ time. In Figure~\ref{fig:pbft}(b), the primary has stopped~\cite{castro1999pbft}
 A view change costs more than a normal decision. Each VIEW-CHANGE message carries
 quorum proofs of size \(O(n)\), and the NEW-VIEW message carries \(O(n)\) of these
 messages to each of the \(n\) replicas. Yin et al.\ count \(O(n^3)\) authenticators
-(signatures or MACs that the replicas receive) for one view change, against
-\(O(n^2)\) for each decision under a stable primary~\cite{yin2019hotstuff}
-(Table~\ref{tab:viewchange}).
+(signatures or MACs that the replicas receive) for one view change
+(Table~\ref{tab:viewchange}), against \(O(n^2)\) for each decision under a stable
+primary~\cite{yin2019hotstuff}.
 
 %%blk bft.pbft.alg.05
 Three ways in which PBFT keeps the normal case cheap matter here~\cite{castro1999pbft}:
@@ -309,15 +309,15 @@ round last 3~s and 1~s.}%
 {\input{figures/src/fig-tendermint}}
 
 %%blk bft.tm.alg.lockwhy
-\textbf{The lock} protects a decided block. Buchman shows why it is needed with four
-validators, none of them faulty~\cite[p.~24]{buchman2016masc}. A block \(X\) gets enough
+\textbf{The lock} protects a decided block. Buchman shows the need for it in an
+example with four validators, none of them faulty~\cite[p.~24]{buchman2016masc}. A block \(X\) gets enough
 prevotes, but \(A\) does not see them and precommits nil, while \(B\), \(C\) and \(D\)
 precommit \(X\). Only \(D\) receives these three precommits and decides \(X\), and the
 others go to the next round. If a new proposer could now win the votes for another block
 \(Y\), the cluster could decide \(Y\) at the same height, and asynchrony alone would have
 broken safety.
 
-In Buchman's thesis of 2016, two rules prevent this~\cite[pp.~23--24]{buchman2016masc}. Under
+In Buchman's thesis of 2016, two rules govern the lock~\cite[pp.~23--24]{buchman2016masc}. Under
 \emph{Prevote-the-Lock}, a validator prevotes for the block that it is locked on, and proposes
 this block when it is the proposer. Under \emph{Unlock-on-Polka}, it releases the lock only
 after it sees a \emph{polka}, that is, prevotes for one block from more than two thirds of the

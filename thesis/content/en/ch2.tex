@@ -76,7 +76,7 @@ Sections~\ref{sec:smr} to~\ref{sec:quorums} define the problem and what limits
 every solution: state machine replication, the synchrony models with the
 impossibility result of Fischer, Lynch and Paterson (FLP), the fault models,
 the bounds and the quorum sizes. Section~\ref{sec:correctness} defines safety,
-liveness and linearizability and places the protocols in the CAP theorem.
+liveness and linearizability and relates the protocols to the CAP theorem.
 Section~\ref{sec:performance} separates phases from time, gives a first-order
 model of the commit latency, defines the durability classes of the evaluation
 and compares live measurement with simulation. Section~\ref{sec:timeline}
@@ -215,6 +215,7 @@ transactions, one block for each
 height~\cite{buchman2016masc,yin2019hotstuff,cason2021tendermint}.
 
 %%blk background.smr.list
+This gives three layers:
 \begin{description}[leftmargin=2.2em,style=nextline,font=\normalfont\bfseries]
   \item[Consensus.] The nodes agree on \emph{one} value.
   \item[Atomic broadcast.] The nodes deliver the \emph{same sequence} of
@@ -229,7 +230,9 @@ Figure~\ref{fig:smr} summarizes the stack. The three names are often
 used as synonyms, but they name different layers, and mixing them up
 produces wrong comparisons. This thesis works at the level of SMR:
 every system that it measures replicates a key-value store, and
-Chapter~\ref{ch:results} compares the systems at that level.
+Chapter~\ref{ch:results} compares the systems at that level. One of them
+reaches this level only in part: the replicas of Paxi's EPaxos can execute
+conflicting writes in different orders (Section~\ref{sec:paxiepaxos}).
 
 %%blk background.smr.fig.smr
 \dgfigure{fig:smr}%
@@ -411,9 +414,8 @@ harsher setting as well~\cite{fischer1985impossibility}.
 \subsection{Three ways around FLP}
 
 %%blk background.escape.01
-Practical systems do not contradict FLP. Each of them gives up one part of its
-statement: full asynchrony, determinism, or a decision in every execution.
-Three mechanisms do this:
+Practical systems do not contradict FLP. Each of them gives up full asynchrony,
+or determinism and with it the certainty of a decision. Three mechanisms do this:
 
 %%blk background.escape.list
 \begin{enumerate}
@@ -493,9 +495,9 @@ said something that \(A\) never said.
   is correct.
   \item[Byzantine with authentication.] The node behaves in an arbitrary
   way, but it cannot forge the signature of another node.
-  \item[Byzantine without authentication.] No guarantee. The node says
-  whatever it wants to whoever it wants, and it coordinates with the
-  other faulty nodes~\cite{lamport1982byzantine}.
+  \item[Byzantine without authentication.] No guarantee. The node can
+  say anything to any other node, and it can coordinate with the other
+  faulty nodes~\cite{lamport1982byzantine}.
 \end{description}
 
 %%blk background.faults.recovery
@@ -561,9 +563,9 @@ consensus protocol that tolerates $f$ faults exists. The table
 reproduces three of the five columns of Table~I of Dwork, Lynch and
 Stockmeyer~\cite{dwork1988consensus}. In the last column both the
 communication and the processors are partially synchronous.
-The symbol $\infty$ means that no such $n$ exists. The source takes this
-column from the FLP paper and from a related paper by Dolev, Dwork and
-Stockmeyer. Partial synchrony raises the entry for fail-stop faults from
+The symbol $\infty$ means that no such $n$ exists. The source takes the
+asynchronous column from the FLP paper and from a related paper by Dolev,
+Dwork and Stockmeyer. Partial synchrony raises the entry for fail-stop faults from
 $f$ to $2f{+}1$, which is the price of not knowing when stability
 begins.}
 \label{tab:dls}
@@ -661,9 +663,9 @@ HotStuff advertises a \emph{linear} view change (the replacement of a failed
 leader), the claim holds only when the leader who takes over is correct and the
 network is stable~\cite{yin2019hotstuff}. The lower bound is not violated,
 because it concerns the worst execution, and there the cost of HotStuff is no
-longer linear. The same paper reports \(O(fn)\) \emph{authenticators} over
-\(f\) consecutive faulty leaders, which is \(O(n^{2})\) when \(f\) grows with
-\(n\).\footnote{HotStuff counts \emph{authenticators}, while the bound of Dolev
+longer linear. The same paper reports \(O(fn)\) \emph{authenticators},
+that is, signatures that the replicas receive, over \(f\) consecutive faulty
+leaders, which is \(O(n^{2})\) when \(f\) grows with \(n\).\footnote{HotStuff counts \emph{authenticators}, while the bound of Dolev
 and Reischuk counts \emph{messages}, and the HotStuff paper itself states that
 the two quantities differ. One message that carries \(n\) signatures counts as
 much as \(n\) messages with one signature each, so the comparison here is
@@ -857,9 +859,9 @@ the five nodes are up. No system in this thesis uses such quorums
 Leaderless protocols move in the other direction. EPaxos has no single
 leader, so two replicas can propose interfering commands at the same
 time: in the running example, \(A\) may receive \texttt{PUT(x=5)} while
-\(C\) receives \texttt{PUT(x=7)}. The two commands then acquire
-dependencies on each other, which every replica uses to execute them in
-the same order, while a command on another key acquires no such
+\(C\) receives \texttt{PUT(x=7)}. EPaxos then records
+a dependency between the two commands, which every replica uses to execute
+them in the same order, while a command on another key gets no such
 dependency~\cite{moraru2013epaxos}. EPaxos uses a separate
 \emph{fast-path quorum}, which can be larger than a majority. With it, a
 command that does not interfere with others commits after one round trip,
@@ -985,9 +987,9 @@ inquiry, then the second inquiry cannot reveal an earlier state of the
 law than the first''~\cite[\S3.3.4]{lamport1998parttime}.
 
 %%blk background.correctness.read.02
-A Raft cluster such as etcd has the same failure. A client can receive
-old data if it reads from a follower that lags, or from a deposed leader
-that does not yet know about a newer leader. The extended Raft paper
+The same failure is possible in a Raft cluster. Without an additional rule, a
+client can receive old data if it reads from a follower that lags, or from a
+deposed leader that does not yet know about a newer leader. The extended Raft paper
 describes how a leader serves a linearizable read without a write to the
 log~\cite[\S8]{ongaro2014raftextended}. The leader must know which
 entries are committed, so it commits a blank entry at the start of its
@@ -1026,17 +1028,19 @@ choose consistency under a partition.\footnote{Abadi extends the trade-off to
 operation without a partition~\cite{abadi2012consistency}. In his PACELC
 formulation, if there is a partition (P), a system chooses between
 availability (A) and consistency (C), and else (E), it chooses between latency
-(L) and consistency (C). For the commit of a write, the measured systems are
-PC/EC, which is how Table~\ref{tab:consistency} labels the first two rows.}
-Table~\ref{tab:consistency} summarizes the regimes.
+(L) and consistency (C). For the commit of a write, etcd, Paxos in Paxi and
+CometBFT are PC/EC, which is how Table~\ref{tab:consistency} labels the first
+two rows.} Table~\ref{tab:consistency} summarizes the regimes. The EPaxos in
+that table is the published protocol. The EPaxos of Paxi does not give the full
+guarantee of the first row: after the commit, two replicas can execute two
+conflicting writes in different orders~\cite{paxi6823d0b}\grey\
+(Section~\ref{sec:paxiepaxos}).
 
 For the measurements of Chapter~\ref{ch:results}, this means that every write
 counts only once a quorum has committed it, so no measured system gains speed
 by acknowledging a write before a quorum has accepted it. Durability, which
 does differ between the systems, is the subject of
-Section~\ref{sec:durability}. After the commit, Paxi's EPaxos is an exception:
-two replicas can execute two conflicting writes in different
-orders~\cite{paxi6823d0b}\grey\ (Section~\ref{sec:paxiepaxos}).
+Section~\ref{sec:durability}.
 
 %%blk background.correctness.tab.consistency
 \begin{table}[tbp]
@@ -1059,7 +1063,8 @@ quorum that the guarantee needs, and representative systems.}
 Crash-fault SMR (PC/EC) & An order of the writes that respects real
 time: of all writes in etcd and Multi-Paxos, of the interfering writes
 in EPaxos. Safe with \(f\) crashes &
-\(n = 2f+1\), \(Q = f+1\) &
+\(n = 2f+1\), \(Q = f+1\) (EPaxos fast path:
+Equation~\eqref{eq:flexquorum}) &
 etcd (Raft, with linearizable reads), Multi-Paxos, EPaxos \\
 \addlinespace
 Byzantine-fault SMR (PC/EC) & One total order of the writes. Safe with
@@ -1167,19 +1172,24 @@ HotStuff-2\prep    & Byzantine & 2 & 4 & $O(n)$     & yes \\
 
 \vspace{4pt}
 \begin{minipage}{0.94\linewidth}\setstretch{1.08}\small
-\textbf{View-change cost.} Yin et al.\ count authenticators, the signatures or
-message authentication codes that the replicas receive. Combining the signatures
-of a quorum into one lowers the cost by a factor of \(O(n)\), to \(O(n^{2})\) in
-PBFT and \(O(n)\) in Tendermint~\cite{yin2019hotstuff},
-\cite{malkhi2023hotstuff2}\prep. Fast-HotStuff~\cite{jalalzai2023fasthotstuff}
-has two phases and is responsive, but after a failed leader its view change needs
-quadratic communication. What it reduces is the number of signatures that each
-replica verifies, from \(O(n)\) to two.
+\textbf{View-change cost.} This is the cost of the decision that follows a failed
+leader, in Tendermint the cost of the next round
+(Section~\ref{sec:tendermint}). Yin et al.\ count authenticators, the signatures or
+message authentication codes that the replicas receive, and Malkhi and Nayak count
+words. The \(O(n)\) of HotStuff and HotStuff-2 assumes that the signatures of a
+quorum are combined into one. The same step lowers PBFT to \(O(n^{2})\) and
+Tendermint to \(O(n)\)~\cite{yin2019hotstuff}, \cite{malkhi2023hotstuff2}\prep.
+\mbox{HotStuff-2} is responsive while correct leaders follow each other. After a failed
+one, the next may first have to wait for the maximum delay
+(Section~\ref{sec:hotstuff}). Fast-HotStuff~\cite{jalalzai2023fasthotstuff} has two
+phases and is responsive, but after a failed leader its view change needs quadratic
+communication. It lowers only the number of signatures that a replica
+verifies, from \(O(n)\) to two.
 
 \smallskip
 \textbf{A phase is not a message delay.} In HotStuff each phase corresponds to
-two message delays, the leader's proposal and the votes that return to it, so
-its three phases are six delays. The same count gives four for
+two message delays~\cite[p.~3]{malkhi2023hotstuff2}\prep, the leader's proposal
+and the votes that return to it, so its three phases are six delays. The same count gives four for
 HotStuff-2~\cite[Figure~1]{malkhi2023hotstuff2}\prep. PBFT has two voting phases
 after the proposal. Each of them is all-to-all and costs one delay, which makes
 three delays and not four.
@@ -1259,11 +1269,12 @@ not a prediction of the measured values.
   replica flushes its write-ahead log with \texttt{fdatasync} before it
   acknowledges. The etcd documentation gives a typical \texttt{fdatasync}
   latency of about 10~ms for a spinning disk and often less than 1~ms for a
-  solid-state drive. etcd also batches several requests into one Raft proposal,
-  so one flush can serve several writes~\cite{etcd34performance}\grey. In
-  CometBFT, one decision needs more than one flush: each validator flushes its
-  prevote and then its precommit, its votes in the two voting steps, before it
-  sends each of them~\cite{cometbft0381store}\grey.
+  solid-state drive~\cite{etcd34performance}\grey. In etcd, entries that
+  arrive during a flush go to the disk together, with the next
+  one~\cite{etcd3430server}\grey, so one flush can serve several writes. In
+  CometBFT, one decision needs more than one flush: each validator votes twice,
+  first with a prevote and then with a precommit, and it flushes each vote
+  before it sends it~\cite{cometbft0381store}\grey.
   \item[\(t_{\mathrm{batch}}\)] Waiting that a protocol adds on purpose.
   In Tendermint, \texttt{timeout\_commit} delays the start of the next
   height after a commit. Cason et al.\ report this artificial delay of
@@ -1370,8 +1381,9 @@ Policy Language~\cite{howard2015raftrefloated}. For Byzantine protocols,
 Berger, Ben Toumia and Reiser built a toolchain on the Phantom
 simulator~\cite{berger2023simulation}. It runs implementations of PBFT,
 HotStuff and Kauri as native Linux processes, which reach a simulated
-network through the system-call interface, with up to 256 replicas. The
-authors report that beyond a certain size, often from 32 replicas on,
+network through the system-call interface. The comparison of the protocols
+goes up to 256 replicas, and a check of Kauri and HotStuff against published
+measurements up to 400. The authors report that beyond a certain size, often from 32 replicas on,
 the network dictates most of the performance. They also state that their
 simulation ignores the CPU time of signatures.
 
@@ -1405,7 +1417,7 @@ different questions.}
 Phantom)} & \textbf{Live measurement on several virtual machines (this
 thesis)} \\
 \midrule
-Cluster size \(n\) & Up to hundreds of replicas on one host (256 in
+Cluster size \(n\) & Up to hundreds of replicas on one host (400 in
 Berger et al.~\cite{berger2023simulation}) & Bounded by the budget:
 \(f = 1\) and 2 (\(n = 3\) to 7), and etcd also at \(n = 7\)
 (\(f = 3\)) \\
@@ -1497,7 +1509,7 @@ the text below groups the work into four eras.
   responsiveness, through a third voting phase. Its phases can be chained into
   a pipeline. Fast-HotStuff~\cite{jalalzai2023fasthotstuff}, first released as
   a preprint in 2020, and HotStuff-2~\cite{malkhi2023hotstuff2}\prep\ then
-  reduced responsive BFT to two phases. HotStuff-2 keeps linear communication
+  reduced the three phases of HotStuff to two and stayed responsive. HotStuff-2 keeps linear communication
   in the optimistic case, while Fast-HotStuff pays with quadratic
   communication during a view change. In parallel, empirical studies tested
   older assumptions. Ailijiang, Charapko and Demirbas built Paxi to compare
