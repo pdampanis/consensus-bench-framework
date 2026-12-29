@@ -42,7 +42,7 @@
 %     Fast-HotStuff and HotStuff-2 come from the literature.
 %   - The HotStuff code in the repository (asonnino/hotstuff, commit
 %     dc01ac8) is the 2-chain variant, per its README and core.rs. The
-%     README links it to Jolteon (arXiv:2106.10362, not read). It
+%     README links it to Jolteon (arXiv:2106.10362, refereed at FC 2022). It
 %     is not the three-phase protocol of the PODC '19 paper. The comment
 %     in infra/hotstuff/Dockerfile ("the PODC'19 protocol's research
 %     implementation") is imprecise. It is not changed here, because
@@ -98,14 +98,14 @@ for the other, and the only node in both is the liar.
 
 A fourth node \(D\) and quorums of three repair this. Any two quorums now share
 two nodes. At least one of them is correct, and it never votes for two different
-values at the same position in the same view or round. In general, a protocol that tolerates \(f\) such faults needs \(n \geq 3f +
-1\) nodes (Section~\ref{sec:quorums}). At \(n = 3f + 1\), every quorum has \(2f +
+values at the same position in the same view or round. In general, under partial synchrony, a protocol
+that tolerates \(f\) such faults needs \(n \geq 3f + 1\) nodes (Section~\ref{sec:quorums}). At \(n = 3f + 1\), every quorum has \(2f +
 1\) nodes (Equation~\eqref{eq:bftquorum}), and two quorums share at least \(f +
 1\).
 
 %%blk bft.intro.02
 The larger quorum is only one part of the cost. A faulty node must not be able to
-forge the vote of a correct one, so the nodes sign their votes or authenticate
+forge a correct node's vote, so the nodes sign their votes or authenticate
 them with message authentication codes (MACs). A faulty leader can also stay
 silent, or propose different values to different nodes. Every protocol of this
 chapter therefore needs a rule that replaces the leader without losing a value that
@@ -210,7 +210,7 @@ time. In Figure~\ref{fig:pbft}(b), the primary has stopped~\cite{castro1999pbft}
   every request that the backup has prepared since its last stable
   \emph{checkpoint}, a snapshot of the state that \(2f + 1\) replicas have confirmed.
   \item The primary of view \(v + 1\), here \(B\), waits for \(2f\) valid view-change
-  messages from other replicas. It sends all a NEW-VIEW message that contains them,
+  messages from other replicas. It sends every replica a NEW-VIEW message that contains them,
   with a new pre-prepare for every sequence number from the latest stable checkpoint
   to the highest prepared request.
   \item The new view goes on as in Figure~\ref{fig:pbft}(a), with \(B\) as the primary.
@@ -399,6 +399,10 @@ write~\cite{cometbft0381store}\grey, \cite{cometbft0381reactor}\grey:
   \item Each validator waits \texttt{timeout\_commit} before the next height, where
   \(B\) proposes.
 \end{enumerate}
+The documentation advises against \texttt{broadcast\_tx\_commit} in
+production~\cite{cometbft0381reactor}\grey. The harness uses it because the reply
+comes only after the commit. Each open write holds one request and one event
+subscription, so the limit on subscribers is raised (Section~\ref{sec:settings}).
 
 %%blk bft.tm.impl.fig
 \dgfigure{fig:cometwrite}%
@@ -428,7 +432,8 @@ matter for the experiments, and a seventh is a difference from the paper:
   therefore includes the wait for the next block, and with it a part or all of this
   second, depending on when it arrives. The block latencies of Cason et al.\ also include
   it~\cite[p.~29]{cason2021tendermint}.
-  \item \textbf{A stopped proposer costs 4~s.} \texttt{timeout\_propose} is 3~s, and
+  \item \textbf{A stopped proposer costs 4~s.} The algorithm's three timeouts are settings here:
+  \texttt{timeout\_propose} is 3~s, and
   \texttt{timeout\_prevote} and \texttt{timeout\_precommit} are 1~s each. Each further
   round adds 0.5~s to each of the three~\cite{cometbft0381config}\grey. The first round
   of Figure~\ref{fig:tendermint}(b) thus loses \(3 + 1\)~s.
@@ -614,10 +619,10 @@ committed. A Byzantine leader can therefore extend an older block and overwrite 
 correct leaders before they commit~\cite{jalalzai2023fasthotstuff}.
 
 %%blk bft.hs.succ.02
-\textbf{Fast-HotStuff} commits a block after two rounds when there is no failure. Its leader
-must prove that its block builds on the newest block that a majority of replicas has seen, so
-a Byzantine leader cannot form a fork~\cite{jalalzai2023fasthotstuff}. A normal rotation of the
-leader stays linear. After a failed leader, however, the new leader sends the QCs of \(n - f\)
+\textbf{Fast-HotStuff} commits a block after two phases when there is no failure. Its leader
+must prove, with votes or QCs from \(n - f\) replicas, that its block builds on the newest block with a QC, so
+a Byzantine leader cannot form a fork~\cite{jalalzai2023fasthotstuff}. In the pipelined form, the votes of
+the previous view normally suffice, so the rotation stays linear. After a failed leader, however, the new leader sends the QCs of \(n - f\)
 replicas to every replica, which again costs \(O(n^2)\)
 communication~\cite{jalalzai2023fasthotstuff}, \cite[p.~1]{malkhi2023hotstuff2}\prep.
 
@@ -636,17 +641,17 @@ no measurement.
 
 %%blk bft.hs.impl.01
 The repository contains a HotStuff implementation in Rust by Sonnino, pinned at commit
-dc01ac8~\cite{hotstuffdc01ac8}\grey. It differs from the protocol of the PODC paper in three
+dc01ac8~\cite{hotstuffdc01ac8}\grey. It is not the original implementation,
+which signs with secp256k1 (Section~\ref{sec:lmin}), and it differs from the protocol of the PODC paper in three
 ways~\cite{hotstuffdc01ac8}\grey:
 \begin{itemize}
   \item It is the 2-chain variant that the README attributes to Diem. A node commits a block when
   the direct child of the block, from the next round, has a QC (Figure~\ref{fig:hotstuff}(b)).
   \item A QC is a list of individual Ed25519 signatures, not a threshold signature.
-  \item On a timeout every node sends a message to all, so a change of leader costs a quadratic number of
-  messages.
+  \item On a timeout every node sends a message to all, so a leader change costs \(O(n^2)\) messages.
 \end{itemize}
 The README links this variant to the Jolteon protocol of Gelashvili
-et~al.~\cite{gelashvili2021jolteon}\prep, which Malkhi and Nayak list with Fast-HotStuff among the
+et~al.~\cite{gelashvili2021jolteon}, which Malkhi and Nayak list with Fast-HotStuff among the
 two-phase variants with a quadratic change of view~\cite{malkhi2023hotstuff2}\prep.
 
 %%blk bft.hs.impl.03
@@ -684,7 +689,7 @@ read from the plots. This thesis measured none of them.}
 \toprule
 \textbf{Protocol} & \textbf{Network} & \textbf{Nodes} & \textbf{Throughput} \\
 \midrule
-\multicolumn{4}{@{}l}{\textit{Cason et al.~\cite[pp.~28--29]{cason2021tendermint}: 1536 closed-loop
+\multicolumn{4}{@{}l}{\textit{Cason et al.~\cite[pp.~28--29]{cason2021tendermint}: 1\,536 closed-loop
 clients, 1~KB per transaction}} \\
 Tendermint 0.33.8 & 16 AWS regions & 16 to 128 & \(-18\)\% \\
 \addlinespace
@@ -703,10 +708,10 @@ Kauri & one datacenter & 4 to 100 & \(-31\)\% \\
 \addlinespace
 \multicolumn{4}{@{}l}{\textit{Alqahtani and Demirbas~\cite[p.~7]{alqahtani2021bottlenecks}, PaxiBFT on
 AWS}} \\
-Paxos & local network & 4, 16 & 4900, 1500 \\
-PBFT & local network & 4, 16 & 1750, 500 \\
+Paxos & local network & 4, 16 & 4\,900, 1\,500 \\
+PBFT & local network & 4, 16 & 1\,750, 500 \\
 Tendermint & local network & 4, 8, 16 & 800, 330, 150 \\
-HotStuff & local network & 4, 16 & 4600, 2400 \\
+HotStuff & local network & 4, 16 & 4\,600, 2\,400 \\
 HotStuff & four regions & 4, 16 & 350, 900 \\
 \bottomrule
 \end{tabular}
@@ -730,7 +735,7 @@ replicas in Bedrock, HotStuff had 48\% more throughput than PBFT, but PBFT had 3
 partly because HotStuff needs an extra communication round~\cite[pp.~380--381]{amiri2024bedrock}.
 
 %%blk bft.scale.buchman
-In the experiments of Buchman, the highest measured throughput also falls with the size, in one datacenter and over
+In Buchman's experiments, the highest measured throughput also falls with the size, in one datacenter and over
 seven. On machines with 32 vCPUs, however, 4 and 16 validators reached the same rate with the largest blocks
 tested~\cite[pp.~65--69]{buchman2016masc}.
 % Read on 28 Dec 2026 in corpus/, PDF pp. 76-80 as images. Figure 9.1 (seven
@@ -742,10 +747,10 @@ tested~\cite[pp.~65--69]{buchman2016masc}.
 
 %%blk bft.scale.wan
 \textbf{Over wide-area links}, the studies do not agree. Over four AWS regions, HotStuff had a very
-low throughput at every size in Bedrock, far below that of PBFT. The leader of each view waits there for
+low throughput at every size in Bedrock, far below PBFT's. The leader of each view waits there for
 one round trip, so a new batch starts only every 190~ms or so~\cite[p.~398]{amiri2024bedrock}. In
 PaxiBFT, also over four regions, PBFT was ahead of HotStuff at 4 and 8 nodes and behind it from 12 on,
-and the throughput of HotStuff rose~\cite[p.~7]{alqahtani2021bottlenecks}. The same code gave a
+and HotStuff's throughput rose, which the paper does not explain~\cite[p.~7]{alqahtani2021bottlenecks}. The same code gave a
 different picture inside one datacenter or local network, so the result depends on the network as well as
 on the size.
 
@@ -773,12 +778,12 @@ every fourth height has a stopped first proposer, and Experiment~E5 measures the
 \textbf{Simulations} reach larger sizes. Berger, Ben Toumia and Reiser ran unmodified
 BFT implementations on the Phantom simulator (Section~\ref{sec:performance}) and compared it with
 published measurements. For HotStuff with empty payloads and a delay of 10~ms on every
-link, the simulation gave 20k against the measured 19.2k operations per second at \(n = 4\), but 19.2k
-against 15.1k at \(n = 128\)~\cite{berger2022dicg}. For 400 replicas with 25~Mbit/s each, the difference
-stayed below 10\%: 4518 against 4584 for Kauri, and 230 against 252.67 for HotStuff with BLS
+link, the simulation gave 20\,000 against the measured 19\,200 operations per second at \(n = 4\), but 19\,200
+against 15\,100 at \(n = 128\)~\cite{berger2022dicg}. For 400 replicas with 25~Mbit/s each, the difference
+stayed below 10\%: 4\,518 against 4\,584 for Kauri, and 230 against about 253 for HotStuff with BLS
 (Boneh-Lynn-Shacham) signatures~\cite{berger2023simulation}. In a
 simulation of 256 replicas over 21 AWS regions, Kauri reached almost 20 times the throughput of HotStuff
-with secp256k1 signatures, 4917 against 246 operations per second. The authors conclude that the simulation comes reasonably
+with secp256k1 signatures, 4\,917 against 246 operations per second. The authors conclude that the simulation comes reasonably
 close to real deployments at large scale, because there the network limits the
 performance~\cite{berger2023simulation}. Creating or verifying a signature takes no time in these
 simulations~\cite{berger2022dicg,berger2023simulation}.
@@ -791,7 +796,7 @@ load, not a fall of the highest rate. In the local network
 of PaxiBFT, Tendermint lost more than half of its throughput from 4 to 8 nodes. The size of a fall may
 differ between implementations: PaxiBFT waits only 2~ms before it commits a
 block~\cite{alqahtani2021bottlenecks}, while CometBFT waits 1~s after each commit
-(\texttt{timeout\_commit}).
+(\texttt{timeout\_commit}). H-BFT-2 nevertheless keeps the wording registered before the pilot.
 
 %%blk bft.scale.limits
 \textbf{Two limits} remain. First, the numbers do not transfer. Cason et al.\ and Amiri et al.\ used closed-loop clients,
@@ -814,14 +819,15 @@ Section~\ref{sec:respapers} therefore compares only the direction and the order 
 %%blk bft.summary.01
 Chapters~\ref{ch:cft} and~\ref{ch:bft} described ten protocols, one at a time.
 Table~\ref{tab:cftbft} puts them side by side and shows the structure that RQ2 asks for. A cell without a citation follows from these two chapters, and the note derives the counts
-marked~a.
+marked~a and~e.
 
 %%blk bft.summary.tab.cftbft
 \begin{table}[tbp]
 \centering
 \caption[The crash-fault and Byzantine protocols of this thesis compared.]%
-{The crash-fault and Byzantine protocols of this thesis compared. RTT is one round trip between replicas,
-and a delay is one message. The columns \enquote{Commit} and \enquote{Messages} describe one decision in the
+{The crash-fault and Byzantine protocols of this thesis compared. A phase is one round of votes, a delay
+is one message, and RTT, one round trip between replicas, is two delays (Section~\ref{sec:performance}).
+The columns \enquote{Commit} and \enquote{Messages} describe one decision in the
 normal case. Nothing in the table is measured.}
 \label{tab:cftbft}
 \small
@@ -857,19 +863,19 @@ controllers & literature \\
 \midrule
 \multicolumn{7}{@{}l}{\textit{Byzantine faults, \(n = 3f + 1\): any two quorums share \(f + 1\) replicas}} \\
 \addlinespace[1.6pt]
-PBFT & \(2f + 1\) & 3 delays & \(O(n^2)\)~\cite{alqahtani2021bottlenecks} & stable & view change,
+PBFT & \(2f + 1\) & 2 phases, \newline 3 delays & \(O(n^2)\)~\cite{alqahtani2021bottlenecks} & stable & view change,
 \(O(n^3)\)\textsuperscript{c} & literature \\
 \addlinespace[1.6pt]
-Tendermint (CometBFT) & \(2f + 1\) & 3 delays, then a 1~s wait & \(O(n^2)\), over
+Tendermint (CometBFT) & \(2f + 1\) & 2 phases, \newline 3 delays\textsuperscript{d} & \(O(n^2)\), over
 gossip~\cite{alqahtani2021bottlenecks} & rotates & next round after the timeouts & E1, E3, E5 \\
 \addlinespace[1.6pt]
-HotStuff & \(2f + 1\) & 3 phases of 2 delays & \(O(n)\)~\cite{alqahtani2021bottlenecks} & one per view &
+HotStuff & \(2f + 1\) & 3 phases, \newline 6 delays & \(O(n)\)~\cite{alqahtani2021bottlenecks} & one per view &
 highest QC, \(O(n)\)\textsuperscript{c} & literature \\
 \addlinespace[1.6pt]
-Fast-HotStuff & \(2f + 1\) & 2 rounds & \(O(n)\)\textsuperscript{c}~\cite{jalalzai2023fasthotstuff} & one
+Fast-HotStuff & \(2f + 1\) & 2 phases, \newline 4 delays\textsuperscript{e} & \(O(n)\)\textsuperscript{c}~\cite{jalalzai2023fasthotstuff} & one
 per view & proof of the newest block, \(O(n^2)\)\textsuperscript{c} & literature \\
 \addlinespace[1.6pt]
-HotStuff-2 & \(2f + 1\) & 2 phases & \(O(n)\)\textsuperscript{c}~\cite{malkhi2023hotstuff2}\prep & one per
+HotStuff-2 & \(2f + 1\) & 2 phases, \newline 4 delays\textsuperscript{e} & \(O(n)\)\textsuperscript{c}~\cite{malkhi2023hotstuff2}\prep & one per
 view & lock, or a wait of \(O(\Delta)\) & literature \\
 \bottomrule
 \end{tabularx}
@@ -884,6 +890,8 @@ authenticators, HotStuff-2 counts words. The \(O(n^3)\) of PBFT is from Yin et a
 the HotStuff family are responsive, and Tendermint is not (Table~\ref{tab:viewchange}; for Fast-HotStuff, its
 paper~\cite{jalalzai2023fasthotstuff}). Table~\ref{tab:cft} adds the
 durability, and Sections~\ref{sec:paxi} and~\ref{sec:paxiepaxos} the details of Paxi.
+\textsuperscript{d}~CometBFT then waits 1~s, a default setting that is not part of the protocol.
+\textsuperscript{e}~Counted here: two delays per phase, through the leader, as in HotStuff.
 \end{minipage}
 \end{table}
 
@@ -909,7 +917,7 @@ belongs to the HotStuff family.
 
 %%blk bft.summary.02
 Chapter~\ref{ch:results} tests the three predictions of Section~\ref{sec:bftpred}: H-BFT-1 on the block
-interval, H-BFT-2 on the cluster size, and H-BFT-3 on the failure of a validator.
+interval, H-BFT-2 on the cluster size, and H-BFT-3 on validator failure.
 
 With the five predictions of Chapter~\ref{ch:cft}, they fix what has to be measured: the latency, the
 highest rate, the CPU use of the nodes and the time without commits after a kill, at several loads, sizes

@@ -1095,11 +1095,11 @@
 
 @misc{cometbft0381reactor,
   author       = {{CometBFT}},
-  title        = {consensus/reactor.go, mempool/reactor.go and
-                  rpc/core/mempool.go, {CometBFT} v0.38.17 Source Code},
+  title        = {consensus/reactor.go, mempool/reactor.go, rpc/core/mempool.go
+                  and rpc/openapi/openapi.yaml, {CometBFT} v0.38.17 Source Code},
   howpublished = {GitHub},
   url          = {https://github.com/cometbft/cometbft/tree/v0.38.17},
-  note         = {Accessed: Dec.~28, 2026},
+  note         = {Accessed: Dec.~29, 2026},
   verification = {GREY (source code). VERIFIED-WEB 2026-12-28, tag v0.38.17:
                   gossipVotesRoutine() runs per peer, sends one missing vote
                   per pass and sleeps PeerGossipSleepDuration (100 ms in
@@ -1107,7 +1107,13 @@
                   the transactions of the mempool to each peer;
                   BroadcastTxCommit() returns after the event of the
                   transaction, which applyBlock() fires after the block is
-                  saved and executed}
+                  saved and executed. VERIFIED-WEB 2026-12-29, same tag:
+                  openapi.yaml line 181 says of broadcast_tx_commit "use only
+                  for testing and development. In production, use
+                  BroadcastTxSync or BroadcastTxAsync"; BroadcastTxCommit()
+                  subscribes to the event of its transaction for as long as
+                  the call is open and refuses the call when
+                  MaxSubscriptionClients is reached}
 }
 
 @misc{cometbft0381kvstore,
@@ -1561,24 +1567,34 @@
                   skips to a later round on 2/3+ of its votes}
 }
 
-@misc{gelashvili2021jolteon,
+@inproceedings{gelashvili2021jolteon,
   author       = {Gelashvili, Rati and Kokoris-Kogias, Lefteris and
                   Sonnino, Alberto and Spiegelman, Alexander and Xiang,
                   Zhuolun},
   title        = {{Jolteon} and {Ditto}: Network-Adaptive Efficient Consensus
                   with Asynchronous Fallback},
-  howpublished = {Preprint, arXiv:2106.10362v4},
-  year         = {2021},
-  verification = {PREPRINT. VERIFIED-WEB 2026-12-13 through the arXiv API
-                  (export.arxiv.org, id_list=2106.10362): the title, the
-                  five authors, first version June 18, 2021, current
-                  version v4 of July 9, 2024. PDF pages 1-2 of v4
-                  were searched on 2026-12-22 for the cost of the view
-                  change; the rest was NOT read.
-                  Cited only as the paper to which the README of
+  booktitle    = {Financial Cryptography and Data Security ({FC} 2022)},
+  series       = {Lecture Notes in Computer Science},
+  pages        = {296--315},
+  year         = {2022},
+  publisher    = {Springer},
+  doi          = {10.1007/978-3-031-18283-9_14},
+  verification = {VERIFIED-DOI 2026-12-29 (Crossref: the title, the five
+                  authors, Financial Cryptography and Data Security, Lecture
+                  Notes in Computer Science, Springer, pages 296-315, 2022;
+                  conference of 2-6 May 2022. Crossref gives no LNCS volume
+                  number, so none is printed). VERIFIED-WEB 2026-12-29: the
+                  copy in the preproceedings on the site of the conference,
+                  fc22.ifca.ai/preproceedings/35.pdf, searched on pages 1-2 and 6-8, says
+                  that Jolteon is a 2-chain version of HotStuff with a
+                  quadratic view change; the rest was NOT read, and the
+                  volume of Springer was not opened.
+                  Cited as the paper to which the README of
                   hotstuffdc01ac8 links its "2-chain variant of the
-                  HotStuff consensus protocol". A later refereed version
-                  was not looked up}
+                  HotStuff consensus protocol". The README links the preprint
+                  of the same paper, arXiv:2106.10362 (first version June 18,
+                  2021; v4 of July 9, 2024; pages 1-2 read on 2026-12-22).
+                  Malkhi and Nayak cite the version of FC 2022}
 }
 
 @misc{hotstuffdc01ac8,
