@@ -645,3 +645,15 @@ canary at 150 writes/s and three in the acceptance test. In these four, and in
 the three that followed, no write committed more than 5 s after the kill. No
 prediction, no threshold and no rule of this file changes. The kills of etcd and
 CometBFT stay at 50 %.
+
+**29 Dec 2026, 22:20 (Europe/London), after the campaign and its analysis.** The
+hidden comment under H-CFT-5 says that the thesis makes no claim about the order
+in which replicas apply conflicting commands of different command leaders. This
+decision of 18 Dec was reversed on 29 Dec 2026 (commit `4cfe63f`), after the
+results were known. Chapter 3, block `cft.epaxos.impl.02`, now says that two
+replicas of Paxi's EPaxos can execute such commands in different orders and end
+with different values. Chapters 5, 7 and 8 repeat it. **Why:** the pinned Paxi
+(`6823d0b`) records the dependencies but does not wait for them, and a test on
+its code reached this state. The test is not in this repository. How often it
+happened in the runs of E4 was not measured. The frozen comment stays as it is.
+No prediction, no threshold, no rule and no outcome changes.
