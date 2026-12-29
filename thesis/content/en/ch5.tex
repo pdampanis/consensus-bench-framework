@@ -208,7 +208,8 @@ most 900 RPC connections~\cite{cometbft0381config}\grey. The harness therefore k
 slot, but its latency is still charged from its intended send time, so the wait is not hidden.
 
 By Little's law~\cite{little1961proof}\unver, the number of writes in flight is about the rate
-times the latency. The pilot sizes the window of each system to twice that product, with the
+times the latency.\footnote{A raised U marks a source that this thesis cites for a standard result
+without having read the original.} The pilot sizes the window of each system to twice that product, with the
 largest tail latency that the system showed up to its highest load
 (Section~\ref{sec:ladders}). A healthy run should therefore not fill it. While the window is
 full, the rate is only the size of the window divided by the latency, a property of the client
