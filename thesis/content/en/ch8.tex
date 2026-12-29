@@ -188,9 +188,9 @@ wide-area links, the published studies do not agree.
 three, five and seven nodes, because its storage limit ended each ladder at the same step. CometBFT held
 \meas{pilot.rmax.tendermint.n4} writes/s with four validators and
 \meas{pilot.rmax.tendermint.n7} with seven, one step more. Two of the three studies compare several
-protocols, one with up to 100 replicas and one with up to 16 nodes. In both, throughput falls faster for PBFT, in
+protocols, one with up to 100 replicas and one with up to 20 nodes. In both, throughput falls faster for PBFT, in
 which every replica sends to every other one, than for HotStuff.
-The message pattern is not the only cause: in the second study, Paxos with its single
+The number of messages is not the only cause: in the second study, Paxos with its single
 leader fell almost as steeply as PBFT.
 
 \textbf{Limit.} One late block in one run decides the step of CometBFT. No study of
