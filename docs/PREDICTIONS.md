@@ -654,6 +654,6 @@ results were known. Chapter 3, block `cft.epaxos.impl.02`, now says that two
 replicas of Paxi's EPaxos can execute such commands in different orders and end
 with different values. Chapters 5, 7 and 8 repeat it. **Why:** the pinned Paxi
 (`6823d0b`) records the dependencies but does not wait for them, and a test on
-its code reached this state. The test is not in this repository. How often it
-happened in the runs of E4 was not measured. The frozen comment stays as it is.
-No prediction, no threshold, no rule and no outcome changes.
+its code reached this state (`infra/paxi/order-test/`). How often it happened in
+the runs of E4 was not measured. The frozen comment stays as it is. No
+prediction, no threshold, no rule and no outcome changes.

@@ -20,6 +20,7 @@ Find the document for your question. If two documents disagree, the code wins, t
 | What should each system show? | `OBSERVABILITY_AND_EXPECTATIONS.md` |
 | How do I check everything on a laptop? | `LOCAL_TESTING.md` |
 | How do I test or debug one system? | `PER_ALGORITHM_TEST_GUIDE.md` |
+| Do the replicas of Paxi's EPaxos execute conflicting writes in the same order? (a test) | [infra/paxi/order-test](../infra/paxi/order-test/README.md) |
 | How do I watch a run? | `MONITORING_GUIDE.md` |
 | What does a result folder look like? | [examples/](examples/README.md) |
 | Theory, then theory mapped on the code (open in a browser) | `study/phase-a.html`, `study/phase-b.html` |
