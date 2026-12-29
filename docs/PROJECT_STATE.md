@@ -9,6 +9,18 @@ wins (see §8).
 
 ## 0. State on 2026-12-25 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
 
+**Update 2026-12-29: Chapters 1 to 4 were reviewed again and corrected
+(`474eb6f`, 175 pages).** Each chapter had an outside review, a check of every
+point against the source, and a second review by a fresh reader. What changed in
+substance: the replicas of Paxi's EPaxos can execute conflicting writes in
+different orders and end with different values, shown by a test on the pinned
+source, so Chapters 3, 5, 7 and 8 now say it (how often it happened in the E4
+runs was not measured); etcd proposes each request on its own and the entries
+share a flush; PaxiBFT was measured with 4 to 20 nodes; the lock of
+Tendermint follows Buchman 2016. No measured value changed. The copies of
+Chapters 1 and 2 that the supervisor received on 24 Dec hold the older
+sentences, and six runs per configuration where the campaign made eight.
+
 **Update 2026-12-28 (evening): the measurements are finished and the English
 thesis is complete.** The campaign ran on AWS on 27 Dec (279 runs, 271 valid),
 the last tests ended on 28 Dec, and all AWS resources were deleted on 28 Dec,
