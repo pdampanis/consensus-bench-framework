@@ -886,8 +886,9 @@ answer. It times out, but Linux keeps its local port for another 60~s, so after 
 generator ran out of ports. It now has almost twice as many and frees such a port after 1~s, and a repeated
 leader kill lost no write in this way.
 
-Both changes were in place before the ladders ran again, except for the shorter wait. It was set during the
-first steps of the ladder of etcd, whose connections stay open, so it does not concern that ladder.
+The 16 clients and the wider range of ports were in place before the ladders ran again. The shorter wait was
+set during the first steps of the ladder of etcd, whose connections stay open, so it does not concern that
+ladder.
 The driver of CometBFT has the first weakness too and did not change, but in its ladders the load
 generator stayed below 20\% of its CPU.
 % Evidence: docs/PILOT_CHANGES.md C2 and C5. 32768-60999 is 28,232 ports,
