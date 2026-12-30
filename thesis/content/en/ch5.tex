@@ -298,8 +298,8 @@ every Multi-Paxos write enters at the leader, except in E5. When the provider
 starts a Paxi cluster, it sends one probe write to node~1, and in Paxi's default
 mode the replica that receives the first write becomes the leader. The measured
 writes then reach the leader without a forwarding hop. Second, the EPaxos writes go
-to the replicas in turn, so that every replica acts as a command leader, as EPaxos is
-designed for.
+to the replicas in turn, so that every replica acts as a command leader, which is
+what EPaxos is designed for.
 
 Four details complete the table. In E2b, the harness finds the leader of etcd once,
 before the run. The two result codes of CometBFT come from the check of the mempool and
@@ -628,7 +628,7 @@ not measured \\
 Grafana helps to explain a result, but it decides nothing. One sample every 5~s is
 too coarse for a latency. Every latency of a write, every throughput and every failover time comes
 from the files that the harness writes, and no dashboard shows the latency that the client measured.
-The exported series of Prometheus count in two places only:
+In the campaign, the exported series of Prometheus count in two places only:
 \begin{itemize}[topsep=3pt,itemsep=0pt]
   \item The validity checks read the CPU use of the load generator, the steal time,
   the clocks and the occupancy of the window. In E5 they also read the metric of
@@ -728,7 +728,7 @@ sustainable rate} \(r_{\max}\), which the pilot measures before the campaign.
 The pilot had four stages:
 \begin{enumerate}[topsep=3pt,itemsep=0pt]
   \item a \emph{canary}, which tests the whole chain before any \(r_{\max}\) exists. It
-    has seven runs: one \emph{steady run}, a run without a node kill, of each system, and one
+    has seven runs: one run without a node kill, called a \emph{steady run}, for each system, and one
     run with a node kill for each system of E5. Its rates are fixed in advance, below the first step of each ladder,
     and every failed check of a canary run must have a named reason;
   \item a calibration of the harness against native benchmark tools
@@ -748,8 +748,8 @@ Section~\ref{sec:threats} says what the change of machines can hide.
 \begin{table}[tbp]
 \centering
 \caption[The four deployments.]%
-{The four deployments, each with new servers. Times are UTC, from the last server up to the
-deletion. The seven nodes were always \texttt{m8id.large}.}
+{The four deployments, each with new servers. Times are UTC, from the moment when all nine
+servers ran until their deletion. The seven nodes were always \texttt{m8id.large}.}
 \label{tab:deployments}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
@@ -770,7 +770,7 @@ Pilot 2 & 26 Dec, 13:36 to 18:31 & \texttt{m8id.large} &
 Calibration, round 3; first ladders & Calibration; \(r_{\max}\) of CometBFT \\
 \addlinespace
 Pilot 3 & 26 Dec, 18:32 to 27 Dec, 04:02 & \texttt{m8id.2xlarge} &
-Tests of the load generator and of the Paxos kill; repeated ladders; calibration, rounds 4 to 6;
+Tests of the load generator and of the Paxos kill; ladders of etcd, Paxos and EPaxos; calibration, rounds 4 to 6;
 nine short runs of etcd; baseline runs &
 \(r_{\max}\) of etcd, Paxos and EPaxos; rate of the Paxos kill; calibration; thresholds \\
 \addlinespace
@@ -886,8 +886,8 @@ answer. It times out, but Linux keeps its local port for another 60~s, so after 
 generator ran out of ports. It now has almost twice as many and frees such a port after 1~s, and a repeated
 leader kill lost no write in this way.
 
-Both changes were in place before the ladders ran again. Only the shorter wait was set during the first
-steps of the ladder of etcd, whose connections stay open, so it does not concern that ladder.
+Both changes were in place before the ladders ran again, except for the shorter wait. It was set during the
+first steps of the ladder of etcd, whose connections stay open, so it does not concern that ladder.
 The driver of CometBFT has the first weakness too and did not change, but in its ladders the load
 generator stayed below 20\% of its CPU.
 % Evidence: docs/PILOT_CHANGES.md C2 and C5. 32768-60999 is 28,232 ports,
@@ -1350,7 +1350,7 @@ Event record & not applicable & no overflow before the failover was resolved \\
 Three remarks complete the table:
 \begin{itemize}[topsep=3pt,itemsep=0pt,beginpenalty=10000]
   \item \emph{Missing data.} An empty metric series fails the check that needs it, because it
-  means a broken retrieval path, and so does an audit of Docker that lacks a node. An archive with a run
+  means a broken retrieval path. An audit of Docker that lacks a node fails as well. An archive with a run
   without any node metrics is not accepted (Section~\ref{sec:repro}).
   \item \emph{The witness} of etcd and CometBFT is a node metric that moves in the 60~s after
   the kill. In etcd, the leader-change counter rises above its last value before the kill. In
@@ -1488,9 +1488,9 @@ all.
 \textbf{The failover times} of E5 are reported as an empirical cumulative distribution function
 (ECDF) over all decided trials of a cell, with its median and its 95th percentile. Both are the
 \(\lceil q \cdot R \rceil\)-th smallest of the \(R\) trials. With \(R = 30\) trials the median is the
-15th smallest time. It is one of the measured times and not the mean of the two middle values, as
-elsewhere in this thesis, because a trial that never recovered or was censored has no value to
-average. Its interval (Equation~\eqref{eq:oscoverage}) goes from the 10th to the 21st
+15th smallest time. It is one of the measured times. Elsewhere in this thesis, the median of an even
+number of values is the mean of the two middle ones, but a trial that never recovered or was censored has
+no value to average. Its interval (Equation~\eqref{eq:oscoverage}) goes from the 10th to the 21st
 time, with a coverage of 95.7\%. The 95th percentile is the 29th smallest, so it rests on the two
 slowest trials and is only descriptive. A trial that never recovered, or whose failover time was
 censored, is placed after every measured time. A quantile, or an end of the interval, that lands on
@@ -1733,7 +1733,7 @@ the clone to the deletion of the servers. The archive of the raw results, about 
 outside it. Appendix~\ref{app:record} lists its folders and files.
 
 The method was frozen in the commit \texttt{1455a01}, before the first run of the campaign.
-This chapter was completed and corrected after it, but no load level, check, threshold or
+After the campaign, this chapter was completed and corrected, but no load level, check, threshold or
 test changed. One printed value did: the registration names the percentile of all runs of a cell
 merged, and Chapter~\ref{ch:results} prints the median of the runs, the value that the tests use.
 No outcome depends on this choice. One sentence of the claim rule became stricter: a claim about
@@ -1761,8 +1761,8 @@ Each of these checks looked for a different kind of error, and each has a limit:
   CometBFT, the first block after the kill in the logs of the validators is within 0.03~s of the
   client. Section~\ref{sec:rese5} explains the other six. For etcd, the logs give the election in
   whole seconds only.
-  \item[Is the analysis correct?] Separate code computed percentiles, counts, rates and failover times
-  again from the raw files, without a difference in \meas{runs.all.planned} runs. Both programs read
+  \item[Is the analysis correct?] Separate code computed percentiles, counts and rates again from the raw
+  files, and the failover times to the second, without a difference in \meas{runs.all.planned} runs. Both programs read
   the same files.
   \item[Are the CPU values correct?] For the busiest node of every valid steady run, the values of the analysis
   and those of the formula of the Grafana panels are at most 1.2 percentage points apart. Both use the same samples,
@@ -1781,8 +1781,8 @@ Each of these checks looked for a different kind of error, and each has a limit:
 Two limits hold for all of them. Nobody outside this project has repeated the campaign or the
 checks, and the checks show only that a number describes this testbed correctly, not that it
 holds elsewhere (Section~\ref{sec:threats}).
-The scripts of these checks are in \path{scripts/audit/}, and
-\path{scripts/audit/check_archive.sh} runs them on an archive.
+The first two checks belong to the harness (Section~\ref{sec:calibration} for the second). The scripts of
+the others are in \path{scripts/audit/}, and \path{scripts/audit/check_archive.sh} runs them on an archive.
 
 % ---------------------------------------------------------------------
 %%blk method.threats.head
@@ -1824,7 +1824,7 @@ leader, the copies during runs, one run that started before a node had recovered
     and its failover time then includes that stall. The bound of 5~s and the window also cut long stalls
     short, so a longer wait appears as a lower bound or as a censored failover, never as a measured time.
   \item \emph{The load levels.} Each \(r_{\max}\) comes from one ladder. If a short disturbance ended it, the
-    true limit can lie more than 25\% above. A difference in capacity of less than one step cannot be shown,
+    true limit can lie more than 25\% above \(r_{\max}\). A difference in capacity of less than one step cannot be shown,
     and one of exactly one step can arise by chance. The limit can also belong to the
     implementation or its settings and not to the protocol, as for etcd and Paxos
     (Section~\ref{sec:pilotsystems}). Chapter~\ref{ch:results} therefore names what ended each ladder. At
@@ -1840,8 +1840,8 @@ leader, the copies during runs, one run that started before a node had recovered
   \item \emph{Changes during the pilot.} The load generator, its HTTP client for Paxi and its network settings
     were changed after the predictions were registered and the first ladders had been seen
     (Section~\ref{sec:loadgen}). The cause was a limit set before the pilot, and the same criterion was applied
-    to every system. The changes can still help or harm a prediction. The ladders of etcd now reach the storage
-    limit at every size, which limits the test of H-CFT-4 (Section~\ref{sec:pilotsystems}). A higher \(r_{\max}\) of EPaxos
+    to every system. The changes can still help or harm a prediction. The storage limit now ends the ladder of etcd
+    at the same step for every size, which limits the test of H-CFT-4 (Section~\ref{sec:pilotsystems}). A higher \(r_{\max}\) of EPaxos
     raises the shared rate of E4, and more writes in flight can mean more conflicts (H-CFT-5).
   \item \emph{The fault.} \texttt{docker kill} kills a process, not a machine. A write that committed
     just before the kill can still be answered just after the kill command returned, which gives a
@@ -1895,7 +1895,7 @@ leader, the copies during runs, one run that started before a node had recovered
     one hot key. Reads, other value sizes and other patterns of conflict are not measured.
   \item \emph{Paxi's EPaxos} lacks three parts of the published protocol
     (Section~\ref{sec:paxiepaxos}). E4 therefore measures this implementation and not the published
-    protocol. Its replicas can execute conflicting writes in different orders. Paxi
+    protocol. The replicas of Paxi's EPaxos can execute conflicting writes in different orders. Paxi
     replies after the execution, so the latencies of EPaxos in E4 contain this step, but not the wait
     for the dependencies that comes before it in the published protocol. That protocol replies to a
     write already at the commit~\cite[\S4.1]{moraru2013epaxos}.
