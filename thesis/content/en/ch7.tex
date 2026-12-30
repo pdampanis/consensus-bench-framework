@@ -497,7 +497,7 @@ Durability & on disk\textsuperscript{L} & asynchronous writes, in the file syste
 BFS~\cite[\S6.2]{castro1999pbft} & blocks and consensus log synced~\cite{cometbft0381store}\grey, state of
 \texttt{kvstore} in memory~\cite{cometbft0381kvstore}\grey & -- \\
 \addlinespace
-Latency & commit path\textsuperscript{L} & 2 phases, 3~delays~\cite{castro1999pbft} &
+Latency & commit path\textsuperscript{L} & 2 phases~\cite{malkhi2023hotstuff2}\prep, 3~delays~\cite{buchman2018gossip}\prep\ &
 2 phases, 3~delays~\cite{buchman2018gossip}\prep, then a wait of 1~s~\cite{cometbft0381config}\grey &
 3 phases~\cite{yin2019hotstuff}, 6~delays~\cite{malkhi2023hotstuff2}\prep \\
 & p50 / p99, E1, \(n = 4\)\textsuperscript{M} & -- & \meas{e1.tendermint.r75.p50} /
@@ -506,7 +506,7 @@ Latency & commit path\textsuperscript{L} & 2 phases, 3~delays~\cite{castro1999pb
 Capacity & \(r_{\max}\), pilot, \(n = 4\)\textsuperscript{M} & -- & \meas{pilot.rmax.tendermint.n4} &
 -- \\
 \addlinespace
-Failure of a node & after a silent leader\textsuperscript{L} & view change on a
+Failure of a node & after one silent leader\textsuperscript{L} & view change on a
 timer~\cite{castro1999pbft}, \(O(n^3)\) authenticators~\cite{yin2019hotstuff} &
 new round after the timeouts~\cite{buchman2018gossip}\prep: 3, 1 and
 1~s~\cite{cometbft0381config}\grey & new leader after a view timeout, \(O(n)\) authenticators~\cite{yin2019hotstuff} \\

@@ -852,7 +852,7 @@ not change. Five rules, set before the ladders ran again, keep the results from 
   \item One criterion decides for all four systems: a ladder is repeated if the CPU use of
   the load generator passed 70\% at its last qualifying step or at the first step above it.
   \item The ladders of etcd, Paxos and EPaxos run again with the same steps. Only the new
-  ladders set \(r_{\max}\) and the windows, also when a new \(r_{\max}\) is lower.
+  ladders set \(r_{\max}\) and the windows, even when a new \(r_{\max}\) is lower.
   Chapter~\ref{ch:results} reports the first ladders beside them.
   \item All sizes of one system use the same load generator, because H-CFT-4 and H-BFT-2
   compare the sizes of one system. The ladders of CometBFT stay from the smaller machine at
@@ -1208,7 +1208,7 @@ Section~\ref{sec:resafter} gives their results.
   \item \emph{Does the debug log decide E4?} After nine test runs without the log, which are not counted, all
   80 runs of E4 ran again with the same keys, order, rate, windows and program. The one change was the
   option \texttt{-log\_level info} of Paxi. The runs are read with the rule of E4, and the result is printed
-  beside that of the campaign, also if the two differ.
+  beside that of the campaign, even if the two differ.
   \item \emph{Which rates does Paxi hold without the log?} The ladders of Paxos and EPaxos ran again, with one
   run per step. The highest step that holds is named with its single run, and it replaces no \(r_{\max}\).
   \item \emph{Why does EPaxos pause?} Three runs of EPaxos, with the log on, also recorded each
@@ -1689,7 +1689,7 @@ Each prediction, or each part of one, ends in one of four outcomes:
   \item[Not testable.] Too few runs are valid, or the metric has no value.
 \end{description}
 There are two exceptions. The verdict on the capacity comes from the pilot, so it can refute a
-prediction also when a cell of the campaign has too few valid runs, as long as each of the
+prediction even when a cell of the campaign has too few valid runs, as long as each of the
 two sizes has at least one. In E5, a single trial can refute a prediction, however few trials
 are valid. A trial of etcd or CometBFT that never recovers refutes the recovery. A trial of
 Paxos that commits a write more than 5~s after the kill command returned refutes the stall.

@@ -568,7 +568,7 @@ flushes the entry to its own disk, the leader while the entry is on its way.
 \textbf{The version and its properties.} This thesis measures etcd
 because it implements Raft. The harness pins the v3.4.30 image of the etcd project
 by its digest, a hash of the content. No later release can then change
-a run, and a reader can repeat the runs with the same program. The version was not chosen for a property of its own: the
+a run, and a reader can repeat the runs with the same program. The version was not chosen for a particular feature: the
 harness was first tested with it, and all later runs kept it. Ubuntu~24.04, the
 system of the servers, packages the same version~\cite{ubuntu2404etcd}\grey, but the
 servers ran the pinned image. Support for the 3.4 series ended in June 2026, before the
@@ -1081,6 +1081,6 @@ H-CFT-3 on its failover, \mbox{H-CFT-4} on its cluster size
 (Section~\ref{sec:epaxos}).
 
 All of this assumes that a faulty node only stops. Chapter~\ref{ch:bft} drops
-this assumption. Its protocols stay safe when fewer than one third of the
+this assumption. Its protocols assume partial synchrony and stay safe when fewer than one third of the
 replicas behave arbitrarily, that is with \(n \geq 3f + 1\) replicas
 (Equation~\eqref{eq:bftquorum}).
