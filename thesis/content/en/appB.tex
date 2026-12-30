@@ -16,12 +16,13 @@
 %%blk app.code.lead
 This appendix shows the parts of the code that decide what a number of
 Chapter~\ref{ch:results} means. The harness is written in Java~21, and the
-analysis is two Python scripts. The full code is in the public repository
+analysis consists of two Python scripts. The full code is in the public repository
 \url{https://github.com/pdampanis/consensus-bench-framework}. The harness
 listings are the code that ran. All archives of the campaign record the same
 program file, with a SHA-256 checksum that starts with \texttt{56715a49}. The
-source in the repository compiles to the same class files. The listings
-are shortened. A comment with three dots marks code that was cut, and the
+source in the repository compiles to the same class files, but a newly built
+program file can have another checksum, because it also stores the times of
+its files. The listings are shortened. A comment with three dots marks code that was cut, and the
 other comments of the source are left out. Where a listing joins parts of two
 files, a comment names each file.
 
@@ -73,8 +74,10 @@ and does not skip them. The code cut at line~10 waits while the window of
 writes in flight is full. A write that still waits when the run ends is not
 sent, and it is counted as unsent. The campaign had no such write. A write that
 leaves late keeps its planned time \texttt{intended}, and line~21 counts its
-latency from there. The code cut at line~20 counts a write that failed and
-returns, so line~22 records committed writes only. \texttt{orTimeout} gives up
+latency from there. Line~13 takes \texttt{issued}, the time when the write
+really leaves: the code that is cut uses it to find the writes without an
+answer for 5~s and to record how late each committed write left. The code cut
+at line~20 counts a write that failed and returns, so line~22 records committed writes only. \texttt{orTimeout} gives up
 on a write 5~s after it was sent, but the system may still commit it.
 
 %%blk app.code.commit
@@ -274,7 +277,6 @@ for manifest in sorted(root.rglob("manifest.json")):
             yield run, reason
             continue
         # ...
-    # ...
     if run["run_id"] not in plan_ids:
         yield run, f"run_id {run['run_id']} not in plan.tsv"
         continue
@@ -372,8 +374,8 @@ The script prints no verdict on a latency. The verdict is read from its files:
 a claim needs the two intervals in \path{cells.csv} not to overlap. With six to eight
 runs in each cell, each interval is the range of its cell. Two such intervals
 do not overlap exactly when \texttt{cliffs\_delta} is 1 or \(-1\). The cells of
-E4 have 20 runs, and their intervals are narrower than the range. They can be
-apart although \texttt{cliffs\_delta} is not 1 or \(-1\). Only the pairs of Paxos
+E4 have 20 runs, and their intervals are narrower than the range. Two of them can be
+separate even when \texttt{cliffs\_delta} is not 1 or \(-1\). Only the pairs of Paxos
 and EPaxos in E4 have \texttt{test} true, and their claim also
 needs a \texttt{holm\_p} below 0.05. The list \texttt{tested} starts empty for
 each pair, so the correction covers the two tests of one pair, p50 and p99.
