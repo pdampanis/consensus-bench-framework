@@ -663,6 +663,8 @@ With `--write-meas thesis/data/measurements.tex` it also writes the values that 
 2026 in a fresh clone. It took 77 seconds, and no file of the thesis changed. The data is not in the repository, and the script names the
 folder of our campaign, so it does not work with other data. The method is in [DATA_ANALYSIS_METHODOLOGY.md](DATA_ANALYSIS_METHODOLOGY.md).
 
+**To check an archive again** with separate code: `scripts/audit/check_archive.sh <archive> <archive>/results/plan.tsv` ([what it checks](../scripts/audit/README.md)).
+
 ## Only one experiment
 
 You do not need the whole campaign. This example kills the etcd leader four times. It takes 18 minutes of runs, and about 40 minutes with the
