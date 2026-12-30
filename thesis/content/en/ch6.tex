@@ -157,8 +157,8 @@ Automatic copies of earlier results overlapped seven valid runs. Six of them loo
 others of their cells, and Section~\ref{sec:rese3} names the seventh.
 
 The valid run \texttt{epaxos-n3-r75-b8-1} started 34~s before node~2 had recovered from the Paxos kill
-before it. After this kill, the Paxi process that was left on node~2 filled the memory of the machine
-until Linux ended it. A new run gets new containers, but not new machines. The measured time began
+before it. After the kill, the memory of the Paxi process on node~2 grew quickly. It filled the machine while the harness
+saved the logs of that trial, and Linux then ended the process. A new run gets new containers, but not new machines. The measured time began
 after the warmup of 60~s, 26~s after node~2 was normal again. The values of the run lie inside those of its cell.
 
 %%blk results.pilot.01
@@ -798,7 +798,7 @@ EPaxos, each node leads a third of the writes (Figure~\ref{fig:rese4graf} shows 
 write to the shared key can need a second round trip (Figure~\ref{fig:exp-four}). Paxi counts these
 writes only in its debug log, which was deleted with each container, so their number is not known.
 
-In the campaign, EPaxos did not hold an even speed, also without conflicts. In run
+In the campaign, EPaxos did not hold a steady speed, even without conflicts. In run
 \texttt{epaxos-n3-r75-b1-1} of E1, 3\,616
 writes committed in second 154 instead of 5\,457, and then 6\,631 and 6\,073. Let a second be \emph{slow} when less than 95\% of the offered writes commit in it. Of the
 120 measured seconds, EPaxos had a median of 7 slow ones without conflicts (28 runs of E1
@@ -1084,7 +1084,7 @@ a reply about a block from before the kill arrived first.
 
 %%blk results.e5.read
 \textbf{Verdict and meaning.} \emph{All three predictions are supported.} The median of
-etcd lies between the limits of 500 and 3\,000~ms, also with the missing 50~ms. The
+etcd lies between the limits of 500 and 3\,000~ms, even when the missing 50~ms are added. The
 median longest gap of CometBFT is below its limit of
 7.5~s. The stall of Paxos is a property of Paxi, which has no failure detector, not
 of the protocol. etcd returns to full service after one
