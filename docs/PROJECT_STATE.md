@@ -29,10 +29,11 @@ the last tests ended on 28 Dec, and all AWS resources were deleted on 28 Dec,
 `docs/REPLICATE.md`. Chapters 1 to 8 and Appendices A and B were reviewed one
 by one and then read once from start to end (`42e3a34`, 176 pages). Still open:
 the comments of the supervisor and the author, the examination committee and
-date, the Greek chapters (after 15 Jan 2027, D26), three sources not yet
-read in the original (Little 1961, Mann and Whitney 1947, Holm 1979; marked
-U in the text), and how a reader gets the raw data. The paragraphs below are
-older and stay as history.
+date, the Greek chapters (after 15 Jan 2027, D26), and how a reader gets the raw
+data. (30 Dec: no source of the English text is marked U any more. Little 1961
+was read. For the tests, Arcuri and Briand 2011 and Demšar 2006, both read, are
+cited instead of Mann and Whitney 1947 and Holm 1979, which could not be
+opened.) The paragraphs below are older and stay as history.
 
 **Update 2026-12-25: all cloud runs move from Hetzner to AWS (D54, §4).** The
 account limits are no longer an open step: the AWS quota is 32 vCPUs and the

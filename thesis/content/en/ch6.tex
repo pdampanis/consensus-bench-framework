@@ -143,7 +143,7 @@ H-BFT-3 & CometBFT keeps committing after a validator kill &
 The campaign ran on 27 December 2026, from 04:12 to 22:36 UTC. Eight of its runs do not
 count. Six are runs of EPaxos at its highest rate in E1, which stopped committing for good. Two are
 runs of etcd in E3, one with five nodes and one with seven: all writes committed, but the window of
-open requests was full for a moment.
+open requests was full for a moment. With these two runs, the outcome of E3 is the same.
 
 A run that did not complete was repeated once at the end of its block, and no other run was
 added. This concerned eight first attempts, which the archive keeps. Seven were EPaxos at its highest
@@ -276,7 +276,8 @@ steady: it had slow seconds at 75\% (Section~\ref{sec:rese4}), and most attempts
   write waited for the next one. The logs of the validators
   show no second round in any of the 24 runs.
 \end{itemize}
-No valid steady run had a write that timed out.
+No valid steady run had a write that timed out, so no latency percentile of this chapter is a lower
+bound (Section~\ref{sec:outcomes}).
 
 %%blk results.e1.measured
 \textbf{The numbers.} Table~\ref{tab:rese1} and Figure~\ref{fig:rese1runs} give the latency,
@@ -298,6 +299,8 @@ compares each pair of systems.
   Section~\ref{sec:rese4} shows its slow seconds.
   \item \emph{etcd at 100\%.} The eight medians form two groups, so the value
   \meas{e1.etcd.r100.p50}~ms describes no typical run (Section~\ref{sec:rese3}).
+  \item \emph{Many comparisons.} With the exact test and the correction of Holm over all 36 comparisons,
+  every claim of E1 stays significant, with a \(p\)-value below 0.01 (Section~\ref{sec:threats}).
 \end{itemize}
 
 %%blk results.e1.tab
@@ -795,7 +798,10 @@ percentile ranges over \meas{epaxos.dips.range}~ms, and is above 300~ms in
 \textbf{The numbers.} EPaxos is slower than Paxos in all eight comparisons of
 Table~\ref{tab:rese4} and Figure~\ref{fig:rese4runs}. All eight pairs of intervals are
 apart, and the Mann--Whitney U test with the Holm correction
-(Section~\ref{sec:statistics}) agrees. The log changes the size of the difference, not its direction.
+(Section~\ref{sec:statistics}) agrees. Inside the blocks the result is the same: in the
+campaign, EPaxos is slower than Paxos in all eight blocks, in the median and the 99th percentile and at
+both conflict ratios. In the repeat without the log this also holds, except for the median at 50\%
+conflicts, with seven of eight blocks. The log changes the size of the difference, not its direction.
 
 Without conflicts, the large gap in the 99th percentile appears at this rate only with the log.
 EPaxos can have such a tail without it too: at \meas{pilot.rmax.paxos.n3}
@@ -1129,8 +1135,8 @@ failed & \\
 \end{table}
 
 %%blk results.after.gc
-\textbf{The pauses of EPaxos.} Paxi is written in Go, whose runtime collects
-unused memory while the program runs. Three runs of EPaxos, with the log on,
+\textbf{The pauses of EPaxos.} Paxi is written in Go, whose runtime frees
+unused memory while the program runs (\emph{garbage collection}). Three runs of EPaxos, with the log on,
 recorded every collection. Two were at \meas{pilot.rmax.epaxos.n3} writes/s, and both stopped
 for good. Before the stop, \meas{gc.r7276first.inside} of the \meas{gc.r7276first.slow} slow seconds
 of the first run and \meas{gc.r7276.inside} of the \meas{gc.r7276.slow} of the second lie inside a
