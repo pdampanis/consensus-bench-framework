@@ -9,6 +9,19 @@ wins (see §8).
 
 ## 0. State on 2026-12-25 (read this first; §4 and §5.0 are current, the rest of §§2–6 predates it)
 
+**Update 2026-12-30: Chapters 5 to 8 and both appendices were reviewed again and
+corrected.** Each had an outside review, a check of every point against the
+source, and a second review by a fresh reader. What changed in substance: the
+results that stood in Chapter 5 moved to Chapter 6; Table 6.11 has 14 rows (five
+agree, six differ, three cannot be compared); the series of Buchman with 32 vCPUs
+ran in a global network (list of figures of that source, p. x), which Chapters 4,
+6, 7 and 8 now say; Example B of Chapter 7 says that no run tested a restart
+after a power cut; Chapter 8 is about a quarter shorter; the picture of the AWS
+console is now in Appendix A. `scripts/audit/` checks an archive with code that
+is separate from `analyse.py`. No measured value and no outcome changed. The
+copies of Chapters 1 to 4 that the supervisor received on 29 Dec hold the older
+sentence on Buchman (Chapter 4).
+
 **Update 2026-12-29: Chapters 1 to 4 were reviewed again and corrected
 (`474eb6f`, 175 pages).** Each chapter had an outside review, a check of every
 point against the source, and a second review by a fresh reader. What changed in
