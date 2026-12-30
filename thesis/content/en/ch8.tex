@@ -24,11 +24,12 @@ limitations and the future work.
 %%blk conclusions.setting
 The thesis studied ten protocols in the literature and measured four implementations with one
 harness: etcd (Raft), the Multi-Paxos (in the results also Paxos) and the EPaxos of the framework Paxi, and
-CometBFT (Tendermint). The results hold for one datacenter, three to seven nodes and writes of 1~KiB,
+CometBFT (Tendermint). The measured results hold for one datacenter, three to seven nodes and writes of 1~KiB,
 without reads. Five experiments cover a steady load (E1), durability and routing (E2), the cluster
-size (E3), conflicts (E4) and the kill of one node (E5). A load is a share of the
-\emph{highest rate} that a system held in the pilot, before the campaign. The \emph{later
-runs}, after the campaign, decide no prediction.
+size (E3), conflicts (E4) and the kill of one node (E5). The load of a system is a share of its own
+\emph{highest rate}, the highest that it held in the pilot, where the rate rose in steps of 25\%. The same load
+is therefore a different rate for each system. The \emph{campaign} is the main series of runs. The \emph{later
+runs} followed it and decide no prediction.
 
 % ---------------------------------------------------------------------
 %%blk conclusions.rq.head
@@ -36,7 +37,8 @@ runs}, after the campaign, decide no prediction.
 \label{sec:concrq}
 
 %%blk conclusions.rq.01
-RQ1 and RQ2 are answered from the literature, RQ3 and RQ4 from the experiments, and RQ5 from both.
+RQ1 and RQ2 are answered from the literature, RQ3 from the method and the experiments, RQ4 from the
+experiments, and RQ5 from the experiments and the literature.
 
 %%blk conclusions.rq.rq1
 \subsection{RQ1: evolution}
@@ -44,8 +46,8 @@ RQ1 and RQ2 are answered from the literature, RQ3 and RQ4 from the experiments, 
 \textbf{Question.} Which trade-offs explain each move inside the design space, and what price does
 each one pay?
 
-\textbf{Answer.} Most moves trade one cost for another one. Kafka's move from Zab to KRaft is no such trade:
-it simplifies the operation of Kafka.
+\textbf{Answer.} Most moves trade one cost for another one. Kafka's move from Zab to KRaft has another
+aim: it simplifies the operation of Kafka. Chapter~\ref{ch:cft} names its gains and does not study its price.
 
 \textbf{Evidence (Chapters~\ref{ch:background} to~\ref{ch:bft}),} move by move:
 \begin{itemize}[topsep=3pt,itemsep=2pt]
@@ -99,9 +101,9 @@ the Multi-Paxos of Paxi, which keeps its data in memory. Paxi, however, writes a
 In E4 without conflicts, the 99th percentile of EPaxos is \meas{e4.epaxos.c0.p99}~ms with this log and
 \meas{nolog.epaxos.c0.p99}~ms in the later runs without it, at the same rate.
 
-\textbf{Limit.} The share of the flush holds at that load only, where the disk of etcd is at its limit.
-At its two highest rates, with one run each, EPaxos had a 99th percentile near one second also without the
-debug log.
+\textbf{Limit.} The share of the flush holds at that load only, where etcd carries about three times the rate
+of Multi-Paxos and its disk is at its limit. At the two highest rates that EPaxos held without the debug log,
+with one run each, its 99th percentile was also near one second (Table~\ref{tab:resladder}).
 
 %%blk conclusions.rq.rq4
 \subsection{RQ4: empirical behavior}
@@ -110,21 +112,22 @@ debug log.
 throughput and fault tolerance?
 
 \textbf{Answer.} No system is the best in all three criteria. In one datacenter at 75\% load, the two
-prototypes of Paxi have the lowest medians, with their data in memory and their debug log on, but EPaxos has a
-higher 99th percentile than etcd. After a kill, etcd and CometBFT committed again in every trial, and the
-Multi-Paxos of Paxi in none. The highest rates do not rank the systems.
+prototypes of Paxi have the lowest medians, with their data in memory and their debug log on. With this log,
+EPaxos has a higher 99th percentile than etcd. After a kill, etcd and CometBFT committed again in every trial,
+but the pauses of CometBFT kept returning. The Multi-Paxos of Paxi never committed again. The highest rates do
+not rank the systems.
 
 \textbf{Evidence (Chapter~\ref{ch:results} and Section~\ref{sec:dissynthesis}),} by criterion:
 \begin{itemize}[topsep=3pt,itemsep=2pt]
   \item \emph{Latency.} At 75\% load, the median write takes \meas{e1.paxos.r75.p50}~ms in Multi-Paxos,
   \meas{e1.epaxos.r75.p50}~ms in EPaxos, \meas{e1.etcd.r75.p50}~ms in etcd and \meas{e1.tendermint.r75.p50}~ms
   in CometBFT, which waits a commit timeout of 1~s after each block.
-  \item \emph{Throughput.} The storage limit set the highest rate of etcd, and the debug log that of
-  Multi-Paxos. Both belong to the setup, so neither rate is a capacity, and that of Multi-Paxos is a lower
+  \item \emph{Throughput.} The storage limit of etcd, 8~GiB set by this thesis, decided its highest rate, and
+  the debug log that of Multi-Paxos. Both belong to the setup, so neither rate is a capacity, and that of Multi-Paxos is a lower
   bound. Without conflicts, EPaxos brought no gain over Multi-Paxos in the highest rate, in CPU or in latency,
   with the debug log or without it.
-  \item \emph{Fault tolerance.} At 50\% load, in 30 trials each, etcd with three nodes committed again after a
-  median of \meas{etcd.failover.p50}~ms and at most \meas{etcd.failover.max}~ms when its leader was killed.
+  \item \emph{Fault tolerance.} etcd and CometBFT had 30 trials each, at 50\% load. etcd with three nodes committed again
+  after a median of \meas{etcd.failover.p50}~ms and at most \meas{etcd.failover.max}~ms when its leader was killed.
   CometBFT lost one of four validators (nodes). They take turns to propose a block, so each turn of the
   stopped one brought a pause of about 6~s, and \meas{tendermint.failover.lost}\% of the writes after the kill
   did not commit within 5~s, against \meas{etcd.failover.lost}\% in etcd. Multi-Paxos, at 12.5\% load in three
@@ -143,14 +146,14 @@ only. No experiment killed a node of EPaxos.
 
 \textbf{Answer.} The experiments, with up to seven nodes, do not show what a larger cluster costs. In three
 published studies inside one datacenter or local network, by Amiri et
-al.~\cite[pp.~380--381]{amiri2024bedrock}, Alqahtani and Demirbas~\cite[pp.~7--8]{alqahtani2021bottlenecks} and
+al.~\cite[pp.~380--381]{amiri2024bedrock}, Alqahtani and Demirbas~\cite[p.~7]{alqahtani2021bottlenecks} and
 Buchman~\cite[pp.~65--69]{buchman2016masc}, throughput falls as the quorum grows. Over
 wide-area links, the published studies do not agree.
 
 \textbf{Evidence (E3 and Section~\ref{sec:bftscale}).} etcd held the same highest rate with three, five and
 seven nodes, because its storage limit ended the pilot at the same step. That of CometBFT rose by one step
-from four to seven validators. Amiri et al., with up to 100 replicas, and Alqahtani and Demirbas, with up to
-20 nodes, found that throughput falls faster for PBFT, in which every replica sends to every other one, than
+from four to seven validators. Amiri et al., with 4 to 100 replicas, and Alqahtani and Demirbas, with 4 to 16 nodes,
+found that throughput falls faster for PBFT, in which every replica sends to every other one, than
 for HotStuff. The number of messages is not the only cause: for Alqahtani and Demirbas, Paxos with its single
 leader fell almost as steeply as PBFT.
 
@@ -171,8 +174,9 @@ supported. The other four are:
   falling. This rests on the one late block.
   \item \emph{No clear difference (H-CFT-4).} The storage limit hid whether the size lowers the capacity of
   etcd.
-  \item \emph{Not testable (H-BFT-1).} CometBFT has the highest median in all nine pairs (three other systems,
-  three loads), and eight pairs meet the claim rule. The ninth, with EPaxos at 100\% load, has
+  \item \emph{Not testable (H-BFT-1).} It predicts the highest median for CometBFT at every load. CometBFT has it in
+  all nine pairs (three other systems, three loads), and eight pairs meet the claim rule
+  (Section~\ref{sec:claimrule}). The ninth, with EPaxos at 100\% load, has
   \meas{epaxos.rmax.held} valid runs of EPaxos where the rule needs six, because EPaxos stopped for good in 13
   of \meas{epaxos.rmax.attempts} attempts.
 \end{itemize}
@@ -201,11 +205,11 @@ The thesis proposes no new consensus algorithm. Its four contributions (Section~
   the same open-loop load model and key stream. Its calibration missed its own
   condition (Section~\ref{sec:conclimits}).
   \item \textbf{The controlled comparison.} Of \meas{runs.all.planned} planned runs,
-  \meas{runs.all.valid} are valid, and a rule fixed before the pilot decides every outcome. The decision
+  \meas{runs.all.valid} are valid, and rules fixed before the pilot decide every outcome. The decision
   framework compares eight protocols by seven requirements.
   \item \textbf{The reproducible artifact.} The repository holds the harness, the server configuration,
   the plan, the predictions and the analysis. Two scripts rebuild the values and
-  the plots of Chapter~\ref{ch:results} from the archived raw runs, which are kept outside it
+  the plots of Chapter~\ref{ch:results} from the archived raw runs, which are kept outside the repository
   (Section~\ref{sec:repro}).
 \end{enumerate}
 
@@ -235,8 +239,8 @@ Sections~\ref{sec:threats} and~\ref{sec:discaveats} give the details.
   the data of the campaign had been seen.
 
 %%blk conclusions.limits.runs
-  \item \emph{Few runs.} E1 to E3 have eight runs per configuration, so \enquote{no clear difference} is a
-  valid outcome. The pilot measured each highest rate once, so a difference of one step can be chance. The
+  \item \emph{Few runs.} E1 to E3 have eight runs per configuration, which gives wide intervals, so
+  \enquote{no clear difference} is a valid outcome. The pilot measured each highest rate once, so a difference of one step can be chance. The
   campaign used one deployment, so absolute values can differ elsewhere.
 
 %%blk conclusions.limits.client
@@ -247,8 +251,8 @@ Sections~\ref{sec:threats} and~\ref{sec:discaveats} give the details.
 
 %%blk conclusions.limits.faults
   \item \emph{One kind of fault and one workload.} Each trial of E5 killed one process, which did not return.
-  No experiment attacked CometBFT. None cut the power, so the durability classes rest on documentation and
-  source code. Partitions, slow nodes, reads and other value sizes are not measured.
+  No experiment attacked CometBFT. None cut the power, so the statements on durability rest on documentation
+  and source code. Partitions, slow nodes, reads and other value sizes are not measured.
 \end{itemize}
 
 % ---------------------------------------------------------------------
