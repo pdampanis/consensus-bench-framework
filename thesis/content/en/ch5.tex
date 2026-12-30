@@ -920,8 +920,8 @@ checks did not change.
 \textbf{The debug log of Paxi} (Section~\ref{sec:commit}) was understood only during the campaign. At
 \meas{pilot.next.paxos.n3} writes per second, the log of the Paxos leader needs more than the full write
 speed of its disk, and after about 70~s the run no longer holds its
-rate, in all three runs at that step. The \(r_{\max}\) of Paxos is therefore the limit of Paxi
-with its default log on these disks, and not a limit of the protocol.
+rate, in all three runs at that step. The \(r_{\max}\) of Paxos is therefore set by the default log
+of Paxi on these disks, and not by the protocol.
 % D62 and D63; docs/PILOT_CHANGES.md C3, C6 and C7; DIARY.md, event 5
 % (113 MB/s, the write speed of the disk, not its space);
 % addendum in docs/PREDICTIONS.md.

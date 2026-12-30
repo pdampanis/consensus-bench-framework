@@ -191,7 +191,7 @@ etcd, \(n = 7\) & \meas{pilot.rmax.etcd.n7} & \meas{pilot.next.etcd.n7} &
 Paxos, \(n = 3\) & \meas{pilot.rmax.paxos.n3} & \meas{pilot.next.paxos.n3} &
 \meas{pilot.window.paxos.n3} & \(\geq\) \meas{pilot.first.paxos.n3} \\
 EPaxos, \(n = 3\) & \meas{pilot.rmax.epaxos.n3} & \meas{pilot.next.epaxos.n3} &
-\meas{pilot.window.epaxos.n3} & \meas{pilot.first.epaxos.n3} \\
+\meas{pilot.window.epaxos.n3} & \(\geq\) \meas{pilot.first.epaxos.n3} \\
 CometBFT, \(n = 4\) & \meas{pilot.rmax.tendermint.n4} &
 \meas{pilot.next.tendermint.n4} & \meas{pilot.window.tendermint.n4} & same \\
 CometBFT, \(n = 7\) & \meas{pilot.rmax.tendermint.n7} &
@@ -760,6 +760,8 @@ run of the pilot with seven validators had a median of
 At an equal number of tolerated faults, \(f = 2\), etcd with
 five nodes answers in \meas{e3.etcd.n5.p50}~ms and CometBFT with seven (commit timeout 1~s) in
 \meas{e3.tendermint.n7.p50}~ms, each at its own \(r_{\max}\).
+% comparisons.csv, E3, etcd n = 5 against CometBFT n = 7: delta -1.0 at p50 and p99, 7 and 8 runs.
+Every run of etcd is faster (\(\delta = -1\)), as at \(f = 1\) (Table~\ref{tab:rese1delta}).
 
 % ---------------------------------------------------------------------
 %%blk results.e4.head
@@ -1104,8 +1106,8 @@ without the log.
 \textbf{The highest rates without the log.} Paxos holds \meas{nolog.rmax.paxos}
 writes/s instead of \meas{pilot.rmax.paxos.n3}, and EPaxos \meas{nolog.rmax.epaxos} instead of
 \meas{pilot.rmax.epaxos.n3} (Table~\ref{tab:resladder}). The
-\(r_{\max}\) of Paxos in the pilot is therefore the limit of Paxi with
-its default log on disks of this speed. The new value is a lower bound: at this step the load
+\(r_{\max}\) of Paxos in the pilot is therefore set by the default log of Paxi
+on disks of this speed. The new value is a lower bound too: at this step the load
 generator used \meas{nolog.rmax.paxos.loadcpu}\% of its CPU, and the next one would pass 70\%. EPaxos holds its two highest steps only with a 99th percentile near one second.
 
 In the four steps that failed, the writes stopped first. Only about 40 to 60~s later, the memory of
@@ -1350,8 +1352,7 @@ The data shows the following effects but not their cause.
   \item The median of etcd at \meas{pilot.rmax.etcd.n3} writes/s has two levels, which go
   with the place of the leader, but no server is slow at every size (E3).
   \item In two runs of etcd, the window of open requests was full at one
-  moment. At this rate, a stop of 0.05 to 0.07~s is enough for that. The time
-  of the flushes shows nothing at these moments.
+  moment. At this rate, a stop of 0.05 to 0.07~s is enough. The flush times show nothing then.
   \item etcd without the flush has the lower median but the higher 99.9th percentile (E2).
   \item The first eight runs of Paxos in E4 have a 99th percentile of
   \meas{e4.paxos.first8.p99}~ms, and the other 32 of \meas{e4.paxos.other32.p99}~ms.
@@ -1362,13 +1363,13 @@ The data shows the following effects but not their cause.
 \end{enumerate}
 
 %%blk results.open.02
-Two rules follow for the next chapters. A statement about Paxos and EPaxos as
+Two rules follow. A statement about Paxos and EPaxos as
 Paxi implements them uses the runs without the log, and says that they came
-later. A statement about Paxi as it is delivered, with its log, may use the
-campaign. Neither is a statement about the published EPaxos.
+later. A statement about Paxi as delivered, with its log, may use the
+campaign. Neither is about the published EPaxos.
 
-A comparison of etcd with Paxi compares a product that writes to disk with a
-prototype that keeps its data in memory, so it is about the two systems and
+A comparison of etcd with Paxi sets a product that writes to disk
+against an in-memory prototype, so it is about the two systems and
 not about their protocols (Section~\ref{sec:comparability}).
 
 Chapter~\ref{ch:decision} discusses these results together and builds a decision framework from them.
