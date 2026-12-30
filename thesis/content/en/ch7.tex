@@ -162,7 +162,8 @@ highest rate of CometBFT rose by one step from four to seven validators, and one
 this step. For larger clusters only the literature speaks (Section~\ref{sec:bftscale}). In one
 datacenter or local network, throughput falls as the quorum grows. For Tendermint, the study of Buchman
 also found this fall in one datacenter, but no fall from 4 to 16 validators with its largest blocks, on
-machines with 32~vCPUs~\cite[pp.~65--69]{buchman2016masc}. It does not say where these machines were.
+machines with 32~vCPUs~\cite[pp.~65--69]{buchman2016masc}. For this series, it does not say where the
+machines were.
 
 %%blk decision.synth.papers
 \textbf{Agreement with published work.} Table~\ref{tab:respapers} sets 12 published results beside
@@ -226,14 +227,14 @@ that rest on them, and points~6 to~10 the way to read certain values.
   longest pause of a trial, \meas{tendermint.pause.range}~s in all 30 trials.
   \item \textbf{The two levels of etcd.} At \(r_{\max}\), the latency of etcd has two levels, which go with
   the place of its leader. Node~2 led the fast runs with three nodes and the slow ones with seven, so no
-  single server is slow at every size. This limits the median of \meas{e1.etcd.r100.p50}~ms and every
+  single server is slow at every size. The two levels limit the median of \meas{e1.etcd.r100.p50}~ms and every
   comparison by size in E3. \emph{What still holds:} the interval, \meas{e1.etcd.r100.p50.ci}~ms with three
   nodes.
   \item \textbf{Copies during the runs.} Copies of earlier results ran during seven valid runs. This limits
   one of them, etcd with seven nodes at \(r_{\max}\), where some writes left late. One valid run of EPaxos
   started while the memory of node~2 was still full from the Paxos kill before it, but the node was normal
   again 26~s before the measured time began (Section~\ref{sec:respilot}). \emph{What still holds:} the other
-  seven runs look like the rest of their cells.
+  six runs with a copy and this run of EPaxos look like the rest of their cells.
 \end{enumerate}
 
 %%blk decision.caveats.02
@@ -299,8 +300,9 @@ D derived in this thesis, and M measured in Chapter~\ref{ch:results}.
 Five rules keep the comparisons fair:
 \begin{itemize}[topsep=3pt,itemsep=0pt]
   \item \emph{Commit paths} use the terms of Table~\ref{tab:cftbft}: round trips (RTT) for crash faults,
-  phases and message delays for Byzantine faults. One RTT is two delays, but a phase is not a fixed number
-  of delays: a voting phase takes one in PBFT and two in HotStuff (Table~\ref{tab:viewchange}). Counts in
+  phases and message delays for Byzantine faults. One RTT is two delays. A phase is one round of votes
+  and has no fixed number of delays: in PBFT, the proposal takes one delay and each of the two voting phases
+  one more, while in HotStuff each of the three phases takes two (Table~\ref{tab:viewchange}). Counts in
   one unit are comparable across papers, but times are not (Section~\ref{sec:performance}).
   \item \emph{Measured latencies} in different columns compare whole systems with their durability
   classes (level~3 of Table~\ref{tab:comparability}). Only Multi-Paxos against EPaxos is level~2. The
@@ -442,7 +444,7 @@ Durability & before a reply\textsuperscript{L} & proposal on disk~\cite{zookeepe
 \texttt{forceSync} on by default~\cite{zookeeper384source}\grey &
 metadata log flushed~\cite{kafka391raftsource}\grey \\
 \addlinespace
-Latency & commit path\textsuperscript{L} & 1~RTT, stored by a majority~\cite{zookeeper384internals}\grey &
+Latency & commit path\textsuperscript{L} & 1~RTT\textsuperscript{D}, stored by a majority~\cite{zookeeper384internals}\grey &
 each voter fetches from the leader~\cite{kafka391raftsource}\grey, so no RTT is given; metadata log
 only~\cite{kafka39design}\grey \\
 \addlinespace
@@ -551,9 +553,9 @@ one datacenter.
 
 %%blk decision.framework.ex.01
 Three example services show how the framework turns requirements into a choice. All three take the same five
-steps, and Figure~\ref{fig:dischoices} shows which systems are left after each of them.
+steps, and Figure~\ref{fig:dischoices} draws the first four.
 
-The time limits are examples from no source. They were written down on 22~December 2026, before the pilot,
+The time limits are examples and come from no source. They were written down on 22~December 2026, before the pilot,
 and did not change afterwards. For a load far below 75\% of \(r_{\max}\), step~3 reads the cell at 25\% in
 Table~\ref{tab:rese1} instead of the matrix.
 
@@ -597,7 +599,7 @@ is not drawn.}%
     \item \emph{The flush} has to stay on for the durability. The service does not need the lower median
     without it (Table~\ref{tab:dismatrixcft}).
     \item \emph{Failure of the leader.} In E5, etcd committed again in all 30 trials. The longest one took
-    \meas{etcd.failover.max}~ms, and these times are about 0.05~s too short (Section~\ref{sec:rese5}), so it
+    \meas{etcd.failover.max}~ms, and these times are about 50~ms too short (Section~\ref{sec:rese5}), so it
     meets the limit of 10~s only just. All slow trials had refused votes, which can happen several times in
     a row, so thirty trials are no proof of a limit.
     \item \emph{Cluster size.} Three replicas tolerate one crash, and five tolerate two
@@ -605,8 +607,8 @@ is not drawn.}%
     also stays below 100~ms (Table~\ref{tab:rese3}), so the number of crashes that the store must survive
     sets the size.
   \end{itemize}
-  \item \emph{Choice.} The evidence supports etcd with its default flush, with three or five members. It
-  meets the limit on the latency with a wide margin and that on the pause with a small one. ZooKeeper was
+  \item \emph{Choice.} The evidence supports etcd with its default flush, with three or five members. Its measured
+  values meet the limit on the latency with a wide margin and the limit on the pause with a small one. ZooKeeper was
   not measured, so it is not ranked against etcd and stays a candidate.
   \item \emph{What would change it.} If the 10~s are a hard limit, the pause has to be tested again with the
   load and the timeouts of the service. The pause was measured with three members only, at half of
@@ -650,8 +652,9 @@ is not drawn.}%
     with four validators to \meas{pilot.rmax.tendermint.n7} with seven. One late block decides this step
     (Section~\ref{sec:discaveats}), so it gives no reason for or against the larger group.
   \end{itemize}
-  Two parts of this ledger were not measured: the links between regions, and a replica that lies. That the
-  log stays safe then rests on the protocol (Section~\ref{sec:tendermint}) and not on a measurement.
+  Three parts of this ledger were not measured: the links between regions, a restart after a power cut, and a
+  replica that lies. That the log survives the restart rests on the source code (step~2), and that it stays
+  safe when a replica lies rests on the protocol (Section~\ref{sec:tendermint}).
 
   For distant regions and tens of members, only the literature speaks. Cason et al.\ ran Tendermint 0.33.8
   on other machines in 16 AWS regions. Their times show what was possible there and do not predict those of
@@ -723,8 +726,8 @@ is not drawn.}%
     misses it with the debug log and meets it without, at both conflict ratios
     (Table~\ref{tab:dismatrixcft}). E4 says nothing about the ratios between 0 and 50\% or above.
     \item \emph{At higher rates}, the one run of EPaxos at \meas{pilot.rmax.paxos.n3} writes/s misses it
-    even without the log (Table~\ref{tab:resladder}). Paxos has more room, but with the log only one step of
-    the ladder.
+    even without the log (Table~\ref{tab:resladder}). Paxos holds higher rates than EPaxos,
+    but with the log its ladder goes only one step further.
   \end{itemize}
   The published results point both ways (Section~\ref{sec:dismatrix}), and those of Tollman et al.\ on
   conflicts do not settle the question here. They measured each command up to its execution in the order of
@@ -760,7 +763,7 @@ after a kill.
 
 %%blk decision.summary.02
 In all three examples, the fault model, the documentation and the source code removed most of the
-candidates, and the measurements then showed whether etcd or CometBFT meets the limits, for the ledger
-only inside one datacenter. The measurements do not rank etcd against ZooKeeper or CometBFT against PBFT
+candidates, and in the measurements etcd met the limits of the two stores, and CometBFT those of the
+ledger, but only inside one datacenter. The measurements do not rank etcd against ZooKeeper or CometBFT against PBFT
 and HotStuff, and they do not judge the published EPaxos. Chapter~\ref{ch:conclusions} answers the
 research questions.
