@@ -668,6 +668,54 @@ check "deploy: without AWS_PROFILE nothing starts" refuses 'AWS_PROFILE' env -u 
 check "run_plan: a plan without a name for its results is refused" refuses 'Usage' "$S/aws/run_plan.sh" "$T/plan.tsv"
 check "capture.py runs directly (executable, shebang)" "$S/aws/capture.py" --selftest
 
+# --- scripts/audit: the values of an archive computed again -------------------
+# One small run: the histogram and its percentiles come from docs/examples (a real run),
+# the other files are made here. Then one file at a time is damaged.
+AU=$T/audit; RUN=$AU/results/etcd/baseline/size1/sample01; mkdir -p "$RUN"/{metrics,logs,events}
+cp "$S/../docs/examples/sample-results/etcd/baseline/size1/sample01"/* "$RUN/"
+python3 - "$RUN" <<'PY'
+import json, os, sys
+os.chdir(sys.argv[1])
+m = json.load(open("manifest.json"))
+m.update(p99_success=8231, p50_all=2273, p99_all=8231, committed=601, timed_out_after_warmup=0, rejected=0, indeterminate=0)
+json.dump(m, open("manifest.json", "w"))
+commits = [line.split(",") for line in open("throughput.csv").read().split()]
+open("outcomes.csv", "w").write("t_off,committed,rejected,indeterminate\n" + "".join(f"{t},{n},0,0\n" for t, n in commits))
+open("latency_timedout.hlog", "w").write("0,4,0,HISTFAAAABx42pNpmSzMwMDAyAABzFAaxmey/wBlAQA8yQJ9\n")   # no timed-out write
+for name in ("node_cpu", "node_mem_used", "loadgen_cpu", "harness_rate", "harness_inflight", "etcd_is_leader"):
+    open(f"metrics/{name}.csv", "w").write("t_unix,series,value\n1784396388,instance=10.0.0.11,1\n")
+for name in ("validity.json", "logs/node1.log", "events/10.0.0.11.txt"):
+    open(name, "w").write("x\n")
+PY
+cp -r "$RUN" "$T/audit-good"
+damaged() { rm -rf "$RUN"; cp -r "$T/audit-good" "$RUN"; sed -i "$2" "$RUN/$1"; }   # damaged <file> <sed command>
+check "audit: recompute.py finds the values of an undamaged run" python3 "$S/audit/recompute.py" "$AU"
+damaged manifest.json 's/"p99_success": 8231/"p99_success": 8313/'
+check "audit: recompute.py finds a changed percentile" refuses 'DIFF manifest p99_success: 1 compared, 1 different' python3 "$S/audit/recompute.py" "$AU"
+damaged throughput.csv 's/^2,100/2,101/'
+check "audit: recompute.py finds a changed count" refuses 'DIFF manifest committed: 1 compared, 1 different' python3 "$S/audit/recompute.py" "$AU"
+damaged manifest.json ''
+check "audit: files_gaps.py accepts a run with all its files" python3 "$S/audit/files_gaps.py" "$AU"
+rm "$RUN/latency.csv"
+check "audit: files_gaps.py finds a missing file" refuses 'sample01 missing or empty latency.csv' python3 "$S/audit/files_gaps.py" "$AU"
+printf 'run_id\tseed\nsample01\t1\nsample02\t1\n' > "$T/audit.tsv"
+check "audit: files_gaps.py finds a planned run that is not there" refuses '1 do not: sample02' python3 "$S/audit/files_gaps.py" "$AU" --plan "$T/audit.tsv"
+# A CometBFT trial: node 1 is killed at 100.2 s, the others lose it then, the kill command
+# returns (the mark) at 100.25 s, and node 2 commits the next block at 100.900 s.
+KILL=$T/audit-kill/results/tendermint/leader_kill/size4/kill1; mkdir -p "$KILL"/{logs,events}
+echo '100 thesis-tm1 kill' > "$KILL/events/10.0.0.11.txt"
+printf 'I[1970-01-01|00:01:40.300] committed state height=8\n' | gzip > "$KILL/logs/thesis-tm1.log.gz"
+printf 'I[1970-01-01|00:01:40.100] committed state height=7\nE[1970-01-01|00:01:40.200] Stopping peer err=EOF\nI[1970-01-01|00:01:40.900] committed state height=8\n' | gzip > "$KILL/logs/thesis-tm2.log.gz"
+failover() {  # failover <failover_ms of the client>
+  echo '{"run_id": "kill1", "system": "tendermint", "scenario": "leader_kill", "started_at": "1970-01-01T00:00:00Z", "fault_injected_at_ms": 100250, "failover_ms": '"$1"'}' > "$KILL/manifest.json"
+  python3 "$S/audit/failover_vs_logs.py" "$T/audit-kill"; }
+check "audit: failover_vs_logs.py: the client and the logs of the other nodes agree" failover 652
+check "audit: failover_vs_logs.py finds a wrong failover time" refuses '0 of 1 trials' failover 752
+printf 'I[1970-01-01|00:01:40.900] committed state height=8\n' | gzip > "$KILL/logs/thesis-tm2.log.gz"
+check "audit: failover_vs_logs.py: a log without the lost connection is a failure" refuses 'no lost connection' failover 652
+check "audit: an archive without runs is a failure, not a pass" refuses 'no runs' python3 "$S/audit/recompute.py" "$T/no-such-archive"
+check "audit: check_archive.sh refuses a plan that does not exist" refuses 'no plan' "$S/audit/check_archive.sh" "$AU" "$T/no-such-plan"
+
 # --- ship_images.sh: one image, two stores -----------------------------------
 # On a fresh Docker 29 (containerd image store) `docker image inspect` shows
 # the manifest digest (ffff...), on an upgraded one the config digest. The
