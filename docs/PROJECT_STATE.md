@@ -28,6 +28,12 @@ everywhere; Table 6.2 marks the first ladder of EPaxos with ≥; Section 6.5 giv
 δ for the pair at f = 2; the Greek cover has the surname of the supervisor as her
 own CV writes it. Open on the front pages: two committee members and the date of
 the examination.
+An outside review of the whole thesis followed (`49f2a6c`, 171 pages). Corrected
+after it: Table 7.3 names the source for the two phases of PBFT and counts one
+silent leader; Section 6.2 says when the memory of node 2 filled up after the
+Paxos kill of block 8; Chapter 3 names partial synchrony. No measured value and no
+outcome changed. The supervisor receives the thesis chapter by chapter: Chapters 1
+to 4 were sent on 29 Dec, Chapter 5 is next.
 
 **Update 2026-12-29: Chapters 1 to 4 were reviewed again and corrected
 (`474eb6f`, 175 pages).** Each chapter had an outside review, a check of every
