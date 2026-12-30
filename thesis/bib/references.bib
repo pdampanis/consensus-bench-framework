@@ -1522,11 +1522,11 @@
 
 @misc{cometbft0381store,
   author       = {{CometBFT}},
-  title        = {store.go, wal.go and state.go, {CometBFT} v0.38.17 Source
-                  Code},
+  title        = {store.go, wal.go, state.go and replay.go, {CometBFT}
+                  v0.38.17 Source Code},
   howpublished = {GitHub},
   url          = {https://github.com/cometbft/cometbft/tree/v0.38.17},
-  note         = {Accessed: Dec.~27, 2026},
+  note         = {Accessed: Dec.~30, 2026},
   verification = {GREY (source code). VERIFIED-WEB 2026-12-13: in
                   store/store.go, SaveBlock ends in saveStateAndWriteDB,
                   which calls batch.WriteSync(); in consensus/wal.go,
@@ -1541,7 +1541,14 @@
                   VERIFIED-WEB 2026-12-27: consensus/state.go lines
                   1348-1349, a locked validator prevotes for its locked
                   block; line 1491, more than two thirds of nil prevotes
-                  release the lock}
+                  release the lock. VERIFIED-WEB 2026-12-30:
+                  consensus/replay.go lines 247-280, at the start the
+                  Handshaker asks the application for its last block
+                  height and replays "blocks up to the latest in the
+                  blockstore"; lines 407-410 and 461-512, an
+                  application that is behind gets every block from its
+                  height plus one; lines 381-387, this fails when the
+                  block store no longer holds these blocks}
 }
 
 @misc{cometbft0381spec,
