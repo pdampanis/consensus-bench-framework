@@ -21,6 +21,13 @@ console is now in Appendix A. `scripts/audit/` checks an archive with code that
 is separate from `analyse.py`. No measured value and no outcome changed. The
 copies of Chapters 1 to 4 that the supervisor received on 29 Dec hold the older
 sentence on Buchman (Chapter 4).
+Later the same day one reader read all 171 pages in one go and found no wrong
+number. Corrected after it: both abstracts and Section 7.1 name the debug log of
+Paxi beside its data in memory; the highest rate of Paxos is called a lower bound
+everywhere; Table 6.2 marks the first ladder of EPaxos with ≥; Section 6.5 gives
+δ for the pair at f = 2; the Greek cover has the surname of the supervisor as her
+own CV writes it. Open on the front pages: two committee members and the date of
+the examination.
 
 **Update 2026-12-29: Chapters 1 to 4 were reviewed again and corrected
 (`474eb6f`, 175 pages).** Each chapter had an outside review, a check of every

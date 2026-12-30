@@ -23,29 +23,29 @@ PBFT, Tendermint and HotStuff. Published results are hard to compare,
 because they depend on the hardware, the load model, storage durability
 and the deployment.
 
-This thesis studies the evolution of these protocols from their primary
-sources. It then compares four implementations with one instrument, a
+This thesis studies the evolution of these protocols from primary
+sources. It compares four implementations with one instrument, a
 Java harness with an open-loop load model: etcd v3.4.30 (Raft), Paxos
 and EPaxos in the Paxi framework, and CometBFT v0.38.17 (Tendermint).
 Kafka, PBFT and HotStuff are covered from the literature. The experiments run
 on cloud machines, with three to seven nodes. They measure latency and
 throughput, the cost of disk synchronization, scaling, the effect of
 conflicts on EPaxos, and recovery after a node is killed. Three of the
-five experiments run each configuration eight times, in a randomized order.
+five experiments run each configuration eight times, in random order.
 The analysis reports medians with confidence intervals and effect sizes,
 against predictions registered before the measurements.
 
 At 75\% of each system's highest rate, forcing the log to disk explains
 79\% of the gap in median latency between etcd and the Paxos of Paxi,
-which keeps its data in memory. At one equal rate, the EPaxos of Paxi
+which keeps its data in memory and its debug log on disk. At one equal rate, the EPaxos of Paxi
 had a higher 99th-percentile latency than its Paxos, with and without
 conflicts. After its leader was killed, etcd resumed in all 30 trials,
-after a median of 1.3~s. CometBFT also resumed after losing a validator,
+after a median of 1.3~s. CometBFT resumed after losing a validator,
 but pauses of about 6~s kept returning. The experiments do not show what
 a larger cluster costs.
 
 What is measured is always an implementation at a named version and
-configuration, not the protocol itself.
+configuration, not the protocol.
 
 \vspace{1.2em}
 \noindent\textbf{SCIENTIFIC AREA:} \thScientificAreaEN.

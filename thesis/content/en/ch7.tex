@@ -62,8 +62,8 @@ settings together with the protocols. To separate them, one setting has to chang
 and the load stay the same, as in E2 and in the repeat of E4.
 
 %%blk decision.synth.durability
-\textbf{The cost of durability (RQ3).} etcd writes to disk before it replies, and the Paxos of Paxi
-keeps its data in memory. At 75\% of the \(r_{\max}\) of each system, the median of etcd is
+\textbf{The cost of durability (RQ3).} etcd writes to disk before it replies. The Paxos of Paxi
+keeps its data in memory and writes only a debug log to disk. At 75\% of the \(r_{\max}\) of each system, the median of etcd is
 \meas{e2.gap.ms}~ms above that of Paxos, and the flush explains \meas{e2.flushshare.p50}\% of this gap
 (between \meas{e2.flushshare.p50.lo} and \meas{e2.flushshare.p50.hi}\%). At this load, the difference
 between the durable product and the prototype is therefore mostly the disk and not the consensus
