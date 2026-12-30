@@ -28,7 +28,8 @@ three dots mark text that was cut.
 
 %%blk record.data.01
 The repository of this thesis holds the plan of the campaign and its diary,
-in \path{campaign/campaign-2026-12/}. The raw results are not in the
+in \path{campaign/campaign-2026-12/}. The diary numbers its events, and this
+appendix cites them by number. The raw results are not in the
 repository (Section~\ref{sec:repro}). The root
 of the archive holds \path{results/}, \path{failed-attempts/} (the eight
 first attempts that did not complete), \path{prometheus-snapshot/} and
@@ -44,7 +45,9 @@ Table~\ref{tab:recdirs}.
 \small
 \caption[Where the runs of each system are.]%
 {Where the runs of each system are. All directories start with
-\path{results/}. The second column counts the planned runs, valid or not.}
+\path{results/}. The second column counts the planned runs, valid or not. The
+44 runs of Paxos and the 44 of EPaxos are 24 of E1 and 20 of E4 without
+conflicts.}
 \label{tab:recdirs}
 \begin{tabular}{@{}lr@{}}
 \toprule
@@ -65,6 +68,8 @@ Directory & Planned \\
 \addlinespace
 \path{tendermint/baseline/size4/}, \path{size7/} (CometBFT) & 24 + 8 \\
 \path{tendermint/leader_kill/size4/} & 30 \\
+\midrule
+Total & 279 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -115,7 +120,7 @@ panel averages over 30~s, so a change looks slower than it was.
 Run \path{etcd-n3-r75-b1}, \meas{e1.etcd.r75.rate} writes/s offered. In
 \path{logs/thesis-etcd1.log.gz}, node~1 wins the election when the cluster
 starts. Later lines report, among other things, how far it
-has cut its log:
+has compacted its log:
 
 {\scriptsize
 \begin{verbatim}
@@ -346,7 +351,7 @@ only. The connection broke 0.03~s before the mark.
 
 %%blk record.kill.etcd.writes
 \textbf{6. The writes stop and come back.} The first commit after the mark comes
-1320~ms after it (\texttt{failover\_ms} in \path{manifest.json}).
+1\,320~ms after it (\texttt{failover\_ms} in \path{manifest.json}).
 Table~\ref{tab:recetcdkill} shows what happened to the writes that were planned for
 each second. In second~120, 989 writes committed, as many as are
 planned in 0.07~s, and the mark is at 0.13~s. The writes therefore stopped about
@@ -437,7 +442,7 @@ I[...|05:31:24.742] finalizing commit of block  ... height=100 ... num_txs=2108
 In this log, round~1 occurs at heights 96, 100, 104 and so on up to 144: at
 every fourth height, about every 11~s. With four validators that take turns,
 this is the turn of the dead one. In \path{manifest.json} of this trial,
-\texttt{failover\_ms} is 5846, because the client got its first reply
+\texttt{failover\_ms} is 5\,846, because the client got its first reply
 0.7~s after the block of the log (Section~\ref{sec:rese5}). Figure~\ref{fig:reccmtkill} shows that the
 mean time between two blocks rises from about 1.3~s to about 3~s.
 
@@ -457,11 +462,14 @@ the panel lists each node twice.}
 \subsection{Paxos: errors and no new leader}
 \label{sec:reckillpaxos}
 
+% The end of the measurement: ended_at in manifest.json. The memory: DIARY.md, event 2; in
+% prometheus-snapshot/, node 2 has 81 MB left at 04:50:06, and its count of processes that Linux
+% ended for lack of memory goes from 0 to 1 by 04:50:11.
 %%blk record.kill.paxos.01
 Trial \path{paxos-n3-lk-r12-b1}. \path{events/10.0.0.11.txt} records
 \texttt{1798346830 thesis-paxi1 kill} (04:47:10). Here the servers that stayed
 up did write to the saved output: node~2
-(\path{logs/thesis-paxi2.log.gz}) writes errors again and again, millions of
+(\path{logs/thesis-paxi2.log.gz}) repeatedly writes errors, millions of
 lines. Among them:
 
 {\scriptsize
@@ -473,8 +481,10 @@ lines. Among them:
 
 The second entry is one line in the log. No write committed after the kill
 (Section~\ref{sec:rese5}). The CPU of the
-two survivors goes to almost 100\% (Figure~\ref{fig:recpaxoskill}), and
-the diary records the end: the memory of node~2 filled up (event~2).
+two survivors goes to almost 100\% (Figure~\ref{fig:recpaxoskill}).
+The memory of node~2 was almost full at 04:50:06, and Linux then ended the Paxi process
+(event~2 of the diary). This was 51~s after the end of the measurement at
+04:49:15, so it did not change the trial, which passed all its checks.
 
 %%blk record.kill.paxos.fig
 \begin{figure}[htbp]
@@ -515,15 +525,15 @@ Table~\ref{tab:testbed}. Columns with identifiers and addresses are cut out.}
 \end{figure}
 
 %%blk record.cloud.fig.cpu
-\begin{figure}[p]
+\begin{figure}[tbp]
 \centering
-\includegraphics[angle=90,height=0.8\textheight]{figures/evidence/aws-cpu.png}
+\includegraphics[width=\linewidth]{figures/evidence/aws-cpu.png}
 \caption[CPU of the nine servers in the first block, from CloudWatch.]%
 {CPU of the nine servers in the first block, 27~December, 04:12 to 06:42, from
 CloudWatch: 5-minute averages, in percent; a point marks the start of its
 5~minutes. CloudWatch repeats colors: red is the load generator and node~5,
 grey nodes 1 and~6, orange nodes 2 and~7, brown node~3 and the observability
-machine. The high point of node~3 at 04:50 falls after the Paxos leader kill of
+machine, cyan node~4. The high point of node~3 at 04:50 falls after the Paxos leader kill of
 Figure~\ref{fig:recpaxoskill}. The title of the graph is cut off.}
 \label{fig:reccpu}
 \dgsoftware{fig:reccpu}
@@ -537,7 +547,7 @@ Figure~\ref{fig:recpaxoskill}. The title of the graph is cut off.}
 Under each figure, a small line names its software. Table~\ref{tab:recfigs}
 gives the versions, the sources and the commands. Commands starting with
 \texttt{make} run in \path{thesis/}, the others at the root of the
-repository. The steps are in \path{thesis/figures/README.md}. Moving versions of the figures of
+repository. The steps are in \path{thesis/figures/README.md}. Animated versions of the figures of
 E1 to E5 (Section~\ref{sec:experiments}) are in \path{docs/assets/experiments}.
 
 %%blk record.figs.tab

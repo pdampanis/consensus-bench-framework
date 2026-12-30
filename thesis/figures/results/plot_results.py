@@ -271,11 +271,11 @@ def values():
         if s == "tendermint":
             add("tendermint.pause", st.median(pause), "longest time between two blocks after the kill, validators' logs, s")
             add("tendermint.pause.range", interval(min(pause), max(pause)), "the 30 trials, s")
-        add(f"{s}.killdelay", st.median(delay), "from the lost connection in the other servers' logs to the mark, s")
+        add(f"{s}.killdelay", 1000 * st.median(delay), "from the lost connection in the other servers' logs to the mark, ms")
         if lag:
             add(f"{s}.failover.agree", str(sum(abs(x) <= 0.03 for x, _ in lag)), "trials: client and server logs within 0.03 s")
             slow = [x for x, f in lag if f > 5000]
-            add(f"{s}.failover.replylag", interval(min(slow), max(slow)), "first reply after the first block, trials > 5 s, s")
+            add(f"{s}.failover.replylag", interval(1000 * min(slow), 1000 * max(slow)), "first reply after the first block, trials > 5 s, ms")
     for s in ("etcd", "tendermint"):
         lost = [100 * x / (x + float(r["post_mark_committed"])) for r in ev[s]
                 for x in [float(r["post_mark_rejected"]) + float(r["post_mark_indeterminate"])]]
@@ -470,13 +470,16 @@ def figures():
     fig, axes = plt.subplots(1, 2, figsize=(6.3, 2.9), gridspec_kw={"width_ratios": [2.4, 1]})
     for i, n in enumerate((3, 5, 7)):
         rs = [r for r in RUNS if r["system"] == "etcd" and r["rate_pct"] in ("100", "100.0") and r["cluster_size"] == str(n)]
+        mid = st.median(ms(r["p50_all"]) for r in rs)
         for r in rs:
             b, y = int(r["run_id"][-1]), ms(r["p50_all"])
             x = i * 9.5 + b
+            side = -1 if .1 < mid - y < .7 else 1      # below the point when the number would touch the line
             axes[0].scatter([x], [y], s=16, color=A.COLORS["etcd"], linewidths=0, zorder=3)
             axes[0].annotate(str(leader(r["dir"].replace("2026-12-27T223918Z", "2026-12-28T004239Z"))),
-                             (x, y), xytext=(0, 4), textcoords="offset points", ha="center", fontsize=8)
-        axes[0].plot([i * 9.5 + .5, i * 9.5 + 8.5], [st.median(ms(r["p50_all"]) for r in rs)] * 2, color="black", lw=1.2)
+                             (x, y), xytext=(0, 4 * side), textcoords="offset points", ha="center",
+                             va="baseline" if side > 0 else "top", fontsize=8)
+        axes[0].plot([i * 9.5 + .5, i * 9.5 + 8.5], [mid] * 2, color="black", lw=1.2)
         axes[0].text(i * 9.5 + 4.5, 1.02, f"etcd, n = {n}", ha="center", fontsize=8.5, transform=axes[0].get_xaxis_transform())
     axes[0].set_xticks([i * 9.5 + b for i in range(3) for b in range(1, 9)], [str(b) for _ in range(3) for b in range(1, 9)], fontsize=7)
     axes[0].set_ylim(0, 7.4)
@@ -511,11 +514,11 @@ def figures():
         ax.set_xlabel("conflicting writes")
         ax.set_ylabel(("median" if m == "p50_all" else "99th percentile") + " of a run (ms)")
         ax.grid(axis="y", alpha=.3, lw=.5)
-    axes[0].set_ylim(.4, .95)
+    axes[0].set_ylim(0, 1)
     axes[1].set_yscale("log")
     for s in ("paxos", "epaxos"):
         axes[0].scatter([], [], s=16, marker=A.MARKERS[s], color=A.COLORS[s], label=NAMES[s])
-    axes[0].legend(frameon=False, fontsize=8, loc="upper right")
+    axes[0].legend(frameon=False, fontsize=8, loc="lower right")
     done(fig, "fig-e4-runs.pdf")
 
     # Two figures of analyse.py itself, with the names that the text uses

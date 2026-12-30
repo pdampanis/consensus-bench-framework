@@ -551,12 +551,12 @@
 \declaremeasurement{tendermint.failover.max}{6\,500}   % final/runs.csv, failover_ms
 \declaremeasurement{tendermint.failover.slow}{4}   % final/runs.csv, failover_ms > 5 s
 \declaremeasurement{tendermint.failover.fastmax}{1\,190}   % final/runs.csv, failover_ms
-\declaremeasurement{etcd.killdelay}{0.0165}   % from the lost connection in the other servers' logs to the mark, s
+\declaremeasurement{etcd.killdelay}{16.5}   % from the lost connection in the other servers' logs to the mark, ms
 \declaremeasurement{tendermint.pause}{6.14}   % longest time between two blocks after the kill, validators' logs, s
 \declaremeasurement{tendermint.pause.range}{6.07--6.24}   % the 30 trials, s
-\declaremeasurement{tendermint.killdelay}{0.0195}   % from the lost connection in the other servers' logs to the mark, s
+\declaremeasurement{tendermint.killdelay}{19.5}   % from the lost connection in the other servers' logs to the mark, ms
 \declaremeasurement{tendermint.failover.agree}{24}   % trials: client and server logs within 0.03 s
-\declaremeasurement{tendermint.failover.replylag}{0.699--0.749}   % first reply after the first block, trials > 5 s, s
+\declaremeasurement{tendermint.failover.replylag}{699--749}   % first reply after the first block, trials > 5 s, ms
 \declaremeasurement{etcd.failover.lost}{1.11}   % share of the writes after the mark that did not commit, %
 \declaremeasurement{tendermint.failover.lost}{22.3}   % share of the writes after the mark that did not commit, %
 \declaremeasurement{tendermint.failover.refused}{0.268}   % of these, refused by the stopped validator, % of all writes after the mark
