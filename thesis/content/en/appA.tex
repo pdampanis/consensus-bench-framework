@@ -461,7 +461,7 @@ the panel lists each node twice.}
 Trial \path{paxos-n3-lk-r12-b1}. \path{events/10.0.0.11.txt} records
 \texttt{1798346830 thesis-paxi1 kill} (04:47:10). Here the servers that stayed
 up did write to the saved output: node~2
-(\path{logs/thesis-paxi2.log.gz}) writes errors again and again, millions of
+(\path{logs/thesis-paxi2.log.gz}) repeatedly writes errors, millions of
 lines. Among them:
 
 {\scriptsize
@@ -494,10 +494,25 @@ busy as the leader, because all writes enter through it at this low rate.}
 
 %%blk record.cloud.01
 Section~\ref{sec:machines} describes the machines.
-Figure~\ref{fig:reccpu} is a graph of AWS's own monitoring service,
+Figure~\ref{fig:awsservers} shows nine servers in the console of AWS, on a day of the pilot. No such
+picture of the campaign exists. Figure~\ref{fig:reccpu} is a graph of AWS's own monitoring service,
 CloudWatch. It shows the nine servers of the campaign during the first block,
 independently of the Prometheus server of this thesis. The servers were deleted
 after the campaign.
+
+%%blk record.cloud.fig.servers
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/evidence/aws-servers.png}
+\caption[The nine servers of a pilot deployment in the AWS console.]%
+{The nine servers in the AWS console on 26 December 2026, 13:47 UTC: seven nodes, the
+load generator and the observability machine (\texttt{obs}). This is the second
+deployment of the pilot, when the load generator was still an \texttt{m8id.large}. The
+campaign ran on a new deployment of the same setup, with the types of
+Table~\ref{tab:testbed}. Columns with identifiers and addresses are cut out.}
+\label{fig:awsservers}
+\dgsoftware{fig:awsservers}
+\end{figure}
 
 %%blk record.cloud.fig.cpu
 \begin{figure}[p]
@@ -557,12 +572,12 @@ Panels of this appendix & Grafana 11.1.0, Google Chrome &
 the panels are cut from them.
 \newline \texttt{scripts/aws/capture.py STAGE START END} \\
 \addlinespace
-Figure~\ref{fig:reccpu} & Amazon CloudWatch &
-\path{scripts/aws/capture.py} asked CloudWatch for the image; same command. \\
-\addlinespace
 Figure~\ref{fig:awsservers} & Amazon EC2 console &
 \path{figures/evidence/aws-servers.png}, a picture of 26 December 2026 (pilot);
 identifiers and addresses are cut out. \\
+\addlinespace
+Figure~\ref{fig:reccpu} & Amazon CloudWatch &
+\path{scripts/aws/capture.py} asked CloudWatch for the image; same command. \\
 \bottomrule
 \end{tabularx}
 \end{table}

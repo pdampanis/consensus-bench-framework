@@ -47,6 +47,7 @@ one-command wrappers. Run everything from the repository root. The AWS steps nee
 | 5 | `aws/accept.py` | runs on the load generator: was it the limit of a run? |
 | 6 | `collect.sh` | copies results, metrics and provenance into one dated folder |
 | 6 | `verify.sh` | says if the servers can be destroyed |
+| 6 | `audit/check_archive.sh` | computes the values of an archive again, with separate code ([audit/README.md](audit/README.md)) |
 | 6 | `evidence.py` | per run: times, checks and Grafana pictures, from the archive |
 | 6 | `aws/shots.sh` | pictures of finished runs while the servers live |
 | 6 | `aws/capture.py` | takes those pictures (read only) |
